@@ -1,0 +1,50 @@
+{
+ "base": "http://TARGET:18780",
+ "started_at": "2026-12-13T17:16:25+0000",
+ "expect": 1,
+ "layout": "1",
+ "api": [
+  {
+   "ms": 2.1,
+   "status": 200,
+   "err": ""
+  },
+  {
+   "ms": 2,
+   "status": 200,
+   "err": ""
+  },
+  {
+   "ms": 2,
+   "status": 200,
+   "err": ""
+  }
+ ],
+ "first": [
+  {
+   "lens": "LENS_15",
+   "w": 640,
+   "h": 360,
+   "ready": 4,
+   "frames": 95,
+   "idle": "",
+   "state": "直播"
+  }
+ ],
+ "second": [
+  {
+   "lens": "LENS_15",
+   "w": 640,
+   "h": 360,
+   "ready": 4,
+   "frames": 240,
+   "idle": "",
+   "state": "直播"
+  }
+ ],
+ "count_text": "6 路已选 · 本页 1 路",
+ "playing": 1,
+ "tiles": 1,
+ "api_timeouts": 0,
+ "finished_at": "2026-12-13T17:16:39+0000"
+}

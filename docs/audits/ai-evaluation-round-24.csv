@@ -1,0 +1,7 @@
+image,width,height,infer_ms,detections,person_boxes,best_person_score,labels,licence
+car_street,960,600,70.1,9,8,0.725,person|truck,Public domain
+dog_park,960,540,58.7,0,0,,,CC BY-SA 4.0
+empty_street,640,480,54.5,0,0,,,CC BY-SA 2.0
+person_cyclist,960,1280,58.4,14,10,0.834,bicycle|car|person,CC BY-SA 4.0
+person_pair,960,494,54.1,0,0,,,CC BY-SA 4.0
+person_walking,960,1310,53.3,1,1,0.875,person,CC0

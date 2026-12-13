@@ -1,0 +1,58 @@
+{
+ "issue": "KJ-UI-R23-001",
+ "environment": "production, v0.36.27 (52820bb), real Chrome, existing account",
+ "browser": {
+  "viewport": "1440x900",
+  "channel": "chrome",
+  "headless": true
+ },
+ "lens_before_leave": {
+  "w": 864,
+  "h": 480,
+  "ready": 4,
+  "frames": 137
+ },
+ "left_live_route_at": "2026-12-14T01:33:25.336000+08:00",
+ "leave_measured_as": "location.hash changed to #/overview inside the app",
+ "route_after_leave": "/overview",
+ "sessions_ended_by_the_layout_change": [
+  {
+   "lens": "LENS_1",
+   "ended_at": "2026-12-14T01:33:20.148000+08:00",
+   "session_dur_ms": 5449,
+   "bytes": 743813,
+   "ms_after_leave": -5188
+  },
+  {
+   "lens": "LENS_9",
+   "ended_at": "2026-12-14T01:33:20.148000+08:00",
+   "session_dur_ms": 5445,
+   "bytes": 121083,
+   "ms_after_leave": -5188
+  },
+  {
+   "lens": "LENS_2",
+   "ended_at": "2026-12-14T01:33:20.148000+08:00",
+   "session_dur_ms": 5446,
+   "bytes": 675021,
+   "ms_after_leave": -5188
+  }
+ ],
+ "sessions_ended_by_the_leave": [
+  {
+   "lens": "LENS_3",
+   "ended_at": "2026-12-14T01:33:26.158000+08:00",
+   "session_dur_ms": 11459,
+   "bytes": 1538241,
+   "ms_after_leave": 822
+  }
+ ],
+ "cancel_latency_ms": 822,
+ "lease_expired_count": 0,
+ "note": "The 45 s viewing lease is the bound for a frozen client; this trace is the normal path, where the page tells the server it is leaving and the server closes the stream without waiting for the lease.",
+ "not_measured": [
+  "hidden-tab grace on a real visible browser (headless keeps tabs visible)",
+  "frozen client on production (needs a controlled client, not a real user)",
+  "multi-user isolation on production"
+ ]
+}

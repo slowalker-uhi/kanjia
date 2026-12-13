@@ -1,0 +1,145 @@
+{
+ "tables": [
+  "alerts",
+  "apikeys",
+  "audit",
+  "boards",
+  "cameras",
+  "event_faces",
+  "events",
+  "face_candidates",
+  "face_labels",
+  "face_model_state",
+  "face_scan_tasks",
+  "faces",
+  "lenses",
+  "persons",
+  "schedules",
+  "schema_version",
+  "segments",
+  "settings",
+  "snapshots",
+  "sqlite_sequence",
+  "sqlite_stat1",
+  "sqlite_stat4",
+  "storage_identity",
+  "tokens",
+  "users"
+ ],
+ "alerts": {
+  "columns": [
+   "id",
+   "kind",
+   "subject",
+   "detail",
+   "first_ms",
+   "last_ms",
+   "count",
+   "ack_ms",
+   "resolved_ms",
+   "resolved_note"
+  ],
+  "total": 55,
+  "open": 0,
+  "by_kind": {
+   "camera_offline": 18,
+   "record_gap": 37
+  }
+ },
+ "persons": {
+  "columns": [
+   "id",
+   "name",
+   "note",
+   "created_at",
+   "updated_at"
+  ],
+  "rows": 3
+ },
+ "faces": {
+  "columns": [
+   "id",
+   "person_id",
+   "vec",
+   "thumb_path",
+   "source",
+   "created_at",
+   "model",
+   "model_fp"
+  ],
+  "rows": 15,
+  "by_source": {
+   "auto": 2,
+   "candidate:110": 1,
+   "candidate:111": 1,
+   "candidate:112": 1,
+   "candidate:115": 1,
+   "candidate:119": 1,
+   "candidate:129": 1,
+   "candidate:130": 1,
+   "candidate:147": 1,
+   "candidate:189": 1,
+   "candidate:201": 1,
+   "candidate:214": 1,
+   "candidate:62": 1,
+   "event": 1
+  }
+ },
+ "person_events": {
+  "total": 1721,
+  "with_detections": 1721,
+  "with_track_id": 702,
+  "has_person_flag": 1721,
+  "sample": {
+   "id": 13543,
+   "lens_id": "LENS_3",
+   "type": "person",
+   "score": 0.45610255002975464,
+   "detections": "[{\"class\":0,\"label\":\"person\",\"score\":0.45610255002975464,\"box\":{\"x\":0.7596500635147094,\"y\":0.34410020112991335,\"w\":0.0572019100189209,\"h\":0.09756257534027099},\"track_id\":41}]"
+  }
+ },
+ "lenses": [
+  {
+   "id": "LENS_3",
+   "camera_id": "DEV_4",
+   "enabled": 1,
+   "detect": 1,
+   "record": 1
+  },
+  {
+   "id": "LENS_1",
+   "camera_id": "DEV_5",
+   "enabled": 1,
+   "detect": 1,
+   "record": 1
+  },
+  {
+   "id": "LENS_2",
+   "camera_id": "DEV_5",
+   "enabled": 1,
+   "detect": 1,
+   "record": 1
+  },
+  {
+   "id": "LENS_11",
+   "camera_id": "DEV_8",
+   "enabled": 1,
+   "detect": 0,
+   "record": 0
+  },
+  {
+   "id": "LENS_10",
+   "camera_id": "DEV_7",
+   "enabled": 1,
+   "detect": 0,
+   "record": 0
+  },
+  {
+   "id": "LENS_9",
+   "camera_id": "DEV_6",
+   "enabled": 1,
+   "detect": 0,
+   "record": 0
+  }
+ ]
+}

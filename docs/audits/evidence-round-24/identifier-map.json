@@ -1,0 +1,4 @@
+{
+ "identifiers_replaced": 18,
+ "note": "lens and device ids are replaced by stable placeholders (LENS_n / DEV_n); names, paths and addresses removed. The raw originals stay in runs/r24 and are not delivered, and the map back to them is deliberately not published."
+}

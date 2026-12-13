@@ -1,0 +1,150 @@
+{
+ "round": 24,
+ "issue": "KJ-AI-R24-001",
+ "model": {
+  "file": "yolo11n.onnx",
+  "bytes": 10930182,
+  "sha256": "634279b40c07c6391472c51ad45b81ebc48706a9a1fe72dd3396322acd0c053b",
+  "licence": "Ultralytics YOLO11 weights (AGPL-3.0 family) — stated, not relicensed here",
+  "runtime": "onnxruntime 1.32.0, provider cpu, threads 2",
+  "input": "640x640 letterbox (aiSquare), RGB, float32 /255",
+  "classes_used": [
+   0,
+   1,
+   2,
+   3,
+   5
+  ]
+ },
+ "layer_a": {
+  "what": "synthetic boxes/tracks replayed through the real lensAI merge state machine",
+  "scenarios": 12,
+  "old_rule_wrong": 3,
+  "new_rule_wrong": 0,
+  "status": "PASS (logic only; no pixels)",
+  "evidence": "runs/r23/event-attribution.json"
+ },
+ "layer_b": {
+  "what": "the production detectFrame() on six licence-checked photos",
+  "status": "PASS",
+  "images": [
+   {
+    "image": "car_street",
+    "width": 960,
+    "height": 600,
+    "infer_ms": 70.1,
+    "detections": 9,
+    "person_boxes": 8,
+    "best_person_score": 0.725,
+    "labels": [
+     "person",
+     "truck"
+    ],
+    "licence": "Public domain",
+    "source": "File:A Brouhot car in Paris, 1910.jpg"
+   },
+   {
+    "image": "dog_park",
+    "width": 960,
+    "height": 540,
+    "infer_ms": 58.7,
+    "detections": 0,
+    "person_boxes": 0,
+    "best_person_score": null,
+    "labels": [],
+    "licence": "CC BY-SA 4.0",
+    "source": "File:Archena dog park activities.jpg"
+   },
+   {
+    "image": "empty_street",
+    "width": 640,
+    "height": 480,
+    "infer_ms": 54.5,
+    "detections": 0,
+    "person_boxes": 0,
+    "best_person_score": null,
+    "labels": [],
+    "licence": "CC BY-SA 2.0",
+    "source": "File:An empty Frogmore Street on Boxing Day 2008 - geograph.org.uk - 1093053.jpg"
+   },
+   {
+    "image": "person_cyclist",
+    "width": 960,
+    "height": 1280,
+    "infer_ms": 58.4,
+    "detections": 14,
+    "person_boxes": 10,
+    "best_person_score": 0.834,
+    "labels": [
+     "bicycle",
+     "car",
+     "person"
+    ],
+    "licence": "CC BY-SA 4.0",
+    "source": "File:Cyclist. Dnipro.jpg"
+   },
+   {
+    "image": "person_pair",
+    "width": 960,
+    "height": 494,
+    "infer_ms": 54.1,
+    "detections": 0,
+    "person_boxes": 0,
+    "best_person_score": null,
+    "labels": [],
+    "licence": "CC BY-SA 4.0",
+    "source": "File:People running and walking in the early morning, Percurso Ribeirinho de Loures, Bobadela, Lisbon, Portugal julesvernex2.jpg"
+   },
+   {
+    "image": "person_walking",
+    "width": 960,
+    "height": 1310,
+    "infer_ms": 53.3,
+    "detections": 1,
+    "person_boxes": 1,
+    "best_person_score": 0.875,
+    "labels": [
+     "person"
+    ],
+    "licence": "CC0",
+    "source": "File:Person in winter clothing in Quebec City.jpg"
+   }
+  ],
+  "notes": [
+   "a close-up person is detected at 0.875",
+   "two people about 15 px tall in a wide street scene are missed entirely (small-target limit)",
+   "a 1910 car is class-confused as a truck at 0.335",
+   "two empty scenes produce no boxes (correct negatives)"
+  ],
+  "not_accuracy": "six photos with no ground-truth annotation file; counts are not precision/recall"
+ },
+ "layer_c": {
+  "what": "synthetic clip -> RTSP -> decode -> motion gate -> model -> anonymous track -> event row -> API",
+  "status": "PASS",
+  "evidence": "runs/r24/layer-c.json",
+  "lens": "LENS_LAB",
+  "ai_status": [
+   {
+    "lens": "LENS_LAB",
+    "frames": 6,
+    "events": 3,
+    "last_score": 0.6420209407806396,
+    "last_ms": 1797180254099,
+    "latency_ms": 58,
+    "dropped_still": 0,
+    "dropped_static": 0,
+    "skipped_still": 2,
+    "dropped_transient": 1,
+    "dropped_outside": 0
+   }
+  ],
+  "person_events": 1,
+  "stored_event": null
+ },
+ "not_run": [
+  "event-level precision/recall on a labelled set (needs consented samples; none exist)",
+  "face detection quality, misidentification and unknown-state audit",
+  "night/IR, occlusion recovery, re-entry, line/dwell scenes",
+  "inference p50/p95 under six lenses (production runs three)"
+ ]
+}

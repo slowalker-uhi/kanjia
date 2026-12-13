@@ -1,0 +1,115 @@
+{
+ "version": "v0.36.27",
+ "repo": "slowalker-uhi/kanjia",
+ "release": {
+  "id": 480613364,
+  "name": "v0.36.27 — 概览的人数按真实统计，检测有了可复现的真实样本",
+  "draft": false,
+  "prerelease": false,
+  "created_at": "2026-12-13T16:53:26Z",
+  "published_at": "2026-12-13T16:54:20Z",
+  "url": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.27",
+  "assets": [
+   {
+    "name": "kanjiad-linux-amd64",
+    "bytes": 20991440,
+    "digest": "sha256:f44dd4e6cd1cd59e92f8bcb20f609f4938a901b871194ea0f5146915ff9ce7d0",
+    "download_count": 1,
+    "url": "https://github.com/slowalker-uhi/kanjia/releases/download/v0.36.27/kanjiad-linux-amd64"
+   },
+   {
+    "name": "kanjiad-linux-amd64.sha256",
+    "bytes": 86,
+    "digest": "sha256:b88b962eb1bd9f9ba3c76359d7db316c16360b7f860d89923b0d1201c32d4461",
+    "download_count": 1,
+    "url": "https://github.com/slowalker-uhi/kanjia/releases/download/v0.36.27/kanjiad-linux-amd64.sha256"
+   }
+  ]
+ },
+ "tag": {
+  "name": "v0.36.27",
+  "object_sha": "6f773f6a83547333e70ad104268834be3486b170",
+  "type": "tag",
+  "tagger": "83096306+lebond2021@users.noreply.github.com",
+  "commit": "52820bbe07c99b59d2255d3a89799f6e1d66a6b9",
+  "note": "the tagger identity comes from the local git config (lebond2021) even though the push used slowalker-uhi"
+ },
+ "identity_objects": {
+  "release_binary": {
+   "name": "kanjiad-linux-amd64",
+   "bytes": 20991440,
+   "sha256": "f44dd4e6cd1cd59e92f8bcb20f609f4938a901b871194ea0f5146915ff9ce7d0"
+  },
+  "image_tar": {
+   "bytes": 216717824,
+   "sha256": "6e4c11487b576244895cb078c0b1bd9f5e9de2014457c69db058ef5e72b00922"
+  },
+  "image_inner_binary": {
+   "path": "/opt/kanjia/kanjiad",
+   "sha256": "54a5fb73877a3d5f7cb36167125b2549fc8ac90ca192eb6c80249deb54633831"
+  },
+  "image_config_id_runner": "sha256:e7d0c04967a42feab57d88ae91f13369b90d43eaae9982ee452a5780eb2d99e3",
+  "image_id_production": "sha256:d08b0201e63434b382be4d734ac3a494ca942ade21a5b53607f58654c60b2da0",
+  "note": "four objects, recorded separately: the Release binary is not the image, the image ID is not comparable across daemons, and the tar hash is the only byte-level proof of transfer"
+ },
+ "toolchain": {
+  "go": "1.26.12",
+  "cgo": 1,
+  "goos": "linux",
+  "goarch": "amd64",
+  "trimpath": true
+ },
+ "ci": {
+  "image": [
+   {
+    "id": 49137806328,
+    "conclusion": "success",
+    "event": "workflow_dispatch",
+    "attempt": 1,
+    "url": "https://github.com/slowalker-uhi/kanjia/actions/runs/49137806328"
+   },
+   {
+    "id": 49136917575,
+    "conclusion": "success",
+    "event": "push",
+    "attempt": 1,
+    "url": "https://github.com/slowalker-uhi/kanjia/actions/runs/49136917575"
+   }
+  ],
+  "ci": [
+   {
+    "id": 49136917953,
+    "conclusion": "success",
+    "event": "push",
+    "attempt": 1,
+    "url": "https://github.com/slowalker-uhi/kanjia/actions/runs/49136917953"
+   }
+  ],
+  "release": [
+   {
+    "id": 49136917595,
+    "conclusion": "cancelled",
+    "event": "push",
+    "attempt": 1,
+    "url": "https://github.com/slowalker-uhi/kanjia/actions/runs/49136917595"
+   }
+  ]
+ },
+ "deploy": {
+  "target": "production NAS via the existing authorised path",
+  "artifact": "the cloud-built image tar (identical sha256 to the runner artefact)",
+  "guard_pre": "0 failures, backup kanjia-20261214-010800.db (prefix c99134900efbfe20)",
+  "guard_post": "0 failures; cameras 5, persons 3, faces 15, labels 3, segments 9,591, 3 lenses recording, 0 new ERROR",
+  "started_at": "2026-12-13T17:09:55Z"
+ },
+ "limits": [
+  "six simultaneous live streams are not implemented (4-stream HTTP/1.1 budget)",
+  "detection accuracy is not measured against labelled production truth",
+  "face quality audit not run (no consented controlled samples)",
+  "the release run as a whole concluded \"cancelled\" because the legacy image job was cancelled by hand; the publish job itself succeeded and the image came from the separate image run"
+ ],
+ "compatibility": {
+  "db": "additive only; no migration in this release",
+  "config": "unchanged keys; no new required setting"
+ }
+}
