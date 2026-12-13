@@ -16,8 +16,13 @@ on:
 # overnight and a floating toolchain makes "it passed in CI" unreproducible; when
 # these need to move, they move in their own commit.
 env:
-  GOVULNCHECK_VERSION: v1.10.0
+  GOVULNCHECK_VERSION: v1.11.0
   NODE_VERSION: "22"
+  # The toolchain patch level is part of the verdict: go.mod asks for 1.26, and
+  # govulncheck against 1.26.0 reports 36 standard-library vulnerabilities that
+  # are already fixed in 1.26.1+. Release images build on golang:1.26-bookworm,
+  # which is the same patch line, so CI must not be older than that.
+  GO_VERSION: "1.26.12"
 
 jobs:
   test:
@@ -28,7 +33,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: ${{ env.GO_VERSION }}
           cache: true
 
       # The repository is checked in as UTF-8 and the embedded web assets are
