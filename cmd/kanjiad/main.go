@@ -125,7 +125,8 @@ func run(cfgPath string) int {
 		Log:     log,
 		Logs:    logSink,
 		Started: time.Now(),
-		Live:    rt,
+		Live:     rt,
+		Restarts: rt,
 	})
 
 	// Long-lived responses (MSE live, HLS, transcoded playback) never finish on

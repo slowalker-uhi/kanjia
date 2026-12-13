@@ -110,6 +110,14 @@ export async function render(root) {
   const upText = upSec >= 86400
     ? `${Math.floor(upSec / 86400)} 天 ${Math.floor((upSec % 86400) / 3600)} 小时`
     : `${Math.floor(upSec / 3600)} 小时 ${Math.floor((upSec % 3600) / 60)} 分`;
+  // 计划内重启以前只有一个跳动的重启计数，看起来和崩溃一样。现在进程退出前
+  // 会写下原因，这里如实转述：是计划内就说明原因与停机时长，没有记录就不猜。
+  // （KJ-R20-001）
+  const RESTART_REASON = { "scheduled refresh": "令牌刷新", "backup restore": "恢复备份" };
+  const lr = info.last_restart;
+  const restartText = lr && lr.planned
+    ? `上次重启：计划内（${RESTART_REASON[lr.reason] || lr.reason}），停机约 ${Math.max(0, Math.round(lr.gap_s || 0))} 秒`
+    : "";
 
   const bannerHTML = banners.map(([kind, text, to]) =>
     `<a class="banner ${kind}" href="#${to}">${icon(kind === "err" ? "alert" : "warn")}<span>${esc(text)}</span></a>`).join("");
@@ -219,7 +227,8 @@ export async function render(root) {
             <span class="v">${esc(h.text)}</span></div>`).join("")}
           <div class="hstat"><span class="k">版本</span>
             <span class="pill ok">${esc(verText)}</span>
-            <span class="v">已运行 ${esc(upText)}</span></div>
+            <span class="v">已运行 ${esc(upText)}</span>
+            ${restartText ? `<span class="v dim">${esc(restartText)}</span>` : ""}</div>
         </div>
       </div>
     </details>`;

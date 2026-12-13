@@ -69,6 +69,12 @@ type Runtime struct {
 	tokenRefreshedAt time.Time
 	tokenErr         string
 
+	// lastRestart is the note the previous process left behind: a planned stop
+	// with its reason and time, so this run can explain the gap instead of
+	// looking like a crash. Guarded by mu, like the token fields.
+	lastRestart      restartNote
+	lastRestartKnown bool
+
 	hlsMu sync.Mutex
 	hls   map[string]*hlsSession
 
@@ -202,6 +208,9 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) *Runtime {
 // the operator can see why nothing is recording.
 func (r *Runtime) Start(ctx context.Context) error {
 	r.ctx, r.cancel = context.WithCancel(ctx)
+	// Read the note the previous process left before anything else logs, so a
+	// planned stop can be explained in the same startup window it caused.
+	r.loadRestartNote()
 
 	libPath := filepath.Join(r.cfg.Xiaomi.LibDir, "libmiot_camera_lite.so")
 	cred := r.ensureFresh(ctx, r.loadCredentials(ctx))

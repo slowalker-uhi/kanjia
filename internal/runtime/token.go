@@ -230,6 +230,9 @@ func (r *Runtime) ensureFresh(ctx context.Context, cred credentials) credentials
 // threads outlive a re-handshake and the process dies with SIGSEGV.
 func (r *Runtime) restartSoon(reason string) {
 	r.log.Info("restarting to apply changes", "reason", reason)
+	// Leave a note first: without it the restart counter is the only trace and
+	// nobody can tell a planned stop from a crash (KJ-R20-001).
+	r.writePlannedRestart(reason)
 	go func() {
 		// Long enough for the HTTP response that triggered this to flush.
 		time.Sleep(800 * time.Millisecond)

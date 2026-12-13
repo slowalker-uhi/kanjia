@@ -25,6 +25,17 @@ type Deps struct {
 	Logs    *logs.Sink
 	Started time.Time
 	Live    Live
+	// Restarts answers "was the previous stop planned?" for /api/health. It is
+	// optional so the handler keeps working in tests that only need liveness.
+	Restarts RestartSource
+}
+
+// RestartSource is the runtime's account of the previous stop: the reason it
+// wrote down before leaving, when that was, how long the process was away, and
+// the version that left. `known` is false when the stop was not planned by the
+// application — a crash, an upgrade or a host restart.
+type RestartSource interface {
+	LastRestart() (reason string, at time.Time, gap time.Duration, versionStr string, known bool)
 }
 
 // Server holds the dependencies and the handler methods.

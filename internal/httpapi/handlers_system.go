@@ -13,11 +13,25 @@ import (
 )
 
 // handleHealth is the liveness probe used by the fnOS gateway and by scripts.
+// It also answers the one question a restart counter raises: was the previous
+// stop planned? (KJ-R20-001)
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
+	body := map[string]any{
 		"ok":       true,
 		"uptime_s": int64(time.Since(s.d.Started).Seconds()),
-	})
+	}
+	if s.d.Restarts != nil {
+		if reason, at, gap, ver, known := s.d.Restarts.LastRestart(); known {
+			body["last_restart"] = map[string]any{
+				"planned": true,
+				"reason":  reason,
+				"at":      at.Format(time.RFC3339),
+				"gap_s":   int64(gap.Seconds()),
+				"version": ver,
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 // handleVersion exposes build identity.
@@ -62,6 +76,9 @@ type systemInfo struct {
 	// Recorders answers "is this lens writing right now, and in which mode"
 	// without touching the filesystem.
 	Recorders []recorder.RecorderStats `json:"recorders,omitempty"`
+	// LastRestart explains the previous stop when the application planned it;
+	// absent means unexplained (crash, upgrade or host restart). KJ-R20-001.
+	LastRestart map[string]any `json:"last_restart,omitempty"`
 }
 
 // storeSegment mirrors store.SegmentStats for the dashboard.
@@ -91,6 +108,17 @@ func (s *Server) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 		RTSPAddr:     cfg.RTSP.Addr,
 	}
 	info.Recordings = storageInfo{Path: cfg.Storage.RecordingsDir}
+	if s.d.Restarts != nil {
+		if reason, at, gap, ver, known := s.d.Restarts.LastRestart(); known {
+			info.LastRestart = map[string]any{
+				"planned": true,
+				"reason":  reason,
+				"at":      at.Format(time.RFC3339),
+				"gap_s":   int64(gap.Seconds()),
+				"version": ver,
+			}
+		}
+	}
 	if total, free, err := dirUsage(cfg.Storage.RecordingsDir); err == nil {
 		info.Recordings.TotalByte = total
 		info.Recordings.FreeByte = free
