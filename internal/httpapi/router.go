@@ -45,6 +45,10 @@ type Server struct {
 	// streamMu guards streams, the per-account count of open event streams.
 	streamMu sync.Mutex
 	streams  map[string]int
+
+	// lease is the per-tab viewing intent behind the live streams
+	// (KJ-UI-R23-001). It is the bound the socket cannot give us.
+	lease *liveLease
 }
 
 // New builds the full HTTP handler with routes mounted and middleware applied.
@@ -55,7 +59,8 @@ func New(d Deps) http.Handler {
 	if d.Started.IsZero() {
 		d.Started = time.Now()
 	}
-	s := &Server{d: d, streams: make(map[string]int)}
+	s := &Server{d: d, streams: make(map[string]int), lease: newLiveLease(liveLeaseTTL)}
+	go s.sweepLeases()
 
 	mux := http.NewServeMux()
 
@@ -203,6 +208,11 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/alerts/{id}/ack", s.requireAuth(s.handleAckAlert))
 	mux.HandleFunc("POST /api/notify/test", s.requireAuth(s.handleNotifyTest))
 	mux.HandleFunc("GET /api/live/{lens}", s.requireAuth(s.handleLiveMP4))
+	// The viewing lease: renewed while the tab is on #/live, released when it
+	// leaves (KJ-UI-R23-001). Both verbs answer JSON; the media endpoint takes
+	// the same id as ?lease=.
+	mux.HandleFunc("POST /api/live/lease", s.requireAuth(s.handleLiveLease))
+	mux.HandleFunc("DELETE /api/live/lease", s.requireAuth(s.handleLiveLeaseRelease))
 
 	// sharing: admin CRUD
 	mux.HandleFunc("GET /api/boards", s.requireAuth(s.handleListBoards))

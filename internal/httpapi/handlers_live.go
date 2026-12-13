@@ -88,9 +88,11 @@ func (s *Server) handleLiveMP4(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Live-Lane", "low")
 		}
 	}
-	if err := s.d.Live.LiveMP4(r.Context(), lens,
+	ctx, done := s.leaseContext(r)
+	defer done()
+	if err := s.d.Live.LiveMP4(ctx, lens,
 		&deadlineWriter{w: w, rc: http.NewResponseController(w), d: liveWriteBound},
-		opt); err != nil && r.Context().Err() == nil {
+		opt); err != nil && ctx.Err() == nil {
 		s.d.Log.Debug("live stream ended", "lens", lens, "err", err)
 	}
 }

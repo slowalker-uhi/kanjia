@@ -42,9 +42,10 @@ function ladderIndex(height) {
 export class LivePlayer {
   // codec: "h264" (default, server transcodes to 720p) or "hevc" (passthrough,
   // only useful when the GPU can decode 1440p and the link has headroom).
-  constructor(video, { lens, codec = "h264", preferH264, height = 720, adaptive = false, onState = () => {}, onAdapt = () => {} } = {}) {
+  constructor(video, { lens, codec = "h264", preferH264, height = 720, adaptive = false, lease = "", onState = () => {}, onAdapt = () => {} } = {}) {
     this.video = video;
     this.lens = lens;
+    this.lease = lease;
     this.height = height;
     this.adaptive = adaptive;
     this.autoIdx = ladderIndex(height);
@@ -189,6 +190,10 @@ export class LivePlayer {
     const q = [];
     if (this.codec === "h264") q.push("codec=h264", "height=" + (this.height || 720));
     if (mse) q.push("mse=1");
+    // The lease id lets the server cancel this stream when the tab stops
+    // renewing it — the socket alone cannot tell a frozen page from a quiet one
+    // (KJ-UI-R23-001).
+    if (this.lease) q.push("lease=" + encodeURIComponent(this.lease));
     const base = `/api/live/${encodeURIComponent(this.lens)}`;
     const url = mediaURL(base + (q.length ? "?" + q.join("&") : ""));
     return url;

@@ -12,6 +12,15 @@
 // element, same MediaSource, same connection.
 
 import { LivePlayer } from "./player.js";
+import { api } from "./api.js";
+
+// The lease is the tab's stated intent to keep watching (KJ-UI-R23-001). The
+// server cancels a lease's streams when it has not been renewed for 45 s, so a
+// frozen tab, a killed renderer or a laptop that slept cannot hold four encoders
+// open behind a socket that still accepts bytes. Renewal is one small request
+// every ten seconds for the whole tab, not one per stream: the page only has six
+// connections and the media already uses up to four of them.
+const LEASE_RENEW_MS = 10000;
 
 const keeper = document.createElement("div");
 keeper.id = "streamKeeper";
@@ -30,6 +39,10 @@ class Pool {
     this.entries = new Map();
     this.listeners = new Set();
     this.pill = null;
+    // One lease per tab. It is created lazily on the first stream and released
+    // when the last one stops.
+    this.leaseId = "L" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    this.leaseTimer = 0;
     // A tab that is closed (or navigated away) must not leave four ffmpeg
     // encoders running on the box until the socket times out.
     window.addEventListener("pagehide", () => this.stopAll());
@@ -52,6 +65,30 @@ class Pool {
   }
 
   get size() { return this.entries.size; }
+
+  // startLease begins renewing the tab's viewing lease; renewLease is the tick.
+  // A failed renewal is not fatal: the next one is ten seconds away and the
+  // server's TTL is 45 s, so one lost request cannot kill a healthy wall.
+  startLease() {
+    if (this.leaseTimer) return;
+    const tick = () => {
+      api("/api/live/lease", { method: "POST", body: { id: this.leaseId }, timeout: 8000 })
+        .catch(() => {});
+    };
+    tick();
+    this.leaseTimer = setInterval(tick, LEASE_RENEW_MS);
+  }
+
+  // endLease tells the server to end every stream of this tab now. It is used
+  // when the operator really leaves the wall (route change, stop, logout), not
+  // when the tab merely goes to the background.
+  endLease() {
+    if (this.leaseTimer) { clearInterval(this.leaseTimer); this.leaseTimer = 0; }
+    api("/api/live/lease", { method: "DELETE", body: { id: this.leaseId }, timeout: 8000 })
+      .catch(() => {});
+    // A fresh id for the next visit: an old release must never cancel a new wall.
+    this.leaseId = "L" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
 
   list() { return [...this.entries.values()]; }
 
@@ -93,6 +130,7 @@ class Pool {
       codec: opts.codec || "h264",
       height: opts.height || 720,
       adaptive: !!opts.adaptive,
+      lease: this.leaseId,
       onAdapt: (h) => {
         entry.adapted = h;
         // tiles repaint their badge from entry.player.height, so a rung change
@@ -111,6 +149,7 @@ class Pool {
       },
     });
     this.entries.set(key, entry);
+    this.startLease();
     entry.player.start();
     entry.holders++;
     this.emit();
@@ -184,10 +223,13 @@ class Pool {
     try { e.player.stop(); } catch (_) {}
     try { e.video.removeAttribute("src"); e.video.load(); } catch (_) {}
     e.host.remove();
+    if (this.entries.size === 0) this.endLease();
     this.emit();
   }
 
   stopAll() {
+    // stopOne ends the lease with the last stream, so an empty wall needs no
+    // extra release.
     for (const key of [...this.entries.keys()]) this.stopOne(key);
   }
 
