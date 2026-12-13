@@ -1,0 +1,90 @@
+{
+  "version": "v0.36.25",
+  "date": "2026-12-13",
+  "repository": "https://github.com/slowalker-uhi/kanjia",
+  "release": {
+    "id": 480424440,
+    "url": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.25",
+    "title": "v0.36.25 — 离开实时页 30 秒自动释放，事件不再把两个人合成一次",
+    "published_at": "2026-12-13T13:09:26Z",
+    "draft": false,
+    "prerelease": false
+  },
+  "git": {
+    "tag": "v0.36.25",
+    "tag_object": "fb62f92f297ce275c8535a861cf8441d8a1b6c6e",
+    "tag_type": "annotated",
+    "commit": "5cbdd5938a79896f93a2e2f1b890e8085e6361b6",
+    "commit_short": "5cbdd59",
+    "previous_tag": "v0.36.24",
+    "tagger_identity": "lebond2021 <83096306+lebond2021@users.noreply.github.com>（本地 git 配置，推送账号为 slowalker-uhi）"
+  },
+  "assets": [
+    {
+      "name": "kanjiad-linux-amd64",
+      "bytes": 20970896,
+      "sha256": "32e85cdb20eac7e7425da893d95d6f6cc267852e8ff5dca4fc96798592a2c770",
+      "github_digest": "sha256:32e85cdb20eac7e7425da893d95d6f6cc267852e8ff5dca4fc96798592a2c770",
+      "downloaded_and_rehashed": true
+    },
+    {
+      "name": "kanjiad-linux-amd64.sha256",
+      "bytes": 86,
+      "sha256": "ea9e1a7aea8ec6cb1783e4ee033b87628f53258f8b77da5ce5a8d32867b87fa6",
+      "github_digest": "sha256:ea9e1a7aea8ec6cb1783e4ee033b87628f53258f8b77da5ce5a8d32867b87fa6",
+      "downloaded_and_rehashed": true
+    }
+  ],
+  "identity_objects": {
+    "standalone_binary": {"bytes": 20970896, "sha256": "32e85cdb20eac7e7425da893d95d6f6cc267852e8ff5dca4fc96798592a2c770", "note": "Release 资产，与本地构建产物不同字节（CI 构建环境与时间不同），以 -version 与 vcs 信息对齐"},
+    "in_image_binary": {"path": "/opt/kanjia/kanjiad", "sha256": "e5ced3cae1387b42938b3220dd4e56135cb5da929aa59f20d2db9eec0bf2d841"},
+    "image_tarball": {"bytes": 214139373, "sha256": "e0d21d9af304c2b02172d9ae87c54df328b92df6f5a70c85a516200ed02a7aed", "uncompressed_bytes": 216720896, "uncompressed_sha256": "4d9d4412df68296b86cba6f327b010bb3828989074a0fdfb9dc6f37b38808d22"},
+    "image_ids": {
+      "local_containerd_manifest_class": "6b4bf55aa69a",
+      "production_classic_config_class": "3dcad56d97a9",
+      "note": "两个 ID 类不同（manifest 与 config），同一份镜像；跨守护进程不可直接比较"
+    }
+  },
+  "toolchain": {
+    "go": "1.26.12",
+    "cgo": true,
+    "trimpath": true,
+    "goos": "linux",
+    "goarch": "amd64",
+    "ldflags": "-s -w -X kanjia/internal/version.Version=v0.36.25 -X kanjia/internal/version.Commit=5cbdd59"
+  },
+  "ci": {
+    "ci_run": {"id": 49113481402, "head": "5cbdd59", "conclusion": "success", "jobs": ["test", "docker"]},
+    "release_run": {"id": 49113485339, "head": "5cbdd59", "conclusion": "success", "jobs": ["linux-amd64"]},
+    "integration_run": {"id": 49112364053, "head": "fbaeaf7", "conclusion": "success", "note": "六格 4 播放 / 6 tile，同页 API 1.9–6.8 ms；不代表六路并发"},
+    "frontend_build": "N/A — internal/web/dist 是无构建步骤的原生 ES 模块，只跑静态语法/编码检查"
+  },
+  "gates": {
+    "pre_deploy": {"result": "13 PASS / 0 FAIL", "backup": "kanjia-20261213-211107.db", "backup_prefix": "9d0ce3d2b975ee02"},
+    "post_deploy": {"result": "0 failures", "segments": 9637, "recording_lenses": 3, "new_errors": 0},
+    "go_test": "全仓 go test ./... 在云端 CI 通过（Go 1.26.12）",
+    "race": "本轮改动为前端与 runtime 合并判据；runtime 包在本地 golang:1.26-bookworm 下通过目标测试，未单独跑全仓 -race",
+    "govulncheck": "本轮无依赖变更，沿用上一轮 v1.11.0 / DB 2026-12-10 的结果"
+  },
+  "deploy": {
+    "environment": "生产 NAS",
+    "method": "上传 tar.gz → docker load → 校验 -version 与镜像内二进制哈希 → 写 KANJIA_TAG=v0.36.25 → docker compose up -d --no-build",
+    "switched_at": "2026-12-13T21:11:00+08:00",
+    "container_restarts": 0,
+    "health": 200,
+    "images_after": ["kanjia:v0.36.25", "kanjia:v0.36.24"]
+  },
+  "compatibility": {
+    "database": "无 schema 变更",
+    "config": "无新增必填配置",
+    "api": "无破坏性变更；/api/health 与 /api/system 新增可选 last_restart 字段",
+    "frontend": "旧缓存页面在刷新后生效；自动释放依赖新 streams.js",
+    "rollback": "切回 kanjia:v0.36.24 即可；三个 pre-upgrade 恢复点保留"
+  },
+  "limits": [
+    "六路同时播放未实现，实时页仍是四路预算，其余显示等待资源",
+    "检测与人脸精度未评测（无带标签样本）",
+    "RTSP 纯视频源修复仅在实验室验证，生产无 RTSP 源",
+    "共享转码默认关闭；导出取消与混合音轨未验证"
+  ]
+}
