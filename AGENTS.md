@@ -24,6 +24,14 @@ Kanjia 是一个自托管的 NVR：Go + SQLite + FFmpeg + ONNX，前端是无构
 6. 查看生产日志、运行指标与授权范围内的业务状态。
 7. 创建受限的本地测试容器与测试数据，并在本轮结束后清理自己创建、确认不再需要的资源。
 
+## 二之一、仓库与 CI（Round 21 起）
+
+- **仓库地址**：`https://github.com/slowalker-uhi/kanjia`。`lebond2021/kanjia` 只是迁移来源，历史报告里的旧链接保持原样，不回改。
+- **云优先**：重型构建、全量测试、可移植的媒体实验（合成源、Playwright、ffmpeg、B 层 Recorder、连接池/传输、共享转码、导出）跑 **GitHub-hosted runner**。本机与 NAS 只做本地增量验证、生产巡检与生产截图。
+- **禁止**把开发机或 NAS 注册为 self-hosted runner；也不要用新账号去绕开平台限制。
+- 工作流分层：`ci`（push/PR，快门禁）、`integration`（手动/定时，合成媒体 + 浏览器验收）、`release`（tag 触发，先跑测试再发布）。默认 `permissions: contents: read`，只有 release 的发布作业可写。
+- CI 的产物要能按 **run id** 下载并校验（二进制、镜像 tar、`SHA256SUMS`、`go version -m`）；没有真实运行的 run，不得写“云端全量测试通过”。
+
 ## 三、仍然需要单独确认（不属于长期授权）
 
 - 删除真实录像、人物库、历史事件、人工标注、用户配置；清空数据库。

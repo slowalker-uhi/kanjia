@@ -1,0 +1,106 @@
+name: integration
+
+# Synthetic media only. This workflow never touches a real camera, a Mi account
+# or the production NAS: it starts the local media lab (MediaMTX + ffmpeg
+# publishers), points a throwaway Kanjia container at it, and measures the live
+# wall in a real browser.
+#
+# It is deliberately not on every push: it builds an image, runs two synthetic
+# publishers and drives Chromium, which is minutes rather than seconds. CI stays
+# the fast gate; this is the evidence gate.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  wall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: build lab image
+        run: |
+          docker build \
+            --build-arg VERSION="ci-lab" \
+            --build-arg COMMIT="${GITHUB_SHA::7}" \
+            -t kanjia:lab .
+          docker run --rm kanjia:lab -version
+
+      - name: start media lab
+        run: |
+          python3 scripts/testing/medialab.py up \
+            --streams 2 --image kanjia:lab --port 18780 --size 640x360
+
+      - name: add logical lenses
+        run: |
+          pw="$(python3 -c "import json;print(json.load(open('runs/lab/state.json'))['password'])")"
+          python3 scripts/testing/lab_lenses.py \
+            --base http://127.0.0.1:18780 --password "$pw" \
+            --count 6 --view-only 2 --out lab-lenses.json
+          echo "KANJIA_ADMIN_PASS=$pw" >> "$GITHUB_ENV"
+
+      - name: install playwright
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+
+      # Six tiles over two real synthetic sources. Four is the current honest
+      # ceiling with plain HTTP/1.1 (the page has six connections per origin and
+      # the wall must not take all of them), so the gate expects four playing and
+      # two waiting with an honest state word.
+      - name: wall acceptance (six logical lenses)
+        run: |
+          python3 scripts/testing/wall_accept.py \
+            --base http://127.0.0.1:18780 --expect 4 --layout 6 \
+            --settle 20 --gap 10 --out wall-6.json
+
+      # The same page must still reach its own API. This is the regression the
+      # round exists for: it used to abort after 60 s while the wall ran.
+      - name: same-page API stays reachable
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open('wall-6.json'))
+          bad = [r for r in d['api'] if r['err'] or r['status'] != 200]
+          ms = sorted(r['ms'] for r in d['api'])
+          print('api p50=%.1fms max=%.1fms failures=%d' % (ms[len(ms)//2], ms[-1], len(bad)))
+          assert not bad, bad
+          assert ms[-1] < 5000, ms
+          print('tiles=%d playing=%d' % (d['tiles'], d['playing']))
+          PY
+
+      - name: layout sweep
+        run: |
+          for cap in 1 2 4 9 16; do
+            python3 scripts/testing/wall_accept.py \
+              --base http://127.0.0.1:18780 --expect 1 --layout "$cap" \
+              --settle 8 --gap 5 --api-samples 3 --out "wall-$cap.json" || exit 1
+          done
+
+      - name: upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-wall
+          path: |
+            wall-*.json
+            lab-lenses.json
+          retention-days: 7
+
+      - name: tear down
+        if: always()
+        run: python3 scripts/testing/medialab.py down || true

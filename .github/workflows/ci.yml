@@ -1,5 +1,11 @@
 name: ci
 
+# Read-only by default. Only the release workflow may write, and only on the job
+# that actually publishes; a test job that can push is a test job that can be
+# talked into publishing.
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -16,6 +22,7 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -70,8 +77,34 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
           "$(go env GOPATH)/bin/govulncheck" ./...
 
+      # The candidate binary is built here, stamped with this commit, and kept as
+      # an artifact: the release workflow publishes the same bytes instead of
+      # building a second, never-tested binary. `go version -m` is printed so the
+      # build metadata is in the log as well as in the artifact.
+      - name: candidate binary
+        env:
+          CGO_ENABLED: "1"
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          mkdir -p dist
+          ldflags="-s -w -X kanjia/internal/version.Version=ci-${GITHUB_SHA::7} -X kanjia/internal/version.Commit=${GITHUB_SHA::7}"
+          go build -trimpath -ldflags "${ldflags}" -o dist/kanjiad-linux-amd64 ./cmd/kanjiad
+          cd dist && sha256sum kanjiad-linux-amd64 > kanjiad-linux-amd64.sha256
+          cd .. && go version -m dist/kanjiad-linux-amd64 | tee dist/buildinfo.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kanjiad-linux-amd64
+          path: |
+            dist/kanjiad-linux-amd64
+            dist/kanjiad-linux-amd64.sha256
+            dist/buildinfo.txt
+          retention-days: 7
+
   docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -109,6 +142,26 @@ jobs:
             echo "::error::the image did not become healthy without a camera"
             exit 1
           fi
+
+      # The image is an artifact of the same run, not something a release job
+      # rebuilds later. The config digest and the manifest digest are different
+      # objects on purpose: the first identifies the image config, the second the
+      # multi-arch index, and a report that confuses them is wrong.
+      - name: save image and record its identity
+        run: |
+          docker image inspect kanjia:ci --format '{{.Id}}' | tee image-id.txt
+          docker save kanjia:ci | gzip -9 > kanjia-ci.tar.gz
+          sha256sum kanjia-ci.tar.gz > kanjia-ci.tar.gz.sha256
+          ls -l kanjia-ci.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kanjia-image
+          path: |
+            kanjia-ci.tar.gz
+            kanjia-ci.tar.gz.sha256
+            image-id.txt
+          retention-days: 7
 
       - name: stop
         if: always()

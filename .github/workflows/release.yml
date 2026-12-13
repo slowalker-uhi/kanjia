@@ -10,6 +10,7 @@ permissions:
 jobs:
   linux-amd64:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,6 +20,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+
+      # A tag is not evidence. The release job runs the test suite itself before
+      # it publishes, so a tag pushed to a commit that does not build cannot ship
+      # an asset. It re-runs rather than downloading the CI artifact because a
+      # tag push is a different workflow run with no link to the earlier one;
+      # the report says so instead of pretending the bytes are the same object.
+      - name: test before publishing
+        run: CGO_ENABLED=1 go test -count=1 ./...
 
       - name: build
         env:
