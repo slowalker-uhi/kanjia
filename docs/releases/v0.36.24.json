@@ -1,0 +1,58 @@
+{
+ "version": "v0.36.24",
+ "repository": "slowalker-uhi/kanjia",
+ "tag_object": "d518a09c4a99385e63d532e361a02196b1284d57",
+ "tag_object_type": "tag",
+ "commit": "a18a71daa1f79ae9fb660fcc1431ccb53284b1fb",
+ "release": {
+  "id": 480325368,
+  "name": "v0.36.24 — 停机时长说一次，不会越看越长",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-13T11:06:03Z",
+  "url": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.24"
+ },
+ "assets": [
+  {
+   "name": "kanjiad-linux-amd64",
+   "bytes": 20962704,
+   "digest": "sha256:a97f54f5f9d4b2cc0bdd74a7a8a609f4f702c2756a504b6301bb4bbcefa868a9",
+   "download_url": "https://github.com/slowalker-uhi/kanjia/releases/download/v0.36.24/kanjiad-linux-amd64"
+  },
+  {
+   "name": "kanjiad-linux-amd64.sha256",
+   "bytes": 86,
+   "digest": "sha256:a4f56522661224b7a30c1018e3335d5dbc71b0dd7fa83d9e0795cff7b4366e62",
+   "download_url": "https://github.com/slowalker-uhi/kanjia/releases/download/v0.36.24/kanjiad-linux-amd64.sha256"
+  }
+ ],
+ "identity_objects": {
+  "standalone_binary_sha256": "a97f54f5f9d4b2cc0bdd74a7a8a609f4f702c2756a504b6301bb4bbcefa868a9",
+  "in_image_binary_sha256": "8105c41f891b34903efaab4b853efcc124d50bfadb54b9964850fda7588b4474",
+  "image_config_id": "sha256:60bebfc537f93a3e85c9b8defb057632c6fead992ae129c171e5c8a7805a7fd9",
+  "image_tarball": {
+   "bytes": 214137402,
+   "sha256": "f3679be82882774c7b48a184c79a8ff1ef53245609292caffd28c28c91009070",
+   "raw_bytes": 216718848,
+   "raw_sha256_prefix": "4b5824c5"
+  },
+  "note": "the standalone binary, the in-image binary, the image config and the tarball are four distinct objects; the image was built locally and is not published as a Release asset, so the tarball is only reproducible from this checkout"
+ },
+ "ci": {
+  "release_run": "49101777003",
+  "ci_run": "49101730868",
+  "runner": "GitHub-hosted ubuntu-latest (x64)",
+  "note": "the release workflow rebuilds from the tag; it does not reuse the ci artifact"
+ },
+ "deploy": {
+  "switch": "20261213-1909xx",
+  "pre_guard": "13 PASS / 0 failures",
+  "post_guard": "0 failures",
+  "backup": "kanjia-20261213-190751.db"
+ },
+ "compatibility": {
+  "db_migrations": "additive only",
+  "config_keys_added": [],
+  "rollback": "previous image tag kept on the host"
+ }
+}
