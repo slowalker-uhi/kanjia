@@ -841,12 +841,15 @@ const track = m.body.querySelector("#ptzTrack");
     if (carousel) { carousel.stop(); carousel = null; }
     if (rtcPC) { try { rtcPC.close(); } catch (_) {} rtcPC = null; }
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    // Leaving the route no longer keeps the wall alive for ever: the streams
-    // stay for at most LIVE_GRACE_MS so a quick look at another page does not
-    // reconnect, and then they are stopped (KJ-UI-R22-001). The server bounds a
-    // frozen client separately with its own write deadline.
+    // Two different ways of leaving, two different answers (KJ-UI-R22-001,
+    // KJ-UI-R23-001). A tab that is merely hidden has no other page waiting for
+    // the connections, so the streams are parked for LIVE_GRACE_MS and a quick
+    // return reuses them. A route change inside the app is different: the page
+    // the operator asked for needs the connection budget now, so the streams are
+    // stopped at once instead of starving that page for four seconds.
     releaseAll();
-    pool.park(LIVE_GRACE_MS);
+    if (document.hidden) pool.park(LIVE_GRACE_MS);
+    else pool.stopAll();
   };
 }
 
