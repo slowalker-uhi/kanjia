@@ -1,0 +1,52 @@
+{
+  "round": 23,
+  "generated_at": "2026-12-13T22:50:00+08:00",
+  "source": "runs/r23/event-attribution.json + production /api/ai/status and /api/settings (read-only)",
+  "issue_ids": ["KJ-AI-R23-001", "KJ-R22-002"],
+  "lab_environment": {
+    "note": "The synthetic lab has no ONNX weights (/data/models empty, ai.enabled=false), so no detection or face accuracy can be measured there. Only the attribution state machine is exercised, on synthetic sightings."
+  },
+  "attribution": {
+    "test": "internal/runtime/ai_attribution_eval_test.go",
+    "scenarios": 12,
+    "old_rule_wrong": 3,
+    "new_rule_wrong": 0,
+    "failures_of_old_rule": [
+      {"scenario": "busy doorway: three separate visits", "want": 3, "old": 1},
+      {"scenario": "one leaves, a stranger arrives five seconds later", "want": 2, "old": 1},
+      {"scenario": "two people eight seconds apart", "want": 2, "old": 1}
+    ],
+    "gap_ms": 20000,
+    "meaning": "event count per synthetic sighting sequence; not a detection accuracy measurement"
+  },
+  "production_detection_readonly": {
+    "measured_at": "2026-12-13T21:40:00+08:00",
+    "version": "v0.36.25 (5cbdd59)",
+    "lenses": [
+      {"lens": "REDACTED-A", "frames": 9890, "events": 69, "latency_ms_sample": 43},
+      {"lens": "REDACTED-B", "frames": 10504, "events": 1, "latency_ms_sample": 45},
+      {"lens": "REDACTED-C", "frames": 10509, "events": 0, "latency_ms_sample": 45}
+    ],
+    "effective_fps": [1.0, 1.5, 1.5],
+    "config": {
+      "ai_fps": 2, "ai_threads": 2, "ai_provider": "cpu", "ai_min_score": 0.45,
+      "ai_event_gap_sec": 20, "ai_class_min_score": {"person": 0.45, "pet": 0.35, "vehicle": 0.5},
+      "motion_threshold": 0.008, "motion_interval_ms": 500, "motion_cooldown_sec": 60,
+      "motion_confirm_frames": 2,
+      "face_min_score": 0.6, "face_match_threshold": 0.42, "face_match_margin": 0.06,
+      "face_min_face_px": 40, "face_cooldown_sec": 10, "face_keep_unknown": true
+    },
+    "why_this_is_not_accuracy": "Frame and event counters describe volume, not correctness: no labelled truth exists for these scenes, and the latency numbers are single samples under unrelated load."
+  },
+  "not_run": [
+    "detection precision/recall on a labelled set (needs consented, local, non-identity samples)",
+    "false alarms per hour and detection latency distribution",
+    "face recognition accuracy, unknown rate, per-stratum quality (day/IR, frontal/profile, face pixels)",
+    "9/16 real concurrency and six simultaneous streams"
+  ],
+  "next_round_plan": [
+    "8-12 short synthetic or consented scenes: empty with shadows/light/IR, single enter/leave, still-then-move, distant small target, two people within 20 s, two in frame with occlusion, occlusion recovery, re-entry, line/dwell/exclusion zones, multi-lens, recording-off-with-detection-on",
+    "run the same set on the released baseline and the candidate, count event-level TP/FP/FN, false alarms per hour, duplicate and split events, track fragments",
+    "report denominators and N/A where a scene produced no events"
+  ]
+}

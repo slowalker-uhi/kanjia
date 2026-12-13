@@ -1,0 +1,60 @@
+{
+  "version": "v0.36.26",
+  "title": "v0.36.26 — 离开实时页就释放，冻结的标签页也留不住流",
+  "repository": "https://github.com/slowalker-uhi/kanjia",
+  "tag": {
+    "name": "v0.36.26",
+    "object": "7762927f660a9f71ed7c624e3fb3bba691d44f5e",
+    "type": "annotated",
+    "commit": "03e402b8df9a210777111987abd42d4e9a125a62"
+  },
+  "release": {
+    "id": 480510300,
+    "url": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.26",
+    "published_at": "2026-12-13T14:47:34Z",
+    "workflow_run": 49123519404
+  },
+  "assets": [
+    {"name": "kanjiad-linux-amd64", "bytes": 20991440, "sha256": "1ee577240682ad5ba559240f224dad396130ea67555b32d1649bc963231dd8f2", "github_digest": "sha256:1ee577240682ad5ba559240f224dad396130ea67555b32d1649bc963231dd8f2"},
+    {"name": "kanjiad-linux-amd64.sha256", "bytes": 86, "sha256": "82d05a1d4948f147193ca6a04e60c6c3d5519a8ecb014ca51b4161110ee120a6", "github_digest": "sha256:82d05a1d4948f147193ca6a04e60c6c3d5519a8ecb014ca51b4161110ee120a6"}
+  ],
+  "identity": {
+    "note": "Four distinct objects. They are not interchangeable and are not expected to be equal.",
+    "standalone_binary_sha256": "1ee577240682ad5ba559240f224dad396130ea67555b32d1649bc963231dd8f2",
+    "in_image_binary_sha256": "8916b94ea7e192c7fbe8270c3c0fe197984177d18b7767f75431282aa2e05cb9",
+    "image_config_digest_local": "sha256:609a4b7c0197c361d19272f14de94b4054fac1602c1712d10d8e8fc4a86530bd",
+    "image_container_id_production": "sha256:3fbf0e00338bd8824b99c3d0a1df117d8226ebec73e293cfb9653b0bd0a657f1",
+    "image_tar_gz": {"bytes": 214145880, "sha256": "0899b361f96c97ee8ec0fb1119daf572483dacad7ee499c65b14ec243395939b"},
+    "image_tar_raw": {"bytes": 216726528, "sha256": "d352ab4c86108f9e8800da0634865624a664775eb38fc9c372cab97deca39b0a"},
+    "why_two_binaries_differ": "The standalone binary carries build VCS metadata (vcs.revision/time); the Dockerfile builds inside an image without .git, so that block is absent. Same source, flags and toolchain."
+  },
+  "cloud_build": {
+    "image_artifact": null,
+    "status": "BLOCKED",
+    "issue": "KJ-R23-001",
+    "evidence": "release run 49123519404 image-amd64 cancelled at 15:14:45Z after 28 minutes in the save step; image run 49126551355 cancelled at 15:30:12Z after 14.5 minutes. Build and smoke-test steps succeeded in both."
+  },
+  "ci": {
+    "ci_run": {"id": 49123515287, "conclusion": "success", "head": "03e402b"},
+    "integration_run": {"id": 49123622041, "conclusion": "success", "head": "03e402b", "artifacts": ["integration-wall"]},
+    "release_run": {"id": 49123519404, "conclusion": "cancelled", "jobs": {"linux-amd64": "success", "image-amd64": "cancelled"}}
+  },
+  "gates": {
+    "local": ["go build ./...", "go vet ./...", "go test ./internal/httpapi ./internal/runtime", "check_js_syntax.py 20 files 0 problems", "check_encoding.py 0 problems"],
+    "cloud": ["ci test job", "integration wall + layout sweep"],
+    "not_run": ["axe", "face/detection accuracy", "six simultaneous streams", "rollback image isolated start"]
+  },
+  "deploy": {
+    "at": "2026-12-13T23:32:06+08:00",
+    "container_started": "2026-12-13T15:32:06.227838712Z",
+    "guard_pre": {"failures": 0, "backup": "kanjia-20261213-231703.db", "backup_prefix": "048dfbaad18e2e27"},
+    "guard_post": {"failures": 0, "segments": 9616, "recording_lenses": 3, "last_segment_min_ago": 0.3, "new_errors": 0},
+    "image_deployed": "locally built from 03e402b with the repository Dockerfile; cloud artifact unavailable"
+  },
+  "compatibility": {
+    "database_migration": false,
+    "config_change": false,
+    "old_clients": "A client without ?lease= behaves as before (bounded only by the 15 s write deadline).",
+    "rollback": "KANJIA_TAG=v0.36.25 with kanjia:v0.36.25 present; not yet verified by an isolated start."
+  }
+}

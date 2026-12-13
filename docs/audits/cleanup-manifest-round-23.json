@@ -1,0 +1,63 @@
+{
+  "round": 23,
+  "measured_at": "2026-12-13T23:45:00+08:00",
+  "yardstick": "du -sb over the project-owned directories; docker images/pull-free objects; df for the filesystem. Logical bytes are not physical space.",
+  "host": {
+    "role": "development workstation (builds, screenshots, lab)",
+    "phases": [
+      {"phase": "START", "runs_bytes": 762238538, "note": "Round 22 close"},
+      {"phase": "PRE_CLEANUP", "runs_bytes": 3298330021, "note": "after Round 23 captures, LAB image, image tar and release binary"},
+      {"phase": "AFTER_CLEANUP", "runs_bytes": 815560334}
+    ],
+    "deleted": [
+      {"path": "runs/r23/ui-production-before", "kind": "dir"},
+      {"path": "runs/r23/ui-production-after", "kind": "dir"},
+      {"path": "runs/r23/lab-23", "kind": "dir"},
+      {"path": "runs/r23/assets", "kind": "dir"},
+      {"path": "runs/r22/assets/v0.36.26.tar.gz", "kind": "file"},
+      {"path": "runs/lab", "kind": "dir"},
+      {"path": "runs/r23/*.json (run dumps)", "kind": "files"},
+      {"path": "docker image kanjia:r23", "kind": "image"},
+      {"path": "containers kj-nvr/kj-pub1/kj-pub2/kj-rtsp + network kj-lab", "kind": "docker"}
+    ],
+    "itemised_bytes": 2482969209,
+    "measured_delta_bytes": 2482769687,
+    "difference_bytes": 199522,
+    "difference_reason": "files written during the cleanup window (cleanup-host.json, rebuilt index) — the itemised sum is larger than the measured delta by exactly that amount",
+    "kept": {
+      "images": ["kanjia:v0.36.26", "kanjia:v0.36.25"],
+      "zip": "runs/r23/KANJIA-UI-ROUND-23-v0.36.26.zip",
+      "evidence": ["runs/r23/lease-evidence.json", "runs/r23/event-attribution.json", "runs/r23/integration/", "runs/r23/lab-23/lab-meta.json (kept with the zip)"]
+    },
+    "verification": {"zip_testzip": "ok", "zip_members": 163, "zip_rows": 160, "disk_free_gb": 371.89}
+  },
+  "production": {
+    "role": "NAS running the service (authorised path only)",
+    "phases": [
+      {"phase": "START", "images": ["v0.36.25", "v0.36.24"], "backups": 3, "df": "179 G used / 750 G free"},
+      {"phase": "PRE_CLEANUP", "images": ["v0.36.26", "v0.36.25", "v0.36.24"], "backups": 3, "df": "178 G used / 752 G free"},
+      {"phase": "AFTER_CLEANUP", "images": ["v0.36.26", "v0.36.25"], "backups": 3, "df": "178 G used / 752 G free"}
+    ],
+    "deleted": [
+      {"path": "docker image kanjia:v0.36.24", "bytes_layers": "4 layers"},
+      {"path": "/tmp/v03626.tar.gz", "kind": "uploaded tarball"},
+      {"path": "/tmp/deploy26.sh, /tmp/ps23.sh, /tmp/rotate_backups.py, /tmp/deploy25.sh", "kind": "uploaded scripts"}
+    ],
+    "retained_backups": [
+      {"name": "kanjia-20261213-003442.db", "bytes": 12414976, "purpose": "pre-upgrade"},
+      {"name": "kanjia-20261213-211107.db", "bytes": 12877824, "purpose": "pre-upgrade"},
+      {"name": "kanjia-20261213-231703.db", "bytes": 12963840, "purpose": "pre-upgrade"}
+    ],
+    "rotation": {"tool": "scripts/tools/rotate_backups.py", "keep": 2, "min_valid": 2, "result": "3 kept — every one is purpose-protected; nothing was deleted to reach the count"},
+    "protection_set": {"running_image": "sha256:3fbf0e00338bd8824b99c3d0a1df117d8226ebec73e293cfb9653b0bd0a657f1", "previous_image": "kanjia:v0.36.25"},
+    "logical_vs_physical": "Deleting an image tag and a backup is a logical deletion; df did not fall because recordings keep growing and layers are shared. No physical release is claimed.",
+    "recording_growth": null,
+    "business_after": {"version": "kanjia v0.36.26 (03e402b)", "status": "running", "restarts": 0, "lenses_recording": 3, "last_segment_min_ago": 0.3, "health": 200}
+  },
+  "cloud": {
+    "artifacts": ["integration-wall (run 49123622041, 7 files)", "kanjiad-linux-amd64 + .sha256 (release v0.36.26)"],
+    "pruned": [],
+    "note": "No cloud artifact was deleted this round; the image artifact was never produced (KJ-R23-001)."
+  },
+  "errors": []
+}
