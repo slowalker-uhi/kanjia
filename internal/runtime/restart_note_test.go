@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"encoding/json"
 	"io"
 	"log/slog"
 	"os"
@@ -72,6 +73,37 @@ func TestCorruptNoteIsNotAPlannedStop(t *testing.T) {
 	r.loadRestartNote()
 	if _, _, _, _, known := r.LastRestart(); known {
 		t.Fatal("a corrupt note must not be reported as a planned restart")
+	}
+}
+
+// The gap is how long the process was away, measured once at startup. Asking
+// again later must not turn it into "how long ago the restart happened" — that
+// number grows forever and is what the lab first showed (KJ-R21-002).
+func TestRestartGapDoesNotGrowWhileRunning(t *testing.T) {
+	dir := t.TempDir()
+	note := restartNote{Reason: "scheduled refresh", AtMS: time.Now().Add(-4 * time.Second).UnixMilli()}
+	b, err := json.Marshal(note)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(restartNotePath(dir), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	r := noteRuntime(dir)
+	r.loadRestartNote()
+	_, _, first, _, known := r.LastRestart()
+	if !known {
+		t.Fatal("the note was not loaded")
+	}
+	if first < 3*time.Second || first > 10*time.Second {
+		t.Fatalf("gap = %v, want about four seconds", first)
+	}
+
+	time.Sleep(1200 * time.Millisecond)
+	_, _, later, _, _ := r.LastRestart()
+	if later != first {
+		t.Fatalf("gap grew from %v to %v; it must be measured once", first, later)
 	}
 }
 

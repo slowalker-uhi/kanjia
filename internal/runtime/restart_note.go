@@ -86,12 +86,19 @@ func (r *Runtime) loadRestartNote() {
 	if note.AtMS <= 0 || note.Reason == "" {
 		return
 	}
+	// The gap is measured once, here, and stored. Recomputing it on every API
+	// call would make the reported downtime grow forever while the process keeps
+	// running — the number is "how long we were away", not "how long ago".
+	gap := time.Since(time.UnixMilli(note.AtMS))
+	if gap < 0 {
+		gap = 0
+	}
 	r.mu.Lock()
 	r.lastRestart = note
+	r.lastRestartGap = gap
 	r.lastRestartKnown = true
 	r.mu.Unlock()
 
-	gap := time.Since(time.UnixMilli(note.AtMS))
 	r.log.Info("previous stop was planned",
 		"reason", note.Reason,
 		"at", time.UnixMilli(note.AtMS).Format(time.RFC3339),
@@ -105,11 +112,11 @@ func (r *Runtime) loadRestartNote() {
 // was not planned by this code path — a crash, an upgrade or a host restart.
 func (r *Runtime) LastRestart() (reason string, at time.Time, gap time.Duration, versionStr string, known bool) {
 	r.mu.Lock()
-	note, ok := r.lastRestart, r.lastRestartKnown
+	note, ok, gap := r.lastRestart, r.lastRestartKnown, r.lastRestartGap
 	r.mu.Unlock()
 	if !ok {
 		return "", time.Time{}, 0, "", false
 	}
 	at = time.UnixMilli(note.AtMS)
-	return note.Reason, at, time.Since(at), note.Version, true
+	return note.Reason, at, gap, note.Version, true
 }

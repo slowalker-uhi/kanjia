@@ -73,6 +73,7 @@ type Runtime struct {
 	// with its reason and time, so this run can explain the gap instead of
 	// looking like a crash. Guarded by mu, like the token fields.
 	lastRestart      restartNote
+	lastRestartGap   time.Duration
 	lastRestartKnown bool
 
 	hlsMu sync.Mutex
