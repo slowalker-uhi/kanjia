@@ -1,0 +1,66 @@
+name: image
+
+# Build the container image for an existing tag in the cloud and upload it as an
+# artifact of this run. Production deploys exactly this artifact (verified by the
+# run id and the sha256 next to it) instead of rebuilding locally, so the bytes
+# on the box are the bytes CI built. The release workflow has the same job for a
+# tag push; this one exists for a re-run or a repair when that job cannot finish.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build, e.g. v0.36.26"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  image-amd64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: build image
+        run: |
+          version="${{ inputs.tag }}"
+          commit="$(git rev-parse --short HEAD)"
+          docker build -f docker/Dockerfile \
+            --build-arg VERSION="${version}" --build-arg COMMIT="${commit}" \
+            -t "kanjia:${version}" .
+
+      - name: smoke test the image
+        run: |
+          version="${{ inputs.tag }}"
+          docker run --rm "kanjia:${version}" -version | tee image-version.txt
+          grep -q "${version}" image-version.txt
+
+      - name: save image and record its identity
+        run: |
+          version="${{ inputs.tag }}"
+          docker image inspect "kanjia:${version}" --format '{{.Id}}' > image-id.txt
+          docker run --rm "kanjia:${version}" sha256sum /opt/kanjia/kanjiad > image-binary.sha256
+          # Stream the save through gzip in one pipe: writing a 216 MB tar and
+          # compressing it afterwards doubles the disk traffic and, with the
+          # containerd snapshotter on the runner, made the step take longer than
+          # the build itself (run 49123519404 was cancelled in that step).
+          docker save "kanjia:${version}" | gzip -1 > image.tar.gz
+          sha256sum image.tar.gz > image.tar.gz.sha256
+          ls -l image.tar.gz
+          cat image-id.txt image-binary.sha256 image.tar.gz.sha256
+
+      - name: upload image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kanjia-image-${{ inputs.tag }}
+          path: |
+            image.tar.gz
+            image.tar.gz.sha256
+            image-id.txt
+            image-binary.sha256
+            image-version.txt
+          retention-days: 7
