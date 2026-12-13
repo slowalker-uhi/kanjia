@@ -3,6 +3,8 @@ package runtime
 import (
 	"testing"
 	"time"
+
+	"kanjia/internal/ai"
 )
 
 // TestShouldMergeAI pins the two rules that made "person/pet events" look far
@@ -35,5 +37,75 @@ func TestShouldMergeAI(t *testing.T) {
 	}
 	if aiEventMaxSpan < 30*time.Second {
 		t.Fatalf("merge window %v is too short to be useful", aiEventMaxSpan)
+	}
+}
+
+// TestSameSightingNeedsAnObjectInCommon pins the identity half of the merge
+// rule. Time and kind alone cannot tell "the same person is still here" from
+// "someone else walked in 8 s later"; without this, the second person was folded
+// into the first person's event (KJ-R22-002).
+func TestSameSightingNeedsAnObjectInCommon(t *testing.T) {
+	cases := []struct {
+		name string
+		open idSet
+		cur  idSet
+		want bool
+	}{
+		{"the same object", idSet{7: true}, idSet{7: true}, true},
+		{"one of several objects", idSet{7: true, 8: true}, idSet{9: true, 8: true}, true},
+		{"a different object", idSet{7: true}, idSet{9: true}, false},
+		{"nothing known about the open row", nil, idSet{9: true}, true},
+		{"no identity in this frame", idSet{7: true}, nil, true},
+		{"neither side has identity", nil, nil, true},
+	}
+	for _, c := range cases {
+		if got := sameSighting(c.open, c.cur); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+	if got := trackIDs(nil); got != nil {
+		t.Errorf("no detections must produce no ids, got %v", got)
+	}
+	ids := trackIDs([]ai.Detection{{TrackID: 3}, {TrackID: 0}, {TrackID: 3}, {TrackID: 4}})
+	if len(ids) != 2 || !ids[3] || !ids[4] {
+		t.Errorf("trackIDs = %v, want {3,4}", ids)
+	}
+}
+
+// TestOpenRowIsExtendedOnlyByItsOwnObjects drives the real state machine the AI
+// loop uses: an open row keeps its identity set, a stranger starts a new row,
+// and a newcomer joining a known object is part of the same sighting.
+func TestOpenRowIsExtendedOnlyByItsOwnObjects(t *testing.T) {
+	const gap = 20_000
+	now := int64(1_800_000_000_000)
+	a := &lensAI{}
+
+	if a.extendOpen(now, "person", idSet{1: true}, gap) {
+		t.Fatal("no open row must never be extended")
+	}
+	a.eventID.Store(42)
+	a.lastFire.Store(now - 1_000)
+	a.eventStart.Store(now - 5_000)
+	a.eventKind.Store("person")
+	a.eventTracks.Store(idSet{1: true})
+
+	if !a.extendOpen(now, "person", idSet{1: true}, gap) {
+		t.Error("the same person must keep the row open")
+	}
+	if a.extendOpen(now, "person", idSet{2: true}, gap) {
+		t.Error("a different person must start its own row")
+	}
+	if !a.extendOpen(now, "person", idSet{1: true, 2: true}, gap) {
+		t.Error("a newcomer beside the known object is the same sighting")
+	}
+	if a.extendOpen(now, "pet", idSet{1: true}, gap) {
+		t.Error("a different kind must start its own row")
+	}
+	a.eventTracks.Store(idSet{1: true, 2: true})
+	if !a.extendOpen(now, "person", idSet{2: true}, gap) {
+		t.Error("an object that joined the row must keep it open")
+	}
+	if a.extendOpen(now+gap, "person", idSet{1: true}, gap) {
+		t.Error("a gap longer than the merge window must start a new row")
 	}
 }

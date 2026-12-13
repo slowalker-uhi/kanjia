@@ -166,6 +166,12 @@ type lensAI struct {
 	// into an event of the same kind and never for longer than aiEventMaxSpan.
 	eventStart atomic.Int64
 	eventKind  atomic.Value
+	// eventTracks holds the tracker ids the open row stands for. Time alone
+	// cannot tell "the same person is still here" from "someone else walked in
+	// 8 s later", and the second case used to be swallowed by the open row
+	// (KJ-R22-002). The ids are per-lens and die with the row; they are never
+	// written to the database and never identify a real person.
+	eventTracks atomic.Value
 	// lastFaceMS throttles the extra recognition pass on a merged event: a person
 	// standing in frame keeps extending the row, and without it the name would
 	// only ever come from the first frame - if that frame happened to catch him
@@ -205,6 +211,75 @@ func shouldMergeAI(now, lastFire, eventStart int64, openKind, kind string, gap i
 		return false
 	}
 	return now-eventStart < aiEventMaxSpan.Milliseconds()
+}
+
+// idSet is a set of tracker ids. It exists so the merge rule can be written as a
+// pure function and tested without a runtime, a store or a camera.
+type idSet map[int64]bool
+
+// trackIDs collects the identities present in this frame. A detection without a
+// track (TrackID 0) contributes nothing, which is what makes the identity rule
+// fall back to the old time-based behaviour instead of splitting every event.
+func trackIDs(dets []ai.Detection) idSet {
+	var s idSet
+	for _, d := range dets {
+		if d.TrackID == 0 {
+			continue
+		}
+		if s == nil {
+			s = make(idSet, len(dets))
+		}
+		s[d.TrackID] = true
+	}
+	return s
+}
+
+// sameSighting reports whether this frame still contains an object the open row
+// already knows. When either side has no identity the answer is "cannot tell"
+// and merging stays allowed, so a lens whose tracker dropped a track keeps the
+// pre-existing behaviour rather than emitting a new row every frame.
+func sameSighting(open, cur idSet) bool {
+	if len(open) == 0 || len(cur) == 0 {
+		return true
+	}
+	for id := range cur {
+		if open[id] {
+			return true
+		}
+	}
+	return false
+}
+
+// with returns the union of two id sets, never sharing the underlying map: the
+// open row's set is replaced wholesale by the caller.
+func (s idSet) with(other idSet) idSet {
+	if len(other) == 0 {
+		return s
+	}
+	out := make(idSet, len(s)+len(other))
+	for id := range s {
+		out[id] = true
+	}
+	for id := range other {
+		out[id] = true
+	}
+	return out
+}
+
+// extendOpen is the whole merge decision for one frame: time, kind and identity.
+// It is a method on lensAI so a test can drive the real state machine without a
+// database.
+func (a *lensAI) extendOpen(now int64, kind string, cur idSet, gap int64) bool {
+	openID := a.eventID.Load()
+	if openID == 0 {
+		return false
+	}
+	openKind, _ := a.eventKind.Load().(string)
+	if !shouldMergeAI(now, a.lastFire.Load(), a.eventStart.Load(), openKind, kind, gap) {
+		return false
+	}
+	openTracks, _ := a.eventTracks.Load().(idSet)
+	return sameSighting(openTracks, cur)
 }
 
 // aiFrame is the newest frame plus the motion cells that moved with it, so the
@@ -614,8 +689,11 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	if gap <= 0 {
 		gap = 20_000
 	}
-	openKind, _ := a.eventKind.Load().(string)
-	if openID := a.eventID.Load(); openID != 0 && shouldMergeAI(now, a.lastFire.Load(), a.eventStart.Load(), openKind, kind, gap) {
+	cur := trackIDs(dets)
+	if a.extendOpen(now, kind, cur, gap) {
+		openID := a.eventID.Load()
+		openTracks, _ := a.eventTracks.Load().(idSet)
+		a.eventTracks.Store(openTracks.with(cur))
 		a.lastFire.Store(now)
 		if err := r.st.ExtendEvent(ctx, openID, now+8000); err != nil {
 			r.log.Warn("ai: event extend failed", "lens", a.lens, "err", err)
@@ -650,7 +728,8 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	a.lastFire.Store(now)
 	a.eventStart.Store(now)
 	a.eventKind.Store(kind)
-	r.log.Info("ai event", "lens", a.lens, "id", id, "kind", kind, "objects", len(dets), "score", score)
+	a.eventTracks.Store(cur)
+	r.log.Info("ai event", "lens", a.lens, "id", id, "kind", kind, "objects", len(dets), "tracks", len(cur), "score", score)
 	r.publishEvent(ev)
 	r.notifyEvent(ev)
 	go r.cutClip(id, a.lens, now-1500, now+8000)
