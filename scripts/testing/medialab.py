@@ -211,14 +211,28 @@ def set_password(port, token, old, new):
 
 
 def patch_config(data_dir):
-    """Make segments short and the free-space floor low so a lab run can finish."""
+    """Make segments short and the free-space floor low so a lab run can finish.
+
+    The container owns config.yaml and writes it as its own user. On a CI runner
+    the checkout belongs to a different uid, so opening it from the host raises
+    PermissionError (KJ-R22-001); the same three edits then run inside the
+    container, which keeps the file readable for the process that needs it.
+    """
+    pairs = (("segment_sec", "60"), ("min_free_gb", "1"), ("retain_days", "1"))
     path = os.path.join(data_dir, "config.yaml")
-    with open(path, "r", encoding="utf-8") as f:
-        text = f.read()
-    for key, value in (("segment_sec", "60"), ("min_free_gb", "1"), ("retain_days", "1")):
-        text = re.sub(r"(?m)^(\s*)%s:.*$" % key, r"\g<1>%s: %s" % (key, value), text)
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(text)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            text = f.read()
+        for key, value in pairs:
+            text = re.sub(r"(?m)^(\s*)%s:.*$" % key, r"\g<1>%s: %s" % (key, value), text)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return
+    except PermissionError:
+        pass
+    expr = ";".join(
+        r"s/^([[:space:]]*)%s:.*$/\1%s: %s/" % (k, k, v) for k, v in pairs)
+    docker("exec", NVR, "sed", "-i", "-E", expr, "/data/config.yaml")
 
 
 def cmd_up(a):
