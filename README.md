@@ -83,7 +83,7 @@
 ```yaml
 services:
   kanjia:
-    image: kanjia:v0.36.26
+    image: kanjia:v0.36.27
     ports: ["8600:8600"]
     volumes: ["/path/to/kanjia:/data"]
     restart: unless-stopped
