@@ -364,6 +364,13 @@ func (r *Runtime) frameAt(ctx context.Context, path string, offset float64) ([]b
 		"-ss", fmt.Sprintf("%.2f", math.Max(0, offset)),
 		"-i", path,
 		"-frames:v", "1",
+		// The MJPEG encoder refuses non-full-range YUV unless strict compliance is
+		// relaxed, and ffmpeg 6+ makes that a hard error ("Non full-range YUV is
+		// non-standard"). Relaxing it keeps the decoder's pixel values untouched;
+		// converting to yuvj420p would rescale the luma range and quietly change
+		// what the recogniser sees. Found by the first real GitHub-hosted CI run,
+		// whose ffmpeg is newer than the one on the development host.
+		"-strict", "unofficial",
 		"-f", "image2pipe", "-vcodec", "mjpeg", "-",
 	)
 	var stderr bytes.Buffer

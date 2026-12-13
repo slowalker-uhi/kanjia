@@ -104,6 +104,16 @@ func classifyScanFailure(err error, env scanEnv) scanFailure {
 		strings.Contains(msg, "operation not permitted") {
 		return scanFailure{Reason: store.ReasonPermission, Blocked: true, Err: err}
 	}
+	// 4. A file that is gone is not a damaged file. ffmpeg 6 and later answer a
+	// missing input with "Error opening input: No such file or directory", and
+	// the generic "error opening input" pattern below would have called that
+	// corruption — permanently abandoning a recording that a retention sweep or a
+	// rotation is halfway through deleting. The cause is checked first, and the
+	// classifier test pins both wordings.
+	if errors.Is(err, os.ErrNotExist) || strings.Contains(msg, "no such file") ||
+		strings.Contains(msg, "does not exist") {
+		return scanFailure{Reason: store.ReasonIOTimeout, Err: err}
+	}
 	// 6. Confirmed container/codec damage. These do not heal. "moov atom not
 	// found" reaches here only when the file is no longer being written, so the
 	// segment really is damaged rather than merely unfinished.
@@ -120,10 +130,9 @@ func classifyScanFailure(err error, env scanEnv) scanFailure {
 			return scanFailure{Reason: store.ReasonCorrupt, Permanent: true, Err: err}
 		}
 	}
-	// 4. Short read, timeout, or a file that vanished while the index still lists
+	// 5. Short read, timeout, or a file that vanished while the index still lists
 	// it. Retryable: a rotation or a retention sweep may be halfway done.
-	if errors.Is(err, os.ErrNotExist) || strings.Contains(msg, "no such file") ||
-		strings.Contains(msg, "does not exist") || strings.Contains(msg, "i/o timeout") ||
+	if strings.Contains(msg, "i/o timeout") ||
 		strings.Contains(msg, "input/output error") || strings.Contains(msg, "connection reset") ||
 		strings.Contains(msg, "timeout") || strings.Contains(msg, "no picture at") ||
 		strings.Contains(msg, "broken pipe") || errors.Is(err, context.DeadlineExceeded) {
