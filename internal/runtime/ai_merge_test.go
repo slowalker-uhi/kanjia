@@ -109,3 +109,28 @@ func TestOpenRowIsExtendedOnlyByItsOwnObjects(t *testing.T) {
 		t.Error("a gap longer than the merge window must start a new row")
 	}
 }
+
+// TestTwoVisitorsWithinTheGapAreNotOneVisit is the case this fix exists for, and
+// it states the before/after in one place: the old rule (time and kind only)
+// merges a stranger who arrives 15 s after the first person, the new rule does
+// not, because the open row only knows tracker 7.
+func TestTwoVisitorsWithinTheGapAreNotOneVisit(t *testing.T) {
+	const gap = 20_000
+	now := int64(1_800_000_000_000)
+	a := &lensAI{}
+	a.eventID.Store(7)
+	a.lastFire.Store(now - 15_000)
+	a.eventStart.Store(now - 30_000)
+	a.eventKind.Store("person")
+	a.eventTracks.Store(idSet{7: true})
+
+	if !shouldMergeAI(now, a.lastFire.Load(), a.eventStart.Load(), "person", "person", gap) {
+		t.Fatal("the old rule is expected to merge here; this test documents the defect")
+	}
+	if a.extendOpen(now, "person", idSet{9: true}, gap) {
+		t.Error("a second visitor must not be merged into the first one's event")
+	}
+	if !a.extendOpen(now, "person", idSet{7: true}, gap) {
+		t.Error("the same visitor must still extend the row")
+	}
+}
