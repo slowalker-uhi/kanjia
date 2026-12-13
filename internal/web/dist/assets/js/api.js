@@ -12,6 +12,24 @@ export class ApiError extends Error {
 let onUnauthorized = () => {};
 export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
 
+// PRESSURE_MS is when a request is slow enough that the page's own connection
+// budget is suspect: one origin gets six HTTP/1.1 connections, and four live
+// streams can take all of them (KJ-UI-R19-002). A request that is aborted by the
+// timeout or crawls past this line is the signal to give the budget back.
+const PRESSURE_MS = 4000;
+let onPressure = null;
+let pressureAt = 0;
+// setPressureHandler connects the page's release hook; it is called at most once
+// per 10 s so a burst of aborted requests cannot turn into a stop storm.
+export const setPressureHandler = (fn) => { onPressure = fn; };
+function pressure(ms, why) {
+  if (!onPressure) return;
+  const now = Date.now();
+  if (now - pressureAt < 10000) return;
+  pressureAt = now;
+  try { onPressure({ ms, why }); } catch (_) {}
+}
+
 export const token = () => localStorage.getItem("kanjia_token") || "";
 export const setToken = (t) => {
   if (t) localStorage.setItem("kanjia_token", t);
@@ -40,6 +58,7 @@ export async function api(path, opts = {}) {
   }
 
   const ctrl = new AbortController();
+  const startedAt = Date.now();
   const timer = setTimeout(() => ctrl.abort(), timeout);
   if (signal) signal.addEventListener("abort", () => ctrl.abort(), { once: true });
 
@@ -48,10 +67,15 @@ export async function api(path, opts = {}) {
     res = await fetch(path, { method, headers: h, body: payload, signal: ctrl.signal, credentials: "same-origin" });
   } catch (e) {
     clearTimeout(timer);
-    if (e.name === "AbortError") throw new ApiError("请求已取消", 0, "aborted");
+    if (e.name === "AbortError") {
+      pressure(Date.now() - startedAt, "aborted");
+      throw new ApiError("请求已取消", 0, "aborted");
+    }
+    pressure(Date.now() - startedAt, "network");
     throw new ApiError("无法连接服务器", 0, "network");
   }
   clearTimeout(timer);
+  if (Date.now() - startedAt > PRESSURE_MS) pressure(Date.now() - startedAt, "slow");
 
   const text = await res.text();
   let data = null;

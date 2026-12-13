@@ -61,6 +61,10 @@ class Pool {
     const key = keyOf(opts);
     let e = this.entries.get(key);
     if (e) {
+      // Coming back inside the grace window cancels the deadline: the picture
+      // does not reconnect and no second session is opened.
+      if (e.parkTimer) { clearTimeout(e.parkTimer); e.parkTimer = null; }
+      e.parkUntil = 0;
       e.holders++;
       this.emit();
       return e;
@@ -135,6 +139,34 @@ class Pool {
     }
   }
 
+  // park is what a view calls when it goes away and the operator may come back.
+  // The stream stays alive for at most graceMs and is then stopped: a tab that is
+  // closed, frozen or simply on another page must not leave encoders running for
+  // ever (KJ-UI-R22-001). A second park does not extend the first deadline, so
+  // hopping between pages cannot keep four streams alive indefinitely; acquire()
+  // cancels the deadline when the operator really comes back.
+  park(graceMs = 30000) {
+    const now = Date.now();
+    for (const [key, e] of this.entries) {
+      if (e.parkUntil && e.parkUntil > now) continue;
+      if (e.parkTimer) { clearTimeout(e.parkTimer); e.parkTimer = null; }
+      e.parkUntil = now + graceMs;
+      e.parkTimer = setTimeout(() => this.stopOne(key), graceMs);
+    }
+    this.emit();
+  }
+
+  // parkLeft is the longest deadline left across the parked entries, so the pill
+  // can say "releases in N s" without owning a timer of its own.
+  parkLeft() {
+    const now = Date.now();
+    let left = 0;
+    for (const e of this.entries.values()) {
+      if (e.parkUntil && e.parkUntil > now) left = Math.max(left, e.parkUntil - now);
+    }
+    return left;
+  }
+
   // release is what a view calls when it goes away: the tile is gone, the stream
   // is not.
   release(entry, onState) {
@@ -147,6 +179,7 @@ class Pool {
   stopOne(key) {
     const e = this.entries.get(key);
     if (!e) return;
+    if (e.parkTimer) { clearTimeout(e.parkTimer); e.parkTimer = null; }
     this.entries.delete(key);
     try { e.player.stop(); } catch (_) {}
     try { e.video.removeAttribute("src"); e.video.load(); } catch (_) {}
@@ -172,6 +205,7 @@ class Pool {
     const show = this.entries.size > 0 && !onLive;
     if (!show) {
       if (this.pill) this.pill.classList.add("hide");
+      if (this.pillTimer) { clearInterval(this.pillTimer); this.pillTimer = null; }
       return;
     }
     if (!this.pill) {
@@ -186,7 +220,17 @@ class Pool {
       this.pill = el;
     }
     this.pill.classList.remove("hide");
-    this.pill.querySelector('[data-role="text"]').textContent = `后台 ${this.entries.size} 路播放中`;
+    const paint = () => {
+      const left = this.parkLeft();
+      const secs = Math.ceil(left / 1000);
+      // The pill is a status line now, not a chore: nothing here has to be
+      // clicked. It says how long the background picture has left so the
+      // operator is never surprised when it stops (KJ-UI-R22-001).
+      this.pill.querySelector('[data-role="text"]').textContent =
+        left > 0 ? `后台 ${this.entries.size} 路 · ${secs} 秒后释放` : `后台 ${this.entries.size} 路播放中`;
+    };
+    paint();
+    if (!this.pillTimer) this.pillTimer = setInterval(paint, 1000);
   }
 }
 

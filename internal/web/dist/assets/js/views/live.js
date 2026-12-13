@@ -34,6 +34,11 @@ export function render(root, query = {}) {
   // explicit 等待资源 tile instead of a silent stall. This is bounded
   // degradation, not six simultaneous streams.
   const MEDIA_BUDGET = 4;
+  // LIVE_GRACE_MS is how long a stream may outlive the live route. The owner
+  // asked for automatic release with at most 30 s of grace: long enough that a
+  // glance at the event list does not reconnect, short enough that a forgotten
+  // tab cannot hold four encoders (KJ-UI-R22-001).
+  const LIVE_GRACE_MS = 30000;
   const autoCap = (n) => (n <= 1 ? 1 : n === 2 ? 2 : n <= 4 ? 4 : n <= 6 ? 6 : n <= 9 ? 9 : 16);
   const allIDs = lenses.map((l) => l.id);
   const byID = new Map(lenses.map((l) => [l.id, l]));
@@ -70,7 +75,7 @@ let diag = localStorage.getItem("kanjia_live_diag") === "1";
 
   root.innerHTML = `
     <div class="page-head">
-      <div><h2>实时</h2><p class="sub">低延迟 fMP4 直播；单画面看细节，宫格看全局。切换页面画面不会断，键盘 1–9 选镜头，Esc 回宫格。</p></div>
+      <div><h2>实时</h2><p class="sub">低延迟 fMP4 直播；单画面看细节，宫格看全局。离开本页最多保留 30 秒后自动释放，不必手动停止；键盘 1–9 选镜头，Esc 回宫格。</p></div>
       <div class="page-actions">
         <span class="badge" id="lvCodec"></span>
         <span class="badge" id="lvCount"></span>
@@ -807,11 +812,13 @@ const track = m.body.querySelector("#ptzTrack");
       root.querySelector("#lvMute").click();
     }
   };
-  // The tab going to the background must not tear anything down: the pooled
-  // streams keep buffering, and trim() drops the backlog when they come back.
+  // The tab going to the background must not tear anything down at once, but it
+  // must not keep four encoders alive for ever either: the same bounded grace as
+  // a route change applies (KJ-UI-R22-001).
   const onVis = () => {
+    if (document.hidden) { pool.park(LIVE_GRACE_MS); return; }
+    if (pool.size === 0) { mountTiles(); return; }
     for (const { entry } of entries.values()) {
-      if (document.hidden) continue;
       entry.video.play().catch(() => {});
     }
   };
@@ -834,9 +841,12 @@ const track = m.body.querySelector("#ptzTrack");
     if (carousel) { carousel.stop(); carousel = null; }
     if (rtcPC) { try { rtcPC.close(); } catch (_) {} rtcPC = null; }
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    // Hand the streams back to the pool instead of stopping them: the operator
-    // is very likely to come back, and re-negotiating four streams takes seconds.
+    // Leaving the route no longer keeps the wall alive for ever: the streams
+    // stay for at most LIVE_GRACE_MS so a quick look at another page does not
+    // reconnect, and then they are stopped (KJ-UI-R22-001). The server bounds a
+    // frozen client separately with its own write deadline.
     releaseAll();
+    pool.park(LIVE_GRACE_MS);
   };
 }
 

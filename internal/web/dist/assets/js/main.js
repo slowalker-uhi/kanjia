@@ -1,6 +1,7 @@
 // main.js — boot, auth gate, routing table, light polling.
 
-import { api, setToken, setUnauthorizedHandler, token } from "./api.js";
+import { api, setToken, setUnauthorizedHandler, setPressureHandler, token } from "./api.js";
+import { pool } from "./streams.js";
 import { S, loadCameras, loadInfo, emit } from "./store.js";
 import { route, startRouter } from "./router.js";
 import { toast, modal } from "./ui.js";
@@ -85,7 +86,18 @@ function stopPolling() {
 async function boot() {
   setUnauthorizedHandler(() => {
     stopPolling();
+    // A dead session cannot watch anything: release this browser's own streams
+    // now rather than waiting out the grace window.
+    pool.stopAll();
     showLogin("登录已失效，请重新登录");
+  });
+  // A page that is already gone from #/live keeps its streams for the grace
+  // window; if its own requests start timing out, the connection budget is the
+  // reason, so give it back at once instead of waiting for the deadline
+  // (KJ-UI-R22-001). On the live page the streams are the work, so nothing is
+  // stopped there.
+  setPressureHandler(() => {
+    if (document.body.dataset.view !== "/live" && pool.size) pool.stopAll();
   });
 
   if (!token()) return showLogin();
