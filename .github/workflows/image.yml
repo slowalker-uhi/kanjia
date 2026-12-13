@@ -1,66 +1,82 @@
 name: image
 
-# Build the container image for an existing tag in the cloud and upload it as an
-# artifact of this run. Production deploys exactly this artifact (verified by the
-# run id and the sha256 next to it) instead of rebuilding locally, so the bytes
-# on the box are the bytes CI built. The release workflow has the same job for a
-# tag push; this one exists for a re-run or a repair when that job cannot finish.
+# Build the deployable image with BuildKit's docker exporter instead of
+# `docker save`: on a hosted runner the save path spent 28 minutes writing a
+# 214 MB tar and was cancelled twice (Round 23, KJ-R23-001). The exporter writes
+# the same archive directly, and the job then loads it, runs it, and uploads the
+# exact bytes so production deploys what CI built.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to build, e.g. v0.36.26"
-        required: true
-        type: string
+        description: "tag to build (defaults to the commit short SHA)"
+        required: false
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: read
 
+env:
+  GO_VERSION: "1.26.12"
+
 jobs:
-  image-amd64:
+  image:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
 
-      - name: build image
+      - name: Resolve version and commit
+        id: ver
         run: |
-          version="${{ inputs.tag }}"
-          commit="$(git rev-parse --short HEAD)"
-          docker build -f docker/Dockerfile \
-            --build-arg VERSION="${version}" --build-arg COMMIT="${commit}" \
-            -t "kanjia:${version}" .
+          tag="${{ github.event.inputs.tag }}"
+          if [ -z "$tag" ]; then tag="sha-$(git rev-parse --short HEAD)"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "building $tag from $(git rev-parse HEAD)"
 
-      - name: smoke test the image
+      - name: Set up BuildKit
         run: |
-          version="${{ inputs.tag }}"
-          docker run --rm "kanjia:${version}" -version | tee image-version.txt
-          grep -q "${version}" image-version.txt
+          docker buildx create --name kanjia --driver docker-container --use
+          docker buildx inspect --bootstrap
+          docker buildx version
 
-      - name: save image and record its identity
+      - name: Build image with the docker exporter
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          COMMIT: ${{ steps.ver.outputs.commit }}
         run: |
-          version="${{ inputs.tag }}"
-          docker image inspect "kanjia:${version}" --format '{{.Id}}' > image-id.txt
-          docker run --rm "kanjia:${version}" sha256sum /opt/kanjia/kanjiad > image-binary.sha256
-          # Stream the save through gzip in one pipe: writing a 216 MB tar and
-          # compressing it afterwards doubles the disk traffic and, with the
-          # containerd snapshotter on the runner, made the step take longer than
-          # the build itself (run 49123519404 was cancelled in that step).
-          docker save "kanjia:${version}" | gzip -1 > image.tar.gz
-          sha256sum image.tar.gz > image.tar.gz.sha256
-          ls -l image.tar.gz
-          cat image-id.txt image-binary.sha256 image.tar.gz.sha256
+          mkdir -p dist
+          start=$(date +%s)
+          docker buildx build \
+            --platform linux/amd64 \
+            --build-arg VERSION="$TAG" \
+            --build-arg COMMIT="$COMMIT" \
+            --tag "kanjia:$TAG" \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            --output type=docker,dest=dist/kanjia-image.tar \
+            -f docker/Dockerfile .
+          echo "export_seconds=$(( $(date +%s) - start ))" | tee dist/timing.txt
+          ls -l dist/kanjia-image.tar
 
-      - name: upload image artifact
+      - name: Load and smoke-test the exported archive
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          sha256sum dist/kanjia-image.tar | tee dist/kanjia-image.tar.sha256
+          docker load -i dist/kanjia-image.tar
+          docker image inspect --format '{{.Id}}' "kanjia:$TAG" | tee dist/image-id.txt
+          docker run --rm --entrypoint /opt/kanjia/kanjiad "kanjia:$TAG" -version | tee dist/image-version.txt
+          grep -q "$TAG" dist/image-version.txt
+          docker run --rm --entrypoint sha256sum "kanjia:$TAG" /opt/kanjia/kanjiad | tee dist/image-binary.sha256
+          docker run --rm --entrypoint /opt/kanjia/kanjiad "kanjia:$TAG" -version
+
+      - name: Upload the verified archive
         uses: actions/upload-artifact@v4
         with:
-          name: kanjia-image-${{ inputs.tag }}
-          path: |
-            image.tar.gz
-            image.tar.gz.sha256
-            image-id.txt
-            image-binary.sha256
-            image-version.txt
+          name: kanjia-image-${{ steps.ver.outputs.tag }}
+          path: dist/
           retention-days: 7
