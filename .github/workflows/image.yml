@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "tag to build (defaults to the commit short SHA)"
+        description: "version label to build (defaults to the tag, else sha-<short>)"
         required: false
   push:
     tags:
@@ -17,9 +17,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  GO_VERSION: "1.26.12"
 
 jobs:
   image:
@@ -30,11 +27,18 @@ jobs:
 
       - name: Resolve version and commit
         id: ver
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          tag="${{ github.event.inputs.tag }}"
-          if [ -z "$tag" ]; then tag="sha-$(git rev-parse --short HEAD)"; fi
+          short=$(git rev-parse --short HEAD)
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ]; then tag="$REF_NAME"; fi
+          case "$tag" in
+            ""|main|master|refs/*) tag="sha-$short" ;;
+          esac
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "commit=$short" >> "$GITHUB_OUTPUT"
           echo "building $tag from $(git rev-parse HEAD)"
 
       - name: Set up BuildKit
@@ -72,7 +76,6 @@ jobs:
           docker run --rm --entrypoint /opt/kanjia/kanjiad "kanjia:$TAG" -version | tee dist/image-version.txt
           grep -q "$TAG" dist/image-version.txt
           docker run --rm --entrypoint sha256sum "kanjia:$TAG" /opt/kanjia/kanjiad | tee dist/image-binary.sha256
-          docker run --rm --entrypoint /opt/kanjia/kanjiad "kanjia:$TAG" -version
 
       - name: Upload the verified archive
         uses: actions/upload-artifact@v4
