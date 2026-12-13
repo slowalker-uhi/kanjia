@@ -37,7 +37,29 @@ export async function render(root) {
   const live = info.live || [];
   const running = live.filter((x) => x.running).length;
   const evs = events24.events || [];
-  const personCount = evs.filter((e) => e.type === "person").length;
+  // The list request is capped at 300 rows, so it cannot answer "how many
+  // people today": with ~2,000 motion events the newest page holds no person
+  // row at all, and the card printed 「其中人 0 次」 while the database had 77
+  // (KJ-UI-R24-001). Totals come from the server's COUNT, which honours the
+  // same filters; a failed count shows 未知 instead of a wrong zero.
+  const evTotal = Number(events24.total != null ? events24.total : evs.length);
+  const since24 = Date.now() - 86400e3;
+  let person24 = null;
+  const lens24 = new Map();
+  try {
+    const [p, ...perLens] = await Promise.all([
+      api(`/api/events?from=${since24}&type=person&limit=1`).catch(() => null),
+      ...lensList().map(({ id }) =>
+        api(`/api/events?from=${since24}&lens=${encodeURIComponent(id)}&limit=1`).catch(() => null)),
+    ]);
+    person24 = p ? Number(p.total) || 0 : null;
+    lensList().forEach(({ id }, i) => {
+      const r = perLens[i];
+      lens24.set(id, r ? Number(r.total) || 0 : null);
+    });
+  } catch (e) {
+    person24 = null;
+  }
   const healthLens = (id) => {
     for (const c of (media && media.report && media.report.cameras) || []) {
       for (const l of c.lenses || []) if (l.lens === id) return l;
@@ -128,7 +150,7 @@ export async function render(root) {
   const storeBytes = store ? store.bytes : (stats ? stats.bytes : 0);
   const statCards = [
     { icon: "cameras", k: "相机 / 镜头", v: `${counts.cameras || 0} / ${counts.lenses || 0}`, s: `${running} 路在线`, to: "/cameras" },
-    { icon: "events", k: "近 24 小时事件", v: `${evs.length}${evs.length >= 300 ? "+" : ""}`, s: `其中人 ${personCount} 次`, to: "/events" },
+    { icon: "events", k: "近 24 小时事件", v: `${evTotal}${evTotal >= 300 ? "+" : ""}`, s: person24 == null ? "其中人 未知" : `其中人 ${person24} 次`, to: "/events" },
     { icon: "disk", k: "录像存储", v: fmtB(storeBytes), s: `剩余 ${fmtB(free)} · ${daysLeft ? `约 ${Math.floor(daysLeft)} 天` : "按保留策略"}`, to: "/playback" },
   ];
 
@@ -165,13 +187,13 @@ export async function render(root) {
             ${lensList().map(({ id, name, cam, lens }) => {
               const st = liveStats(cam.id);
               const up = st && st.running;
-              const todayCount = evs.filter((e) => e.lens_id === id).length;
+              const todayCount = lens24.has(id) ? lens24.get(id) : null;
               const [label, tone] = recordingState(lens);
               return `<tr data-open="${esc(id)}" class="clickable">
                 <td><b>${esc(name)}</b><div class="dim">${esc(cam.name)} · 通道 ${lens.channel}</div></td>
                 <td><span class="pill ${up ? "ok live" : "err"}">${up ? "在线" : "离线"}</span></td>
                 <td><span class="pill ${tone}">${label}</span></td>
-                <td class="num col-wide">${todayCount}</td>
+                <td class="num col-wide">${todayCount == null ? "—" : todayCount}</td>
               </tr>`;
             }).join("") || `<tr><td colspan="4">${empty("还没有相机")}</td></tr>`}
           </tbody>
