@@ -7,6 +7,11 @@ on:
 permissions:
   contents: write
 
+env:
+  # Same patch line as the release image (golang:1.26-bookworm): a tag must not
+  # be built by a toolchain older than the one the container ships.
+  GO_VERSION: "1.26.12"
+
 jobs:
   linux-amd64:
     runs-on: ubuntu-latest
@@ -18,7 +23,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: ${{ env.GO_VERSION }}
           cache: true
 
       # A tag is not evidence. The release job runs the test suite itself before
@@ -45,7 +50,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            dist/kanjiad-linux-amd64 dist/kanjiad-linux-amd64.sha256 \
-            --title "${GITHUB_REF_NAME}" \
-            --generate-notes
+          notes="docs/release-notes-${GITHUB_REF_NAME}.md"
+          if [ -f "$notes" ]; then
+            # The first heading is the product-facing title (vX.Y.Z — value), and
+            # the file already carries the six required sections.
+            title="$(head -1 "$notes" | sed 's/^# *//')"
+            gh release create "${GITHUB_REF_NAME}" \
+              dist/kanjiad-linux-amd64 dist/kanjiad-linux-amd64.sha256 \
+              --title "${title:-$GITHUB_REF_NAME}" --notes-file "$notes"
+          else
+            echo "no $notes — publishing with generated notes" >&2
+            gh release create "${GITHUB_REF_NAME}" \
+              dist/kanjiad-linux-amd64 dist/kanjiad-linux-amd64.sha256 \
+              --title "${GITHUB_REF_NAME}" --generate-notes
+          fi

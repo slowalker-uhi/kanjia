@@ -6,6 +6,23 @@
 
 无
 
+## v0.36.23 — 2026-12-13
+
+### 修复
+
+- **缺失录像被误判为损坏**：人脸回扫时，如果目标文件刚好被保留策略清掉，旧代码按「文件损坏」永久放弃。`internal/runtime/face_scan_classify.go` 现在把 `os.ErrNotExist`／`no such file`／`does not exist` 归为可重试的 `io_timeout`，且排在通用损坏模式之前——清理竞态是正常现象，不该让一帧永久失败。
+- **ffmpeg 6 写不出 MJPEG 帧**：`internal/runtime/face_native.go` 的取帧命令补 `-strict unofficial`。ffmpeg 6 的 MJPEG 编码器拒绝 limited-range YUV（`Non full-range YUV is non-standard`），加参数后仍用解码器原始像素值，不做 yuvj420p 转换，亮度不被重标定。这两处都是 GitHub-hosted CI 第一次真跑全量测试时暴露的，本地 go1.26.12 与 CI 的 go1.26.0 差异掩盖了第二处。
+
+### 新增
+
+- **计划内重启可解释**：令牌刷新会主动退出进程（就地重建 MIoT 库会段错误），外部以前只看到重启计数。现在退出前原子写入 `<data_dir>/last-restart.json`（原因、时间、版本、提交），启动时读回并记录 `previous stop was planned` 与停机秒数；`/api/health` 与 `/api/system/info` 暴露 `last_restart`，概览的「系统状态」显示一行「上次重启：计划内（令牌刷新），停机约 N 秒」。无记录时保持未知，不猜。
+- **CI 迁到 GitHub-hosted runner**：`ci` 跑编码、凭据、构建、vet、全量测试、并发 race、前端语法、govulncheck，并产出带提交号的候选二进制与镜像；`integration` 用合成媒体 + 真实浏览器验收实时墙；`release` 在 tag 上先跑测试再发布。工具链固定 1.26.12，与发布镜像同一补丁线。
+
+### 已知限制
+
+- 六路同屏仍未达成：普通 HTTP/1.1 每源 6 条连接，实时墙按预算最多 4 路同播，其余显示「等待资源」。多路复用传输未实现，不计为完成。
+- 9/16 宫格只是布局；RTSP 音视频同步、共享转码、主辅码流、导出取消仍未验证。生产无 RTSP 源，相关修复只到 LAB_VERIFIED。
+
 ## v0.36.22 — 2026-12-13
 
 ### 修复
