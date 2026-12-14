@@ -24,6 +24,11 @@ PAGES = [
     ("#/settings", "#view .set-nav, #view .set, #view .empty", "设置"),
 ]
 
+# Per-camera capability answers are not page failures: a camera without PTZ
+# replies 4xx/5xx on /api/ptz/, and an offline camera replies 503 on
+# /api/preview. Both are surfaced in the UI where they belong.
+IGNORED_API = ("/api/ptz/", "/api/preview")
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -76,7 +81,7 @@ def main() -> int:
 
     fatal = []
     for r in results:
-        bad = [b for b in r["bad_responses"] if "/api/ptz/" not in b]
+        bad = [b for b in r["bad_responses"] if not any(k in b for k in IGNORED_API)]
         if not r["anchor"] or r["errors"] or r["banner"] or bad:
             fatal.append({"route": r["route"], "anchor": r["anchor"], "errors": r["errors"],
                           "bad_responses": bad, "banner": r["banner"]})
