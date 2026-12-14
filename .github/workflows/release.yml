@@ -46,6 +46,85 @@ jobs:
           go build -trimpath -ldflags "${ldflags}" -o dist/kanjiad-linux-amd64 ./cmd/kanjiad
           cd dist && sha256sum kanjiad-linux-amd64 > kanjiad-linux-amd64.sha256
 
+      # The bytes that get published are the bytes this job built, so they are
+      # kept as an artifact and handed to the publish job instead of being
+      # rebuilt there.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-binary
+          path: dist/
+
+  # PRE_DEPLOY gate. A missing import parses fine and then kills a page at
+  # render time; v0.36.29 shipped exactly that (the overview threw
+  # "lensState is not defined") because the smoke test only ran after the fact.
+  # This job starts the binary that is about to be published on a fresh database
+  # and opens every top-level route in a real browser.
+  pagesmoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: build
+        run: CGO_ENABLED=1 go build -o dist/kanjiad ./cmd/kanjiad
+
+      - name: install playwright
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+
+      - name: start on a fresh database
+        run: |
+          mkdir -p smoke/data
+          pw="smoke-$(date +%s)"
+          echo "KANJIA_SMOKE_PASS=$pw" >> "$GITHUB_ENV"
+          KANJIA_DATA_DIR="$PWD/smoke/data" KANJIA_HTTP_ADDR=127.0.0.1:18620 \
+            KANJIA_INITIAL_PASSWORD="$pw" ./dist/kanjiad > smoke/kanjiad.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18620/api/health > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "the binary did not become healthy in 60 s" >&2
+          tail -50 smoke/kanjiad.log >&2
+          exit 1
+
+      - name: every route renders
+        run: |
+          token="$(python3 -c "import json,urllib.request;b=json.dumps({'username':'admin','password':'$KANJIA_SMOKE_PASS'}).encode();r=urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18620/api/auth/login',data=b,headers={'Content-Type':'application/json'}));print(json.load(r)['token'])")"
+          python3 scripts/testing/page_smoke.py \
+            --base http://127.0.0.1:18620 --token "$token" --out page-smoke.json
+
+      - name: keep the smoke result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-page-smoke
+          path: |
+            page-smoke.json
+            smoke/kanjiad.log
+          if-no-files-found: ignore
+
+  # Publishing waits for both: the binary and a browser that rendered every page
+  # from it. A tag that cannot render its own dashboard does not become a
+  # Release.
+  publish:
+    needs: [linux-amd64, pagesmoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-binary
+          path: dist/
+
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,9 +143,3 @@ jobs:
               dist/kanjiad-linux-amd64 dist/kanjiad-linux-amd64.sha256 \
               --title "${GITHUB_REF_NAME}" --generate-notes
           fi
-
-  # The image that goes to production is built here, once, smoke-tested, and
-  # uploaded as an artifact keyed by this run. Deploying a locally rebuilt image
-  # would mean the bytes on the box were never the bytes CI saw (Round 22 did
-  # exactly that and the report said so). No secrets are used and nothing is
-  # pushed to a registry.

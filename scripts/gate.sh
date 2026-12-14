@@ -55,8 +55,10 @@ run govulncheck bash -c 'go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...'
 
 if [ "${WITH_NODE:-0}" = "1" ]; then
     run js-syntax python3 scripts/check_js_syntax.py
+    run js-imports python3 scripts/check_js_imports.py
 else
     skipped js-syntax "WITH_NODE=0 (node syntax check not requested)"
+    skipped js-imports "WITH_NODE=0 (module import check not requested)"
 fi
 
 if [ "${WITH_FFMPEG:-0}" = "1" ]; then

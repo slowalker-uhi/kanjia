@@ -21,12 +21,21 @@ const ptzCapsTimeout = 5 * time.Second
 // handlePTZCaps reports which cloud controls a lens supports. Cameras without a
 // PTZ service in their MIoT spec come back supported=false with a reason, which
 // the UI uses to hide the panel instead of offering dead buttons.
+//
+// A device that refuses the read (offline, asleep, error code) is not a server
+// fault: the answer is still "this lens has no controls you can use right now".
+// Answering 502 there made every page visit to an unplugged camera write an
+// ERROR line and show a failure in the browser console (KJ-UI-R26-004).
 func (s *Server) handlePTZCaps(w http.ResponseWriter, r *http.Request) {
 	lens := r.PathValue("lens")
 	ctx, cancel := context.WithTimeout(r.Context(), ptzCapsTimeout)
 	defer cancel()
 	caps, err := s.d.Live.PTZCapabilities(ctx, lens)
 	if err != nil {
+		if ptzDeviceRefused(err) {
+			writeJSON(w, http.StatusOK, map[string]any{"supported": false, "reason": "unavailable"})
+			return
+		}
 		writePTZErr(w, err, "读取云台能力")
 		return
 	}
@@ -56,13 +65,9 @@ func writePTZErr(w http.ResponseWriter, err error, what string) {
 	switch {
 	case errors.Is(err, miotspec.ErrAuth):
 		writeErr(w, apiError{Status: http.StatusBadRequest, Code: "xiaomi_auth", Msg: "小米账号凭据缺失或已失效，先在系统页重新登录"})
-	case errors.Is(err, miotspec.ErrDeviceCode) ||
-		strings.Contains(err.Error(), "miotspec: device error code") ||
-		strings.Contains(err.Error(), "miotspec: code "):
+	case ptzDeviceRefused(err):
 		// The device answered "no". Retrying immediately does not help, but it
-		// does recover on its own, so 502 rather than 400. The string test is
-		// there because an older build in the field produced the same text
-		// without the sentinel, and a 500 would be the same dead end it was.
+		// does recover on its own, so 502 rather than 400.
 		writeErr(w, apiError{Status: http.StatusBadGateway, Code: "ptz_unavailable",
 			Msg: fmt.Sprintf("%s失败：摄像头没有接受这次请求（云端返回 %s）。设备可能离线或暂不响应，稍后再试", what, shortDeviceCode(err))})
 	case errors.Is(err, context.DeadlineExceeded):
@@ -71,6 +76,17 @@ func writePTZErr(w http.ResponseWriter, err error, what string) {
 	default:
 		writeErr(w, err)
 	}
+}
+
+// ptzDeviceRefused says the device itself turned the request down (offline,
+// asleep, or an MIoT error code) rather than the session or the transport
+// failing. The string tests are there because an older build in the field
+// produced the same text without the sentinel, and a 500 would be the same dead
+// end it was.
+func ptzDeviceRefused(err error) bool {
+	return errors.Is(err, miotspec.ErrDeviceCode) ||
+		strings.Contains(err.Error(), "miotspec: device error code") ||
+		strings.Contains(err.Error(), "miotspec: code ")
 }
 
 // shortDeviceCode keeps the useful part of "miotspec: device error code: code -3:

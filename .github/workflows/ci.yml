@@ -75,6 +75,12 @@ jobs:
       - name: frontend syntax
         run: python3 scripts/check_js_syntax.py
 
+      # A missing import parses fine and then kills a page at render time. The
+      # v0.36.29 overview called lensState() without importing it and shipped
+      # that way (KJ-UI-R26-003); the syntax check cannot see it, this one can.
+      - name: frontend imports
+        run: python3 scripts/check_js_imports.py
+
       # A scan that cannot reach the vulnerability database is a failed scan, not
       # a clean one: no `|| true` here on purpose.
       - name: govulncheck

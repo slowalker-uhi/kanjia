@@ -185,22 +185,43 @@ let diag = localStorage.getItem("kanjia_live_diag") === "1";
   // preset recall / calibration or it does not (raw pan-tilt lives on the P2P
   // motor channel, which the streaming library does not expose). The button is
   // therefore shown only when the device answers the capability probe.
+  //
+  // The probe costs a round trip to the Xiaomi cloud and then to the device, so
+  // it is not spent on mount: a camera that is unplugged never plays, and asking
+  // it for capabilities on every visit wrote an ERROR line for a control nobody
+  // had touched (KJ-UI-R26-004). Probe once the picture is actually playing, and
+  // remember a failure for a while so reloading the page does not hammer a
+  // device that is simply offline.
   const ptzCaps = new Map();
+  const PTZ_BACKOFF_MS = 5 * 60e3;
 
-  async function setupPTZ(btn, l) {
+  function setupPTZ(btn, l) {
     if (!btn) return;
-    let caps = ptzCaps.get(l.id);
-    if (caps === undefined) {
+    btn.classList.add("hide");
+    const show = (caps) => {
+      if (!caps || !caps.supported) return;
+      btn.classList.remove("hide");
+      btn.onclick = () => openPTZ(l, caps);
+    };
+    const probe = async () => {
+      const hit = ptzCaps.get(l.id);
+      if (hit) {
+        if (hit.supported) return show(hit);
+        if (hit.until && hit.until > Date.now()) return;
+      }
+      let caps;
       try {
         caps = await api("/api/ptz/" + encodeURIComponent(l.id));
       } catch {
-        caps = { supported: false };
+        caps = { supported: false, until: Date.now() + PTZ_BACKOFF_MS };
       }
       ptzCaps.set(l.id, caps);
-    }
-    if (!caps.supported) return;
-    btn.classList.remove("hide");
-    btn.onclick = () => openPTZ(l, caps);
+      show(caps);
+    };
+    const tile = btn.closest(".tile");
+    const v = tile && tile.querySelector(".stage video");
+    if (v && v.readyState >= 3) probe();
+    else if (v) v.addEventListener("playing", probe, { once: true });
   }
 
   function openPTZ(l, caps) {

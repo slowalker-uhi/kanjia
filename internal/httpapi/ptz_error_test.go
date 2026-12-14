@@ -28,6 +28,8 @@ func (p *ptzLive) PTZ(ctx context.Context, lens string, req runtime.PTZRequest) 
 	return p.err
 }
 
+var presetReq = map[string]any{"op": "preset", "value": 1}
+
 // A device that answers "no" is not a server bug, and the user has to be told
 // what happened. Before this, every failure came back as 500 with the raw cloud
 // text, which is where KJ-R07-004 came from: 6.2 s and then nothing usable.
@@ -36,7 +38,7 @@ func TestPTZDeviceCodeIsNotAServerError(t *testing.T) {
 	h := newHarnessWith(t, live)
 	token := h.login(t)
 
-	resp, body := h.do(t, "GET", "/api/ptz/cam1%231", token, nil)
+	resp, body := h.do(t, "POST", "/api/ptz/cam1%231", token, presetReq)
 	if resp.StatusCode != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502: %v", resp.StatusCode, body)
 	}
@@ -52,12 +54,33 @@ func TestPTZDeviceCodeIsNotAServerError(t *testing.T) {
 	}
 }
 
+// The capability read is what the page asks on its own, without the user
+// touching anything. An offline camera must answer "no controls", not a server
+// error: every visit to a live page used to write an ERROR line for it
+// (KJ-UI-R26-004).
+func TestPTZCapabilitiesOnAnOfflineDeviceAreNotAServerError(t *testing.T) {
+	live := &ptzLive{err: errors.New("miotspec: device error code: code -3: {}")}
+	h := newHarnessWith(t, live)
+	token := h.login(t)
+
+	resp, body := h.do(t, "GET", "/api/ptz/cam1%231", token, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %v", resp.StatusCode, body)
+	}
+	if body["supported"] != false {
+		t.Fatalf("supported = %v, want false", body["supported"])
+	}
+	if body["reason"] != "unavailable" {
+		t.Fatalf("reason = %v, want unavailable", body["reason"])
+	}
+}
+
 func TestPTZAuthStillSaysLogInAgain(t *testing.T) {
 	live := &ptzLive{err: miotspec.ErrAuth}
 	h := newHarnessWith(t, live)
 	token := h.login(t)
 
-	resp, body := h.do(t, "GET", "/api/ptz/cam1%231", token, nil)
+	resp, body := h.do(t, "POST", "/api/ptz/cam1%231", token, presetReq)
 	if resp.StatusCode != http.StatusBadRequest || body["code"] != "xiaomi_auth" {
 		t.Fatalf("want 400 xiaomi_auth, got %d %v", resp.StatusCode, body)
 	}
@@ -68,7 +91,7 @@ func TestPTZTimeoutIsReportedAsATimeout(t *testing.T) {
 	h := newHarnessWith(t, live)
 	token := h.login(t)
 
-	resp, body := h.do(t, "GET", "/api/ptz/cam1%231", token, nil)
+	resp, body := h.do(t, "POST", "/api/ptz/cam1%231", token, presetReq)
 	if resp.StatusCode != http.StatusGatewayTimeout || body["code"] != "ptz_timeout" {
 		t.Fatalf("want 504 ptz_timeout, got %d %v", resp.StatusCode, body)
 	}
@@ -95,7 +118,7 @@ func TestPTZTimeoutIsRecognisedThroughAURLWrapping(t *testing.T) {
 	h := newHarnessWith(t, live)
 	token := h.login(t)
 
-	resp, body := h.do(t, "GET", "/api/ptz/cam1%231", token, nil)
+	resp, body := h.do(t, "POST", "/api/ptz/cam1%231", token, presetReq)
 	if resp.StatusCode != http.StatusGatewayTimeout || body["code"] != "ptz_timeout" {
 		t.Fatalf("want 504 ptz_timeout through url.Error, got %d %v", resp.StatusCode, body)
 	}
