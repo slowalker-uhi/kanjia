@@ -274,6 +274,10 @@ func (r *Runtime) SetLensDetection(ctx context.Context, lensID string, motion, a
 	}
 	if old != nil {
 		delete(run.motions, lensID)
+		// The detector of the replaced pipeline is stopped below; leaving it in
+		// the map made /api/ai/status report a closed detector's frozen
+		// counters while the live one went unlisted (round 27).
+		delete(run.ais, lensID)
 	}
 	r.mu.Unlock()
 
@@ -299,6 +303,9 @@ func (r *Runtime) SetLensDetection(ctx context.Context, lensID string, motion, a
 		return
 	}
 	run.motions[lensID] = m
+	if m.ai != nil {
+		run.ais[lensID] = m.ai
+	}
 	r.mu.Unlock()
 	r.log.Info("detection pipeline rebuilt", "lens", lensID, "motion", motion, "ai", withAI)
 }
