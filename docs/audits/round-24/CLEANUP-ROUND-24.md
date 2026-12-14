@@ -128,7 +128,7 @@
 
 清理脚本记的阶段 3 是 `866,713,545 B / 2,170` 个文件。之后为了隐私与仓库整洁又删掉了两个本地产物：
 
-- `runs/r24/kanjia-r24.db`（13,033,472 B，生产库副本）——证据已进 `docs/audits/evidence-round-24/db-audit24.json`，副本本身不留；
+- `runs/r24/kanjia-r24.db`（13,033,472 B，生产库副本）——证据已进 `docs/audits/round-24/evidence/db-audit24.json`，副本本身不留；
 - `runs/r24/person-clip.mp4`（约 2.0 MB，合成片段）——可由 `build_person_clip.sh` 重新生成。
 
 提交文档后实测 `runs/` 为 **851,777,666 B / 2,189 个文件**，仍在 1 GiB 预算内（比阶段 3 少 14,935,879 B，差额就是上面两项减去本轮新写的脚本与消息文件）。这个数字是收尾值，不再触发新的删除。
