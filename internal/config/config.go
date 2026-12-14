@@ -167,6 +167,11 @@ type AI struct {
 	OpenVINODevice string `yaml:"openvino_device"`
 	// Threads is the ONNX Runtime intra-op thread count. 0 means 2.
 	Threads int `yaml:"threads"`
+	// Tiles is how many extra motion-guided crops may be run per sampled frame.
+	// 0 (the default) keeps the single full-frame pass: a distant person stays
+	// too small for the network to resolve, and tiling trades CPU for exactly
+	// that case. See ai_tiles.go for the geometry and the cost bound.
+	Tiles int `yaml:"tiles"`
 }
 
 // Face controls the local face library (YuNet detection + SFace embeddings).
