@@ -52,11 +52,16 @@ export function lensState(lens, health, ctx) {
   const loaded = opt.loaded !== false;
   const storageOk = opt.storageOk !== false;
   const cfg = lens || null;
+  // The record switch comes from the lens config when the page has it, and from
+  // the health row when it does not (the ops tab only has the report). Both are
+  // configuration, so a lens the owner keeps out of the recorder reads
+  // 「未开录像」 instead of a fault it never had.
+  const record = cfg && cfg.record !== undefined ? cfg.record : health ? health.record : undefined;
 
   if (cfg && cfg.enabled === false) {
     return { key: LENS_STATE.DISABLED, text: "已停用", tone: "warn", detail: "设备被停用，不取流也不录像" };
   }
-  if (cfg && cfg.record === false) {
+  if (record === false) {
     return { key: LENS_STATE.OFF, text: "未开录像", tone: "", detail: "这一路只做预览与检测" };
   }
   if (!loaded) {

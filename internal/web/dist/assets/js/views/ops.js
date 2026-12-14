@@ -323,7 +323,11 @@ export function render(root, query = {}) {
           <td class="num mono">${l.dropped || 0}${l.segment_errors ? ` <span class="badge dot err">${l.segment_errors}</span>` : ""}</td>
           <td class="num mono">${i === 0 ? view : ""}</td>
           <td class="mono">${i === 0 ? (c.outage_ms > 0 ? Math.round(c.outage_ms / 1000) + " s" : c.down_ms > 0 ? Math.round(c.down_ms / 1000) + " s" : "—") : ""}</td>
-          <td>${i === 0 ? camBadges : ""}</td>
+          <td>${i === 0 ? camBadges : ""}${
+            i === 0
+              ? `<div class="dim mono" style="font-size:11px">${c.frames || 0} 帧 · ${esc(fmtAge(c.last_frame_ms, now))}</div>`
+              : ""
+          }</td>
         </tr>`);
       });
     }

@@ -61,6 +61,21 @@ test("without lens configuration the state comes from the health record", () => 
   assert.equal(off.key, LENS_STATE.EVENT);
 });
 
+// The ops media tab only has the health report. A lens the owner keeps out of
+// the recorder must read 「未开录像」 there too, not 「等待有效视频」, which is what
+// the report used to say for three of the six production lenses.
+test("the health record alone can say a lens is not meant to record", () => {
+  const st = lensState(null, health({ record: false, recording: false }), ctx());
+  assert.equal(st.key, LENS_STATE.OFF);
+  assert.equal(st.text, "未开录像");
+  assert.equal(st.tone, "");
+});
+
+test("the lens configuration wins over the health row", () => {
+  const st = lensState(lens({ record: true }), health({ record: false, recording: false, mode: "" }), ctx());
+  assert.equal(st.key, LENS_STATE.WAITING);
+});
+
 test("a disabled lens outranks everything else", () => {
   const st = lensState(lens({ enabled: false }), health(), ctx());
   assert.equal(st.key, LENS_STATE.DISABLED);

@@ -66,18 +66,25 @@ type MediaHealth struct {
 // LensHealth is the recording side of one lens. A camera can be perfectly online
 // and still record nothing, which is what KJ-R04-001 looked like from outside.
 type LensHealth struct {
-	Lens      string `json:"lens"`
-	Recording bool   `json:"recording"`
-	Open      bool   `json:"open"`
-	Bytes     int64  `json:"bytes"`
-	Segments  int64  `json:"segments"`
-	SegErrors int64  `json:"segment_errors"`
-	Dropped   int64  `json:"dropped"`
-	LastEndMS int64  `json:"last_end_ms"`
+	Lens string `json:"lens"`
+	// Record is the configured switch, not the activity. Without it a consumer
+	// that only has this report (the ops tab) cannot tell "not asked to record"
+	// from "asked but writing nothing", and reports a false fault for every
+	// lens the owner deliberately keeps out of the recorder (KJ-UI-R26-001).
+	Record    bool  `json:"record"`
+	Recording bool  `json:"recording"`
+	Open      bool  `json:"open"`
+	Bytes     int64 `json:"bytes"`
+	Segments  int64 `json:"segments"`
+	// SegErrors counts segments the muxer gave up on, Dropped counts frames the
+	// recorder refused (a full queue, a broken encoder). Both are cumulative.
+	SegErrors int64 `json:"segment_errors"`
+	Dropped   int64 `json:"dropped"`
+	LastEndMS int64 `json:"last_end_ms"`
 	// LastWriteMS is when a frame last reached the open segment. It is the only
 	// field that says "recording right now" while the index still points at the
 	// previous, closed segment.
-	LastWriteMS int64  `json:"last_write_ms"`
+	LastWriteMS int64 `json:"last_write_ms"`
 	// LastVideoMS is when a *picture* last reached the open segment. Audio keeps
 	// arriving after a camera loses its video, so LastWriteMS alone can call a
 	// blind camera "recording" - the UI must read this one (KJ-R12-003).
@@ -177,7 +184,7 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 		lenses, err := r.st.ListLenses(ctx, c.ID)
 		if err == nil {
 			for _, l := range lenses {
-				lh := LensHealth{Lens: l.ID}
+				lh := LensHealth{Lens: l.ID, Record: l.Record}
 				if st, ok := recs[l.ID]; ok {
 					lh.Recording = true
 					lh.Open = st.Open
