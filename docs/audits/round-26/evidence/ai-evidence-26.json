@@ -1,0 +1,328 @@
+{
+ "round": 26,
+ "captured_at": "2026-12-14T10:50:00+08:00",
+ "source": "read-only production API + local run of the production weights",
+ "model": {
+  "file": "yolo11n.onnx",
+  "sha256": "634279b40c07c6391472c51ad45b81ebc48706a9a1fe72dd3396322acd0c053b",
+  "bytes": 10930182,
+  "runtime": "1.32.0",
+  "provider": "cpu",
+  "threads": 2,
+  "licence": "Ultralytics YOLO11 (AGPL-3.0 family) — stated as-is, not redistributed",
+  "classes": [
+   "person",
+   "bicycle",
+   "car",
+   "motorcycle",
+   "bus",
+   "truck",
+   "bird",
+   "cat",
+   "dog",
+   "horse",
+   "sheep",
+   "cow",
+   "elephant",
+   "bear",
+   "zebra",
+   "giraffe"
+  ],
+  "class_count": 16,
+  "min_score": 0.45,
+  "tiles": 0
+ },
+ "input_chain": {
+  "decoder_canvas_px": 960,
+  "why_960": "internal/runtime/motion.go decodeOptions: size = 960 when face is enabled",
+  "content_16x9": [
+   960,
+   540
+  ],
+  "ai_square_target_px": 640,
+  "model_input_px": [
+   640,
+   640
+  ],
+  "content_in_model_16x9": [
+   640,
+   360
+  ],
+  "linear_scale_canvas_to_model": 0.6667,
+  "linear_scale_1080p_to_model": 0.3333,
+  "note": "a 1080p source reaches the model at one third of its linear resolution; a person 60 px tall in 1080p is 20 px in the model",
+  "sampling_fps": 2,
+  "motion_gate": "160x90 thumbs, 16x16 cells, 500 ms, threshold 0.008, 2 confirm frames"
+ },
+ "production_lenses": [
+  {
+   "lens": "LENS_1",
+   "offered_frames": 9358,
+   "skipped_still": 9343,
+   "dropped_other": 4,
+   "inferred_frames": 11,
+   "events": 0,
+   "latency_ms": 44,
+   "skip_ratio": 0.9984
+  },
+  {
+   "lens": "LENS_2",
+   "offered_frames": 7008,
+   "skipped_still": 6968,
+   "dropped_other": 14,
+   "inferred_frames": 26,
+   "events": 0,
+   "latency_ms": 45,
+   "skip_ratio": 0.9943
+  },
+  {
+   "lens": "LENS_3",
+   "offered_frames": 7003,
+   "skipped_still": 7003,
+   "dropped_other": 0,
+   "inferred_frames": 0,
+   "events": 0,
+   "latency_ms": 0,
+   "skip_ratio": 1.0
+  }
+ ],
+ "face": {
+  "enabled": true,
+  "ready": true,
+  "persons": 3,
+  "faces": 15,
+  "faces_stale": 14,
+  "faces_quarantined": 14,
+  "faces_legacy": 14,
+  "model_fp_short": "4c06341c33c2",
+  "model_fp_state": "legacy",
+  "model_action": "confirm_identity",
+  "match_threshold": 0.42,
+  "match_margin": 0.06,
+  "detector": "scrfd",
+  "model": "arcface-r50",
+  "dim": 512,
+  "verdicts_24h": {
+   "cooldown": 9,
+   "named": 1,
+   "no_face": 31,
+   "rejected:low_score": 5,
+   "rejected:no_person": 14,
+   "rejected:too_small": 14,
+   "small": 1
+  },
+  "queue": {
+   "pending": 0,
+   "running": 0,
+   "done": 0,
+   "failed": 0,
+   "due": 0,
+   "waiting": 0,
+   "blocked": 0,
+   "next_due_ms": 0,
+   "last_done_ms": 0
+  },
+  "worker": {
+   "loop": true,
+   "running": false,
+   "paused": false,
+   "last_run_ms": 1797215326992,
+   "last_tasks": 0,
+   "processed": 0,
+   "deferred_live": 0,
+   "deferring": false
+  }
+ },
+ "recording_health": {
+  "cameras": 5,
+  "lenses": 6,
+  "recording_lenses": [
+   {
+    "lens": "LENS_1",
+    "open": true,
+    "bytes": 3239502,
+    "segments": 15,
+    "last_video_ms": 1797215515882
+   },
+   {
+    "lens": "LENS_2",
+    "open": true,
+    "bytes": 3265623,
+    "segments": 15,
+    "last_video_ms": 1797215515874
+   },
+   {
+    "lens": "LENS_3",
+    "open": true,
+    "bytes": 3168360,
+    "segments": 15,
+    "last_video_ms": 1797215515895
+   }
+  ]
+ },
+ "real_photo_comparison": {
+  "geometry": "960 canvas -> aiSquare -> 640 model, min_score 0.45, 4 crops",
+  "rows": [
+   {
+    "file": "car_street",
+    "source_px": [
+     960,
+     600
+    ],
+    "canvas_px": [
+     960,
+     960
+    ],
+    "content_px": [
+     960,
+     600
+    ],
+    "model_px": 640,
+    "baseline_persons": 5,
+    "tile_persons": 6,
+    "new_persons": 1,
+    "same_person_reboxed": 5,
+    "tiles_used": 4,
+    "baseline_ms": 74.4,
+    "tiles_ms": 325.9,
+    "visual_check": "car_street-boxes.png"
+   },
+   {
+    "file": "dog_park",
+    "source_px": [
+     960,
+     540
+    ],
+    "canvas_px": [
+     960,
+     960
+    ],
+    "content_px": [
+     960,
+     540
+    ],
+    "model_px": 640,
+    "baseline_persons": 0,
+    "tile_persons": 0,
+    "new_persons": 0,
+    "same_person_reboxed": 0,
+    "tiles_used": 4,
+    "baseline_ms": 59.6,
+    "tiles_ms": 345.7,
+    "visual_check": "dog_park-boxes.png"
+   },
+   {
+    "file": "empty_street",
+    "source_px": [
+     640,
+     480
+    ],
+    "canvas_px": [
+     960,
+     960
+    ],
+    "content_px": [
+     960,
+     720
+    ],
+    "model_px": 640,
+    "baseline_persons": 0,
+    "tile_persons": 0,
+    "new_persons": 0,
+    "same_person_reboxed": 0,
+    "tiles_used": 4,
+    "baseline_ms": 66.1,
+    "tiles_ms": 341.5,
+    "visual_check": "empty_street-boxes.png"
+   },
+   {
+    "file": "person_cyclist",
+    "source_px": [
+     960,
+     1280
+    ],
+    "canvas_px": [
+     960,
+     960
+    ],
+    "content_px": [
+     720,
+     960
+    ],
+    "model_px": 640,
+    "baseline_persons": 7,
+    "tile_persons": 11,
+    "new_persons": 3,
+    "same_person_reboxed": 8,
+    "tiles_used": 4,
+    "baseline_ms": 72.3,
+    "tiles_ms": 340.7,
+    "visual_check": "person_cyclist-boxes.png"
+   },
+   {
+    "file": "person_pair",
+    "source_px": [
+     960,
+     494
+    ],
+    "canvas_px": [
+     960,
+     960
+    ],
+    "content_px": [
+     960,
+     494
+    ],
+    "model_px": 640,
+    "baseline_persons": 0,
+    "tile_persons": 0,
+    "new_persons": 0,
+    "same_person_reboxed": 0,
+    "tiles_used": 4,
+    "baseline_ms": 69.0,
+    "tiles_ms": 314.4,
+    "visual_check": "person_pair-boxes.png"
+   },
+   {
+    "file": "person_walking",
+    "source_px": [
+     960,
+     1310
+    ],
+    "canvas_px": [
+     960,
+     960
+    ],
+    "content_px": [
+     704,
+     960
+    ],
+    "model_px": 640,
+    "baseline_persons": 1,
+    "tile_persons": 1,
+    "new_persons": 0,
+    "same_person_reboxed": 1,
+    "tiles_used": 4,
+    "baseline_ms": 63.6,
+    "tiles_ms": 296.7,
+    "visual_check": "person_walking-boxes.png"
+   }
+  ],
+  "totals": {
+   "baseline_persons": 13,
+   "tile_persons": 18,
+   "new_persons": 4,
+   "false_persons_on_empty_scenes": 0,
+   "baseline_ms_range": [
+    59.619,
+    74.445
+   ],
+   "tiles_ms_range": [
+    296.654,
+    345.727
+   ]
+  },
+  "caveat": "six photographs, one run each; the person count is the detector's own count plus a visual check of the marked copy, not a labelled ground truth. No precision claim, no production accuracy claim.",
+  "negative_result": "person_pair (two people about 15 px tall) stays 0 detections with four crops: at 2x linear resolution the pixels are still not there. Crops cannot invent detail."
+ }
+}

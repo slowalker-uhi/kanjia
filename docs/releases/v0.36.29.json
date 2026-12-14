@@ -1,0 +1,53 @@
+{
+ "tag": "v0.36.29",
+ "release_id": 481072481,
+ "title": "v0.36.29 — 录像状态只有一种说法，旧人脸特征说清楚到底参不参与匹配",
+ "published_at": "2026-12-14T03:36:03Z",
+ "draft": false,
+ "prerelease": false,
+ "url": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.29",
+ "tag_object": "ec2533481ea7ed378fc990c2e363ef53d6e5d83b",
+ "commit": "35177e3a5c3f72f0e70cc7eb925df8a4afda1bfc",
+ "tagger_email": "83096306+lebond2021@users.noreply.github.com",
+ "assets": [
+  {
+   "name": "kanjia-image-v0.36.29.manifest.json",
+   "bytes": 1246,
+   "digest": "sha256:89fad32f5c89bdcd0819bafbf9ad39534dfac2561dee01201047660a95848c11",
+   "state": "uploaded"
+  },
+  {
+   "name": "kanjia-image-v0.36.29.tar",
+   "bytes": 216725504,
+   "digest": "sha256:d35913c5fa04ae2af84f884fd4f6440eb85c4e94548411ca6d18bc1c4279af99",
+   "state": "uploaded"
+  },
+  {
+   "name": "kanjia-image-v0.36.29.tar.sha256",
+   "bytes": 92,
+   "digest": "sha256:aad4c36fb5b33b65329ed51153dc6ee8a101faa344b5445873d876a087c735ec",
+   "state": "uploaded"
+  },
+  {
+   "name": "kanjiad-linux-amd64",
+   "bytes": 21007824,
+   "digest": "sha256:4e3e20d4ce4d71a814c1ae1ec5037391933e1bb0fda3b2b730928f8b6978c4de",
+   "state": "uploaded"
+  },
+  {
+   "name": "kanjiad-linux-amd64.sha256",
+   "bytes": 86,
+   "digest": "sha256:d22c3425f2b6a151fc74ab377d35433a7541ffbd8fd84b02bf1b11f25aabf867",
+   "state": "uploaded"
+  }
+ ],
+ "asset_bytes_total": 237734752,
+ "ci": {
+  "note": "run ids recorded in docs/audits/round-26/CI-ROUND-26.md"
+ },
+ "limits": {
+  "streams": "four concurrent streams is the shipped HTTP/1.1 budget; six is NOT_RUN",
+  "detection": "ai.tiles stays default off; the crop policy is measured but not enabled",
+  "face": "recognition accuracy NOT_RUN (no consented labelled samples)"
+ }
+}

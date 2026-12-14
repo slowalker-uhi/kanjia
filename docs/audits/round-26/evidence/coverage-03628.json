@@ -1,0 +1,165 @@
+{
+ "from_ms": 1797217303000,
+ "lenses": [
+  {
+   "lens_id": "LENS_2",
+   "from_ms": 1797217303000,
+   "to_ms": 1797219103000,
+   "window_seconds": 1800,
+   "indexed_seconds": 1680.234,
+   "indexed_ratio": 0.9334633333333333,
+   "gaps": [
+    {
+     "start_ms": 1797217475763,
+     "end_ms": 1797217475876,
+     "seconds": 0.113,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797217775779,
+     "end_ms": 1797217775890,
+     "seconds": 0.111,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218075764,
+     "end_ms": 1797218075897,
+     "seconds": 0.133,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218379790,
+     "end_ms": 1797218379852,
+     "seconds": 0.062,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218679763,
+     "end_ms": 1797218679874,
+     "seconds": 0.111,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218983764,
+     "end_ms": 1797219103000,
+     "seconds": 119.236,
+     "reason": "index_lag"
+    }
+   ],
+   "gap_seconds": 119.766,
+   "longest_gap_seconds": 119.236,
+   "segments": 6,
+   "write_errors": 0,
+   "judged_seconds": 1800,
+   "unknown_seconds": 0,
+   "index_lag_seconds": 119.236
+  },
+  {
+   "lens_id": "LENS_3",
+   "from_ms": 1797217303000,
+   "to_ms": 1797219103000,
+   "window_seconds": 1800,
+   "indexed_seconds": 1682.24,
+   "indexed_ratio": 0.9345777777777777,
+   "gaps": [
+    {
+     "start_ms": 1797217477821,
+     "end_ms": 1797217477926,
+     "seconds": 0.105,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797217777812,
+     "end_ms": 1797217777959,
+     "seconds": 0.147,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218081805,
+     "end_ms": 1797218081904,
+     "seconds": 0.099,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218385806,
+     "end_ms": 1797218385909,
+     "seconds": 0.103,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218685805,
+     "end_ms": 1797218685916,
+     "seconds": 0.111,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218985805,
+     "end_ms": 1797219103000,
+     "seconds": 117.195,
+     "reason": "index_lag"
+    }
+   ],
+   "gap_seconds": 117.75999999999999,
+   "longest_gap_seconds": 117.195,
+   "segments": 6,
+   "write_errors": 0,
+   "judged_seconds": 1800,
+   "unknown_seconds": 0,
+   "index_lag_seconds": 117.195
+  },
+  {
+   "lens_id": "LENS_1",
+   "from_ms": 1797217303000,
+   "to_ms": 1797219103000,
+   "window_seconds": 1800,
+   "indexed_seconds": 1661.295,
+   "indexed_ratio": 0.9229416666666667,
+   "gaps": [
+    {
+     "start_ms": 1797217455672,
+     "end_ms": 1797217455763,
+     "seconds": 0.091,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797217758664,
+     "end_ms": 1797217758741,
+     "seconds": 0.077,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218058671,
+     "end_ms": 1797218058757,
+     "seconds": 0.086,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218361677,
+     "end_ms": 1797218361737,
+     "seconds": 0.06,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218664667,
+     "end_ms": 1797218664732,
+     "seconds": 0.065,
+     "reason": "short"
+    },
+    {
+     "start_ms": 1797218964674,
+     "end_ms": 1797219103000,
+     "seconds": 138.326,
+     "reason": "index_lag"
+    }
+   ],
+   "gap_seconds": 138.70499999999998,
+   "longest_gap_seconds": 138.326,
+   "segments": 6,
+   "write_errors": 0,
+   "judged_seconds": 1800,
+   "unknown_seconds": 0,
+   "index_lag_seconds": 138.326
+  }
+ ],
+ "to_ms": 1797219103000
+}

@@ -1,0 +1,78 @@
+{
+ "image": "kanjia:v0.36.27",
+ "backup": "kanjia-20261214-010800.db",
+ "port": 18781,
+ "before": {
+  "cameras": 5,
+  "cameras_enabled": 0,
+  "lenses": 6,
+  "events": 14159,
+  "segments": 9588,
+  "persons": 3,
+  "faces": 15,
+  "alerts": 55,
+  "schema_version": null
+ },
+ "run_exit": 0,
+ "run_stderr": "",
+ "health": {
+  "status": 200,
+  "ms": 52,
+  "body": "{\"ok\":true,\"uptime_s\":1}\n"
+ },
+ "version": {
+  "status": 200,
+  "ms": 18,
+  "body": "{\"version\":\"v0.36.27\",\"commit\":\"52820bb\",\"go\":\"go1.26.12\",\"os\":\"linux\",\"arch\":\"amd64\"}\n"
+ },
+ "cameras_anon": {
+  "status": 401,
+  "ms": 3,
+  "body": "{\"error\":\"missing token\",\"code\":\"unauthorized\"}\n"
+ },
+ "login": {
+  "status": 200
+ },
+ "/api/cameras": {
+  "status": 200,
+  "bytes": 2994,
+  "head": "{\"cameras\":[{\"id\":\"LENS_4\",\"name\":\"indoor\",\"model\":\"chuangmi.camera.039a01\",\"did\":\"1036357973\",\"source\":\"miss\",\"transport\":\"auto\",\"low_bandwidth\":false,\"host\":\"TARGET\",\"channels\":1,\"enabled\":false,\"settings\":\"{}\",\"zones\":\"[]\",\"created_at\":1796003707777,\"updated_at\":1796714941784,\"le"
+ },
+ "/api/events?limit=1": {
+  "status": 200,
+  "bytes": 522,
+  "head": "{\"count\":1,\"events\":[{\"id\":14166,\"lens_id\":\"LENS_2\",\"type\":\"motion\",\"level\":0,\"start_ms\":1797181638615,\"end_ms\":1797181648615,\"score\":0.022222222222222223,\"has_person\":false,\"zones\":\"\",\"clip_path\":\"REDACTED_PATH\",\"thumb_path\":\"REDACTED_PATH"
+ },
+ "/api/recordings/stats": {
+  "status": 200,
+  "bytes": 88,
+  "head": "{\"count\":9588,\"bytes\":154155916955,\"oldest_ms\":1796317545469,\"newest_ms\":1797181647159}\n"
+ },
+ "/api/faces/status": {
+  "status": 200,
+  "bytes": 545,
+  "head": "{\"enabled\":false,\"ready\":false,\"det_model\":false,\"rec_model\":false,\"persons\":3,\"faces\":15,\"match_threshold\":0.42,\"match_margin\":0.06,\"verdicts_24h\":{\"cooldown\":7,\"named\":1,\"no_face\":24,\"rejected:low_score\":5,\"rejected:no_person\":14,\"rejected:too_small\":14,\"small\":1},\"error\":\"人脸识别在设置里是关闭的\",\"queue\":{\""
+ },
+ "log_lines": 7,
+ "log_errors": [],
+ "log_has_migrate": [],
+ "log_tail": [
+  "time=2026-12-14T11:27:42.512+08:00 level=WARN msg=\"MIoT library not found, cameras will not start\" path=REDACTED_PATH err=\"stat REDACTED_PATH no such file or directory\"",
+  "time=2026-12-14T11:27:42.524+08:00 level=INFO msg=\"storage: identity recorded\" root=/data/recordings volume=\"C:\\\\ (9p at /data)\"",
+  "time=2026-12-14T11:27:42.526+08:00 level=INFO msg=\"face scan: worker started\" batch=3 idle_wake=5m0s worker=225db25c8277:1",
+  "time=2026-12-14T11:27:42.530+08:00 level=INFO msg=\"rtsp listening\" addr=[::]:8654",
+  "time=2026-12-14T11:27:42.532+08:00 level=INFO msg=\"http listening\" addr=:8600",
+  "time=2026-12-14T11:27:43.979+08:00 level=WARN msg=http method=GET path=/api/cameras status=401 bytes=48 ms=0 ip=TARGET err=\"missing token\""
+ ],
+ "after": {
+  "cameras": 5,
+  "cameras_enabled": 0,
+  "lenses": 6,
+  "events": 14159,
+  "segments": 9588,
+  "persons": 3,
+  "faces": 15,
+  "alerts": 55,
+  "schema_version": null
+ }
+}

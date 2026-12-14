@@ -1,0 +1,55 @@
+{
+ "status": 200,
+ "ms": 33.5,
+ "body": {
+  "enabled": true,
+  "ready": true,
+  "det_model": true,
+  "rec_model": true,
+  "persons": 3,
+  "faces": 15,
+  "match_threshold": 0.42,
+  "match_margin": 0.06,
+  "verdicts_24h": {
+   "cooldown": 9,
+   "named": 1,
+   "no_face": 31,
+   "rejected:low_score": 5,
+   "rejected:no_person": 14,
+   "rejected:too_small": 14,
+   "small": 1
+  },
+  "detector": "scrfd",
+  "model": "arcface-r50",
+  "dim": 512,
+  "faces_stale": 14,
+  "queue": {
+   "pending": 0,
+   "running": 0,
+   "done": 0,
+   "failed": 0,
+   "due": 0,
+   "waiting": 0,
+   "blocked": 0,
+   "next_due_ms": 0,
+   "last_done_ms": 0
+  },
+  "worker": {
+   "loop": true,
+   "running": false,
+   "paused": false,
+   "last_run_ms": 1797215326992,
+   "last_tasks": 0,
+   "processed": 0,
+   "deferred_live": 0,
+   "deferring": false
+  },
+  "model_fp": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+  "model_fp_short": "4c06341c33c2",
+  "model_fp_state": "legacy",
+  "faces_quarantined": 14,
+  "faces_legacy": 14,
+  "model_action": "confirm_identity",
+  "detector_fp": "5838f7fe0536"
+ }
+}

@@ -1,0 +1,78 @@
+{
+ "status": 200,
+ "ms": 34.6,
+ "body": {
+  "enabled": true,
+  "ready": true,
+  "lib_ready": true,
+  "model_ready": true,
+  "runtime": "1.32.0",
+  "model_path": "REDACTED_PATH",
+  "min_score": 0.45,
+  "fps": 2,
+  "event_gap_sec": 20,
+  "provider": "cpu",
+  "threads": 2,
+  "tiles": 0,
+  "classes": [
+   "person",
+   "bicycle",
+   "car",
+   "motorcycle",
+   "bus",
+   "truck",
+   "bird",
+   "cat",
+   "dog",
+   "horse",
+   "sheep",
+   "cow",
+   "elephant",
+   "bear",
+   "zebra",
+   "giraffe"
+  ],
+  "lenses": [
+   {
+    "lens": "LENS_1",
+    "frames": 9358,
+    "events": 0,
+    "last_score": 0,
+    "last_ms": 0,
+    "latency_ms": 44,
+    "dropped_still": 1,
+    "dropped_static": 3,
+    "skipped_still": 9343,
+    "dropped_transient": 0,
+    "dropped_outside": 0
+   },
+   {
+    "lens": "LENS_2",
+    "frames": 7008,
+    "events": 0,
+    "last_score": 0,
+    "last_ms": 0,
+    "latency_ms": 45,
+    "dropped_still": 14,
+    "dropped_static": 0,
+    "skipped_still": 6968,
+    "dropped_transient": 0,
+    "dropped_outside": 0
+   },
+   {
+    "lens": "LENS_3",
+    "frames": 7003,
+    "events": 0,
+    "last_score": 0,
+    "last_ms": 0,
+    "latency_ms": 0,
+    "dropped_still": 0,
+    "dropped_static": 0,
+    "skipped_still": 7003,
+    "dropped_transient": 0,
+    "dropped_outside": 0
+   }
+  ],
+  "last_infer_ms": 45
+ }
+}

@@ -1,0 +1,62 @@
+{
+ "status": 200,
+ "ms": 38.7,
+ "body": {
+  "count": 3,
+  "events": [
+   {
+    "id": 14841,
+    "lens_id": "LENS_2",
+    "type": "motion",
+    "level": 0,
+    "start_ms": 1797215500745,
+    "end_ms": 1797215510745,
+    "score": 0.022222222222222223,
+    "has_person": false,
+    "zones": "",
+    "detections": "",
+    "handled": false,
+    "handled_at": 0,
+    "created_at": 1797215502769
+   },
+   {
+    "id": 14840,
+    "lens_id": "LENS_2",
+    "type": "motion",
+    "level": 0,
+    "start_ms": 1797215429799,
+    "end_ms": 1797215439799,
+    "score": 0.022222222222222223,
+    "has_person": false,
+    "zones": "",
+    "detections": "",
+    "handled": false,
+    "handled_at": 0,
+    "created_at": 1797215431819
+   },
+   {
+    "id": 14839,
+    "lens_id": "LENS_1",
+    "type": "motion",
+    "level": 0,
+    "start_ms": 1797215335640,
+    "end_ms": 1797215345640,
+    "score": 0.013636363636363636,
+    "has_person": false,
+    "zones": "",
+    "detections": "",
+    "handled": false,
+    "handled_at": 0,
+    "created_at": 1797215337657
+   }
+  ],
+  "parsed": {
+   "chips": [],
+   "clip": null,
+   "from": 0,
+   "to": 0,
+   "types": []
+  },
+  "total": 5
+ }
+}

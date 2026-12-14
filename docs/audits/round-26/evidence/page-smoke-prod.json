@@ -1,0 +1,68 @@
+{
+ "ok": true,
+ "fatal": [],
+ "pages": [
+  {
+   "route": "#/overview",
+   "page": "概览",
+   "anchor": true,
+   "errors": [],
+   "bad_responses": [],
+   "banner": ""
+  },
+  {
+   "route": "#/live",
+   "page": "实时",
+   "anchor": true,
+   "errors": [],
+   "bad_responses": [
+    "502 http://TARGET:8600/api/ptz/LENS_5%231"
+   ],
+   "banner": ""
+  },
+  {
+   "route": "#/playback",
+   "page": "回放",
+   "anchor": true,
+   "errors": [],
+   "bad_responses": [],
+   "banner": ""
+  },
+  {
+   "route": "#/events",
+   "page": "事件",
+   "anchor": true,
+   "errors": [],
+   "bad_responses": [],
+   "banner": ""
+  },
+  {
+   "route": "#/cameras",
+   "page": "相机",
+   "anchor": true,
+   "errors": [],
+   "bad_responses": [
+    "503 http://TARGET:8600/api/preview?lens=LENS_5%231&t=Knp9FpoYa0P0Zqb-YBH2Ej7SsO00CT_g0htDRPq1eYs",
+    "503 http://TARGET:8600/api/preview?lens=LENS_6%231&t=Knp9FpoYa0P0Zqb-YBH2Ej7SsO00CT_g0htDRPq1eYs",
+    "503 http://TARGET:8600/api/preview?lens=LENS_7%231&t=Knp9FpoYa0P0Zqb-YBH2Ej7SsO00CT_g0htDRPq1eYs"
+   ],
+   "banner": ""
+  },
+  {
+   "route": "#/ops",
+   "page": "运维",
+   "anchor": true,
+   "errors": [],
+   "bad_responses": [],
+   "banner": ""
+  },
+  {
+   "route": "#/settings",
+   "page": "设置",
+   "anchor": true,
+   "errors": [],
+   "bad_responses": [],
+   "banner": ""
+  }
+ ]
+}

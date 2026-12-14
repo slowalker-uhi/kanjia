@@ -1,0 +1,53 @@
+{
+ "tag": "v0.36.30",
+ "release_id": 481091087,
+ "title": "v0.36.30 — 修回概览页：v0.36.29 漏了一行 import",
+ "published_at": "2026-12-14T04:03:05Z",
+ "draft": false,
+ "prerelease": false,
+ "url": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.30",
+ "tag_object": "abd3ef78e914095532b0d56f36b28561c4f45535",
+ "commit": "2f1133fb86c10a2f3d1f67a8bebcaac692ab2ed4",
+ "tagger_email": "83096306+lebond2021@users.noreply.github.com",
+ "assets": [
+  {
+   "name": "kanjia-image-v0.36.30.manifest.json",
+   "bytes": 858,
+   "digest": "sha256:ebb3e957f1ee43ee98cfc67a3f2493f83cb65451a4c429c878f0ea80ba7d022f",
+   "state": "uploaded"
+  },
+  {
+   "name": "kanjia-image-v0.36.30.tar",
+   "bytes": 216724992,
+   "digest": "sha256:0397f3af7a76cb70385fae4eb5b22d8d49fc9924dd0ef0c2cea63309402ee77e",
+   "state": "uploaded"
+  },
+  {
+   "name": "kanjia-image-v0.36.30.tar.sha256",
+   "bytes": 92,
+   "digest": "sha256:11a75240f3ed1b2cafdf34f47360e6c2845f02b77267e3b6cc9586ffed438824",
+   "state": "uploaded"
+  },
+  {
+   "name": "kanjiad-linux-amd64",
+   "bytes": 21007824,
+   "digest": "sha256:5b5746198ee0e14ab81c8263e0bc0c96c511bde2c404ba4014f6df81af5a80eb",
+   "state": "uploaded"
+  },
+  {
+   "name": "kanjiad-linux-amd64.sha256",
+   "bytes": 86,
+   "digest": "sha256:c039d55d75d3a3f905e900acbeb39496258a7ef7b00999b0e03507adc56f22ee",
+   "state": "uploaded"
+  }
+ ],
+ "asset_bytes_total": 237733852,
+ "ci": {
+  "note": "run ids recorded in docs/audits/round-26/CI-ROUND-26.md"
+ },
+ "limits": {
+  "streams": "four concurrent streams is the shipped HTTP/1.1 budget; six is NOT_RUN",
+  "detection": "ai.tiles stays default off; the crop policy is measured but not enabled",
+  "face": "recognition accuracy NOT_RUN (no consented labelled samples)"
+ }
+}

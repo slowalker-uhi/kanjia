@@ -1,0 +1,317 @@
+{
+ "round": 26,
+ "generated_at": "2026-12-14T12:30:00+08:00",
+ "model": {
+  "file": "yolo11n.onnx",
+  "bytes": 10930182,
+  "sha256": "634279b40c07c6391472c51ad45b81ebc48706a9a1fe72dd3396322acd0c053b",
+  "runtime": "onnxruntime 1.32.0 (libonnxruntime.so sha256 6c1585d1bbf45b0712ea4a21b705c5fcb4ba04ff2e30f1fbf81a49faf658638f)",
+  "provider": "cpu",
+  "threads": 2,
+  "input": "640x640 RGB letterboxed from the decoder canvas (960x960 with face on)",
+  "output": "[1,84,8400]",
+  "classes": [
+   "person",
+   "bicycle",
+   "car",
+   "motorcycle",
+   "bus",
+   "truck",
+   "bird",
+   "cat",
+   "dog",
+   "horse",
+   "sheep",
+   "cow",
+   "elephant",
+   "bear",
+   "zebra",
+   "giraffe"
+  ],
+  "min_score": 0.45,
+  "licence": "Ultralytics YOLO11 (AGPL-3.0 family); weights copied read-only from the production host",
+  "tiles_default": 0
+ },
+ "input_chain": {
+  "decoder_canvas": "960x960 when face is enabled, otherwise 640x640",
+  "decoder_filter": "fps=N,scale=w:h:force_original_aspect_ratio=decrease,pad=w:h:(ow-iw)/2:(oh-ih)/2",
+  "model_input": "aiSquare() trims the pad bars, scales to 640 and pads with grey 114",
+  "scale_1080p_to_model": 0.333,
+  "scale_960canvas_to_model": 0.667
+ },
+ "production_counters": {
+  "note": "frames counts offered frames; the motion gate skips most of them, so it is not an inference denominator",
+  "lenses": [
+   {
+    "lens": "LENS_1",
+    "offered_frames": 9358,
+    "skipped_still": 9343,
+    "inferred": 15,
+    "events": 0,
+    "latency_ms": 44,
+    "tiles": 0
+   },
+   {
+    "lens": "LENS_2",
+    "offered_frames": 7008,
+    "skipped_still": 6968,
+    "inferred": 40,
+    "events": 0,
+    "latency_ms": 45,
+    "tiles": 0
+   },
+   {
+    "lens": "LENS_3",
+    "offered_frames": 7003,
+    "skipped_still": 7003,
+    "inferred": 0,
+    "events": 0,
+    "latency_ms": 0,
+    "tiles": 0
+   }
+  ]
+ },
+ "layer_b_photos": {
+  "status": "LAB_VERIFIED",
+  "what": "6 licence-checked photos through the production canvas geometry, baseline vs motion-crop tiling",
+  "rows": [
+   {
+    "image": "car_street",
+    "source_w": 960,
+    "source_h": 600,
+    "persons_baseline": 5,
+    "persons_tiled": 6,
+    "new_persons": 1,
+    "duplicate_persons": 5,
+    "tiles_used": 4,
+    "ms_baseline": 74.445,
+    "ms_tiled": 325.906,
+    "licence": null
+   },
+   {
+    "image": "dog_park",
+    "source_w": 960,
+    "source_h": 540,
+    "persons_baseline": 0,
+    "persons_tiled": 0,
+    "new_persons": 0,
+    "duplicate_persons": 0,
+    "tiles_used": 4,
+    "ms_baseline": 59.619,
+    "ms_tiled": 345.727,
+    "licence": null
+   },
+   {
+    "image": "empty_street",
+    "source_w": 640,
+    "source_h": 480,
+    "persons_baseline": 0,
+    "persons_tiled": 0,
+    "new_persons": 0,
+    "duplicate_persons": 0,
+    "tiles_used": 4,
+    "ms_baseline": 66.071,
+    "ms_tiled": 341.5,
+    "licence": null
+   },
+   {
+    "image": "person_cyclist",
+    "source_w": 960,
+    "source_h": 1280,
+    "persons_baseline": 7,
+    "persons_tiled": 11,
+    "new_persons": 3,
+    "duplicate_persons": 8,
+    "tiles_used": 4,
+    "ms_baseline": 72.264,
+    "ms_tiled": 340.711,
+    "licence": null
+   },
+   {
+    "image": "person_pair",
+    "source_w": 960,
+    "source_h": 494,
+    "persons_baseline": 0,
+    "persons_tiled": 0,
+    "new_persons": 0,
+    "duplicate_persons": 0,
+    "tiles_used": 4,
+    "ms_baseline": 69.013,
+    "ms_tiled": 314.438,
+    "licence": null
+   },
+   {
+    "image": "person_walking",
+    "source_w": 960,
+    "source_h": 1310,
+    "persons_baseline": 1,
+    "persons_tiled": 1,
+    "new_persons": 0,
+    "duplicate_persons": 1,
+    "tiles_used": 4,
+    "ms_baseline": 63.59,
+    "ms_tiled": 296.654,
+    "licence": null
+   }
+  ],
+  "totals": {
+   "persons_baseline": 13,
+   "persons_tiled": 18,
+   "new_persons": 4,
+   "false_persons_on_empty": 0,
+   "ms_baseline": [
+    59.619,
+    74.445
+   ],
+   "ms_tiled": [
+    296.654,
+    345.727
+   ]
+  },
+  "caveats": [
+   "no labelled ground truth: the person count is the detector's plus a visual check of the marked copy",
+   "one run per photo, no p95, no production accuracy claim",
+   "the two ~15 px people in person_pair stay undetected even at 2x linear scale"
+  ]
+ },
+ "layer_c_video": {
+  "status": "LAB_VERIFIED (carried from round 24, re-stated here)",
+  "what": "synthetic video -> decode -> motion gate -> real model -> anonymous track -> event row -> API",
+  "evidence": "evidence/layer-c.json",
+  "not_rerun_this_round": true
+ },
+ "face": {
+  "status": "READ_ONLY_AUDIT",
+  "enabled": true,
+  "ready": true,
+  "persons": 3,
+  "faces": 15,
+  "faces_stale": 14,
+  "faces_quarantined": 14,
+  "faces_legacy": 14,
+  "model_fp_state": "legacy",
+  "match_threshold": 0.42,
+  "match_margin": 0.06,
+  "min_score": null,
+  "min_face_px": null,
+  "verdicts_24h": {
+   "cooldown": 9,
+   "named": 1,
+   "no_face": 31,
+   "rejected:low_score": 5,
+   "rejected:no_person": 14,
+   "rejected:too_small": 14,
+   "small": 1
+  },
+  "finding": "in the legacy state the 14 empty-fingerprint vectors still take part in matching, so the UI sentence 已隔离 was wrong; the counter was right",
+  "accuracy": null,
+  "accuracy_note": "no consented labelled samples, so accuracy is NOT_RUN; 0.42 is a similarity floor, not an accuracy"
+ },
+ "recording_health": {
+  "source": "/api/cameras/health report.cameras[].lenses[]",
+  "lenses": [
+   {
+    "lens": "LENS_1",
+    "recording": true,
+    "open": true,
+    "bytes": 3239502,
+    "segments": 15,
+    "last_video_age_ms": 26
+   },
+   {
+    "lens": "LENS_2",
+    "recording": true,
+    "open": true,
+    "bytes": 3265623,
+    "segments": 15,
+    "last_video_age_ms": 34
+   },
+   {
+    "lens": "LENS_3",
+    "recording": true,
+    "open": true,
+    "bytes": 3168360,
+    "segments": 15,
+    "last_video_age_ms": 13
+   },
+   {
+    "lens": "LENS_4",
+    "recording": false,
+    "open": false,
+    "bytes": 0,
+    "segments": 0,
+    "last_video_age_ms": null
+   },
+   {
+    "lens": "LENS_5",
+    "recording": false,
+    "open": false,
+    "bytes": 0,
+    "segments": 0,
+    "last_video_age_ms": null
+   },
+   {
+    "lens": "LENS_6",
+    "recording": false,
+    "open": false,
+    "bytes": 0,
+    "segments": 0,
+    "last_video_age_ms": null
+   }
+  ],
+  "ui_defect": "cameras.js read a top-level lenses array the endpoint never returns, so every recording lens rendered 已开启·未写入 (KJ-UI-R26-001)"
+ },
+ "lab": {
+  "version": "v0.36.29-dev",
+  "commit": "18e9374",
+  "viewport": "1440x900",
+  "dpr": 1,
+  "assertions": {
+   "chips": [
+    "lab-1 闀滃ご1 · 正在录像",
+    "lab-2 闀滃ご1 · 正在录像",
+    "lab-3 闀滃ご1 · 正在录像",
+    "lab-4 闀滃ご1 · 正在录像",
+    "lab-5 闀滃ご1 · 未开录像",
+    "lab-6 闀滃ご1 · 未开录像"
+   ],
+   "recording": [
+    {
+     "lens": "4ccb74bf12624450#1",
+     "age": 22,
+     "fresh": true
+    },
+    {
+     "lens": "cf6624e17c356bdb#1",
+     "age": 10,
+     "fresh": true
+    },
+    {
+     "lens": "ea4fc94b6699762c#1",
+     "age": 22,
+     "fresh": true
+    },
+    {
+     "lens": "ac200f2c4a1d9a56#1",
+     "age": 10,
+     "fresh": true
+    }
+   ],
+   "writing": 4,
+   "not_written": 0,
+   "off": 2,
+   "stalled": 0,
+   "summary": "lab-1\n在线\n未知型号 · 1 镜头 · 1 路已开启录像（1 路正在写入）\nlab-1 闀滃ご1 · 正在录像\n启用\n查看\n编辑\n展开\n删除",
+   "fresh": 4,
+   "ok": true
+  }
+ },
+ "not_run": [
+  "face recognition accuracy (no consented labelled samples)",
+  "detection p50/p95 over many frames",
+  "CPU/RSS/queue wait/event latency",
+  "main/sub prototype",
+  "6 simultaneous streams",
+  "9/16 real concurrency"
+ ]
+}
