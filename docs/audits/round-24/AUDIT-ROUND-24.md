@@ -178,14 +178,37 @@
 
 ## 五、证据索引
 
-| 文件 | 说明 |
+交付副本在 `docs/audits/round-24/evidence/`（已脱敏：镜头/设备 id 换成 `LENS_n`/`DEV_n`，地址与私有路径去掉）；`runs/r24/` 下是原始文件，不入库。
+
+| 文件（`evidence/` 内） | 说明 |
 |---|---|
-| `runs/r24/events-audit.json` | 库内事件分布（含 24 h 与按镜头） |
-| `runs/r24/db-audit24.json` | 告警、人脸来源、person 事件 track 覆盖 |
-| `runs/r24/detect-real.json` | B 层真权重逐图结果 |
-| `runs/r24/layer-c.json` | C 层真视频链路 |
-| `runs/r24/leave-prod-evidence.json` | 生产离开→取消 |
-| `runs/r24/coverage-03627.json` | 当前版本覆盖窗口 |
-| `runs/r24/prod-api24.json` | 认证后生产读数 |
-| `runs/r24/cleanup-host.json` | 主机清理三阶段 |
-| `runs/r24/integration-artifacts/` | 云端 Integration 原始 JSON |
+| `events-audit.json` | 库内事件分布（含 24 h 与按镜头） |
+| `db-audit24.json` | 告警、人脸来源、person 事件 track 覆盖 |
+| `detect-real.json` | B 层真权重逐图结果 |
+| `layer-c.json` | C 层真视频链路 |
+| `leave-prod-evidence.json` | 生产离开→取消 |
+| `coverage-03627.json` | 当前版本覆盖窗口 |
+| `prod-api24.json` | 认证后生产读数 |
+| `integration-artifacts/` | 云端 Integration 原始 JSON |
+| `identifier-map.json` | 只记替换计数与规则，不含原始 id |
+
+## 六、流程变更
+
+### KJ-R24-005 — 审计目录按轮次收拢
+
+| 字段 | 内容 |
+|---|---|
+| 发现来源 | 所有者要求（2026-12-14） |
+| 环境 | 仓库工作区 |
+| 观察窗口 | 2026-12-14T00:05Z 起 |
+| 频次 | 一次性 |
+| 预期行为 | 一轮一个文件夹，工作区只留当前轮 |
+| 实际行为 | 之前 `docs/audits/` 平铺 90 个文件，跨 24 轮 |
+| 业务影响 | 目录难读，交付时容易漏项 |
+| 严重度 | P3 |
+| 证据等级 | 仓库确认 |
+| 证据 | commit `a4f9406`（23 次重命名 + 95 个文件删除） |
+| 根因 | 一直沿用平铺命名，没有收拢规则 |
+| 状态 | FIXED |
+| 建议 | 新约定写入 `AGENTS.md` 与 `docs/audits/README.md`；历史轮次留在 git 历史里 |
+| 验收标准 | `docs/audits/` 只剩 `round-24/`、`README.md` 与滚动基线；历史文件可用 `git show <commit>^:<path>` 取回 |
