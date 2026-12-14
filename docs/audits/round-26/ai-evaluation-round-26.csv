@@ -1,7 +1,0 @@
-image,source_w,source_h,persons_baseline,persons_tiled,new_persons,duplicate_persons,ms_baseline,ms_tiled,licence
-car_street,960,600,5,6,1,5,74.445,325.906,
-dog_park,960,540,0,0,0,0,59.619,345.727,
-empty_street,640,480,0,0,0,0,66.071,341.5,
-person_cyclist,960,1280,7,11,3,8,72.264,340.711,
-person_pair,960,494,0,0,0,0,69.013,314.438,
-person_walking,960,1310,1,1,0,1,63.59,296.654,

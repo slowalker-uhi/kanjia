@@ -1,0 +1,183 @@
+{
+  "from_ms": 1797236410000,
+  "lenses": [
+    {
+      "lens_id": "LENS_2",
+      "from_ms": 1797236410000,
+      "to_ms": 1797238210000,
+      "window_seconds": 1800,
+      "indexed_seconds": 1586.091,
+      "indexed_ratio": 0.8811616666666666,
+      "gaps": [
+        {
+          "start_ms": 1797236455381,
+          "end_ms": 1797236455489,
+          "seconds": 0.108,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797236759365,
+          "end_ms": 1797236759470,
+          "seconds": 0.105,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237059368,
+          "end_ms": 1797237059509,
+          "seconds": 0.141,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237363369,
+          "end_ms": 1797237363488,
+          "seconds": 0.119,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237663377,
+          "end_ms": 1797237663488,
+          "seconds": 0.111,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237967365,
+          "end_ms": 1797237967529,
+          "seconds": 0.164,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237996839,
+          "end_ms": 1797238210000,
+          "seconds": 213.161,
+          "reason": "index_lag"
+        }
+      ],
+      "gap_seconds": 213.909,
+      "longest_gap_seconds": 213.161,
+      "segments": 7,
+      "write_errors": 0,
+      "judged_seconds": 1800,
+      "unknown_seconds": 0,
+      "index_lag_seconds": 213.161
+    },
+    {
+      "lens_id": "LENS_3",
+      "from_ms": 1797236410000,
+      "to_ms": 1797238210000,
+      "window_seconds": 1800,
+      "indexed_seconds": 1586.195,
+      "indexed_ratio": 0.8812194444444444,
+      "gaps": [
+        {
+          "start_ms": 1797236475342,
+          "end_ms": 1797236475460,
+          "seconds": 0.118,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797236779352,
+          "end_ms": 1797236779466,
+          "seconds": 0.114,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237083337,
+          "end_ms": 1797237083454,
+          "seconds": 0.117,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237383343,
+          "end_ms": 1797237383467,
+          "seconds": 0.124,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237687353,
+          "end_ms": 1797237687449,
+          "seconds": 0.096,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237987346,
+          "end_ms": 1797237987464,
+          "seconds": 0.118,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237996882,
+          "end_ms": 1797238210000,
+          "seconds": 213.118,
+          "reason": "index_lag"
+        }
+      ],
+      "gap_seconds": 213.805,
+      "longest_gap_seconds": 213.118,
+      "segments": 7,
+      "write_errors": 0,
+      "judged_seconds": 1800,
+      "unknown_seconds": 0,
+      "index_lag_seconds": 213.118
+    },
+    {
+      "lens_id": "LENS_4",
+      "from_ms": 1797236410000,
+      "to_ms": 1797238210000,
+      "window_seconds": 1800,
+      "indexed_seconds": 1586.549,
+      "indexed_ratio": 0.8814161111111111,
+      "gaps": [
+        {
+          "start_ms": 1797236423548,
+          "end_ms": 1797236423600,
+          "seconds": 0.052,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797236724084,
+          "end_ms": 1797236724141,
+          "seconds": 0.057,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237024637,
+          "end_ms": 1797237024672,
+          "seconds": 0.035,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237325123,
+          "end_ms": 1797237325208,
+          "seconds": 0.085,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237625666,
+          "end_ms": 1797237625716,
+          "seconds": 0.05,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237926217,
+          "end_ms": 1797237926269,
+          "seconds": 0.052,
+          "reason": "short"
+        },
+        {
+          "start_ms": 1797237996880,
+          "end_ms": 1797238210000,
+          "seconds": 213.12,
+          "reason": "index_lag"
+        }
+      ],
+      "gap_seconds": 213.451,
+      "longest_gap_seconds": 213.12,
+      "segments": 7,
+      "write_errors": 0,
+      "judged_seconds": 1800,
+      "unknown_seconds": 0,
+      "index_lag_seconds": 213.12
+    }
+  ],
+  "to_ms": 1797238210000
+}

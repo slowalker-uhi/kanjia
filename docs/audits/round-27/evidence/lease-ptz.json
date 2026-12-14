@@ -1,0 +1,81 @@
+{
+  "login": {
+    "status": 200,
+    "ms": 159,
+    "must_change": false
+  },
+  "ptz": [
+    {
+      "lens": "LENS_4",
+      "status": 200,
+      "ms": 951,
+      "supported": true,
+      "reason": null,
+      "error": null
+    },
+    {
+      "lens": "LENS_5",
+      "status": 200,
+      "ms": 179,
+      "supported": false,
+      "reason": "unavailable",
+      "error": null
+    }
+  ],
+  "lease": [
+    {
+      "case": "lease create no token",
+      "status": 401,
+      "ms": 10,
+      "body": {
+        "error": "missing token",
+        "code": "unauthorized"
+      }
+    },
+    {
+      "case": "lease create empty id",
+      "status": 400,
+      "ms": 28,
+      "body": {
+        "error": "id is required",
+        "code": "bad_request"
+      }
+    },
+    {
+      "case": "lease create oversized id",
+      "status": 400,
+      "ms": 30,
+      "body": {
+        "error": "id is required",
+        "code": "bad_request"
+      }
+    },
+    {
+      "case": "lease renew known",
+      "status": 200,
+      "ms": 32,
+      "body": {
+        "ok": true,
+        "ttl_s": 45
+      }
+    },
+    {
+      "case": "lease release unknown",
+      "status": 200,
+      "ms": 32,
+      "body": {
+        "ended": 0,
+        "ok": true
+      }
+    },
+    {
+      "case": "live stream no token",
+      "status": 401,
+      "ms": 28,
+      "body": {
+        "error": "missing token",
+        "code": "unauthorized"
+      }
+    }
+  ]
+}

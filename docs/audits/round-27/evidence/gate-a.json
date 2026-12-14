@@ -1,0 +1,157 @@
+{
+  "lens": "LENS_1",
+  "seconds": 80,
+  "since_ms": 1797235681863,
+  "before": {
+    "lens": "LENS_1",
+    "frames": 5,
+    "events": 0,
+    "last_score": 0,
+    "last_ms": 0,
+    "latency_ms": 65,
+    "dropped_still": 0,
+    "dropped_static": 0,
+    "skipped_still": 3,
+    "dropped_transient": 0,
+    "dropped_outside": 0,
+    "offers": 6,
+    "replaced": 0,
+    "pending": 0,
+    "infer_start": 3,
+    "infer_ok": 2,
+    "infer_fail": 0,
+    "supplement_sec": 0,
+    "floor_runs": 0,
+    "floor_busy": 0,
+    "floor_new": 0,
+    "floor_confirmed": 0,
+    "floor_events": 0
+  },
+  "after": {
+    "lens": "LENS_1",
+    "frames": 166,
+    "events": 25,
+    "last_score": 0.8613095283508301,
+    "last_ms": 1797235746453,
+    "latency_ms": 66,
+    "dropped_still": 0,
+    "dropped_static": 0,
+    "skipped_still": 130,
+    "dropped_transient": 3,
+    "dropped_outside": 0,
+    "offers": 166,
+    "replaced": 0,
+    "pending": 0,
+    "infer_start": 36,
+    "infer_ok": 36,
+    "infer_fail": 0,
+    "supplement_sec": 0,
+    "floor_runs": 0,
+    "floor_busy": 0,
+    "floor_new": 0,
+    "floor_confirmed": 0,
+    "floor_events": 0
+  },
+  "events": [
+    {
+      "id": 16,
+      "type": "motion",
+      "at_ms": 1797235679387,
+      "offset_s": -2.48,
+      "score": 0.01953125,
+      "has_person": false,
+      "track_ids": null
+    },
+    {
+      "id": 17,
+      "type": "person",
+      "at_ms": 1797235680938,
+      "offset_s": -0.93,
+      "score": 0.823438286781311,
+      "has_person": true,
+      "track_ids": null
+    },
+    {
+      "id": 18,
+      "type": "motion",
+      "at_ms": 1797235724846,
+      "offset_s": 42.98,
+      "score": 0.0546875,
+      "has_person": false,
+      "track_ids": null
+    },
+    {
+      "id": 19,
+      "type": "person",
+      "at_ms": 1797235725426,
+      "offset_s": 43.56,
+      "score": 0.8856065273284912,
+      "has_person": true,
+      "track_ids": null
+    },
+    {
+      "id": 20,
+      "type": "person",
+      "at_ms": 1797235740948,
+      "offset_s": 59.09,
+      "score": 0.823438286781311,
+      "has_person": true,
+      "track_ids": null
+    }
+  ],
+  "person_events": [
+    {
+      "id": 17,
+      "type": "person",
+      "at_ms": 1797235680938,
+      "offset_s": -0.93,
+      "score": 0.823438286781311,
+      "has_person": true,
+      "track_ids": null
+    },
+    {
+      "id": 19,
+      "type": "person",
+      "at_ms": 1797235725426,
+      "offset_s": 43.56,
+      "score": 0.8856065273284912,
+      "has_person": true,
+      "track_ids": null
+    },
+    {
+      "id": 20,
+      "type": "person",
+      "at_ms": 1797235740948,
+      "offset_s": 59.09,
+      "score": 0.823438286781311,
+      "has_person": true,
+      "track_ids": null
+    }
+  ],
+  "status_before": {
+    "ready": true,
+    "min_score": 0.45,
+    "fps": 2,
+    "tiles": 0,
+    "runtime": "1.32.0"
+  },
+  "delta": {
+    "offers": 160,
+    "replaced": 0,
+    "pending": 0,
+    "frames": 161,
+    "skipped_still": 127,
+    "infer_start": 33,
+    "infer_ok": 34,
+    "infer_fail": 0,
+    "floor_runs": 0,
+    "floor_busy": 0,
+    "floor_new": 0,
+    "floor_confirmed": 0,
+    "floor_events": 0,
+    "events": 25,
+    "dropped_still": 0,
+    "dropped_static": 0
+  },
+  "supplement_sec": 0
+}

@@ -1,0 +1,126 @@
+{
+  "tag": "v0.36.32",
+  "name": "v0.36.32 — 站住的人也能被看见一次，回滚不再是坏版本",
+  "commit": "a6c24f5",
+  "commit_subject": "fix(ci): finish the first run before the release smoke",
+  "release_id": 481310993,
+  "published_at": "2026-12-14T08:32:42Z",
+  "timezone": "Asia/Shanghai",
+  "repo": "slowalker-uhi/kanjia",
+  "tag_object": null,
+  "tag_note": "annotated tag object not recorded for this round; the tag points at a6c24f5",
+  "assets": [
+    {
+      "name": "kanjiad-linux-amd64",
+      "bytes": 21020112,
+      "digest": "sha256:f89ef6b4415eefab43b8b49985f1af64dcbb943b77718f42215f897509eb1cbe",
+      "origin": "build job linux-amd64 in release run 49244963205",
+      "note": "the binary the release workflow built and checksummed"
+    },
+    {
+      "name": "kanjiad-linux-amd64.sha256",
+      "bytes": 86,
+      "digest": "sha256:22dc242141543de0665e8c157a29337e19358a920b48bba6ebb6beed19f7c042"
+    },
+    {
+      "name": "kanjia-image-v0.36.32.tar",
+      "bytes": 216733696,
+      "digest": "sha256:2cccdbbeba28e8945411bbf77d2b1275fd1d1696dc27034c606252902db6f2b1",
+      "origin": "artifact kanjia-image-v0.36.32 from image run 49244963201",
+      "note": "attached after publication so the archive outlives the 7-day artifact; the two existing assets were not replaced"
+    },
+    {
+      "name": "kanjia-image-v0.36.32.tar.sha256",
+      "bytes": 92,
+      "digest": "sha256:2aa961d3bd3b905ebf0be8b0aac876757b2195f192adb3d1ac342a1825e9778f"
+    },
+    {
+      "name": "kanjia-image-v0.36.32.manifest.json",
+      "bytes": 1256,
+      "digest": "sha256:dc905e2b6731dc76d1f7eccf898d3f7b990db761acfc450b5ee7c55996593aea"
+    }
+  ],
+  "assets_total_bytes": 237755242,
+  "image": {
+    "archive_sha256": "2cccdbbeba28e8945411bbf77d2b1275fd1d1696dc27034c606252902db6f2b1",
+    "archive_bytes": 216733696,
+    "runner_image_id": "sha256:5aa7318b2557b545f091d654fe1abe34584dcd54afc2bc016010cf54f8e45e33",
+    "runner_store": "containerd",
+    "production_image_id": "sha256:9ec314cb358f063dce97ed81cb45f09eab708e6e1beb298604adbac8434446ab",
+    "production_store": "classic",
+    "images_are_not_comparable": true,
+    "identity_note": "a classic store reports the config-object digest while containerd reports a computed id for the same content; identity is proven by the archive checksum, -version and the in-image binary sha, not by tag ids",
+    "image_created": "2026-12-14T08:32:39.763486229Z",
+    "image_size": 571657274,
+    "in_image_binary_sha256": "288f925b8857e023b9f55211d853a78b19f64fdcb7fabc7c65085d5e2ca42f78",
+    "rootfs_diff_ids": [
+      "sha256:606229031e76a82c486df00d2565c45a89bb848a4df0fb315d9c4c47b3682530",
+      "sha256:ac4b89b96ee04207d43391f58a1ff5d488298244454c8cc3a5aff76c708ed0ea",
+      "sha256:396097c377730cb731d289eddc9893effcae494280c447394b1f24f8750bfe96",
+      "sha256:04fa8d084aea028e2ee9f3c7184075f82f9a44a0a0c328869313102e9fb6de97",
+      "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+    ],
+    "version_output": "kanjia v0.36.32 (a6c24f5) linux/amd64 go1.26.12"
+  },
+  "ci": {
+    "runs": [
+      {"id": 49244955001, "workflow": "ci", "conclusion": "success", "head": "a6c24f5"},
+      {"id": 49244963201, "workflow": "image", "conclusion": "success", "head": "a6c24f5", "export_seconds": 64},
+      {"id": 49244963205, "workflow": "release", "conclusion": "success", "head": "a6c24f5",
+       "jobs": {"linux-amd64": "success", "pagesmoke": "success", "publish": "success",
+                "linux-amd64_span": "08:31:39→08:32:32Z", "pagesmoke_span": "08:31:40→08:32:34Z",
+                "publish_span": "08:32:36→08:32:44Z"}}
+    ],
+    "pre_release_run": {
+      "id": 49243567007, "workflow": "release", "head": "d1c041f", "conclusion": "failure",
+      "why": "pagesmoke rendered the login page on a fresh instance (must_change_password made middleware answer 403 on every endpoint except status/password); publish was skipped, so no v0.36.31 Release exists"
+    },
+    "fix": {"commit": "a6c24f5",
+            "what": "the release workflow finishes the first run (POST /api/auth/password) before the smoke; page_smoke.py gained --user/--password"},
+    "tag_without_release": {"tag": "v0.36.31", "commit": "d1c041f",
+                            "note": "kept in place per the repository rules; the image artifact expired, the build is reproducible from the tag"}
+  },
+  "deploy": {
+    "method": "the same archive downloaded from the artifact, sha256 checked, docker load, docker compose up -d --no-build",
+    "archive_unchanged": true,
+    "guard_pre": {"failures": 0, "backup": "kanjia-20261214-164031.db",
+                  "backup_prefix": "74af2e0ad5faa4cc", "free_gb": 766,
+                  "rollback_image": "sha256:1468ddb4f77d"},
+    "container_started": "2026-12-14T08:46:38.195249858Z",
+    "restarts": 0,
+    "guard_post": {"failures": 0, "cameras": 5, "persons": 3, "faces": 15, "labels": 3,
+                   "segments": 9341, "recording_lenses": 3, "min_since_last_write": 0.4,
+                   "new_errors": 0}
+  },
+  "verification_from_production": {
+    "version": "v0.36.32 (a6c24f5)",
+    "health": 200,
+    "uptime_s": 1726,
+    "ffmpeg_processes": 3,
+    "live_transcoders": 0,
+    "events_24h": 1791,
+    "person_events_24h": 77,
+    "backups_after_cleanup": 4,
+    "backups_bytes": 51900416,
+    "tmp_kib_after_cleanup": 75960,
+    "disk": {"volume": "/vol5/1000", "used": "163G", "free": "766G", "use_pct": 18}
+  },
+  "rollback": {
+    "status": "VERIFIED",
+    "target": "v0.36.28 archive on Release 480972239 plus the pre-v0.36.29 backup kanjia-20261214-114227.db",
+    "evidence": "docs/audits/round-27/evidence/restore-evidence.json",
+    "result": "health 200 in 672 ms, version v0.36.28 (2dbc1ef), 14,852 events / 9,352 segments / 3 persons / 15 faces / 55 alerts identical before and after, user_version unchanged, no migration lines",
+    "expected_error": "storage: the recordings volume changed, writing is blocked — the volume-identity guard doing its job in an isolated container; recording is refused by design there",
+    "not_proven": "starting an old image against the live production volume"
+  },
+  "compatibility": {
+    "schema_changes": "none this round (only additions to /api/ai/status and /api/cameras/health payloads)",
+    "config_additions": ["ai.supplement_sec (default 0, off)"],
+    "downgrade": "v0.36.28 accepts the same database; verified by the isolated restore"
+  },
+  "limits": [
+    "the supplement is off in production; the A/B was run in a lab with the real model and one synthetic stimulus",
+    "the six-stream and 9/16 concurrency targets remain unmeasured",
+    "face quality remains NOT_RUN: no consented labelled samples, and thresholds were not touched"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "at": 1797237633,
+  "data_dir": "REDACTED_PATH",
+  "db": "REDACTED_PATH",
+  "prev_tag": "v0.36.30",
+  "prev_image": "sha256:1468ddb4f77d480eb661ef80316a70df4ab0bdec9dba73bccec69175066a0458",
+  "prev_binary_sha": "a17072fd5cefcee9b24f2f89ecc8e446b7b74a38729012fd57f1501b4ef73bbc",
+  "counts": {
+    "cameras": 5,
+    "lenses": 6,
+    "segments": 9336,
+    "events": 14905,
+    "persons": 3,
+    "faces": 15,
+    "labels": 3
+  },
+  "storage_identity": {
+    "source": "/dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0",
+    "fstype": "btrfs"
+  }
+}

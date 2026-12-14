@@ -1,0 +1,144 @@
+{
+  "what": "v0.36.28 archive + the pre-v0.36.29 backup, isolated container on TARGET:18781",
+  "why": "the retained previous image on production was v0.36.29 (broken), so a usable rollback had to be proven rather than assumed",
+  "image": {
+    "tag": "kanjia:v0.36.28",
+    "tar": "kanjia-image-v0.36.28.tar",
+    "tar_bytes": 216721920,
+    "version": "kanjia v0.36.28 (2dbc1ef) linux/amd64 go1.26.12"
+  },
+  "db_copy": {
+    "file": "kanjia-20261214-114227.db",
+    "bytes": 13156352,
+    "origin": "REDACTED_PATH (docker cp, read-only)"
+  },
+  "isolation": {
+    "network": "bridge",
+    "port": "TARGET:18781 only",
+    "cameras_disabled_in_copy": true,
+    "production_volume_touched": false
+  },
+  "docker_run_rc": 0,
+  "health": {
+    "status": 200,
+    "at_ms": 672,
+    "body": {
+      "ok": true,
+      "uptime_s": 0
+    }
+  },
+  "version_endpoint": {
+    "status": 200,
+    "body": {
+      "version": "v0.36.28",
+      "commit": "2dbc1ef",
+      "go": "go1.26.12",
+      "os": "linux",
+      "arch": "amd64"
+    }
+  },
+  "login": {
+    "status": 200,
+    "ok": true
+  },
+  "cameras": {
+    "status": 200,
+    "count": null,
+    "enabled": null
+  },
+  "recordings": {
+    "status": 200,
+    "body": {
+      "count": 9352,
+      "bytes": 145078491079,
+      "oldest_ms": 1796355337572,
+      "newest_ms": 1797219589809
+    }
+  },
+  "faces": {
+    "status": 200,
+    "body": {
+      "enabled": false,
+      "ready": false,
+      "det_model": false,
+      "rec_model": false,
+      "persons": 3,
+      "faces": 15,
+      "match_threshold": 0.42,
+      "match_margin": 0.06,
+      "verdicts_24h": {
+        "cooldown": 7,
+        "named": 1,
+        "no_face": 15,
+        "rejected:low_score": 5,
+        "rejected:no_person": 14,
+        "rejected:too_small": 14
+      },
+      "error": "人脸识别在设置里是关闭的",
+      "queue": {
+        "pending": 0,
+        "running": 0,
+        "done": 0,
+        "failed": 0,
+        "due": 0,
+        "waiting": 0,
+        "blocked": 0,
+        "next_due_ms": 0,
+        "last_done_ms": 0
+      },
+      "worker": {
+        "loop": true,
+        "running": false,
+        "paused": false,
+        "last_run_ms": 0,
+        "last_tasks": 0,
+        "processed": 0,
+        "deferred_live": 0,
+        "deferring": false
+      }
+    }
+  },
+  "alerts": {
+    "status": 200,
+    "body": {
+      "alerts": [],
+      "count": 0,
+      "labels": {
+        "camera_offline": "相机离线",
+        "disk_low": "磁盘空间不足",
+        "record_gap": "录像中断"
+      },
+      "ok": true,
+      "open": 0
+    }
+  },
+  "db_before": {
+    "events": 14852,
+    "segments": 9352,
+    "persons": 3,
+    "faces": 15,
+    "alerts": 55,
+    "cameras": 5,
+    "lenses": 6,
+    "user_version": 0,
+    "tables": 25
+  },
+  "db_after": {
+    "events": 14852,
+    "segments": 9352,
+    "persons": 3,
+    "faces": 15,
+    "alerts": 55,
+    "cameras": 5,
+    "lenses": 6,
+    "user_version": 0,
+    "tables": 25
+  },
+  "db_unchanged": true,
+  "schema_migrated": false,
+  "log_errors": [
+    "time=2026-12-14T17:43:54.564+08:00 level=ERROR msg=\"storage: the recordings volume changed, writing is blocked\" root=REDACTED_PATH was=\"/dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0 (btrfs at REDACTED_PATH\" now=\"overlay (overlay at /)\""
+  ],
+  "log_migrations": [],
+  "log_lines": 6
+}
