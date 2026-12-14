@@ -247,8 +247,21 @@
   },
   "tmp": {
    "before_kib": 110848,
-   "after_kib": 110856,
-   "note": "other projects keep resident files under /tmp"
+   "after_kib": 109920,
+   "entries_before": 307,
+   "entries_after": 250,
+   "passes": 3,
+   "removed": "48 project-owned probe/cleanup scripts from rounds 07-25 (prod_*, r07-*, r10_*, r11_*, _tok_*, _users_*, _va_*, _z*, q*.py, show.py, vis.py, scan.*, ver.sh, warn_breakdown.sh, where.sh, switch0369.sh, segment_gaps.py, tree.json, req.jsonl, zones_live.log, r13.log, x.go)",
+   "kept_on_purpose": [
+    "sd.mp4",
+    "y.mp4",
+    "t.jpg",
+    "y2.jpg",
+    "snap.jpg",
+    "trim",
+    "trim_diskcheck.lock"
+   ],
+   "kept_reason": "origin not provable; per the repo rules unknown-origin resources are registered, not deleted"
   },
   "verification": {
    "container": "running, restarts=0, image sha256:0717c7ba942e…",

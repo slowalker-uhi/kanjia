@@ -77,3 +77,15 @@
 | 回滚镜像隔离启动（起 v0.36.27、连旧库、断摄像头做最小业务） | **NOT_RUN** | 需要一套隔离数据目录与网络，本轮预算给了检测对照实验 |
 | 云端 artifact/缓存清理 | 已做 | 7 天过期的 artifact 不再依赖；镜像 tar 已转存为 Release 资产 |
 | 其他项目资源清理 | 不做 | 生产上有其他项目的镜像（`docker system df` 显示 14.86 GB 可回收），来源不明，只登记不动 |
+
+### 生产 `/tmp` 的三次清理（收尾补做）
+
+| 次数 | 动作 | 结果 |
+|---|---|---|
+| 1 | 删本轮上传的 `deploy28.sh` / `v03628.tar` / `rotate_backups.py` / 探针脚本 | `/tmp` 110,848 KiB |
+| 2 | 删历史轮次留下的探针脚本（`prod_*`、`r10_*`、`r11_*`、`_tok_*`、`_users_*`、`_va_*`、`run_probe*`、`verify_backup.py`，共 17 个） | 307 → 281 项 |
+| 3 | 再删 31 个明确属于本项目的脚本（`r07-*`、`stage_ai.sh`、`_z*.py`、`q*.py`、`scan.*`、`ver.sh`、`warn_breakdown.sh`、`where.sh`、`switch0369.sh`、`segment_gaps.py`、`tree.json`、`req.jsonl`、`zones_live.log`、`r13.log`、`x.go` 等） | 281 → **250 项**，**109,920 KiB** |
+
+刻意保留：`sd.mp4`、`y.mp4`、`t.jpg`、`y2.jpg`、`snap.jpg`、`trim`、`trim_diskcheck.lock` —— 来源无法证明是测试产物，按仓库规则只登记不删除。
+
+删除的脚本里包含早期会读数据库的 `_tok_probe*.py`、`_users_probe.py`、`_users_hash.py`、`r10_dbcopy.py`：它们本身只是读取脚本，但留在生产 `/tmp` 没有必要，一并清掉。
