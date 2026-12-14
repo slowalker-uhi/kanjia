@@ -150,7 +150,9 @@ export async function render(root) {
   const storeBytes = store ? store.bytes : (stats ? stats.bytes : 0);
   const statCards = [
     { icon: "cameras", k: "相机 / 镜头", v: `${counts.cameras || 0} / ${counts.lenses || 0}`, s: `${running} 路在线`, to: "/cameras" },
-    { icon: "events", k: "近 24 小时事件", v: `${evTotal}${evTotal >= 300 ? "+" : ""}`, s: person24 == null ? "其中人 未知" : `其中人 ${person24} 次`, to: "/events" },
+    // The count is the server's exact total now; the old "+" was a leftover from
+    // when this number came from a 300-row page and could only be a lower bound.
+    { icon: "events", k: "近 24 小时事件", v: `${evTotal}`, s: person24 == null ? "其中人 未知" : `其中人 ${person24} 次`, to: "/events" },
     { icon: "disk", k: "录像存储", v: fmtB(storeBytes), s: `剩余 ${fmtB(free)} · ${daysLeft ? `约 ${Math.floor(daysLeft)} 天` : "按保留策略"}`, to: "/playback" },
   ];
 
