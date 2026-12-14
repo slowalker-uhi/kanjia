@@ -7,6 +7,7 @@
 import { api } from "../api.js";
 import { icon, empty } from "../ui.js";
 import { esc, fmtT, fmtB, fmtAgo, startOfDay } from "../util.js";
+import { lensState } from "../lensstate.js";
 
 const TABS = [
   { k: "audit", label: "审计日志" },
@@ -300,14 +301,15 @@ export function render(root, query = {}) {
         continue;
       }
       lenses.forEach((l, i) => {
-        const fresh = l.last_write_ms && now - l.last_write_ms < 90000;
-        const recState = !l.recording
-          ? `<span class="badge">不录像</span>`
-          : fresh
-            ? `<span class="badge dot ok">录像中</span>`
-            : l.waiting_keyframe
-              ? `<span class="badge dot warn">等待关键帧</span>`
-              : `<span class="badge dot err">未写入</span>`;
+        // KJ-UI-R26-001: the same lens must read the same in all three pages.
+        // This tab only has the health record, so the state is derived from it.
+        const st = lensState(null, l, {
+          loaded: true,
+          storageOk: !(rep.storage && rep.storage.ok === false),
+          now,
+        });
+        const cls = st.tone === "ok" ? "badge dot ok" : st.tone === "warn" ? "badge dot warn" : st.tone === "err" ? "badge dot err" : "badge";
+        const recState = `<span class="${cls}" title="${esc(st.detail)}">${esc(st.text)}</span>`;
         const view = c.viewers
           ? `${c.viewers}${c.viewers_stalled ? ` <span class="badge dot warn">${c.viewers_stalled} 卡住</span>` : ""}`
           : "—";

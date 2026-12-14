@@ -1,0 +1,149 @@
+// Unit tests for internal/web/dist/assets/js/lensstate.js.
+//
+// Run: node --test scripts/testing/lensstate_test.mjs
+//
+// The first case is the regression behind KJ-UI-R26-001: /api/cameras/health
+// answers {report:{cameras:[{lenses:[…]}]}}, and the cameras page read
+// {lenses:[…]} at the top level, so the map was empty and every lens that was
+// writing its segment showed 「已开启·未写入」.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { LENS_STATE, WRITING_WINDOW_MS, agoText, healthById, lensState, tally } from "../../internal/web/dist/assets/js/lensstate.js";
+
+const NOW = 1797215515908;
+
+function lens(over) {
+  return Object.assign({ id: "L1", enabled: true, record: true, record_mode: "" }, over);
+}
+
+function health(over) {
+  return Object.assign({ lens: "L1", recording: true, mode: "continuous", last_video_ms: NOW - 500 }, over);
+}
+
+const ctx = (over) => Object.assign({ loaded: true, storageOk: true, now: NOW }, over);
+
+test("the real health payload is flattened by lens id", () => {
+  const body = {
+    ok: true,
+    report: {
+      at_ms: NOW,
+      storage: { ok: true },
+      cameras: [
+        { id: "cam1", lenses: [{ lens: "cam1#1", recording: true, last_video_ms: NOW - 10 }] },
+        { id: "cam2", lenses: [{ lens: "cam2#1", recording: false }, { lens: "cam2#2", recording: true }] },
+      ],
+    },
+  };
+  const map = healthById(body);
+  assert.equal(map.size, 3);
+  assert.equal(map.get("cam1#1").recording, true);
+  assert.equal(map.get("cam2#2").recording, true);
+  assert.equal(map.has("cam2#3"), false);
+});
+
+test("a legacy top-level lenses list still fills the map", () => {
+  const map = healthById({ lenses: [{ lens: "old#1", recording: true }] });
+  assert.equal(map.get("old#1").recording, true);
+});
+
+test("an empty or failed answer gives an empty map, not undefined", () => {
+  assert.equal(healthById(null).size, 0);
+  assert.equal(healthById({}).size, 0);
+  assert.equal(healthById({ report: {} }).size, 0);
+});
+
+test("without lens configuration the state comes from the health record", () => {
+  const st = lensState(null, health({ last_video_ms: NOW - 300 }), ctx());
+  assert.equal(st.key, LENS_STATE.RECORDING);
+  const off = lensState(null, health({ recording: false, mode: "motion" }), ctx());
+  assert.equal(off.key, LENS_STATE.EVENT);
+});
+
+test("a disabled lens outranks everything else", () => {
+  const st = lensState(lens({ enabled: false }), health(), ctx());
+  assert.equal(st.key, LENS_STATE.DISABLED);
+  assert.equal(st.text, "已停用");
+});
+
+test("a lens without the record switch is not a fault", () => {
+  const st = lensState(lens({ record: false }), health({ recording: false }), ctx());
+  assert.equal(st.key, LENS_STATE.OFF);
+  assert.equal(st.tone, "");
+});
+
+test("a failed health request is unknown, never 'not writing'", () => {
+  const st = lensState(lens(), null, ctx({ loaded: false }));
+  assert.equal(st.key, LENS_STATE.UNKNOWN);
+  assert.equal(st.text, "状态未知");
+});
+
+test("an unusable volume outranks the per-lens numbers", () => {
+  const st = lensState(lens(), health({ recording: false }), ctx({ storageOk: false }));
+  assert.equal(st.key, LENS_STATE.STORAGE);
+  assert.equal(st.tone, "err");
+});
+
+test("waiting for a keyframe is said out loud", () => {
+  const st = lensState(lens(), health({ waiting_keyframe: true }), ctx());
+  assert.equal(st.key, LENS_STATE.KEYFRAME);
+  assert.equal(st.text, "等待关键帧");
+});
+
+test("motion recording that has not triggered waits for an event", () => {
+  const st = lensState(lens({ record_mode: "motion" }), health({ recording: false, mode: "motion" }), ctx());
+  assert.equal(st.key, LENS_STATE.EVENT);
+  assert.equal(st.text, "等待事件");
+});
+
+test("continuous recording with nothing written yet waits for valid video", () => {
+  const st = lensState(lens(), health({ recording: false, last_video_ms: 0 }), ctx());
+  assert.equal(st.key, LENS_STATE.WAITING);
+  assert.equal(st.text, "等待有效视频");
+});
+
+test("a fresh video frame means recording", () => {
+  const st = lensState(lens(), health({ last_video_ms: NOW - 1000 }), ctx());
+  assert.equal(st.key, LENS_STATE.RECORDING);
+  assert.equal(st.text, "正在录像");
+  assert.equal(st.tone, "ok");
+});
+
+test("the writing window is exactly the alerting window", () => {
+  const edge = lensState(lens(), health({ last_video_ms: NOW - WRITING_WINDOW_MS }), ctx());
+  assert.equal(edge.key, LENS_STATE.RECORDING);
+  const late = lensState(lens(), health({ last_video_ms: NOW - WRITING_WINDOW_MS - 1 }), ctx());
+  assert.equal(late.key, LENS_STATE.STALLED);
+  assert.match(late.text, /^停写 /);
+});
+
+test("last_write_ms is accepted when last_video_ms is absent", () => {
+  const st = lensState(lens(), health({ last_video_ms: 0, last_write_ms: NOW - 2000 }), ctx());
+  assert.equal(st.key, LENS_STATE.RECORDING);
+});
+
+test("tally counts configuration on and real writing apart", () => {
+  const lenses = [lens({ id: "a" }), lens({ id: "b" }), lens({ id: "c" }), lens({ id: "d", record: false })];
+  const map = new Map([
+    ["a", health({ lens: "a", last_video_ms: NOW - 1000 })],
+    ["b", health({ lens: "b", recording: false })],
+    ["c", health({ lens: "c", last_video_ms: NOW - 10 * 60e3 })],
+  ]);
+  const t = tally(lenses, map, ctx());
+  assert.deepEqual(t, { on: 3, writing: 1, waiting: 1, stalled: 1, unknown: 0 });
+});
+
+test("tally treats a missing health record as unknown, not stalled", () => {
+  const t = tally([lens({ id: "x" })], new Map(), ctx());
+  assert.equal(t.on, 1);
+  assert.equal(t.unknown, 1);
+  assert.equal(t.stalled, 0);
+});
+
+test("ago text stays short", () => {
+  assert.equal(agoText(0), "很久");
+  assert.equal(agoText(5e3), "刚刚");
+  assert.equal(agoText(120e3), "2 分钟前");
+  assert.equal(agoText(3 * 3600e3), "3 小时前");
+});

@@ -4,6 +4,7 @@ import { api, mediaURL } from "../api.js";
 import { S, loadCameras, rtspBase } from "../store.js";
 import { esc, fmtAgo, fmtB } from "../util.js";
 import { modal, toast, confirmDialog, copyText, empty, icon } from "../ui.js";
+import { healthById, lensState, tally } from "../lensstate.js";
 
 const QUALITY = [
   { v: 3, t: "主码流（最高）" },
@@ -27,7 +28,8 @@ export async function render(root) {
   const listEl = root.querySelector("#camList");
   let usage = new Map();
   let health = new Map();
-let healthLoaded = false;
+  let healthLoaded = false;
+  let healthStorage = true;
   const openCams = new Set(); // which device details the operator expanded
 
   // The picker exists so adding a camera does not mean copying a did out of the
@@ -66,11 +68,19 @@ let healthLoaded = false;
     // (last written video), not just "a session exists".
     // KJ-UI-R18-002: when the health call fails we must say "状态未知" instead of
     // falling back to 「等待画面」 — that reads like a fault the operator can act on.
+    // KJ-UI-R26-001: this page read `h.lenses`, but the endpoint answers
+    // {report:{cameras:[{lenses:[…]}]}}, so the map was always empty and every
+    // lens that was writing its segment still showed 「已开启·未写入」 while the
+    // overview said 录像中. healthById() flattens the real shape (and keeps the
+    // old one as a fallback); the wording now comes from lensstate.js so the
+    // three pages cannot drift apart again.
     health = new Map();
     healthLoaded = false;
+    healthStorage = true;
     try {
       const h = await api("/api/cameras/health");
-      for (const lh of (h && h.lenses) || []) health.set(lh.lens, lh);
+      health = healthById(h);
+      healthStorage = !h || !h.report || !h.report.storage || h.report.storage.ok !== false;
       healthLoaded = true;
     } catch { /* health is decoration; the list still renders */ }
     listEl.innerHTML = S.cams.map((c) => camRow(c, live.get(c.id))).join("");
@@ -181,14 +191,7 @@ let healthLoaded = false;
   // and the chip counted written video. Both now come from last_video_ms, and the
   // configuration count is labelled as such so the two can never disagree.
   function lensHealth(l) {
-    if (!l.enabled) return { text: "已停用", tone: "warn" };
-    if (!l.record) return { text: "未开录像", tone: "" };
-    if (!healthLoaded) return { text: "状态未知", tone: "" };
-    const last = Number((health.get(l.id) || {}).last_video_ms || 0);
-    if (!last) return { text: "已开启·未写入", tone: "warn" };
-    const age = Date.now() - last;
-    if (age <= 45e3) return { text: "正在写入", tone: "ok" };
-    return { text: "停写 " + fmtAgo(last), tone: "err" };
+    return lensState(l, health.get(l.id), { loaded: healthLoaded, storageOk: healthStorage });
   }
 
   function camRow(c, st) {
@@ -201,13 +204,17 @@ let healthLoaded = false;
       : `<span class="cam-thumb-none">${icon("video-off")}</span>`;
     const chips = lenses.map((l) => {
       const hh = lensHealth(l);
-      return `<span class="lens-chip ${hh.tone}"><i class="dot ${hh.tone}"></i>${esc(l.name || "镜头 " + l.channel)} · ${esc(hh.text)}</span>`;
+      const title = hh.detail ? ` title="${esc(hh.detail)}"` : "";
+      return `<span class="lens-chip ${hh.tone}"${title}><i class="dot ${hh.tone}"></i>${esc(l.name || "镜头 " + l.channel)} · ${esc(hh.text)}</span>`;
     }).join("");
     const enabled = lenses.filter((l) => l.enabled);
     const recOn = enabled.filter((l) => l.record).length;
-    const writing = enabled.filter((l) => lensHealth(l).tone === "ok").length;
+    const t = tally(lenses, health, { loaded: healthLoaded, storageOk: healthStorage });
+    const writing = t.writing;
     const recText = recOn
-      ? ` · ${recOn} 路已开启录像` + (healthLoaded ? `（${writing} 路正在写入）` : "")
+      ? ` · ${recOn} 路已开启录像` + (healthLoaded
+        ? `（${writing} 路正在写入${t.stalled ? `，${t.stalled} 路异常` : ""}${t.unknown ? `，${t.unknown} 路未知` : ""}）`
+        : "")
       : "";
     return `<div class="cam-row" data-cam="${esc(c.id)}">
       <button class="cam-thumb" data-cam-thumb title="看这一路的静态画面">${thumb}</button>

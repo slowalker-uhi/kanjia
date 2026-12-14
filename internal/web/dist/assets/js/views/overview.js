@@ -158,16 +158,15 @@ export async function render(root) {
 
   // 在线不等于在录，音轨还在写也不等于画面还在写：状态一律按"最后一帧画面"
   // 的年龄判定，和告警用的 45 秒门限一致（KJ-UI-R13-009）。
+  // KJ-UI-R26-001：三个页面必须说同一句话，判定集中在 lensstate.js。
   const recordingState = (lens) => {
-    if (!lens.record) return ["不录像", ""];
     const h = healthLens(lens.id);
-    if (!h) return ["未知", "warn"];
-    if (!h.recording) return ["未启用", "warn"];
-    if (h.waiting_keyframe) return ["等待关键帧", "warn"];
-    const stamp = h.last_video_ms || h.last_write_ms || 0;
-    const age = stamp ? Date.now() - stamp : Infinity;
-    if (age <= 45e3) return ["录像中", "ok"];
-    return ["未写入画面", "err"];
+    const rep = (media && media.report) || null;
+    const st = lensState(lens, h, {
+      loaded: !!rep,
+      storageOk: !(rep && rep.storage && rep.storage.ok === false),
+    });
+    return [st.text, st.tone];
   };
 
   root.innerHTML = `
