@@ -42,3 +42,6 @@ android/*.iml
 *.aab
 *.jks
 *.keystore
+
+# screenshot packs: production footage, kept out of the public repo (see deliverables/README.md)
+deliverables/screenshots/

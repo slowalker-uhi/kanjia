@@ -83,7 +83,7 @@ else if (el.clientWidth >= 48 && el.clientHeight >= 48) push(el, 'img');
 - 索引新增 `omitted[5]`，README 追加「重新处理说明」；
 - 重算 `SHA256SUMS.txt`，`testzip()` 通过，155 张 PNG 全部可解码，逐行哈希复核一致，被剔除成员确认不在包内。
 
-产物：`runs/r23/KANJIA-UI-ROUND-23-CORRECTED.zip`，**16,403,108 B**，sha256 `2b171be9f2ddc673aefcf86aa7f555ca576aa807527dde11f55be18d459b2bff`。
+产物：`deliverables/screenshots/KANJIA-UI-ROUND-23-CORRECTED.zip`，**16,403,108 B**，sha256 `2b171be9f2ddc673aefcf86aa7f555ca576aa807527dde11f55be18d459b2bff`。
 
 ---
 
@@ -271,7 +271,7 @@ Release 资产：`kanjiad-linux-amd64` 20,991,440 B `sha256:f44dd4e6cd1cd59e92f8
 | AFTER | `runs/r24/ui-production-after`，53 行，problems 0，v0.36.27 / `52820bb`，01:29:46–01:32:42 +0800 |
 | BEFORE 未就绪 | 9 行（events、ops-audit、手机 cameras/ops/playback/settings、320 宽 playback/settings、平板 settings）——旧版本在媒体加载下确实卡在骨架 |
 | AFTER 未就绪 | **0 行**（另有 11 行是有意的交互态：dialog-open 4、expanded 4、detail-open 2、released 2、sheet-open 2、mode-multi 2、diagnostics-on 2、logged-out 2 —— 计数见索引 `by_state`） |
-| 交付包 | `runs/r24/KANJIA-UI-ROUND-24-v0.36.27.zip`，**18,191,849 B**，sha256 `e57c1eef18ac1d1a3180b3cb35de393c2a8c6cd4b53972892917d58ce71a8079`，164 成员 / 161 行 / `problems []` |
+| 交付包 | `deliverables/screenshots/KANJIA-UI-ROUND-24-v0.36.27.zip`，**18,191,849 B**，sha256 `e57c1eef18ac1d1a3180b3cb35de393c2a8c6cd4b53972892917d58ce71a8079`，164 成员 / 161 行 / `problems []` |
 | 索引↔文件 | 161 行全部能在包内按 `file` 解析，0 缺失；`SHA256SUMS.txt` 163 行 |
 | 实验室图 | 2 张：6 逻辑镜头（4 播放 + 2 等待资源）、实验室事件页（51 张卡片、0 骨架） |
 

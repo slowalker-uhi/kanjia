@@ -46,8 +46,8 @@
 | 镜像 `kanjia:v0.36.25`（`6b4bf55aa69a`） | 再上一个，本地无 v0.36.27（生产跑云端产物） |
 | `runs/r24/*.json`、`*.py`、`*.sh` | 本轮证据与复算脚本 |
 | `runs/r24/licenced/` | 授权照片与许可清单（B 层复算输入） |
-| `runs/r24/KANJIA-UI-ROUND-24-v0.36.27.zip` | 交付包 |
-| `runs/r23/KANJIA-UI-ROUND-23-CORRECTED.zip` | 修正包（同时交付） |
+| `deliverables/screenshots/KANJIA-UI-ROUND-24-v0.36.27.zip` | 交付包 |
+| `deliverables/screenshots/KANJIA-UI-ROUND-23-CORRECTED.zip` | 修正包（同时交付） |
 | 其他轮次目录（`r05`/`r07`/`r12`/`r19` 等） | 历史证据，不在本轮清理范围 |
 
 ## 2. 生产（NAS）

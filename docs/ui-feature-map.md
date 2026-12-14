@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.27`（`COMMIT`），前端 8 个路由 + 分享页；截图见 `runs/r24/KANJIA-UI-ROUND-24-v0.36.27.zip`（生产 BEFORE/AFTER 各 53 张）
+- 本版对应：`v0.36.27`（`COMMIT`），前端 8 个路由 + 分享页；截图见 `deliverables/screenshots/KANJIA-UI-ROUND-24-v0.36.27.zip`（生产 BEFORE/AFTER 各 53 张）
 
 ## 1. 状态词表
 
