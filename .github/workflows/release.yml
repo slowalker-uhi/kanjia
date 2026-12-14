@@ -94,11 +94,39 @@ jobs:
           tail -50 smoke/kanjiad.log >&2
           exit 1
 
+      # A fresh database hands out a token that may only read status and change
+      # the password, so every page renders the login form. The gate has to
+      # finish the first-run step the owner does in the browser, or it measures
+      # nothing: the first attempt at this job reported seven failing routes
+      # that were one missing password change.
+      - name: finish the first run
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          base = "http://127.0.0.1:18620"
+          old = os.environ["KANJIA_SMOKE_PASS"]
+          new = old + "-set"
+
+          def post(path, body, token=""):
+              req = urllib.request.Request(base + path, data=json.dumps(body).encode(),
+                                           headers={"Content-Type": "application/json",
+                                                    **({"Authorization": "Bearer " + token} if token else {})})
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  return json.load(r)
+
+          tok = post("/api/auth/login", {"username": "admin", "password": old})["token"]
+          post("/api/auth/password", {"old": old, "new": new}, tok)
+          again = post("/api/auth/login", {"username": "admin", "password": new})
+          assert again.get("token") and not again.get("must_change_password"), again
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write("KANJIA_SMOKE_PASS=%s\n" % new)
+          print("first run finished, password rotated")
+          PY
+
       - name: every route renders
         run: |
-          token="$(python3 -c "import json,urllib.request;b=json.dumps({'username':'admin','password':'$KANJIA_SMOKE_PASS'}).encode();r=urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18620/api/auth/login',data=b,headers={'Content-Type':'application/json'}));print(json.load(r)['token'])")"
           python3 scripts/testing/page_smoke.py \
-            --base http://127.0.0.1:18620 --token "$token" --out page-smoke.json
+            --base http://127.0.0.1:18620 --user admin --password "$KANJIA_SMOKE_PASS" --out page-smoke.json
 
       - name: keep the smoke result
         if: always()

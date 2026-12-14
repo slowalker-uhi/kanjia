@@ -6,11 +6,13 @@ dashboard. Syntax checks cannot see that, so this smoke test loads each page and
 requires both a clean console and a visible business anchor.
 
 Usage: py -3 scripts/testing/page_smoke.py --base http://127.0.0.1:8600 --channel chrome
+       py -3 scripts/testing/page_smoke.py --base http://127.0.0.1:8600 --user admin --password ...
 """
 import argparse
 import json
 import os
 import sys
+import urllib.request
 
 from playwright.sync_api import sync_playwright
 
@@ -30,21 +32,44 @@ PAGES = [
 IGNORED_API = ("/api/ptz/", "/api/preview")
 
 
+def login(base, user, password):
+    """Ask the instance for a token.
+
+    Without one every page renders the login form, which has no business anchor
+    and made the first release-gate run report seven failures that were really
+    one missing credential.
+    """
+    body = json.dumps({"username": user, "password": password}).encode()
+    req = urllib.request.Request(base.rstrip("/") + "/api/auth/login", data=body,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r).get("token") or ""
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default=os.environ.get("KJ_BASE", "http://127.0.0.1:8600"))
     ap.add_argument("--token", default=os.environ.get("KJ_TOKEN", ""))
+    ap.add_argument("--user", default=os.environ.get("KJ_USER", ""))
+    ap.add_argument("--password", default=os.environ.get("KJ_PASS", ""))
     ap.add_argument("--channel", default=os.environ.get("KJ_CHANNEL", ""))
     ap.add_argument("--out", default="")
     args = ap.parse_args()
+
+    token = args.token
+    if not token and args.user and args.password:
+        token = login(args.base, args.user, args.password)
+        if not token:
+            print("page_smoke: login returned no token", file=sys.stderr)
+            return 2
 
     results = []
     with sync_playwright() as pw:
         kwargs = {"channel": args.channel} if args.channel else {}
         browser = pw.chromium.launch(**kwargs)
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
-        if args.token:
-            ctx.add_init_script("localStorage.setItem('kanjia_token', %s)" % json.dumps(args.token))
+        if token:
+            ctx.add_init_script("localStorage.setItem('kanjia_token', %s)" % json.dumps(token))
         page = ctx.new_page()
         errors = []
         bad = []
