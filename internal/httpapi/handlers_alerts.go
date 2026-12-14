@@ -23,13 +23,23 @@ func (s *Server) handleListAlerts(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []store.Alert{}
 	}
+	// "open" used to be len(list), which meant the history view reported the
+	// number of history rows as if they were open alerts. Ask for the open set
+	// separately when the caller asked for history, so the field always means
+	// what its name says.
+	openCount := len(list)
+	if !open {
+		if pending, perr := s.d.Live.Alerts(r.Context(), true, 0); perr == nil {
+			openCount = len(pending)
+		}
+	}
 	labels := map[string]string{
 		runtime.AlertCameraOffline: runtime.AlertKindLabel(runtime.AlertCameraOffline),
 		runtime.AlertDiskLow:       runtime.AlertKindLabel(runtime.AlertDiskLow),
 		runtime.AlertRecordGap:     runtime.AlertKindLabel(runtime.AlertRecordGap),
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "alerts": list, "open": len(list), "labels": labels,
+		"ok": true, "alerts": list, "count": len(list), "open": openCount, "labels": labels,
 	})
 }
 
