@@ -1,0 +1,224 @@
+{
+  "base": "http://TARGET:8600",
+  "read_at": "2026-12-14T08:38:40+0800",
+  "ai_config": {
+    "enabled": null,
+    "model_path": null,
+    "min_score": null,
+    "fps": null,
+    "classes": null,
+    "class_min_score": null,
+    "concurrency": null,
+    "provider": null,
+    "threads": null
+  },
+  "pet": {
+    "total": 103,
+    "rows": [
+      {
+        "id": 13522,
+        "lens": "LENS_1",
+        "type": "pet",
+        "start_ms": 1797162494379,
+        "score": 0.37152934074401855,
+        "has_person": false,
+        "det_classes": [
+          [
+            16,
+            "dog"
+          ]
+        ],
+        "det_scores": [
+          0.37152934074401855
+        ]
+      },
+      {
+        "id": 13299,
+        "lens": "LENS_1",
+        "type": "pet",
+        "start_ms": 1797155884627,
+        "score": 0.3649941682815552,
+        "has_person": false,
+        "det_classes": [
+          [
+            16,
+            "dog"
+          ]
+        ],
+        "det_scores": [
+          0.3649941682815552
+        ]
+      },
+      {
+        "id": 13260,
+        "lens": "LENS_1",
+        "type": "pet",
+        "start_ms": 1797154666940,
+        "score": 0.5353344678878784,
+        "has_person": false,
+        "det_classes": [
+          [
+            16,
+            "dog"
+          ]
+        ],
+        "det_scores": [
+          0.5353344678878784
+        ]
+      },
+      {
+        "id": 13174,
+        "lens": "LENS_1",
+        "type": "pet",
+        "start_ms": 1797152154653,
+        "score": 0.5291151404380798,
+        "has_person": false,
+        "det_classes": [
+          [
+            16,
+            "dog"
+          ]
+        ],
+        "det_scores": [
+          0.5291151404380798
+        ]
+      },
+      {
+        "id": 13162,
+        "lens": "LENS_1",
+        "type": "pet",
+        "start_ms": 1797151686320,
+        "score": 0.4926803708076477,
+        "has_person": false,
+        "det_classes": [
+          [
+            16,
+            "dog"
+          ]
+        ],
+        "det_scores": [
+          0.4926803708076477
+        ]
+      }
+    ]
+  },
+  "vehicle": {
+    "total": 1,
+    "rows": [
+      {
+        "id": 9013,
+        "lens": "LENS_2",
+        "type": "vehicle",
+        "start_ms": 1796816152338,
+        "score": 0.594613790512085,
+        "has_person": false,
+        "det_classes": [
+          [
+            2,
+            "car"
+          ]
+        ],
+        "det_scores": [
+          0.594613790512085
+        ]
+      }
+    ]
+  },
+  "person": {
+    "total": 420,
+    "rows": [
+      {
+        "id": 14818,
+        "lens": "LENS_1",
+        "type": "person",
+        "start_ms": 1797206307197,
+        "score": 0.7630813121795654,
+        "has_person": true,
+        "det_classes": [
+          [
+            0,
+            "person"
+          ]
+        ],
+        "det_scores": [
+          0.7630813121795654
+        ]
+      },
+      {
+        "id": 14810,
+        "lens": "LENS_1",
+        "type": "person",
+        "start_ms": 1797204761811,
+        "score": 0.527245819568634,
+        "has_person": true,
+        "det_classes": [
+          [
+            0,
+            "person"
+          ]
+        ],
+        "det_scores": [
+          0.527245819568634
+        ]
+      },
+      {
+        "id": 14806,
+        "lens": "LENS_1",
+        "type": "person",
+        "start_ms": 1797204090115,
+        "score": 0.7670901417732239,
+        "has_person": true,
+        "det_classes": [
+          [
+            0,
+            "person"
+          ]
+        ],
+        "det_scores": [
+          0.7670901417732239
+        ]
+      },
+      {
+        "id": 14805,
+        "lens": "LENS_1",
+        "type": "person",
+        "start_ms": 1797204082607,
+        "score": 0.5373077392578125,
+        "has_person": true,
+        "det_classes": [
+          [
+            0,
+            "person"
+          ]
+        ],
+        "det_scores": [
+          0.5373077392578125
+        ]
+      },
+      {
+        "id": 13543,
+        "lens": "LENS_1",
+        "type": "person",
+        "start_ms": 1797163002748,
+        "score": 0.45610255002975464,
+        "has_person": true,
+        "det_classes": [
+          [
+            0,
+            "person"
+          ]
+        ],
+        "det_scores": [
+          0.45610255002975464
+        ]
+      }
+    ]
+  },
+  "day_all": {
+    "person": 78,
+    "vehicle": 0,
+    "pet": 8,
+    "object": 0,
+    "motion": 1918
+  }
+}

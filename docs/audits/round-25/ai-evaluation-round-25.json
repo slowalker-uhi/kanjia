@@ -1,0 +1,1029 @@
+{
+  "round": 25,
+  "generated_at": "2026-12-14T09:35:00+08:00",
+  "privacy": "no production frames, faces, embeddings, names or paths are included; lens and camera identifiers are replaced by stable aliases",
+  "model": {
+    "file": "yolo11n.onnx",
+    "bytes": 10930182,
+    "sha256": "634279b40c07c6391472c51ad45b81ebc48706a9a1fe72dd3396322acd0c053b",
+    "licence": "Ultralytics YOLO11 (AGPL-3.0 family) — used locally, never redistributed",
+    "runtime": "onnxruntime 1.32.0, cpu, 2 threads",
+    "runtime_lib_sha256": "6c1585d1bbf45b0712ea4a21b705c5fcb4ba04ff2e30f1fbf81a49faf658638f",
+    "input": "1x3x640x640 float32, letterboxed square, output [1,84,8400]",
+    "classes_reported_by_production": null,
+    "thresholds": {
+      "global_min_score": 0.45,
+      "person": 0.45,
+      "vehicle": 0.5,
+      "pet": 0.35,
+      "note": "per-kind minimums are applied after the class allowlist; the global value only fills in for kinds without an override"
+    }
+  },
+  "layer_a_logic": {
+    "scenarios": 12,
+    "old_rule_wrong": 3,
+    "new_rule_wrong": 0,
+    "status": "LAB_VERIFIED (logic only, no model)"
+  },
+  "layer_b_images": null,
+  "layer_c_video": null,
+  "scenes": {
+    "baseline": {
+      "scenes": {
+        "empty": {
+          "scene": "empty",
+          "frames": 40,
+          "gt_boxes": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "duplicate_boxes": 0,
+          "precision": 0,
+          "recall": 0,
+          "p50_ms": 62.847,
+          "p95_ms": 74.103,
+          "tiles_used": 0,
+          "smallest_tp_px": 0,
+          "recall_by_height_px": {}
+        },
+        "reentry": {
+          "scene": "reentry",
+          "frames": 40,
+          "gt_boxes": 24,
+          "tp": 14,
+          "fp": 0,
+          "fn": 10,
+          "duplicate_boxes": 0,
+          "precision": 1,
+          "recall": 0.5833333333333334,
+          "p50_ms": 53.831,
+          "p95_ms": 60.603,
+          "tiles_used": 0,
+          "smallest_tp_px": 224,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 24,
+              "tp": 14,
+              "recall": 0.5833333333333334
+            }
+          }
+        },
+        "single_enter_leave": {
+          "scene": "single_enter_leave",
+          "frames": 40,
+          "gt_boxes": 27,
+          "tp": 13,
+          "fp": 0,
+          "fn": 14,
+          "duplicate_boxes": 0,
+          "precision": 1,
+          "recall": 0.48148148148148145,
+          "p50_ms": 61.372,
+          "p95_ms": 69.136,
+          "tiles_used": 0,
+          "smallest_tp_px": 240,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 27,
+              "tp": 13,
+              "recall": 0.48148148148148145
+            }
+          }
+        },
+        "small_target": {
+          "scene": "small_target",
+          "frames": 40,
+          "gt_boxes": 40,
+          "tp": 0,
+          "fp": 0,
+          "fn": 40,
+          "duplicate_boxes": 0,
+          "precision": 0,
+          "recall": 0,
+          "p50_ms": 61.349,
+          "p95_ms": 70.284,
+          "tiles_used": 0,
+          "smallest_tp_px": 0,
+          "recall_by_height_px": {
+            "40-79": {
+              "gt": 40,
+              "tp": 0,
+              "recall": 0
+            }
+          }
+        },
+        "still_then_move": {
+          "scene": "still_then_move",
+          "frames": 40,
+          "gt_boxes": 40,
+          "tp": 12,
+          "fp": 0,
+          "fn": 28,
+          "duplicate_boxes": 0,
+          "precision": 1,
+          "recall": 0.3,
+          "p50_ms": 63.061,
+          "p95_ms": 75.059,
+          "tiles_used": 0,
+          "smallest_tp_px": 220,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 40,
+              "tp": 12,
+              "recall": 0.3
+            }
+          }
+        },
+        "two_crossing": {
+          "scene": "two_crossing",
+          "frames": 40,
+          "gt_boxes": 62,
+          "tp": 9,
+          "fp": 0,
+          "fn": 53,
+          "duplicate_boxes": 0,
+          "precision": 1,
+          "recall": 0.14516129032258066,
+          "p50_ms": 58.404,
+          "p95_ms": 67.592,
+          "tiles_used": 0,
+          "smallest_tp_px": 220,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 62,
+              "tp": 9,
+              "recall": 0.14516129032258066
+            }
+          }
+        }
+      },
+      "total": {
+        "scene": "",
+        "frames": 240,
+        "gt_boxes": 193,
+        "tp": 48,
+        "fp": 0,
+        "fn": 145,
+        "duplicate_boxes": 0,
+        "precision": 1,
+        "recall": 0.24870466321243523,
+        "p50_ms": 61.349,
+        "p95_ms": 0,
+        "tiles_used": 0,
+        "smallest_tp_px": 0,
+        "recall_by_height_px": null
+      }
+    },
+    "candidate": {
+      "scenes": {
+        "empty": {
+          "scene": "empty",
+          "frames": 40,
+          "gt_boxes": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "duplicate_boxes": 0,
+          "precision": 0,
+          "recall": 0,
+          "p50_ms": 53.826,
+          "p95_ms": 60.727,
+          "tiles_used": 0,
+          "smallest_tp_px": 0,
+          "recall_by_height_px": {}
+        },
+        "reentry": {
+          "scene": "reentry",
+          "frames": 40,
+          "gt_boxes": 24,
+          "tp": 16,
+          "fp": 0,
+          "fn": 8,
+          "duplicate_boxes": 0,
+          "precision": 1,
+          "recall": 0.6666666666666666,
+          "p50_ms": 157.371,
+          "p95_ms": 193.456,
+          "tiles_used": 54,
+          "smallest_tp_px": 224,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 24,
+              "tp": 16,
+              "recall": 0.6666666666666666
+            }
+          }
+        },
+        "single_enter_leave": {
+          "scene": "single_enter_leave",
+          "frames": 40,
+          "gt_boxes": 27,
+          "tp": 14,
+          "fp": 1,
+          "fn": 13,
+          "duplicate_boxes": 0,
+          "precision": 0.9333333333333333,
+          "recall": 0.5185185185185185,
+          "p50_ms": 186.894,
+          "p95_ms": 298.177,
+          "tiles_used": 64,
+          "smallest_tp_px": 240,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 27,
+              "tp": 14,
+              "recall": 0.5185185185185185
+            }
+          }
+        },
+        "small_target": {
+          "scene": "small_target",
+          "frames": 40,
+          "gt_boxes": 40,
+          "tp": 0,
+          "fp": 0,
+          "fn": 40,
+          "duplicate_boxes": 0,
+          "precision": 0,
+          "recall": 0,
+          "p50_ms": 159.832,
+          "p95_ms": 173.365,
+          "tiles_used": 61,
+          "smallest_tp_px": 0,
+          "recall_by_height_px": {
+            "40-79": {
+              "gt": 40,
+              "tp": 0,
+              "recall": 0
+            }
+          }
+        },
+        "still_then_move": {
+          "scene": "still_then_move",
+          "frames": 40,
+          "gt_boxes": 40,
+          "tp": 13,
+          "fp": 0,
+          "fn": 27,
+          "duplicate_boxes": 0,
+          "precision": 1,
+          "recall": 0.325,
+          "p50_ms": 77.44,
+          "p95_ms": 191.499,
+          "tiles_used": 38,
+          "smallest_tp_px": 220,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 40,
+              "tp": 13,
+              "recall": 0.325
+            }
+          }
+        },
+        "two_crossing": {
+          "scene": "two_crossing",
+          "frames": 40,
+          "gt_boxes": 62,
+          "tp": 9,
+          "fp": 0,
+          "fn": 53,
+          "duplicate_boxes": 0,
+          "precision": 1,
+          "recall": 0.14516129032258066,
+          "p50_ms": 179.844,
+          "p95_ms": 194.349,
+          "tiles_used": 69,
+          "smallest_tp_px": 220,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 62,
+              "tp": 9,
+              "recall": 0.14516129032258066
+            }
+          }
+        }
+      },
+      "total": {
+        "scene": "",
+        "frames": 240,
+        "gt_boxes": 193,
+        "tp": 52,
+        "fp": 1,
+        "fn": 141,
+        "duplicate_boxes": 0,
+        "precision": 0.9811320754716981,
+        "recall": 0.2694300518134715,
+        "p50_ms": 157.371,
+        "p95_ms": 0,
+        "tiles_used": 286,
+        "smallest_tp_px": 0,
+        "recall_by_height_px": null
+      }
+    },
+    "model": {
+      "provider": "cpu",
+      "size": 640,
+      "threads": 2
+    },
+    "rules": {
+      "iou": 0.5,
+      "person_min": 0.45,
+      "tile_budget": 2,
+      "variants": "baseline=full frame; candidate=full frame+crops; second_look=crops only when the full frame found no person"
+    },
+    "second_look": {
+      "scenes": {
+        "empty": {
+          "scene": "empty",
+          "frames": 40,
+          "gt_boxes": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "duplicate_boxes": 0,
+          "precision": 0,
+          "recall": 0,
+          "p50_ms": 52.529,
+          "p95_ms": 56.36,
+          "tiles_used": 0,
+          "smallest_tp_px": 0,
+          "recall_by_height_px": {}
+        },
+        "reentry": {
+          "scene": "reentry",
+          "frames": 40,
+          "gt_boxes": 24,
+          "tp": 16,
+          "fp": 0,
+          "fn": 8,
+          "duplicate_boxes": 0,
+          "precision": 1,
+          "recall": 0.6666666666666666,
+          "p50_ms": 57.952,
+          "p95_ms": 181.327,
+          "tiles_used": 26,
+          "smallest_tp_px": 224,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 24,
+              "tp": 16,
+              "recall": 0.6666666666666666
+            }
+          }
+        },
+        "single_enter_leave": {
+          "scene": "single_enter_leave",
+          "frames": 40,
+          "gt_boxes": 27,
+          "tp": 14,
+          "fp": 1,
+          "fn": 13,
+          "duplicate_boxes": 0,
+          "precision": 0.9333333333333333,
+          "recall": 0.5185185185185185,
+          "p50_ms": 63.577,
+          "p95_ms": 203.832,
+          "tiles_used": 38,
+          "smallest_tp_px": 240,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 27,
+              "tp": 14,
+              "recall": 0.5185185185185185
+            }
+          }
+        },
+        "small_target": {
+          "scene": "small_target",
+          "frames": 40,
+          "gt_boxes": 40,
+          "tp": 0,
+          "fp": 0,
+          "fn": 40,
+          "duplicate_boxes": 0,
+          "precision": 0,
+          "recall": 0,
+          "p50_ms": 164.996,
+          "p95_ms": 175.225,
+          "tiles_used": 61,
+          "smallest_tp_px": 0,
+          "recall_by_height_px": {
+            "40-79": {
+              "gt": 40,
+              "tp": 0,
+              "recall": 0
+            }
+          }
+        },
+        "still_then_move": {
+          "scene": "still_then_move",
+          "frames": 40,
+          "gt_boxes": 40,
+          "tp": 13,
+          "fp": 0,
+          "fn": 27,
+          "duplicate_boxes": 0,
+          "precision": 1,
+          "recall": 0.325,
+          "p50_ms": 61.267,
+          "p95_ms": 173.145,
+          "tiles_used": 14,
+          "smallest_tp_px": 220,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 40,
+              "tp": 13,
+              "recall": 0.325
+            }
+          }
+        },
+        "two_crossing": {
+          "scene": "two_crossing",
+          "frames": 40,
+          "gt_boxes": 62,
+          "tp": 9,
+          "fp": 0,
+          "fn": 53,
+          "duplicate_boxes": 0,
+          "precision": 1,
+          "recall": 0.14516129032258066,
+          "p50_ms": 168.038,
+          "p95_ms": 190.582,
+          "tiles_used": 51,
+          "smallest_tp_px": 220,
+          "recall_by_height_px": {
+            ">=160": {
+              "gt": 62,
+              "tp": 9,
+              "recall": 0.14516129032258066
+            }
+          }
+        }
+      },
+      "total": {
+        "scene": "",
+        "frames": 240,
+        "gt_boxes": 193,
+        "tp": 52,
+        "fp": 1,
+        "fn": 141,
+        "duplicate_boxes": 0,
+        "precision": 0.9811320754716981,
+        "recall": 0.2694300518134715,
+        "p50_ms": 61.267,
+        "p95_ms": 0,
+        "tiles_used": 190,
+        "smallest_tp_px": 0,
+        "recall_by_height_px": null
+      }
+    }
+  },
+  "production": {
+    "events_24h": null,
+    "ai_status": {
+      "status": 200,
+      "ms": 32.0,
+      "enabled": true,
+      "runtime": "1.32.0",
+      "provider": "cpu",
+      "threads": 2,
+      "lenses": [
+        {
+          "lens": "LENS_1",
+          "frames": 32552,
+          "events": 5,
+          "last_score": 0.7630813121795654,
+          "last_ms": 1797206308697,
+          "latency_ms": 43,
+          "dropped_still": 2,
+          "dropped_static": 49,
+          "skipped_still": 32115,
+          "dropped_transient": 7,
+          "dropped_outside": 0
+        },
+        {
+          "lens": "LENS_2",
+          "frames": 39645,
+          "events": 0,
+          "last_score": 0,
+          "last_ms": 0,
+          "latency_ms": 40,
+          "dropped_still": 82,
+          "dropped_static": 2,
+          "skipped_still": 25504,
+          "dropped_transient": 4,
+          "dropped_outside": 0
+        },
+        {
+          "lens": "LENS_3",
+          "frames": 39666,
+          "events": 0,
+          "last_score": 0,
+          "last_ms": 0,
+          "latency_ms": 46,
+          "dropped_still": 65,
+          "dropped_static": 0,
+          "skipped_still": 24175,
+          "dropped_transient": 0,
+          "dropped_outside": 0
+        }
+      ]
+    },
+    "class_probe": {
+      "base": "http://TARGET:8600",
+      "read_at": "2026-12-14T08:38:40+0800",
+      "ai_config": {
+        "enabled": null,
+        "model_path": null,
+        "min_score": null,
+        "fps": null,
+        "classes": null,
+        "class_min_score": null,
+        "concurrency": null,
+        "provider": null,
+        "threads": null
+      },
+      "pet": {
+        "total": 103,
+        "rows": [
+          {
+            "id": 13522,
+            "lens": "LENS_1",
+            "type": "pet",
+            "start_ms": 1797162494379,
+            "score": 0.37152934074401855,
+            "has_person": false,
+            "det_classes": [
+              [
+                16,
+                "dog"
+              ]
+            ],
+            "det_scores": [
+              0.37152934074401855
+            ]
+          },
+          {
+            "id": 13299,
+            "lens": "LENS_1",
+            "type": "pet",
+            "start_ms": 1797155884627,
+            "score": 0.3649941682815552,
+            "has_person": false,
+            "det_classes": [
+              [
+                16,
+                "dog"
+              ]
+            ],
+            "det_scores": [
+              0.3649941682815552
+            ]
+          },
+          {
+            "id": 13260,
+            "lens": "LENS_1",
+            "type": "pet",
+            "start_ms": 1797154666940,
+            "score": 0.5353344678878784,
+            "has_person": false,
+            "det_classes": [
+              [
+                16,
+                "dog"
+              ]
+            ],
+            "det_scores": [
+              0.5353344678878784
+            ]
+          },
+          {
+            "id": 13174,
+            "lens": "LENS_1",
+            "type": "pet",
+            "start_ms": 1797152154653,
+            "score": 0.5291151404380798,
+            "has_person": false,
+            "det_classes": [
+              [
+                16,
+                "dog"
+              ]
+            ],
+            "det_scores": [
+              0.5291151404380798
+            ]
+          },
+          {
+            "id": 13162,
+            "lens": "LENS_1",
+            "type": "pet",
+            "start_ms": 1797151686320,
+            "score": 0.4926803708076477,
+            "has_person": false,
+            "det_classes": [
+              [
+                16,
+                "dog"
+              ]
+            ],
+            "det_scores": [
+              0.4926803708076477
+            ]
+          }
+        ]
+      },
+      "vehicle": {
+        "total": 1,
+        "rows": [
+          {
+            "id": 9013,
+            "lens": "LENS_2",
+            "type": "vehicle",
+            "start_ms": 1796816152338,
+            "score": 0.594613790512085,
+            "has_person": false,
+            "det_classes": [
+              [
+                2,
+                "car"
+              ]
+            ],
+            "det_scores": [
+              0.594613790512085
+            ]
+          }
+        ]
+      },
+      "person": {
+        "total": 420,
+        "rows": [
+          {
+            "id": 14818,
+            "lens": "LENS_1",
+            "type": "person",
+            "start_ms": 1797206307197,
+            "score": 0.7630813121795654,
+            "has_person": true,
+            "det_classes": [
+              [
+                0,
+                "person"
+              ]
+            ],
+            "det_scores": [
+              0.7630813121795654
+            ]
+          },
+          {
+            "id": 14810,
+            "lens": "LENS_1",
+            "type": "person",
+            "start_ms": 1797204761811,
+            "score": 0.527245819568634,
+            "has_person": true,
+            "det_classes": [
+              [
+                0,
+                "person"
+              ]
+            ],
+            "det_scores": [
+              0.527245819568634
+            ]
+          },
+          {
+            "id": 14806,
+            "lens": "LENS_1",
+            "type": "person",
+            "start_ms": 1797204090115,
+            "score": 0.7670901417732239,
+            "has_person": true,
+            "det_classes": [
+              [
+                0,
+                "person"
+              ]
+            ],
+            "det_scores": [
+              0.7670901417732239
+            ]
+          },
+          {
+            "id": 14805,
+            "lens": "LENS_1",
+            "type": "person",
+            "start_ms": 1797204082607,
+            "score": 0.5373077392578125,
+            "has_person": true,
+            "det_classes": [
+              [
+                0,
+                "person"
+              ]
+            ],
+            "det_scores": [
+              0.5373077392578125
+            ]
+          },
+          {
+            "id": 13543,
+            "lens": "LENS_1",
+            "type": "person",
+            "start_ms": 1797163002748,
+            "score": 0.45610255002975464,
+            "has_person": true,
+            "det_classes": [
+              [
+                0,
+                "person"
+              ]
+            ],
+            "det_scores": [
+              0.45610255002975464
+            ]
+          }
+        ]
+      },
+      "day_all": {
+        "person": 78,
+        "vehicle": 0,
+        "pet": 8,
+        "object": 0,
+        "motion": 1918
+      }
+    },
+    "alerts_semantics": {
+      "before_fix": {
+        "(default)": {
+          "open_field": 0,
+          "count": 0,
+          "keys": [
+            "alerts",
+            "labels",
+            "ok",
+            "open"
+          ],
+          "first": null,
+          "resolved_in_list": 0
+        },
+        "?open=1": {
+          "open_field": 0,
+          "count": 0,
+          "keys": [
+            "alerts",
+            "labels",
+            "ok",
+            "open"
+          ],
+          "first": null,
+          "resolved_in_list": 0
+        },
+        "?open=0": {
+          "open_field": 55,
+          "count": 55,
+          "keys": [
+            "alerts",
+            "labels",
+            "ok",
+            "open"
+          ],
+          "first": {
+            "id": 55,
+            "kind": "camera_offline",
+            "resolved_ms": 1797129862274
+          },
+          "resolved_in_list": 55
+        },
+        "?open=0&limit=5": {
+          "open_field": 5,
+          "count": 5,
+          "keys": [
+            "alerts",
+            "labels",
+            "ok",
+            "open"
+          ],
+          "first": {
+            "id": 55,
+            "kind": "camera_offline",
+            "resolved_ms": 1797129862274
+          },
+          "resolved_in_list": 5
+        },
+        "?open=1&limit=5": {
+          "open_field": 0,
+          "count": 0,
+          "keys": [
+            "alerts",
+            "labels",
+            "ok",
+            "open"
+          ],
+          "first": null,
+          "resolved_in_list": 0
+        },
+        "?open=1&all=1": {
+          "open_field": 0,
+          "count": 0,
+          "keys": [
+            "alerts",
+            "labels",
+            "ok",
+            "open"
+          ],
+          "first": null,
+          "resolved_in_list": 0
+        }
+      },
+      "after_fix": {
+        "history": {
+          "count": 50,
+          "open": 0
+        },
+        "open_view": {
+          "count": 0,
+          "open": 0
+        },
+        "ai_tiles": 0
+      }
+    }
+  },
+  "viewing": {
+    "leave_cancel": {
+      "base": "http://TARGET:8600",
+      "started_at": "2026-12-14T09:31:31+0800",
+      "before_leave": {
+        "w": 864,
+        "h": 480,
+        "ready": 4,
+        "frames": 116,
+        "state": ""
+      },
+      "leave_ms": 1797211902082,
+      "after_leave_pill": null,
+      "after_leave_url": "http://TARGET:8600/#/overview",
+      "elapsed_s": 16.5,
+      "session_end_lines": [
+        "time=2026-12-14T09:30:40.129+08:00 level=INFO msg=\"live: session end\" lens=LENS_4 reason=client dur_ms=8 bytes=0",
+        "time=2026-12-14T09:30:40.130+08:00 level=INFO msg=\"live: session end\" lens=LENS_2 reason=client dur_ms=8 bytes=0",
+        "time=2026-12-14T09:30:40.131+08:00 level=INFO msg=\"live: session end\" lens=LENS_3 reason=client dur_ms=9 bytes=0",
+        "time=2026-12-14T09:30:48.758+08:00 level=INFO msg=\"live: session end\" lens=LENS_1 reason=client dur_ms=8636 bytes=872290",
+        "time=2026-12-14T09:31:34.423+08:00 level=INFO msg=\"live: session end\" lens=LENS_2 reason=client dur_ms=185 bytes=0",
+        "time=2026-12-14T09:31:34.423+08:00 level=INFO msg=\"live: session end\" lens=LENS_3 reason=client dur_ms=185 bytes=0",
+        "time=2026-12-14T09:31:34.424+08:00 level=INFO msg=\"live: session end\" lens=LENS_4 reason=client dur_ms=182 bytes=0",
+        "time=2026-12-14T09:31:42.894+08:00 level=INFO msg=\"live: session end\" lens=LENS_1 reason=client dur_ms=8656 bytes=1090409"
+      ],
+      "cancel_latency_ms": 812,
+      "cancel_session": {
+        "at_ms": 1797211902894,
+        "lens": "LENS_1",
+        "reason": "client",
+        "dur_ms": 8656,
+        "bytes": 1090409
+      },
+      "pairs": [
+        {
+          "lens": "LENS_2",
+          "offset_ms": -112884,
+          "dur_ms": 29
+        },
+        {
+          "lens": "LENS_3",
+          "offset_ms": -112884,
+          "dur_ms": 22
+        },
+        {
+          "lens": "LENS_4",
+          "offset_ms": -112881,
+          "dur_ms": 23
+        },
+        {
+          "lens": "LENS_1",
+          "offset_ms": -104465,
+          "dur_ms": 8449
+        },
+        {
+          "lens": "LENS_4",
+          "offset_ms": -61953,
+          "dur_ms": 8
+        },
+        {
+          "lens": "LENS_2",
+          "offset_ms": -61952,
+          "dur_ms": 8
+        },
+        {
+          "lens": "LENS_3",
+          "offset_ms": -61951,
+          "dur_ms": 9
+        },
+        {
+          "lens": "LENS_1",
+          "offset_ms": -53324,
+          "dur_ms": 8636
+        },
+        {
+          "lens": "LENS_2",
+          "offset_ms": -7659,
+          "dur_ms": 185
+        },
+        {
+          "lens": "LENS_3",
+          "offset_ms": -7659,
+          "dur_ms": 185
+        },
+        {
+          "lens": "LENS_4",
+          "offset_ms": -7658,
+          "dur_ms": 182
+        },
+        {
+          "lens": "LENS_1",
+          "offset_ms": 812,
+          "dur_ms": 8656
+        }
+      ]
+    },
+    "lease_auth": {
+      "base": "http://TARGET:8600",
+      "checks": {
+        "post_without_token": {
+          "status": 401,
+          "body": {
+            "error": "missing token",
+            "code": "unauthorized"
+          },
+          "want": "rejected"
+        },
+        "delete_without_token": {
+          "status": 401,
+          "body": {
+            "error": "missing token",
+            "code": "unauthorized"
+          },
+          "want": "rejected"
+        },
+        "empty_id": {
+          "status": 400,
+          "body": {
+            "error": "id is required",
+            "code": "bad_request"
+          },
+          "want": "rejected or defaulted"
+        },
+        "overlong_id": {
+          "status": 400,
+          "body": {
+            "error": "id is required",
+            "code": "bad_request"
+          },
+          "want": "rejected"
+        },
+        "renew_known": {
+          "status": 200,
+          "body": {
+            "ok": true,
+            "ttl_s": 45
+          },
+          "want": "ok with ttl_s"
+        },
+        "release_unknown": {
+          "status": 200,
+          "body": {
+            "ended": 0,
+            "ok": true
+          },
+          "want": "ok ended=0"
+        },
+        "release_known": {
+          "status": 200,
+          "body": {
+            "ended": 0,
+            "ok": true
+          },
+          "want": "ok ended=0"
+        },
+        "media_without_token": {
+          "status": 401,
+          "body": {
+            "error": "missing token",
+            "code": "unauthorized"
+          },
+          "want": "rejected"
+        }
+      },
+      "connection_errors": []
+    }
+  },
+  "status": {
+    "small_target_tiling": "LAB_VERIFIED, flag default off",
+    "class_threshold_chain": "PROD_VERIFIED (read-only)",
+    "overview_event_count": "RELEASED + DEPLOYED",
+    "alerts_open_field": "RELEASED + DEPLOYED + PROD_VERIFIED",
+    "face_quality_audit": "NOT_RUN (no consented labelled samples this round)",
+    "multi_person_real_video": "NOT_RUN (synthetic scenes only)",
+    "six_stream_concurrency": "NOT_RUN (H1 budget is four)",
+    "nine_sixteen_concurrency": "NOT_RUN"
+  }
+}

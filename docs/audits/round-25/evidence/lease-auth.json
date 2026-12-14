@@ -1,0 +1,70 @@
+{
+  "base": "http://TARGET:8600",
+  "checks": {
+    "post_without_token": {
+      "status": 401,
+      "body": {
+        "error": "missing token",
+        "code": "unauthorized"
+      },
+      "want": "rejected"
+    },
+    "delete_without_token": {
+      "status": 401,
+      "body": {
+        "error": "missing token",
+        "code": "unauthorized"
+      },
+      "want": "rejected"
+    },
+    "empty_id": {
+      "status": 400,
+      "body": {
+        "error": "id is required",
+        "code": "bad_request"
+      },
+      "want": "rejected or defaulted"
+    },
+    "overlong_id": {
+      "status": 400,
+      "body": {
+        "error": "id is required",
+        "code": "bad_request"
+      },
+      "want": "rejected"
+    },
+    "renew_known": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "ttl_s": 45
+      },
+      "want": "ok with ttl_s"
+    },
+    "release_unknown": {
+      "status": 200,
+      "body": {
+        "ended": 0,
+        "ok": true
+      },
+      "want": "ok ended=0"
+    },
+    "release_known": {
+      "status": 200,
+      "body": {
+        "ended": 0,
+        "ok": true
+      },
+      "want": "ok ended=0"
+    },
+    "media_without_token": {
+      "status": 401,
+      "body": {
+        "error": "missing token",
+        "code": "unauthorized"
+      },
+      "want": "rejected"
+    }
+  },
+  "connection_errors": []
+}

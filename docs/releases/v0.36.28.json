@@ -1,0 +1,140 @@
+{
+ "tag": "v0.36.28",
+ "release": {
+  "id": 480972239,
+  "name": "v0.36.28 — 远景小人多看一眼，告警数不再把历史当未处理",
+  "url": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.28",
+  "draft": false,
+  "prerelease": false,
+  "published_at": "2026-12-14T01:07:20Z",
+  "created_at": "2026-12-14T01:06:28Z",
+  "target_commitish": "main",
+  "assets": [
+   {
+    "name": "kanjia-image-v0.36.28.manifest.json",
+    "bytes": 1439,
+    "digest": "sha256:571e87428e0c2bd59bd595542ce59ca076f55fdf1c6039ce5c7d29428c8e7164",
+    "content_type": "application/json",
+    "created_at": "2026-12-14T01:23:50Z",
+    "download_url": "https://github.com/slowalker-uhi/kanjia/releases/download/v0.36.28/kanjia-image-v0.36.28.manifest.json"
+   },
+   {
+    "name": "kanjia-image-v0.36.28.tar",
+    "bytes": 216721920,
+    "digest": "sha256:00267b2f7eb96794f96230ab58206756e93876f169ba8084268e558ba9a7b442",
+    "content_type": "application/x-tar",
+    "created_at": "2026-12-14T01:23:50Z",
+    "download_url": "https://github.com/slowalker-uhi/kanjia/releases/download/v0.36.28/kanjia-image-v0.36.28.tar"
+   },
+   {
+    "name": "kanjia-image-v0.36.28.tar.sha256",
+    "bytes": 92,
+    "digest": "sha256:823b73e75e7adc12c350b85055ce61f702cdf609d5f6109b1353009d4d7d0b1a",
+    "content_type": "application/octet-stream",
+    "created_at": "2026-12-14T01:23:50Z",
+    "download_url": "https://github.com/slowalker-uhi/kanjia/releases/download/v0.36.28/kanjia-image-v0.36.28.tar.sha256"
+   },
+   {
+    "name": "kanjiad-linux-amd64",
+    "bytes": 21003728,
+    "digest": "sha256:1d99062aa8b8da71b8d2763d49a75c93301047a222ddea4886c8a929e748820f",
+    "content_type": "application/octet-stream",
+    "created_at": "2026-12-14T01:07:18Z",
+    "download_url": "https://github.com/slowalker-uhi/kanjia/releases/download/v0.36.28/kanjiad-linux-amd64"
+   },
+   {
+    "name": "kanjiad-linux-amd64.sha256",
+    "bytes": 86,
+    "digest": "sha256:21644c773015b6a434b9e51bae1d89a7718636a92f44bf75883745f7ec746117",
+    "content_type": "application/octet-stream",
+    "created_at": "2026-12-14T01:07:18Z",
+    "download_url": "https://github.com/slowalker-uhi/kanjia/releases/download/v0.36.28/kanjiad-linux-amd64.sha256"
+   }
+  ],
+  "asset_count": 5,
+  "asset_bytes": 237727265
+ },
+ "git": {
+  "tag_object": "e252de8ab369c7e2e9b1ba86f9e08fd0ba9ad204",
+  "tag_type": "tag",
+  "commit": "2dbc1effdccc4636972c203c39e4aacd45c177bf",
+  "tagger_note": "the annotated tag was created with the local git identity (lebond2021) while the push used slowalker-uhi; historical tags are kept as they are"
+ },
+ "identity": {
+  "binary_release_asset": {
+   "name": "kanjiad-linux-amd64",
+   "bytes": 21003728,
+   "sha256": "1d99062aa8b8da71b8d2763d49a75c93301047a222ddea4886c8a929e748820f",
+   "version_output": "kanjia v0.36.28 (2dbc1ef) linux/amd64 go1.26.12"
+  },
+  "binary_in_image": {
+   "path": "/opt/kanjia/kanjiad",
+   "sha256": "59fa828e0884968d7f564ff8630bfb16dbf7eed8cf9f7f4b43f8f330857d892f"
+  },
+  "image_archive": {
+   "asset": "kanjia-image-v0.36.28.tar",
+   "bytes": 216721920,
+   "sha256": "00267b2f7eb96794f96230ab58206756e93876f169ba8084268e558ba9a7b442"
+  },
+  "image_config_digest": "sha256:0717c7ba942e743e9fef2614645b0b19fcf28f9da1f59737d779f4ec499fe50d",
+  "image_runner_id_containerd": "sha256:189250d7529bd5e45af2aa4b00917222d1825f86e4b301647633a7cfae9c3897",
+  "image_production_id": "sha256:0717c7ba942e743e9fef2614645b0b19fcf28f9da1f59737d779f4ec499fe50d",
+  "image_created": "2026-12-14T01:07:32.883436069Z",
+  "image_platform": "linux/amd64",
+  "image_size_bytes": 571636794,
+  "rootfs_diff_ids": [
+   "sha256:606229031e76a82c486df00d2565c45a89bb848a4df0fb315d9c4c47b3682530",
+   "sha256:6a9bc4939a83eed016ef5a1f57e0d289bf23f830102c6abae3654ce707fea167",
+   "sha256:2da7525f1317293f5f9010d6669b08511abb8f80d100d2bc1eabd348fcdf6c64",
+   "sha256:0198b07f272d2ece2955c75371bb483a5d81047fa337831206b39f83df0030a2",
+   "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+  ],
+  "rootfs_source": "docker image inspect on the production host, read-only, 2026-12-14T09:44+08:00",
+  "classes": {
+   "independent_binary": "release asset, rebuilt by the release workflow after its own test run",
+   "in_image_binary": "built inside the image job from the same commit; not byte-identical to the release asset",
+   "image_tar": "docker-archive exported by BuildKit, deployed unchanged",
+   "image_config": "the digest above; the production classic store reports exactly this as .Image"
+  }
+ },
+ "ci": {
+  "ci_push_0f383d4": 49188969893,
+  "integration_0f383d4": 49188979014,
+  "ci_push_2dbc1ef": 49189422746,
+  "release_tag": 49189446363,
+  "image_tag": 49189446421,
+  "image_export_seconds": 62,
+  "workflow_note": "release rebuilds the binary and runs its own test pass; the image job builds and exports the archive, and the same archive is what production loaded"
+ },
+ "deploy": {
+  "at": "2026-12-14T09:13:46+08:00",
+  "container_started": "2026-12-14T01:13:46.413479591Z",
+  "restarts": 0,
+  "guard_pre_failures": 0,
+  "guard_post_failures": 0,
+  "backup": "kanjia-20261214-091210.db",
+  "rollback_image": "sha256:d08b0201e63434b382be4d734ac3a494ca942ade21a5b53607f58654c60b2da0",
+  "post_checks": {
+   "cameras": 5,
+   "persons": 3,
+   "faces": 15,
+   "labels": 3,
+   "segments": 9525,
+   "recording_lenses": 3,
+   "new_errors": 0
+  }
+ },
+ "limits": [
+  "four of six tiles play at once on the HTTP/1.1 path; six simultaneous streams are not delivered",
+  "9/16 layouts are capacity UI only",
+  "the second-look detector ships default off (ai.tiles: 0)",
+  "52 px targets remain undetected; that is registered as an open limitation",
+  "face quality was not measured (no consented labelled samples)",
+  "the overview count still renders a trailing + until the next release"
+ ],
+ "compatibility": {
+  "config": "no new required keys; ai.tiles is optional and defaults to 0",
+  "database": "no schema change",
+  "rollback": "restore KANJIA_TAG=v0.36.27 and recreate; the previous image is kept on the host"
+ }
+}

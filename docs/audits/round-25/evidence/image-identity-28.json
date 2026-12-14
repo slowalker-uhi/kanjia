@@ -1,0 +1,18 @@
+{
+ "source": "docker image inspect on the production host, read-only, 2026-12-14T09:44+08:00",
+ "container_image": "sha256:0717c7ba942e743e9fef2614645b0b19fcf28f9da1f59737d779f4ec499fe50d",
+ "image_id": "sha256:0717c7ba942e743e9fef2614645b0b19fcf28f9da1f59737d779f4ec499fe50d",
+ "created": "2026-12-14T01:07:32.883436069Z",
+ "platform": "linux/amd64",
+ "size_bytes": 571636794,
+ "rootfs_diff_ids": [
+  "sha256:606229031e76a82c486df00d2565c45a89bb848a4df0fb315d9c4c47b3682530",
+  "sha256:6a9bc4939a83eed016ef5a1f57e0d289bf23f830102c6abae3654ce707fea167",
+  "sha256:2da7525f1317293f5f9010d6669b08511abb8f80d100d2bc1eabd348fcdf6c64",
+  "sha256:0198b07f272d2ece2955c75371bb483a5d81047fa337831206b39f83df0030a2",
+  "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+ ],
+ "in_image_binary_sha256": "59fa828e0884968d7f564ff8630bfb16dbf7eed8cf9f7f4b43f8f330857d892f",
+ "version_output": "kanjia v0.36.28 (2dbc1ef) linux/amd64 go1.26.12",
+ "note": "the classic image store reports the config digest as .Id; the archive built by BuildKit on the runner has the same config digest, so the deployed content is the exported content"
+}

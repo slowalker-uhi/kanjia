@@ -1,0 +1,68 @@
+{
+ "base": "http://127.0.0.1:18780",
+ "started_at": "2026-12-14T01:05:12+0000",
+ "expect": 1,
+ "layout": "2",
+ "api": [
+  {
+   "ms": 2.7,
+   "status": 200,
+   "err": ""
+  },
+  {
+   "ms": 1.9,
+   "status": 200,
+   "err": ""
+  },
+  {
+   "ms": 1.9,
+   "status": 200,
+   "err": ""
+  }
+ ],
+ "first": [
+  {
+   "lens": "d9f63400ab637eb0#1",
+   "w": 640,
+   "h": 360,
+   "ready": 4,
+   "frames": 91,
+   "idle": "",
+   "state": "直播"
+  },
+  {
+   "lens": "4812d004d9fc010b#1",
+   "w": 640,
+   "h": 360,
+   "ready": 4,
+   "frames": 131,
+   "idle": "",
+   "state": "直播"
+  }
+ ],
+ "second": [
+  {
+   "lens": "d9f63400ab637eb0#1",
+   "w": 640,
+   "h": 360,
+   "ready": 4,
+   "frames": 239,
+   "idle": "",
+   "state": "直播"
+  },
+  {
+   "lens": "4812d004d9fc010b#1",
+   "w": 640,
+   "h": 360,
+   "ready": 4,
+   "frames": 274,
+   "idle": "",
+   "state": "直播"
+  }
+ ],
+ "count_text": "6 路已选 · 本页 2 路",
+ "playing": 2,
+ "tiles": 2,
+ "api_timeouts": 0,
+ "finished_at": "2026-12-14T01:05:26+0000"
+}
