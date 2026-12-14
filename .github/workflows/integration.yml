@@ -83,6 +83,16 @@ jobs:
           print('tiles=%d playing=%d' % (d['tiles'], d['playing']))
           PY
 
+      # A missing import parses fine and then kills a page at render time; the
+      # v0.36.29 overview did exactly that. Every top-level route has to open with
+      # a visible business anchor and no JavaScript error.
+      - name: page smoke (every route renders)
+        run: |
+          python3 scripts/testing/page_smoke.py \
+            --base http://127.0.0.1:18780 \
+            --token "$(python3 -c "import json,urllib.request;b=json.dumps({'username':'admin','password':'$KANJIA_ADMIN_PASS'}).encode();r=urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18780/api/auth/login',data=b,headers={'Content-Type':'application/json'}));print(json.load(r)['token'])")" \
+            --out page-smoke.json
+
       - name: layout sweep
         run: |
           for cap in 1 2 4 9 16; do
@@ -99,6 +109,7 @@ jobs:
           path: |
             wall-*.json
             lab-lenses.json
+            page-smoke.json
           retention-days: 7
 
       - name: tear down
