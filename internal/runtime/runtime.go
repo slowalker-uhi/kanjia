@@ -43,7 +43,11 @@ type Runtime struct {
 	lib   *miotlib.Lib
 	aiDet *ai.Detector
 	aiErr string
-	mq    *mqttbridge.Bridge
+	// aiFloor bounds the low-frequency supplement passes so N lenses never turn
+	// into N concurrent forward passes. Motion-triggered inference does not use
+	// it: the supplement is the only caller that yields.
+	aiFloor chan struct{}
+	mq      *mqttbridge.Bridge
 
 	mu    sync.Mutex
 	cams  map[string]*cameraRun
@@ -198,10 +202,40 @@ type cameraRun struct {
 
 // New creates the supervisor. Nothing is opened until Start.
 func New(cfg config.Config, st *store.Store, log *slog.Logger) *Runtime {
+	slots := cfg.AI.Concurrency
+	if slots < 1 {
+		slots = 1
+	}
 	return &Runtime{cfg: cfg, st: st, log: log, cams: make(map[string]*cameraRun),
 		camStatus: make(map[string]int), bus: newEventBus(),
 		audioCap:   make(map[string]bool),
+		aiFloor:    make(chan struct{}, slots),
 		httpClient: &http.Client{Timeout: 10 * time.Second}}
+}
+
+// aiFloorSlot takes the shared supplement slot without waiting. The supplement
+// is the only thing that yields: a motion-triggered pass always runs, so a busy
+// slot means the floor pass is skipped and counted, never queued.
+func (r *Runtime) aiFloorSlot() bool {
+	if r.aiFloor == nil {
+		return true
+	}
+	select {
+	case r.aiFloor <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (r *Runtime) aiFloorRelease() {
+	if r.aiFloor == nil {
+		return
+	}
+	select {
+	case <-r.aiFloor:
+	default:
+	}
 }
 
 // Start opens the MIoT library, starts every enabled camera and launches the

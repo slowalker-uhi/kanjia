@@ -172,6 +172,14 @@ type AI struct {
 	// too small for the network to resolve, and tiling trades CPU for exactly
 	// that case. See ai_tiles.go for the geometry and the cost bound.
 	Tiles int `yaml:"tiles"`
+	// SupplementSec is the low-frequency backstop of the motion gate: every N
+	// seconds the detector looks at a fresh frame even when the motion grid saw
+	// nothing change, and an object has to be found on two such passes before it
+	// becomes an event. 0 (the default) keeps the gate alone. It exists because
+	// a slow, distant or IR-lit person can stand in front of the lens while the
+	// grid reports stillness; see ai_supplement.go for the two-pass rule and
+	// the cost bound (one extra pass per lens per period, one shared slot).
+	SupplementSec int `yaml:"supplement_sec"`
 }
 
 // Face controls the local face library (YuNet detection + SFace embeddings).

@@ -160,7 +160,18 @@ type lensAI struct {
 	// excluded zone can be dropped even when the edge of its box moved.
 	maskFn func() uint64
 
+	// supp is the supplement period (0 = off), floorAt is when the last
+	// supplement pass ran and lastFloor is the frame it looked at, so the same
+	// frame is never examined twice. still carries the two-pass rule across
+	// supplement passes; counts holds the numbers that make the gate auditable.
+	supp      time.Duration
+	floorAt   time.Time
+	lastFloor *aiFrame
+	still     *stillTracker
+	counts    supplementCounters
+
 	latest    atomic.Pointer[aiFrame]
+	consumed  atomic.Pointer[aiFrame]
 	frames    atomic.Int64
 	events    atomic.Int64
 	lastScore atomic.Uint64
@@ -393,6 +404,61 @@ type AIStat struct {
 	// DroppedOutside counts detections whose centre fell outside every interest
 	// area. A non-zero value with no events means the area is drawn too small.
 	DroppedOutside int64 `json:"dropped_outside"`
+
+	// The counters below make the pipeline checkable instead of derivable. A
+	// frame is offered once, then either replaced by a newer one before the
+	// loop looked at it, still pending, skipped by the motion gate, or handed
+	// to the detector. That is the conservation relation reported alongside
+	// the totals, and every term is a real counter.
+	Offers     int64 `json:"offers"`
+	Replaced   int64 `json:"replaced"`
+	Pending    int64 `json:"pending"`
+	InferStart int64 `json:"infer_start"`
+	InferOK    int64 `json:"infer_ok"`
+	InferFail  int64 `json:"infer_fail"`
+	// SupplementSec is the configured period of the backstop pass (0 = off).
+	// FloorRuns counts passes that reached the detector, FloorBusy the ones that
+	// gave up the shared slot, FloorNew the objects remembered for a second
+	// look, FloorConfirmed the ones confirmed by it, FloorEvents the events they
+	// produced. FloorConfirmed is what the gate alone would have missed.
+	SupplementSec  int   `json:"supplement_sec"`
+	FloorRuns      int64 `json:"floor_runs"`
+	FloorBusy      int64 `json:"floor_busy"`
+	FloorNew       int64 `json:"floor_new"`
+	FloorConfirmed int64 `json:"floor_confirmed"`
+	FloorEvents    int64 `json:"floor_events"`
+}
+
+// AIConservation reports the pipeline balance of one lens. Offers is the
+// denominator: a frame that was replaced before it was looked at still counts
+// as offered, so the three terms add up to it. The second relation is inside
+// the looked-at frames: every one of them either skipped the forward pass or
+// started it.
+type AIConservation struct {
+	Lens       string `json:"lens"`
+	Offers     int64  `json:"offers"`
+	Frames     int64  `json:"frames"`
+	Replaced   int64  `json:"replaced"`
+	Pending    int64  `json:"pending"`
+	Skipped    int64  `json:"skipped_still"`
+	InferStart int64  `json:"infer_start"`
+	Balanced   bool   `json:"balanced"`
+	Detail     string `json:"detail,omitempty"`
+}
+
+// conservationOf turns one lens's counters into the two balance checks. It is a
+// pure function so a test can pin the arithmetic without a running detector.
+func conservationOf(l AIStat) AIConservation {
+	c := AIConservation{Lens: l.Lens, Offers: l.Offers, Frames: l.Frames,
+		Replaced: l.Replaced, Pending: l.Pending, Skipped: l.SkippedStill,
+		InferStart: l.InferStart}
+	c.Balanced = c.Frames+c.Replaced+c.Pending == c.Offers && c.Frames == c.Skipped+c.InferStart
+	if c.Frames+c.Replaced+c.Pending != c.Offers {
+		c.Detail = "offers != frames + replaced + pending"
+	} else if c.Frames != c.Skipped+c.InferStart {
+		c.Detail = "frames != skipped_still + infer_start"
+	}
+	return c
 }
 
 // AIStatus describes the shared detector.
@@ -412,7 +478,10 @@ type AIStatus struct {
 	Classes     []string `json:"classes"`
 	Lenses      []AIStat `json:"lenses"`
 	LastInferMS int64    `json:"last_infer_ms"`
-	Error       string   `json:"error,omitempty"`
+	// Conservation is the per-lens balance of offered frames. It is separate
+	// from Lenses so a caller can check the pipeline without re-deriving it.
+	Conservation []AIConservation `json:"conservation,omitempty"`
+	Error        string           `json:"error,omitempty"`
 }
 
 func (r *Runtime) aiConfig() ai.Options {
@@ -446,8 +515,16 @@ func (r *Runtime) startAI(lens string) *lensAI {
 	if tiles > 4 {
 		tiles = 4
 	}
+	supp := r.cfg.AI.SupplementSec
+	if supp < 0 {
+		supp = 0
+	}
+	if supp > 300 {
+		supp = 300
+	}
 	a := &lensAI{lens: lens, det: r.aiDet, r: r, static: &staticFilter{}, tracker: track.New(),
-		tiles: tiles, wake: make(chan struct{}, 1)}
+		tiles: tiles, wake: make(chan struct{}, 1), still: newStillTracker(),
+		supp: time.Duration(supp) * time.Second}
 	fps := r.cfg.AI.FPS
 	if fps <= 0 || fps > 10 {
 		fps = 2
@@ -470,6 +547,13 @@ func (a *lensAI) offer(f decode.Frame, moved motion.Bits, gated bool) {
 		return
 	}
 	frame := &aiFrame{f: f, moved: moved, gated: gated}
+	a.counts.offers.Add(1)
+	if prev := a.latest.Load(); prev != nil && prev != a.consumed.Load() {
+		// The loop had not reached this frame yet and now never will: that is a
+		// real drop, not a skip, and it has to be countable or the frame totals
+		// cannot be reconciled.
+		a.counts.replaced.Add(1)
+	}
 	a.latest.Store(frame)
 	select {
 	case a.wake <- struct{}{}:
@@ -513,9 +597,12 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			continue
 		}
 		last = cur
+		a.consumed.Store(cur)
 		f := cur.f
-		// Nothing moved under a running motion detector: skip the forward pass.
-		if skipInference(cur) {
+		// Nothing moved under a running motion detector: skip the forward pass,
+		// unless the supplement is due. It is the one case where a still frame
+		// is still worth a look, and it is bounded to one pass per period.
+		if skipInference(cur) && !a.floorDue(time.Now(), cur) {
 			// Age the tracks anyway, so an object that left the scene does not
 			// keep its identity until the next movement.
 			a.tracker.Update(nil, time.Now())
@@ -523,9 +610,22 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			a.frames.Add(1)
 			continue
 		}
+		floor := skipInference(cur)
+		if floor && !a.r.aiFloorSlot() {
+			// Someone else's inference is running and the budget is one pass at a
+			// time: the supplement is the thing that yields, never the motion path.
+			a.counts.floorBusy.Add(1)
+			a.skippedStill.Add(1)
+			a.frames.Add(1)
+			continue
+		}
+		if floor {
+			a.counts.floorRuns.Add(1)
+		}
 		started := time.Now()
 		var dets []ai.Detection
 		var err error
+		a.counts.inferStart.Add(1)
 		if a.tiles > 0 {
 			// Second look: the crops are only spent when the full frame found
 			// nobody. That was measured to give the same recall as always
@@ -539,15 +639,29 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			dets, err = detectFrame(a.det, f.RGB, f.W, f.H)
 		}
 		a.latMS.Store(time.Since(started).Milliseconds())
+		if floor {
+			// The slot only bounds the forward pass; the gates below are cheap
+			// and must not hold it while another lens wants to look.
+			a.r.aiFloorRelease()
+		}
 		if err != nil {
+			a.counts.inferFail.Add(1)
 			r.log.Warn("ai: detect failed", "lens", a.lens, "err", err)
 			continue
 		}
+		a.counts.inferOK.Add(1)
 		// Two cheap gates before anything is stored: the box has to sit on
 		// something that moved, and it must not be the same scenery the lens has
 		// been reporting all day.
 		raw := len(dets)
-		dets = gateMoved(dets, cur.moved, a.zoneMask(), cur.gated)
+		if floor {
+			// A supplement pass runs precisely because nothing moved, so the
+			// motion gate would reject every box it finds. Exclusion zones still
+			// apply, and the static filter below still rejects parked scenery.
+			dets = gateMoved(dets, cur.moved, a.zoneMask(), false)
+		} else {
+			dets = gateMoved(dets, cur.moved, a.zoneMask(), cur.gated)
+		}
 		if n := raw - len(dets); n > 0 {
 			a.droppedStill.Add(int64(n))
 		}
@@ -562,7 +676,24 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		// glitch far more often than it is an object: the detector fires on a
 		// shadow, the next frame has nothing there.
 		now := time.Now()
-		dets = a.attachTracks(dets, now)
+		if floor {
+			// The tracker ages on every skipped frame, so at a 10 s cadence it has
+			// long forgotten the object by the next pass. The supplement carries
+			// its own two-pass rule instead, over the same class and place.
+			a.tracker.Update(nil, now)
+			var remembered int
+			dets, remembered = a.still.confirm(dets, now.UnixMilli(), a.supp.Milliseconds())
+			// remembered: seen once, not yet an event. confirmed: the same class in
+			// the same place on two passes, which is what the tracker's two-hit
+			// rule would have said at 2 fps.
+			a.counts.floorNew.Add(int64(remembered))
+			a.counts.floorLost.Add(int64(len(dets)))
+			if len(dets) == 0 {
+				continue
+			}
+		} else {
+			dets = a.attachTracks(dets, now)
+		}
 		// An interest area narrows the lens to what matters; without one every
 		// box the gates let through stays.
 		dets = a.applyInclude(dets)
@@ -584,6 +715,9 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		a.lastScore.Store(math.Float64bits(best))
 		a.lastMS.Store(time.Now().UnixMilli())
 		a.events.Add(1)
+		if floor {
+			a.counts.floorEvents.Add(1)
+		}
 		r.recordAIEvent(a, f, dets)
 	}
 }
@@ -872,6 +1006,10 @@ func (r *Runtime) AIStatus() AIStatus {
 	r.mu.Unlock()
 	for _, c := range runs {
 		for _, a := range c.ais {
+			pending := int64(0)
+			if l := a.latest.Load(); l != nil && l != a.consumed.Load() {
+				pending = 1
+			}
 			st.Lenses = append(st.Lenses, AIStat{
 				Lens:             a.lens,
 				Frames:           a.frames.Load(),
@@ -884,6 +1022,18 @@ func (r *Runtime) AIStatus() AIStatus {
 				SkippedStill:     a.skippedStill.Load(),
 				DroppedTransient: a.droppedTransient.Load(),
 				DroppedOutside:   a.droppedOutside.Load(),
+				Offers:           a.counts.offers.Load(),
+				Replaced:         a.counts.replaced.Load(),
+				InferStart:       a.counts.inferStart.Load(),
+				InferOK:          a.counts.inferOK.Load(),
+				InferFail:        a.counts.inferFail.Load(),
+				SupplementSec:    int(a.supp / time.Second),
+				FloorRuns:        a.counts.floorRuns.Load(),
+				FloorBusy:        a.counts.floorBusy.Load(),
+				FloorNew:         a.counts.floorNew.Load(),
+				FloorConfirmed:   a.counts.floorLost.Load(),
+				FloorEvents:      a.counts.floorEvents.Load(),
+				Pending:          pending,
 			})
 		}
 	}
@@ -891,6 +1041,9 @@ func (r *Runtime) AIStatus() AIStatus {
 		if l.LatencyMS > st.LastInferMS {
 			st.LastInferMS = l.LatencyMS
 		}
+		// The balance is stated, not assumed: a caller that sees balanced=false
+		// knows the counters are lying before it quotes any ratio from them.
+		st.Conservation = append(st.Conservation, conservationOf(l))
 	}
 	return st
 }
