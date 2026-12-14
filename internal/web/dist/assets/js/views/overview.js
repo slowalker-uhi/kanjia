@@ -8,6 +8,7 @@ import { S, lensList, liveStats, lensName } from "../store.js";
 import { esc, fmtB, fmtHM, fmtAgo, labelOf, colorOf } from "../util.js";
 import { empty, icon } from "../ui.js";
 import { navigate } from "../router.js";
+import { lensState } from "../lensstate.js";
 
 export async function render(root) {
   root.innerHTML = `<div class="stats">${[1, 2, 3, 4, 5, 6].map(() => `<div class="stat"><div class="skeleton" style="width:60%"></div><div class="skeleton" style="height:26px;margin-top:8px"></div></div>`).join("")}</div>`;
