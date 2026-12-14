@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.28`（`COMMIT`），前端 8 个路由 + 分享页；截图见 `deliverables/screenshots/KANJIA-UI-ROUND-24-v0.36.27.zip`（生产 BEFORE/AFTER 各 53 张）
+- 本版对应：`v0.36.29`（`COMMIT`），前端 8 个路由 + 分享页；截图见 `deliverables/screenshots/KANJIA-UI-ROUND-24-v0.36.27.zip`（生产 BEFORE/AFTER 各 53 张）
 
 ## 1. 状态词表
 
@@ -238,6 +238,14 @@
 | 回放 | 窄屏布局 | 390/320 不再横向溢出，镜头条自身滚动 | 可用（生产实测 0 px） |
 | 全局 | 后台播放提示条 | 预留高度，不再遮挡 | 可用（E2E） |
 | 设置 | 音频开关 | 增加「RTSP 只取画面」说明；RTSP 音频已实现，说明改为能力相关 | 可用（LAB 验证） |
+
+## Round 26 变更（v0.36.29）
+
+| 功能 | 后端 | 前端入口 | 状态 | 截图 |
+|---|---|---|---|---|
+| 镜头录像状态 | `/api/cameras/health` 的 `report.cameras[].lenses[]` | 相机 / 概览 / 运维-媒体共用 `lensstate.js` | 已修复 | `production/*/cameras*.png`、`ops-media.png` |
+| 旧人脸特征语义 | `/api/faces/status` 新增 `faces_usable` | 设置-人脸 `modelText()` | 已修复 | `production/desktop/settings-face.png` |
+| 检测输入链路 | 解码 960 画布 → 模型 640 | 设置-AI 显示运行时与阈值 | 记录，默认不变 | `production/desktop/settings-ai.png` |
 
 ## Round 25 变更（v0.36.28）
 
