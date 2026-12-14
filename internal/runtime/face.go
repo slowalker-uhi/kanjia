@@ -1251,10 +1251,16 @@ type FaceStatus struct {
 	ModelFP      string `json:"model_fp,omitempty"`
 	ModelFPShort string `json:"model_fp_short,omitempty"`
 	ModelFPState string `json:"model_fp_state,omitempty"`
-	// FacesQuarantined counts vectors that carry another file's identity. They
-	// are kept (person, thumbnail, label intact) but excluded from matching
-	// until the operator rebuilds them.
+	// FacesQuarantined counts vectors whose recorded identity is not the loaded
+	// file. In the "changed" state they are kept (person, thumbnail, label
+	// intact) and excluded from matching; in the "legacy" state the empty ones
+	// still match, which is why FacesUsable exists — the counter alone reads as
+	// "these are off" and that is only true for one of the two states.
 	FacesQuarantined int `json:"faces_quarantined,omitempty"`
+	// FacesUsable is the number of vectors the matcher actually considers right
+	// now: verified ones, plus unverified ones while the model is in the legacy
+	// state (store.KnownFaces accepts them there).
+	FacesUsable int `json:"faces_usable,omitempty"`
 	// FacesLegacy counts vectors with no recorded identity. They keep matching
 	// while the model is in the legacy state and become verified once an
 	// administrator confirms the file.
@@ -1264,6 +1270,26 @@ type FaceStatus struct {
 	ModelAction string `json:"model_action,omitempty"`
 	// DetectorFP identifies the detector file the same way.
 	DetectorFP string `json:"detector_fp,omitempty"`
+}
+
+// faceUsable answers "how many vectors can the matcher actually use right now".
+//
+// store.KnownFaces accepts unverified vectors only while the model is in the
+// legacy state. The same rows therefore take part in matching before an
+// administrator confirms the file identity and stop taking part after a
+// different file is recorded — the number the settings page prints has to
+// follow that, not the quarantine counter alone.
+func faceUsable(state string, total, verified, legacy int) int {
+	if total <= 0 {
+		return 0
+	}
+	if state == store.FaceModelLegacy {
+		if n := verified + legacy; n < total {
+			return n
+		}
+		return total
+	}
+	return verified
 }
 
 // FaceStatus gathers the state shown in the settings page.
@@ -1325,12 +1351,15 @@ func (r *Runtime) FaceStatus(ctx context.Context) FaceStatus {
 				st.ModelFPState = state.State
 			}
 		}
-		if _, _, quarantined, err := r.st.FaceModelSplit(ctx, st.Model, id.SHA256); err == nil {
+		faceTotal, faceVerified := 0, 0
+		if total, usable, quarantined, err := r.st.FaceModelSplit(ctx, st.Model, id.SHA256); err == nil {
 			st.FacesQuarantined = quarantined
+			faceTotal, faceVerified = total, usable
 		}
 		if n, err := r.st.CountLegacyFaces(ctx, st.Model); err == nil {
 			st.FacesLegacy = n
 		}
+		st.FacesUsable = faceUsable(st.ModelFPState, faceTotal, faceVerified, st.FacesLegacy)
 		if st.ModelFPState == store.FaceModelLegacy {
 			st.ModelAction = "confirm_identity"
 		}

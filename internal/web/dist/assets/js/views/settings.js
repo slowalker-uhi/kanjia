@@ -2102,8 +2102,12 @@ function modelText(st) {
     unknown: "身份未知",
   })[st.model_fp_state] || "身份未知";
   bits.push(state);
-  if (st.faces_legacy) bits.push(`${st.faces_legacy} 张旧特征`);
-  if (st.faces_quarantined) bits.push(`${st.faces_quarantined} 张已隔离`);
+  // KJ-AI-R26-001: 「已隔离」 was wrong while the model is in the legacy state —
+  // store.KnownFaces keeps matching those vectors there. Say what the matcher
+  // does, and only call vectors isolated once a different file owns them.
+  if (st.faces_usable != null && st.faces) bits.push(`${st.faces_usable}/${st.faces} 张参与匹配`);
+  if (st.faces_legacy) bits.push(`${st.faces_legacy} 张旧特征未确认来源`);
+  if (st.faces_quarantined && st.model_fp_state !== "legacy") bits.push(`${st.faces_quarantined} 张已隔离`);
   if (st.model_fp_state === "legacy") bits.push("确认前不会重算，也不会删除");
   return bits.join(" · ");
 }
