@@ -114,6 +114,13 @@ func sameOrigin(r *http.Request) bool {
 }
 
 func (s *Server) handleLiveWS(w http.ResponseWriter, r *http.Request) {
+	// The transport is a prototype behind stream.live_ws (default off). Refuse
+	// before the upgrade so a normal deployment never opens a media consumer on
+	// it; the LAB page is hidden by the same switch.
+	if !s.d.Cfg.Stream.LiveWS {
+		writeErr(w, errNotFound("live ws is disabled"))
+		return
+	}
 	if s.d.Live == nil {
 		writeErr(w, errNotFound("no live runtime"))
 		return

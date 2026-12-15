@@ -254,8 +254,17 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/webrtc/{lens}", s.requireAuth(s.handleWebRTC))
 	mux.HandleFunc("GET /api/webrtc/viewers", s.requireAuth(s.handleWebRTCViewers))
 
-	// static frontend (SPA fallback)
-	mux.Handle("/", web.Handler())
+	// static frontend (SPA fallback). The Round 29 live transport prototype
+	// ships its LAB page and script in the same embedded tree; both stay
+	// unreachable until stream.live_ws turns the transport on (KJ-UI-R29-003).
+	webH := web.Handler()
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.d.Cfg.Stream.LiveWS && (r.URL.Path == "/muxlab.html" || r.URL.Path == "/assets/js/livews.js") {
+			http.NotFound(w, r)
+			return
+		}
+		webH.ServeHTTP(w, r)
+	}))
 
 	// Unknown API paths must not fall through to the SPA: a typo should look
 	// like a typo, not like a 200 with HTML.

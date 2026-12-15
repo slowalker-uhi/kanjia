@@ -36,6 +36,13 @@ func newHarness(t *testing.T) *harness {
 // database pass nil and get the "runtime_unavailable" answers.
 func newHarnessWith(t *testing.T, live Live) *harness {
 	t.Helper()
+	return newHarnessCfg(t, live, nil)
+}
+
+// newHarnessCfg is newHarnessWith plus a chance to adjust the loaded config
+// before the server is built (tests for switches that default off).
+func newHarnessCfg(t *testing.T, live Live, modify func(*config.Config)) *harness {
+	t.Helper()
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(cfgPath, []byte("data_dir: "+filepath.ToSlash(dir)+"\n"), 0o600); err != nil {
@@ -44,6 +51,9 @@ func newHarnessWith(t *testing.T, live Live) *harness {
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if modify != nil {
+		modify(&cfg)
 	}
 	if err := cfg.EnsureDirs(); err != nil {
 		t.Fatal(err)
