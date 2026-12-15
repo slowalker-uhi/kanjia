@@ -1,0 +1,225 @@
+{
+ "at": "2026-12-15T08:56:42+0800",
+ "coverage_from_ms": 1797294376000,
+ "coverage_to_ms": 1797296176000,
+ "alerts_open_count": 2,
+ "alerts_open": [
+  {
+   "id": 56,
+   "kind": "camera_offline",
+   "subject_alias": "camera-3",
+   "count": 2514,
+   "first_ms": 1797220672828,
+   "last_ms": 1797296198589,
+   "ack_ms": 0,
+   "resolved_ms": 0
+  },
+  {
+   "id": 57,
+   "kind": "camera_offline",
+   "subject_alias": "camera-4",
+   "count": 1780,
+   "first_ms": 1797242828589,
+   "last_ms": 1797296198589,
+   "ack_ms": 0,
+   "resolved_ms": 0
+  }
+ ],
+ "camera_alias": {
+  "4f83d53103567a43": "camera-1",
+  "14e50f073c83a0d2": "camera-2",
+  "57374912c5a9a080": "camera-3",
+  "27cb7f857b8750e1": "camera-4",
+  "452e50038cb68949": "camera-5"
+ },
+ "lens_alias": {
+  "4f83d53103567a43#1": "lens-1",
+  "14e50f073c83a0d2#1": "lens-2",
+  "14e50f073c83a0d2#2": "lens-2",
+  "57374912c5a9a080#1": "lens-3",
+  "27cb7f857b8750e1#1": "lens-4",
+  "452e50038cb68949#1": "lens-5"
+ },
+ "cameras": [
+  {
+   "id_alias": "camera-1",
+   "enabled": true,
+   "source": "miss",
+   "channels": 1,
+   "lenses": [
+    {
+     "lens_alias": "lens-1",
+     "channel": 1,
+     "role": "main"
+    }
+   ]
+  },
+  {
+   "id_alias": "camera-2",
+   "enabled": true,
+   "source": "miss",
+   "channels": 2,
+   "lenses": [
+    {
+     "lens_alias": "lens-2",
+     "channel": 1,
+     "role": "main"
+    },
+    {
+     "lens_alias": "lens-2",
+     "channel": 2,
+     "role": "sub"
+    }
+   ]
+  },
+  {
+   "id_alias": "camera-3",
+   "enabled": true,
+   "source": "auto",
+   "channels": 1,
+   "lenses": [
+    {
+     "lens_alias": "lens-3",
+     "channel": 1,
+     "role": "main"
+    }
+   ]
+  },
+  {
+   "id_alias": "camera-4",
+   "enabled": true,
+   "source": "auto",
+   "channels": 1,
+   "lenses": [
+    {
+     "lens_alias": "lens-4",
+     "channel": 1,
+     "role": "main"
+    }
+   ]
+  },
+  {
+   "id_alias": "camera-5",
+   "enabled": true,
+   "source": "auto",
+   "channels": 1,
+   "lenses": [
+    {
+     "lens_alias": "lens-5",
+     "channel": 1,
+     "role": "main"
+    }
+   ]
+  }
+ ],
+ "cameras_health": {
+  "ok": true,
+  "at_ms": 1797296203010,
+  "storage_ok": true,
+  "cameras": [
+   {
+    "id_alias": "camera-1",
+    "online": true,
+    "running": true,
+    "stalled": false,
+    "reconnects": 0,
+    "drops": 0,
+    "last_error": null,
+    "lenses": [
+     {
+      "lens_alias": "lens-1",
+      "record": true,
+      "recording": true,
+      "waiting_keyframe": false,
+      "last_video_ms": 1797296202984,
+      "segment_errors": 0
+     }
+    ]
+   },
+   {
+    "id_alias": "camera-2",
+    "online": true,
+    "running": true,
+    "stalled": false,
+    "reconnects": 1,
+    "drops": 73,
+    "last_error": "hub: upstream stalled",
+    "lenses": [
+     {
+      "lens_alias": "lens-2",
+      "record": true,
+      "recording": true,
+      "waiting_keyframe": false,
+      "last_video_ms": 1797296203008,
+      "segment_errors": 0
+     },
+     {
+      "lens_alias": "lens-2",
+      "record": true,
+      "recording": true,
+      "waiting_keyframe": false,
+      "last_video_ms": 1797296202972,
+      "segment_errors": 0
+     }
+    ]
+   },
+   {
+    "id_alias": "camera-3",
+    "online": false,
+    "running": true,
+    "stalled": true,
+    "reconnects": 395,
+    "drops": 0,
+    "last_error": "hub: upstream produced no frames",
+    "lenses": [
+     {
+      "lens_alias": "lens-3",
+      "record": false,
+      "recording": false,
+      "waiting_keyframe": false,
+      "last_video_ms": 0,
+      "segment_errors": 0
+     }
+    ]
+   },
+   {
+    "id_alias": "camera-4",
+    "online": false,
+    "running": true,
+    "stalled": true,
+    "reconnects": 364,
+    "drops": 0,
+    "last_error": "hub: upstream produced no frames",
+    "lenses": [
+     {
+      "lens_alias": "lens-4",
+      "record": false,
+      "recording": false,
+      "waiting_keyframe": false,
+      "last_video_ms": 0,
+      "segment_errors": 0
+     }
+    ]
+   },
+   {
+    "id_alias": "camera-5",
+    "online": true,
+    "running": true,
+    "stalled": false,
+    "reconnects": 0,
+    "drops": 0,
+    "last_error": null,
+    "lenses": [
+     {
+      "lens_alias": "lens-5",
+      "record": false,
+      "recording": false,
+      "waiting_keyframe": false,
+      "last_video_ms": 0,
+      "segment_errors": 0
+     }
+    ]
+   }
+  ]
+ }
+}

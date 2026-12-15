@@ -1,0 +1,80 @@
+{
+ "at": "2026-12-15T10:05:00+08:00",
+ "repo": "slowalker-uhi/kanjia",
+ "runs": [
+  {
+   "id": 49437030099,
+   "workflow": "ci",
+   "event": "push",
+   "branch": "main",
+   "head": "6fd0772",
+   "conclusion": "success",
+   "started": "2026-12-15T01:18:22Z"
+  },
+  {
+   "id": 49436242611,
+   "workflow": "release",
+   "event": "push",
+   "tag": "v0.36.35",
+   "head": "7a54ef3",
+   "conclusion": "failure",
+   "jobs": {
+    "linux-amd64": "success",
+    "image": "success",
+    "publish": "failure"
+   },
+   "failed_step": "Publish all five assets from a draft",
+   "error": "gh release view v0.36.35 -> Not Found (HTTP 404) for a draft; fixed in 6fd0772 (publish by release id)"
+  },
+  {
+   "id": 49436239180,
+   "workflow": "ci",
+   "event": "push",
+   "branch": "main",
+   "head": "7a54ef3",
+   "conclusion": "success"
+  },
+  {
+   "id": 49435814051,
+   "workflow": "ci",
+   "event": "push",
+   "branch": "main",
+   "head": "6bba6f0",
+   "conclusion": "success"
+  },
+  {
+   "id": 49435455185,
+   "workflow": "release",
+   "event": "push",
+   "tag": "v0.36.34",
+   "head": "4d432ed",
+   "conclusion": "failure",
+   "error": "image artifact downloaded under dist/dist; publish could not find dist/kanjia-image-v0.36.34.tar; fixed in 7a54ef3"
+  },
+  {
+   "id": 49435450057,
+   "workflow": "ci",
+   "event": "push",
+   "branch": "main",
+   "head": "4d432ed",
+   "conclusion": "success"
+  },
+  {
+   "id": 49434027962,
+   "workflow": "release",
+   "event": "push",
+   "tag": "v0.36.33",
+   "head": "10fcb09",
+   "conclusion": "failure",
+   "error": "image job: KANJIA_SMOKE_PASS read from os.environ in the same step that wrote GITHUB_ENV; fixed in 4d432ed"
+  },
+  {
+   "id": 49434024172,
+   "workflow": "ci",
+   "event": "push",
+   "branch": "main",
+   "head": "10fcb09",
+   "conclusion": "success"
+  }
+ ]
+}

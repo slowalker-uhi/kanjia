@@ -1,0 +1,44 @@
+[
+ {
+  "file": "clip-0.webm",
+  "title": "File:10th AAMDC Ball Throw Farewell Video Vertical (965002).webm",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/4/4f/10th_AAMDC_Ball_Throw_Farewell_Video_Vertical_%28965002%29.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "bytes": 20941623,
+  "sha256": "c12bab4e021ba60cd0dfd37315b7352cc97f0149fbd02acd6ba292bc2cf9f8d7",
+  "mime": "video/webm",
+  "licence": "Public domain",
+  "artist": "U.S. Army 10AAMDC by Pfc. Lilly Pendergrass",
+  "page": "https://commons.wikimedia.org/wiki/File:10th_AAMDC_Ball_Throw_Farewell_Video_Vertical_(965002).webm",
+  "w": 1080,
+  "h": 1920,
+  "duration_s": null
+ },
+ {
+  "file": "clip-1.webm",
+  "title": "File:Bohemians CC v Railway Taverners CC at Crouch End, London 042.webm",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/9/93/Bohemians_CC_v_Railway_Taverners_CC_at_Crouch_End%2C_London_042.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "bytes": 22196461,
+  "sha256": "5bf941d23e6ef2c80d6329b3ffa1cac828b99243187985fa35e972893f0e54b4",
+  "mime": "video/webm",
+  "licence": "CC BY-SA 4.0",
+  "artist": "Acabashi",
+  "page": "https://commons.wikimedia.org/wiki/File:Bohemians_CC_v_Railway_Taverners_CC_at_Crouch_End,_London_042.webm",
+  "w": 1920,
+  "h": 1080,
+  "duration_s": null
+ },
+ {
+  "file": "clip-2.webm",
+  "title": "File:Domestic Ebola Response Team Trained and Standing By 141105-N-JD259-001.webm",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Domestic_Ebola_Response_Team_Trained_and_Standing_By_141105-N-JD259-001.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "bytes": 15362124,
+  "sha256": "cb99d6af019492ec8c71b092316a943e9eac9921ee30a8a026e9b4fea5479f86",
+  "mime": "video/webm",
+  "licence": "Public domain",
+  "artist": "Petty Officer 2nd Class Lori Bent",
+  "page": "https://commons.wikimedia.org/wiki/File:Domestic_Ebola_Response_Team_Trained_and_Standing_By_141105-N-JD259-001.webm",
+  "w": 1280,
+  "h": 720,
+  "duration_s": null
+ }
+]

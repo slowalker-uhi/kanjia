@@ -1,0 +1,16 @@
+{
+  "tag": "v0.36.35",
+  "commit": "7a54ef3430661a19b8efeb486e287a47700d908d",
+  "run": "slowalker-uhi/kanjia/49436242611",
+  "assets": {
+    "binary": "kanjiad-linux-amd64",
+    "image": "kanjia-image-v0.36.35.tar"
+  },
+  "identity": {
+    "runner_image_id": "sha256:01793053a0769807e2cec030c9a9d6ffc46729bc83de14ed1f0207f5bde4d3cf",
+    "version": "kanjia v0.36.35 (7a54ef3) linux/amd64 go1.26.12",
+    "in_image_binary": "584e6f99c27109561be4a680f568141a45fcc6684209a71b08989316e9a5aefb",
+    "export": "export_seconds=71"
+  },
+  "smoke": "page smoke ran against this image's container (page-smoke.json in the run)"
+}

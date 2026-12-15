@@ -1,0 +1,3 @@
+arm,supplement_sec,window_s,person_events,motion_events,offers,frames,skipped_still,infer_start,infer_ok,infer_fail,floor_runs,floor_busy,floor_new,floor_confirmed,floor_events,infer_share_pct,conservation_holds
+A_supplement_0,0,80,1,3,161,161,0,161,161,0,0,0,0,0,0,100.0,True
+B_supplement_10,10,80,1,3,161,161,0,161,161,0,0,0,0,0,0,100.0,True

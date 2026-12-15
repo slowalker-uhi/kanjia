@@ -1,0 +1,62 @@
+{
+  "ok": true,
+  "fatal": [],
+  "pages": [
+    {
+      "route": "#/overview",
+      "page": "概览",
+      "anchor": true,
+      "errors": [],
+      "bad_responses": [],
+      "banner": ""
+    },
+    {
+      "route": "#/live",
+      "page": "实时",
+      "anchor": true,
+      "errors": [],
+      "bad_responses": [],
+      "banner": ""
+    },
+    {
+      "route": "#/playback",
+      "page": "回放",
+      "anchor": true,
+      "errors": [],
+      "bad_responses": [],
+      "banner": ""
+    },
+    {
+      "route": "#/events",
+      "page": "事件",
+      "anchor": true,
+      "errors": [],
+      "bad_responses": [],
+      "banner": ""
+    },
+    {
+      "route": "#/cameras",
+      "page": "相机",
+      "anchor": true,
+      "errors": [],
+      "bad_responses": [],
+      "banner": ""
+    },
+    {
+      "route": "#/ops",
+      "page": "运维",
+      "anchor": true,
+      "errors": [],
+      "bad_responses": [],
+      "banner": ""
+    },
+    {
+      "route": "#/settings",
+      "page": "设置",
+      "anchor": true,
+      "errors": [],
+      "bad_responses": [],
+      "banner": ""
+    }
+  ]
+}

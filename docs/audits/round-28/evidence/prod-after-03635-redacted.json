@@ -1,0 +1,387 @@
+{
+ "at": "2026-12-15T10:14:48+0800",
+ "at_ms": 1797300888488,
+ "version": {
+  "version": "v0.36.35",
+  "commit": "7a54ef3",
+  "go": "go1.26.12",
+  "os": "linux",
+  "arch": "amd64"
+ },
+ "cameras": [
+  {
+   "id_alias": "camera-1",
+   "enabled": true,
+   "source": "miss",
+   "transport": "auto",
+   "channels": 1,
+   "lenses": [
+    {
+     "lens_alias": "lens-1",
+     "channel": 1,
+     "role": "main",
+     "record": true,
+     "detect": true
+    }
+   ]
+  },
+  {
+   "id_alias": "camera-2",
+   "enabled": true,
+   "source": "miss",
+   "transport": "auto",
+   "channels": 2,
+   "lenses": [
+    {
+     "lens_alias": "lens-2",
+     "channel": 1,
+     "role": "main",
+     "record": true,
+     "detect": true
+    },
+    {
+     "lens_alias": "lens-2",
+     "channel": 2,
+     "role": "sub",
+     "record": true,
+     "detect": true
+    }
+   ]
+  },
+  {
+   "id_alias": "camera-3",
+   "enabled": true,
+   "source": "auto",
+   "transport": "auto",
+   "channels": 1,
+   "lenses": [
+    {
+     "lens_alias": "lens-3",
+     "channel": 1,
+     "role": "main",
+     "record": false,
+     "detect": false
+    }
+   ]
+  },
+  {
+   "id_alias": "camera-4",
+   "enabled": true,
+   "source": "auto",
+   "transport": "auto",
+   "channels": 1,
+   "lenses": [
+    {
+     "lens_alias": "lens-4",
+     "channel": 1,
+     "role": "main",
+     "record": false,
+     "detect": false
+    }
+   ]
+  },
+  {
+   "id_alias": "camera-5",
+   "enabled": true,
+   "source": "auto",
+   "transport": "auto",
+   "channels": 1,
+   "lenses": [
+    {
+     "lens_alias": "lens-5",
+     "channel": 1,
+     "role": "main",
+     "record": false,
+     "detect": false
+    }
+   ]
+  }
+ ],
+ "camera_alias": {
+  "4f83d53103567a43": "camera-1",
+  "14e50f073c83a0d2": "camera-2",
+  "57374912c5a9a080": "camera-3",
+  "27cb7f857b8750e1": "camera-4",
+  "452e50038cb68949": "camera-5"
+ },
+ "lens_alias": {
+  "4f83d53103567a43#1": "lens-1",
+  "14e50f073c83a0d2#1": "lens-2",
+  "14e50f073c83a0d2#2": "lens-2",
+  "57374912c5a9a080#1": "lens-3",
+  "27cb7f857b8750e1#1": "lens-4",
+  "452e50038cb68949#1": "lens-5"
+ },
+ "cameras_health": {
+  "storage_ok": true,
+  "cameras": [
+   {
+    "id_alias": "camera-1",
+    "online": true,
+    "running": true,
+    "stalled": false,
+    "reconnects": 0,
+    "last_error": null,
+    "lenses": [
+     {
+      "lens_alias": "lens-1",
+      "record": true,
+      "recording": true,
+      "waiting_keyframe": false,
+      "last_video_ms": 1797300889284,
+      "segment_errors": 0
+     }
+    ]
+   },
+   {
+    "id_alias": "camera-2",
+    "online": true,
+    "running": true,
+    "stalled": false,
+    "reconnects": 0,
+    "last_error": null,
+    "lenses": [
+     {
+      "lens_alias": "lens-2",
+      "record": true,
+      "recording": true,
+      "waiting_keyframe": false,
+      "last_video_ms": 1797300889270,
+      "segment_errors": 0
+     },
+     {
+      "lens_alias": "lens-2",
+      "record": true,
+      "recording": true,
+      "waiting_keyframe": false,
+      "last_video_ms": 1797300889281,
+      "segment_errors": 0
+     }
+    ]
+   },
+   {
+    "id_alias": "camera-3",
+    "online": false,
+    "running": true,
+    "stalled": true,
+    "reconnects": 29,
+    "last_error": "hub: upstream produced no frames",
+    "lenses": [
+     {
+      "lens_alias": "lens-3",
+      "record": false,
+      "recording": false,
+      "waiting_keyframe": false,
+      "last_video_ms": 0,
+      "segment_errors": 0
+     }
+    ]
+   },
+   {
+    "id_alias": "camera-4",
+    "online": false,
+    "running": true,
+    "stalled": true,
+    "reconnects": 29,
+    "last_error": "hub: upstream produced no frames",
+    "lenses": [
+     {
+      "lens_alias": "lens-4",
+      "record": false,
+      "recording": false,
+      "waiting_keyframe": false,
+      "last_video_ms": 0,
+      "segment_errors": 0
+     }
+    ]
+   },
+   {
+    "id_alias": "camera-5",
+    "online": true,
+    "running": true,
+    "stalled": false,
+    "reconnects": 0,
+    "last_error": null,
+    "lenses": [
+     {
+      "lens_alias": "lens-5",
+      "record": false,
+      "recording": false,
+      "waiting_keyframe": false,
+      "last_video_ms": 0,
+      "segment_errors": 0
+     }
+    ]
+   }
+  ]
+ },
+ "alerts_open_count": 2,
+ "alerts_open": [
+  {
+   "id": 56,
+   "kind": "camera_offline",
+   "subject_alias": "camera-3",
+   "count": 2667,
+   "first_ms": 1797220672828,
+   "last_ms": 1797300870315,
+   "resolved_ms": 0
+  },
+  {
+   "id": 57,
+   "kind": "camera_offline",
+   "subject_alias": "camera-4",
+   "count": 1933,
+   "first_ms": 1797242828589,
+   "last_ms": 1797300870315,
+   "resolved_ms": 0
+  }
+ ],
+ "recordings_stats": {
+  "count": 9316,
+  "bytes": 123664464586,
+  "oldest_ms": 1796436599195,
+  "newest_ms": 1797300657956
+ },
+ "ai": {
+  "enabled": true,
+  "ready": true,
+  "runtime": "1.32.0",
+  "min_score": 0.45,
+  "fps": 2,
+  "event_gap_sec": 20,
+  "provider": "cpu",
+  "threads": 2,
+  "tiles": 0,
+  "lenses": [
+   {
+    "lens_alias": "lens-1",
+    "offers": 6498,
+    "frames": 6498,
+    "replaced": 0,
+    "pending": 0,
+    "skipped_still": 6395,
+    "infer_start": 103,
+    "infer_ok": 103,
+    "infer_fail": 0,
+    "processing": 0,
+    "in_flight": 0,
+    "supplement_sec": 0,
+    "floor_runs": 0
+   },
+   {
+    "lens_alias": "lens-2",
+    "offers": 4873,
+    "frames": 4873,
+    "replaced": 0,
+    "pending": 0,
+    "skipped_still": 4703,
+    "infer_start": 170,
+    "infer_ok": 170,
+    "infer_fail": 0,
+    "processing": 0,
+    "in_flight": 0,
+    "supplement_sec": 0,
+    "floor_runs": 0
+   },
+   {
+    "lens_alias": "lens-2",
+    "offers": 4865,
+    "frames": 4865,
+    "replaced": 0,
+    "pending": 0,
+    "skipped_still": 4841,
+    "infer_start": 24,
+    "infer_ok": 24,
+    "infer_fail": 0,
+    "processing": 0,
+    "in_flight": 0,
+    "supplement_sec": 0,
+    "floor_runs": 0
+   }
+  ],
+  "conservation": [
+   {
+    "lens": "lens-1",
+    "offers": 6498,
+    "frames": 6498,
+    "replaced": 0,
+    "pending": 0,
+    "skipped_still": 6395,
+    "infer_start": 103,
+    "processing": 0,
+    "in_flight": 0,
+    "infer_ok": 103,
+    "infer_fail": 0,
+    "balanced": true
+   },
+   {
+    "lens": "lens-2",
+    "offers": 4873,
+    "frames": 4873,
+    "replaced": 0,
+    "pending": 0,
+    "skipped_still": 4703,
+    "infer_start": 170,
+    "processing": 0,
+    "in_flight": 0,
+    "infer_ok": 170,
+    "infer_fail": 0,
+    "balanced": true
+   },
+   {
+    "lens": "lens-2",
+    "offers": 4865,
+    "frames": 4865,
+    "replaced": 0,
+    "pending": 0,
+    "skipped_still": 4841,
+    "infer_start": 24,
+    "processing": 0,
+    "in_flight": 0,
+    "infer_ok": 24,
+    "infer_fail": 0,
+    "balanced": true
+   }
+  ]
+ },
+ "faces": {
+  "model_fp_state": "legacy",
+  "faces_usable": 15,
+  "faces_quarantined": 14,
+  "faces_legacy": 14,
+  "faces_eligibility": {
+   "total": 15,
+   "usable": 15,
+   "legacy": 14,
+   "incompatible": 0,
+   "excluded": 0,
+   "legacy_usable": true
+  }
+ },
+ "system_info": {
+  "version": {
+   "version": "v0.36.35",
+   "commit": "7a54ef3",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "uptime_sec": 3259,
+  "db_bytes": 13991936,
+  "recordings": {
+   "total_bytes": 1000047902720,
+   "free_bytes": 837522112512
+  },
+  "counts": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 9316,
+   "events": 15510,
+   "users": 1
+  },
+  "ai_model_ready": true,
+  "ai_enabled": true,
+  "miotlib_ready": true
+ },
+ "events_24h_total": 679
+}

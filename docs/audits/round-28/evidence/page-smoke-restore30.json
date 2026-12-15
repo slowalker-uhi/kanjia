@@ -39,7 +39,13 @@
       "page": "相机",
       "anchor": true,
       "errors": [],
-      "bad_responses": [],
+      "bad_responses": [
+        "502 http://127.0.0.1:18782/api/ptz/57374912c5a9a080%231",
+        "502 http://127.0.0.1:18782/api/ptz/27cb7f857b8750e1%231",
+        "503 http://127.0.0.1:18782/api/preview?lens=4f83d53103567a43%231&t=QdA2Tz-fVdGKcUavCmD4fBrAaTEKsZlWbpmd0TQpOxs",
+        "503 http://127.0.0.1:18782/api/preview?lens=14e50f073c83a0d2%231&t=QdA2Tz-fVdGKcUavCmD4fBrAaTEKsZlWbpmd0TQpOxs",
+        "503 http://127.0.0.1:18782/api/preview?lens=57374912c5a9a080%231&t=QdA2Tz-fVdGKcUavCmD4fBrAaTEKsZlWbpmd0TQpOxs"
+      ],
       "banner": ""
     },
     {
