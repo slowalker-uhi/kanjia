@@ -11,9 +11,6 @@ on:
       tag:
         description: "version label to build (defaults to the tag, else sha-<short>)"
         required: false
-  push:
-    tags:
-      - "v*"
 
 permissions:
   contents: read

@@ -13,6 +13,8 @@ env:
   GO_VERSION: "1.26.12"
 
 jobs:
+  # The binary is still built and tested on its own: it is a separate artefact
+  # with its own checksum, and a tag that cannot build a binary must not ship.
   linux-amd64:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -26,11 +28,6 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
-      # A tag is not evidence. The release job runs the test suite itself before
-      # it publishes, so a tag pushed to a commit that does not build cannot ship
-      # an asset. It re-runs rather than downloading the CI artifact because a
-      # tag push is a different workflow run with no link to the earlier one;
-      # the report says so instead of pretending the bytes are the same object.
       - name: test before publishing
         run: CGO_ENABLED=1 go test -count=1 ./...
 
@@ -46,32 +43,56 @@ jobs:
           go build -trimpath -ldflags "${ldflags}" -o dist/kanjiad-linux-amd64 ./cmd/kanjiad
           cd dist && sha256sum kanjiad-linux-amd64 > kanjiad-linux-amd64.sha256
 
-      # The bytes that get published are the bytes this job built, so they are
-      # kept as an artifact and handed to the publish job instead of being
-      # rebuilt there.
       - uses: actions/upload-artifact@v4
         with:
           name: release-binary
           path: dist/
 
-  # PRE_DEPLOY gate. A missing import parses fine and then kills a page at
-  # render time; v0.36.29 shipped exactly that (the overview threw
-  # "lensState is not defined") because the smoke test only ran after the fact.
-  # This job starts the binary that is about to be published on a fresh database
-  # and opens every top-level route in a real browser.
-  pagesmoke:
+  # Build the deployable image once, with the BuildKit docker exporter (round 23
+  # showed `docker save` stalling for 28 minutes on a hosted runner). The same
+  # archive is then loaded, started, and rendered in a real browser: round 27's
+  # pagesmoke tested the standalone binary while production ran the image, so
+  # the gate could pass on bytes that were not the ones deployed.
+  image:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: true
+      - name: Set up BuildKit
+        run: |
+          docker buildx create --name kanjia --driver docker-container --use
+          docker buildx inspect --bootstrap
 
-      - name: build
-        run: CGO_ENABLED=1 go build -o dist/kanjiad ./cmd/kanjiad
+      - name: Build the image archive
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          start=$(date +%s)
+          docker buildx build \
+            --platform linux/amd64 \
+            --build-arg VERSION="$TAG" \
+            --build-arg COMMIT="$(git rev-parse --short HEAD)" \
+            --tag "kanjia:$TAG" \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            --output type=docker,dest=dist/kanjia-image.tar \
+            -f docker/Dockerfile .
+          echo "export_seconds=$(( $(date +%s) - start ))" | tee dist/timing.txt
+          ls -l dist/kanjia-image.tar
+
+      - name: Record the archive identity
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum dist/kanjia-image.tar | sed "s#dist/##" > "dist/kanjia-image-${TAG}.tar.sha256"
+          cp dist/kanjia-image.tar "dist/kanjia-image-${TAG}.tar"
+          docker load -i "dist/kanjia-image-${TAG}.tar"
+          docker image inspect --format '{{.Id}}' "kanjia:$TAG" | tee dist/image-id.txt
+          docker run --rm --entrypoint /opt/kanjia/kanjiad "kanjia:$TAG" -version | tee dist/image-version.txt
+          grep -q "$TAG" dist/image-version.txt
+          docker run --rm --entrypoint sha256sum "kanjia:$TAG" /opt/kanjia/kanjiad | tee dist/image-binary.sha256
 
       - name: install playwright
         run: |
@@ -79,28 +100,24 @@ jobs:
           python3 -m pip install playwright
           python3 -m playwright install --with-deps chromium
 
-      - name: start on a fresh database
+      # The gate runs against the image, not against a separate binary. The
+      # container starts on a fresh data directory, so the first run has to be
+      # finished (password change) before any page can render.
+      - name: Start the image and finish the first run
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           mkdir -p smoke/data
           pw="smoke-$(date +%s)"
           echo "KANJIA_SMOKE_PASS=$pw" >> "$GITHUB_ENV"
-          KANJIA_DATA_DIR="$PWD/smoke/data" KANJIA_HTTP_ADDR=127.0.0.1:18620 \
-            KANJIA_INITIAL_PASSWORD="$pw" ./dist/kanjiad > smoke/kanjiad.log 2>&1 &
+          docker run -d --name kanjia-smoke -p 127.0.0.1:18620:8600 \
+            -e KANJIA_INITIAL_PASSWORD="$pw" \
+            -v "$PWD/smoke/data:/data" "kanjia:$TAG"
           for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:18620/api/health > /dev/null; then exit 0; fi
+            if curl -fsS http://127.0.0.1:18620/api/health > /dev/null; then break; fi
             sleep 1
           done
-          echo "the binary did not become healthy in 60 s" >&2
-          tail -50 smoke/kanjiad.log >&2
-          exit 1
-
-      # A fresh database hands out a token that may only read status and change
-      # the password, so every page renders the login form. The gate has to
-      # finish the first-run step the owner does in the browser, or it measures
-      # nothing: the first attempt at this job reported seven failing routes
-      # that were one missing password change.
-      - name: finish the first run
-        run: |
+          curl -fsS http://127.0.0.1:18620/api/health
           python3 - <<'PY'
           import json, os, urllib.request
           base = "http://127.0.0.1:18620"
@@ -123,28 +140,41 @@ jobs:
           print("first run finished, password rotated")
           PY
 
-      - name: every route renders
+      - name: every route renders (image under test)
         run: |
           python3 scripts/testing/page_smoke.py \
-            --base http://127.0.0.1:18620 --user admin --password "$KANJIA_SMOKE_PASS" --out page-smoke.json
+            --base http://127.0.0.1:18620 --user admin --password "$KANJIA_SMOKE_PASS" \
+            --out page-smoke.json
+          docker inspect kanjia-smoke --format '{{.Image}}' | tee image-running.txt
 
-      - name: keep the smoke result
+      - name: Stop the smoke container
+        if: always()
+        run: docker rm -f kanjia-smoke || true
+
+      - name: Keep the smoke result and the archive
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: release-page-smoke
+          name: release-image
           path: |
+            dist/kanjia-image-*.tar
+            dist/kanjia-image-*.tar.sha256
+            dist/image-id.txt
+            dist/image-version.txt
+            dist/image-binary.sha256
+            dist/timing.txt
             page-smoke.json
-            smoke/kanjiad.log
+            image-running.txt
           if-no-files-found: ignore
 
-  # Publishing waits for both: the binary and a browser that rendered every page
-  # from it. A tag that cannot render its own dashboard does not become a
-  # Release.
+  # Publishing waits for the binary and for the image gate. All five assets are
+  # uploaded to a draft release and checked before the release is made public:
+  # round 27 shipped a Release with two assets and the image tar was appended
+  # later by hand, which is exactly what this job replaces.
   publish:
-    needs: [linux-amd64, pagesmoke]
+    needs: [linux-amd64, image]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -153,21 +183,63 @@ jobs:
           name: release-binary
           path: dist/
 
-      - name: publish
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-image
+          path: dist/
+
+      - name: Assemble the manifest
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          tar_bytes=$(stat -c %s "dist/kanjia-image-${TAG}.tar")
+          tar_sha=$(cut -d' ' -f1 "dist/kanjia-image-${TAG}.tar.sha256")
+          python3 - <<'PY'
+          import json, os
+          tag = os.environ["TAG"]
+          data = {
+              "tag": tag,
+              "commit": os.environ["GITHUB_SHA"],
+              "run": "%s/%s" % (os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"]),
+              "assets": {
+                  "binary": "kanjiad-linux-amd64",
+                  "image": "kanjia-image-%s.tar" % tag,
+              },
+              "identity": {
+                  "runner_image_id": open("dist/image-id.txt").read().strip(),
+                  "version": open("dist/image-version.txt").read().strip(),
+                  "in_image_binary": open("dist/image-binary.sha256").read().strip().split()[0],
+                  "export": open("dist/timing.txt").read().strip(),
+              },
+              "smoke": "page smoke ran against this image's container (page-smoke.json in the run)",
+          }
+          with open("dist/kanjia-image-%s.manifest.json" % tag, "w") as fh:
+              json.dump(data, fh, indent=2, ensure_ascii=False)
+          PY
+          echo "tar_bytes=$tar_bytes tar_sha=$tar_sha"
+          ls -l dist/
+
+      - name: Publish all five assets from a draft
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          notes="docs/release-notes-${GITHUB_REF_NAME}.md"
+          notes="docs/release-notes-${TAG}.md"
           if [ -f "$notes" ]; then
-            # The first heading is the product-facing title (vX.Y.Z — value), and
-            # the file already carries the six required sections.
             title="$(head -1 "$notes" | sed 's/^# *//')"
-            gh release create "${GITHUB_REF_NAME}" \
-              dist/kanjiad-linux-amd64 dist/kanjiad-linux-amd64.sha256 \
-              --title "${title:-$GITHUB_REF_NAME}" --notes-file "$notes"
+            gh release create "$TAG" --draft --title "${title:-$TAG}" --notes-file "$notes"
           else
-            echo "no $notes — publishing with generated notes" >&2
-            gh release create "${GITHUB_REF_NAME}" \
-              dist/kanjiad-linux-amd64 dist/kanjiad-linux-amd64.sha256 \
-              --title "${GITHUB_REF_NAME}" --generate-notes
+            gh release create "$TAG" --draft --title "$TAG" --generate-notes
           fi
+          gh release upload "$TAG" \
+            dist/kanjiad-linux-amd64 dist/kanjiad-linux-amd64.sha256 \
+            "dist/kanjia-image-${TAG}.tar" "dist/kanjia-image-${TAG}.tar.sha256" \
+            "dist/kanjia-image-${TAG}.manifest.json"
+          count=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq '.assets | length')
+          echo "assets on the draft: $count"
+          if [ "$count" != "5" ]; then
+            echo "expected five assets, got $count" >&2
+            exit 1
+          fi
+          gh release edit "$TAG" --draft=false
+          gh release view "$TAG" --json assets --jq '.assets | length'
