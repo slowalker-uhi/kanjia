@@ -510,15 +510,22 @@ const track = m.body.querySelector("#ptzTrack");
 
   function syncStreams() {
     const list = tilesFor();
-    let streaming = 0;
+    // Healthy lenses claim the four slots first: a lens that is merely starting
+    // (unknown, no frame yet in this generation) must not push a lens that is
+    // already delivering frames out of the budget (KJ-UI-R31-001). Selection
+    // order breaks ties inside each group (stable sort).
+    const cand = list
+      .map((l, i) => ({ l, i, ms: lensMedia(l) }))
+      .filter((x) => shouldStream(x.l, x.i) && x.ms.key !== MEDIA_STATE.UNAVAILABLE);
+    cand.sort((a, b) => (a.ms.key === MEDIA_STATE.LIVE ? 0 : 1) - (b.ms.key === MEDIA_STATE.LIVE ? 0 : 1));
+    const granted = new Set(cand.slice(0, MEDIA_BUDGET).map((x) => x.l.id));
     for (const [i, l] of list.entries()) {
       const node = grid.querySelector(`[data-lens="${cssEscape(l.id)}"]`);
       const have = entries.get(l.id);
       const ms = lensMedia(l);
       const unavailable = ms.key === MEDIA_STATE.UNAVAILABLE;
       if (unavailable) recovering.add(l.id);
-      const want = shouldStream(l, i) && !unavailable && streaming < MEDIA_BUDGET;
-      if (want) streaming++;
+      const want = granted.has(l.id);
       if (want && !have) {
         hideIdle(node);
         const badge = node && node.querySelector('[data-role="state"]');

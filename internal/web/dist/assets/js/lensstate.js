@@ -154,11 +154,17 @@ export function mediaState(lensID, live, ctx) {
   if (live.running === false) {
     return { key: MEDIA_STATE.UNKNOWN, text: "未在取流", tone: "", detail: "还没有人观看，打开后开始取流" };
   }
+  const seen = Array.isArray(live.lenses) ? live.lenses : [];
   const lensLast = Number((live.lens_last_frame_ms || {})[lensID] || 0);
+  if (!lensLast && seen.length === 0) {
+    // A session that just (re)started has not delivered a frame yet. That is
+    // "starting", not live and not unavailable: the wall may still try it,
+    // but a lens that is already delivering frames keeps its slot first.
+    return { key: MEDIA_STATE.UNKNOWN, text: "连接中", tone: "", detail: "还没有收到这一代的画面" };
+  }
   if (lensLast && now - lensLast > staleMs) {
     return { key: MEDIA_STATE.UNAVAILABLE, text: "媒体不可用", tone: "err", detail: "这一路 " + agoText(now - lensLast) + "没有新画面" };
   }
-  const seen = Array.isArray(live.lenses) ? live.lenses : [];
   if (!lensLast && seen.length > 0 && !seen.includes(lensID) && (live.frames || 0) > 0) {
     return { key: MEDIA_STATE.UNAVAILABLE, text: "媒体不可用", tone: "err", detail: "同设备的其它镜头有画面，这一路没有" };
   }

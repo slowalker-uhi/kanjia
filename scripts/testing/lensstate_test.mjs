@@ -201,3 +201,10 @@ test("mediaState: a device the account reports offline reads 离线", () => {
   assert.equal(ms.key, MEDIA_STATE.UNAVAILABLE);
   assert.equal(ms.text, "离线");
 });
+
+test("mediaState: a just-started session with no frame yet is starting, not live", () => {
+  const live = { running: true, stalled: false, frames: 0, lenses: [] };
+  const ms = mediaState("cam#1", live, { now: NOW });
+  assert.equal(ms.key, MEDIA_STATE.UNKNOWN);
+  assert.equal(ms.text, "连接中");
+});
