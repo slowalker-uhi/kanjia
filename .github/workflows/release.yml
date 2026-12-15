@@ -187,7 +187,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: release-image
-          path: dist/
+          # The image artifact keeps its dist/ prefix (its upload listed both
+          # dist/ files and root files, so the archive root is the workspace),
+          # while the binary artifact was uploaded from dist/ and lands there
+          # directly. Downloading to the workspace root puts both in dist/.
+          path: .
 
       - name: Assemble the manifest
         env:
