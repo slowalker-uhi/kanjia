@@ -1,0 +1,32 @@
+{
+ "issue": "KJ-UI-R29-003",
+ "at": "2026-12-15T15:18+08:00",
+ "before": {
+  "version": "v0.36.36 (9d740be)",
+  "muxlab_html": 200,
+  "livews_js": 200,
+  "ws_valid_token_first_message": "ready -> subscribed -> lane -> audio",
+  "ws_note": "same-origin WebSocket with a valid session token was accepted; no server-side switch"
+ },
+ "after": {
+  "version": "v0.36.37 (2fa4f98)",
+  "muxlab_html": 404,
+  "livews_js": 404,
+  "api_live_ws": {
+   "status": 404,
+   "body": {
+    "error": "live ws is disabled",
+    "code": "not_found"
+   }
+  },
+  "ws_without_token": "handshake refused (close 1006)"
+ },
+ "switch": "stream.live_ws (bool, default false)",
+ "fix_commit": "ad1561d",
+ "release": {
+  "tag": "v0.36.37",
+  "head": "2fa4f98",
+  "run": 49485821211,
+  "published_at": "2026-12-15T07:14:41Z"
+ }
+}

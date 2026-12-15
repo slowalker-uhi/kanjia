@@ -1,0 +1,587 @@
+{
+ "version": "v0.36.37 (2fa4f98)",
+ "at": "2026-12-15T15:19+08:00",
+ "page": "#/live (all 6 lenses selected)",
+ "note": "headless Chrome via Playwright; lens ids replaced by aliases",
+ "samples": [
+  {
+   "t_s": 5,
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "缓冲中",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 1.3,
+      "w": 864,
+      "buf": 2.2
+     }
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "缓冲中",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 1.2,
+      "w": 640,
+      "buf": 2
+     }
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 1.2,
+      "w": 640,
+      "buf": 3
+     }
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": null
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "缓冲中",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 0.3,
+      "w": 848,
+      "buf": 2
+     }
+    }
+   ]
+  },
+  {
+   "t_s": 10,
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "缓冲中",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 4.9,
+      "w": 864,
+      "buf": 6.7
+     }
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 6.2,
+      "w": 640,
+      "buf": 6.5
+     }
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 6.2,
+      "w": 640,
+      "buf": 6.8
+     }
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": null
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 5.3,
+      "w": 848,
+      "buf": 6
+     }
+    }
+   ]
+  },
+  {
+   "t_s": 15,
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 9.9,
+      "w": 864,
+      "buf": 12.7
+     }
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 11.2,
+      "w": 640,
+      "buf": 12.5
+     }
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 11.2,
+      "w": 640,
+      "buf": 11.3
+     }
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": null
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 10.4,
+      "w": 848,
+      "buf": 12
+     }
+    }
+   ]
+  },
+  {
+   "t_s": 20,
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 14.9,
+      "w": 864,
+      "buf": 17.2
+     }
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 16.2,
+      "w": 640,
+      "buf": 17
+     }
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 16.2,
+      "w": 640,
+      "buf": 17.3
+     }
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "连接中",
+     "idle": "",
+     "video": {
+      "rs": 0,
+      "ct": 0,
+      "w": 0,
+      "buf": 0
+     }
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "等待资源",
+     "idle": "等待资源",
+     "video": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "等待资源",
+     "idle": "等待资源",
+     "video": {
+      "rs": 0,
+      "ct": 0,
+      "w": 0,
+      "buf": 0
+     }
+    }
+   ]
+  },
+  {
+   "t_s": 25,
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 19.9,
+      "w": 864,
+      "buf": 21.7
+     }
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 21.2,
+      "w": 640,
+      "buf": 21.5
+     }
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 21.2,
+      "w": 640,
+      "buf": 21.8
+     }
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "重连中",
+     "idle": "",
+     "video": {
+      "rs": 0,
+      "ct": 0,
+      "w": 0,
+      "buf": 0
+     }
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "等待资源",
+     "idle": "等待资源",
+     "video": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "等待资源",
+     "idle": "等待资源",
+     "video": {
+      "rs": 0,
+      "ct": 0,
+      "w": 0,
+      "buf": 0
+     }
+    }
+   ]
+  },
+  {
+   "t_s": 30,
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 24.9,
+      "w": 864,
+      "buf": 27.7
+     }
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 26.2,
+      "w": 640,
+      "buf": 27.5
+     }
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 26.2,
+      "w": 640,
+      "buf": 27.8
+     }
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": {
+      "rs": 0,
+      "ct": 0,
+      "w": 0,
+      "buf": 0
+     }
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "已收到数据，等待解码",
+     "idle": "",
+     "video": {
+      "rs": 0,
+      "ct": 0,
+      "w": 0,
+      "buf": 0
+     }
+    }
+   ]
+  },
+  {
+   "t_s": 35,
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 29.9,
+      "w": 864,
+      "buf": 32.2
+     }
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 31.2,
+      "w": 640,
+      "buf": 32
+     }
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 31.2,
+      "w": 640,
+      "buf": 32.3
+     }
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": {
+      "rs": 0,
+      "ct": 0,
+      "w": 0,
+      "buf": 0
+     }
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 4.4,
+      "w": 848,
+      "buf": 6
+     }
+    }
+   ]
+  },
+  {
+   "t_s": 40,
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 34.9,
+      "w": 864,
+      "buf": 36.7
+     }
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 36.3,
+      "w": 640,
+      "buf": 36.5
+     }
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 36.2,
+      "w": 640,
+      "buf": 36.8
+     }
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": {
+      "rs": 0,
+      "ct": 0,
+      "w": 0,
+      "buf": 0
+     }
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 9.4,
+      "w": 848,
+      "buf": 10
+     }
+    }
+   ]
+  },
+  {
+   "t_s": 45,
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 39.9,
+      "w": 864,
+      "buf": 42.7
+     }
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 41.3,
+      "w": 640,
+      "buf": 42.5
+     }
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 41.2,
+      "w": 640,
+      "buf": 42.8
+     }
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": {
+      "rs": 0,
+      "ct": 0,
+      "w": 0,
+      "buf": 0
+     }
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "video": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "video": {
+      "rs": 4,
+      "ct": 14.5,
+      "w": 848,
+      "buf": 16
+     }
+    }
+   ]
+  }
+ ]
+}
