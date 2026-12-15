@@ -301,7 +301,7 @@
 
 | 功能 | 入口 | 前端入口 | 状态 | 截图 |
 | --- | --- | --- | --- | --- |
-| 实时墙有界降级：同页最多四路媒体，其余「等待资源」 | `/live` 工具栏布局与选择器 | `views/live.js` `MEDIA_BUDGET`、`syncStreams` | 已发布、已部署、生产确认（4 播 2 等待） | `production/after/desktop/live-grid.png` |
+| 实时墙有界降级：同页最多四路媒体，其余「等待资源」；离线（stalled）相机不占名额并显示「离线」 | `/live` 工具栏布局与选择器 | `views/live.js` `MEDIA_BUDGET`、`syncStreams` | 已发布、已部署、生产确认（v0.36.36） | `production/after/desktop/live-grid.png` |
 | 离开页面的镜头断开连接 | 切换布局/页签/单画面 | `views/live.js` `mountTiles` 清理非本页条目 | 已发布、已部署（单画面 `videos: 1`） | `production/after/desktop/live-grid.png` |
 | 页内接口恢复可用 | 任意页面 | 同上（不再占满同源六条连接） | 已发布、已部署（60 s 超时 → 8.9–12.8 ms） | `production/after/desktop/overview.png` |
 | 统一交付脱敏 | 交付包 | `scripts/tools/mask_shots.py` | 已用（50/53 行校验，`noop` 标注） | 全部 |
