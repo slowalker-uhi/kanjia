@@ -110,6 +110,7 @@ jobs:
           mkdir -p smoke/data
           pw="smoke-$(date +%s)"
           echo "KANJIA_SMOKE_PASS=$pw" >> "$GITHUB_ENV"
+          export KANJIA_SMOKE_PASS="$pw"
           docker run -d --name kanjia-smoke -p 127.0.0.1:18620:8600 \
             -e KANJIA_INITIAL_PASSWORD="$pw" \
             -v "$PWD/smoke/data:/data" "kanjia:$TAG"
