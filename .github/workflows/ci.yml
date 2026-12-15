@@ -52,7 +52,13 @@ jobs:
       # driven by what ffmpeg actually prints. Without ffmpeg those tests skip,
       # which would leave the classifier unverified in CI.
       - name: install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: |
+          # A third-party Microsoft apt list answered 403 to the hosted runner
+          # on 2026-12-14 (KJ-R27-005); drop it so apt-get update cannot fail
+          # before ffmpeg is fetched from the Ubuntu archive.
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: build
         run: CGO_ENABLED=1 go build ./...

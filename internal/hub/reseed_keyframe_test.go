@@ -74,6 +74,11 @@ func TestReseedWithoutAKeyframeKeepsTheViewerWaiting(t *testing.T) {
 	if view.behindSince.Load() == 0 {
 		t.Fatal("the viewer was marked recovered although no keyframe was ever delivered")
 	}
+	// viewer_wait_ms is truncated to whole milliseconds. Without a pause the
+	// status read can land in the same millisecond as the overflow that set
+	// behindSince — which is what the -race job hit in round 27 (KJ-R27-004):
+	// the wait was real, the clock just had not moved a millisecond yet.
+	time.Sleep(5 * time.Millisecond)
 	var st Stats
 	for _, s := range h.Stats() {
 		if s.ID == "cam" {

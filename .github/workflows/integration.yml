@@ -29,7 +29,14 @@ jobs:
           cache: true
 
       - name: install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: |
+          # packages.microsoft.com answered 403 to the hosted runner on
+          # 2026-12-14 (KJ-R27-005), which fails `apt-get update` before ffmpeg
+          # is even fetched. Drop that third-party list; ffmpeg comes from the
+          # Ubuntu archive.
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: build lab image
         run: |
