@@ -1,1 +1,0 @@
-kanjia v0.36.34 (4d432ed) linux/amd64 go1.26.12

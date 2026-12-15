@@ -1,0 +1,41 @@
+{
+ "n": 0,
+ "seconds": 20,
+ "lenses": [],
+ "http_baseline": null,
+ "t0": {
+  "wsState": "open",
+  "ready": true,
+  "lenses": 0,
+  "pings": 0,
+  "pongs": 0,
+  "slow": 0,
+  "elapsedMs": 6054,
+  "pipes": []
+ },
+ "t1": {
+  "wsState": "open",
+  "ready": true,
+  "lenses": 0,
+  "pings": 0,
+  "pongs": 0,
+  "slow": 0,
+  "elapsedMs": 20126,
+  "pipes": []
+ },
+ "api": {
+  "n": 30,
+  "timeouts": 0,
+  "errors": 0,
+  "p50": 1.5,
+  "p95": 2.8,
+  "max": 3.1,
+  "median": 1.5
+ },
+ "sse": {
+  "opened": true,
+  "messages": 0,
+  "ms": 8000,
+  "error": ""
+ }
+}

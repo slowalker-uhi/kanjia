@@ -1,0 +1,13 @@
+{
+ "run": 49459766913,
+ "workflow": "integration",
+ "event": "workflow_dispatch",
+ "branch": "main",
+ "started": "2026-12-15T04:02:06Z",
+ "status": "completed",
+ "conclusion": "success",
+ "jobs": {
+  "wall": "success"
+ },
+ "note": "triggered with gh workflow run integration.yml; first integration run after the 6bba6f0 ffmpeg-source fix (previous 49213362319 failed)"
+}

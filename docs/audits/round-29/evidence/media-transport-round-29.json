@@ -1,0 +1,448 @@
+{
+ "round": 29,
+ "generated_at": "2026-12-15T11:40:00+08:00",
+ "protocol": {
+  "name": "kanjia-live-multiplex/1",
+  "endpoint": "GET /api/live/ws (WebSocket, same-origin)",
+  "auth": "first text message {\"type\":\"auth\",\"token\":\"<session token>\"} (no token in URL)",
+  "subscribe": "{\"type\":\"sub\",\"index\":0..15,\"lens\":\"<camera>#<ch>\",\"codec\":\"h264|hevc|\",\"height\":240..2160,\"lease\":\"<tab lease id>\"}",
+  "control": [
+   "subscribed",
+   "audio",
+   "lane",
+   "state(slow|closed)",
+   "ended",
+   "error",
+   "pong"
+  ],
+  "binary_frame": "[1 byte version=1][1 byte flags=0][2 bytes BE index] + fMP4 bytes",
+  "unsubscribe": "{\"type\":\"unsub\",\"index\":N}",
+  "queues": {
+   "connection_outbound": 128,
+   "per_lens_chunks": 32,
+   "slow_consumer": "only that lens is cancelled with state=slow; other lenses/recorder/AI untouched"
+  },
+  "origin_check": "same-origin only (foreign Origin -> HTTP 403, measured)",
+  "lease": "each sub registers with the existing tab lease (s.lease.register); lease expiry cancels the stream",
+  "default_state": "experimental; HTTP/1.1 path unchanged and still the default; lab page /muxlab.html is not linked from the UI"
+ },
+ "environment": {
+  "image": "kanjia:r29 (built from HEAD d8d6299 + WS prototype)",
+  "lab": "local medialab, 2 synthetic RTSP sources (cam1 h264, cam2 hevc) mapped to 6 logical lenses (6 cameras, 1 lens each), record/detect disabled",
+  "sources": 2,
+  "logical_lenses": 6,
+  "browser": "Chrome (Playwright, headless), viewport 1440x900, muxlab.html",
+  "note": "six logical lenses from two sources is not six independent cameras; frames/API measured for this fixture only"
+ },
+ "arms": {
+  "ws_0": {
+   "ws_state": "open",
+   "ready": true,
+   "slow": 0,
+   "elapsed_ms": 20126,
+   "api": {
+    "n": 30,
+    "p50": 1.5,
+    "p95": 2.8,
+    "max": 3.1,
+    "timeouts": 0,
+    "errors": 0
+   },
+   "sse": {
+    "opened": true,
+    "messages": 0,
+    "ms": 8000,
+    "error": ""
+   },
+   "http_baseline": null,
+   "lenses": []
+  },
+  "ws_4": {
+   "ws_state": "open",
+   "ready": true,
+   "slow": 0,
+   "elapsed_ms": 30349,
+   "api": {
+    "n": 30,
+    "p50": 1.6,
+    "p95": 2.1,
+    "max": 2.5,
+    "timeouts": 0,
+    "errors": 0
+   },
+   "sse": {
+    "opened": true,
+    "messages": 0,
+    "ms": 8000,
+    "error": ""
+   },
+   "http_baseline": null,
+   "lenses": [
+    {
+     "index": 0,
+     "lens": "ca453459061944f4#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 515,
+     "frames_delta": 486,
+     "current_time": 25.5,
+     "chunks": 454,
+     "bytes": 14580141,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 1,
+     "lens": "8c518b8e05081f1d#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 561,
+     "frames_delta": 490,
+     "current_time": 27.1,
+     "chunks": 149,
+     "bytes": 4496755,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 2,
+     "lens": "ea4dd24073cf1eb8#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 496,
+     "frames_delta": 471,
+     "current_time": 25.46,
+     "chunks": 454,
+     "bytes": 14580141,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 3,
+     "lens": "f96125b5d2450c45#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 556,
+     "frames_delta": 488,
+     "current_time": 27.06,
+     "chunks": 149,
+     "bytes": 4485785,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    }
+   ]
+  },
+  "ws_6": {
+   "ws_state": "open",
+   "ready": true,
+   "slow": 0,
+   "elapsed_ms": 30597,
+   "api": {
+    "n": 30,
+    "p50": 3.2,
+    "p95": 72.7,
+    "max": 75.7,
+    "timeouts": 0,
+    "errors": 0
+   },
+   "sse": {
+    "opened": true,
+    "messages": 0,
+    "ms": 8000,
+    "error": ""
+   },
+   "http_baseline": null,
+   "lenses": [
+    {
+     "index": 0,
+     "lens": "ca453459061944f4#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 379,
+     "frames_delta": 358,
+     "current_time": 25.65,
+     "chunks": 444,
+     "bytes": 14222998,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 1,
+     "lens": "8c518b8e05081f1d#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 469,
+     "frames_delta": 410,
+     "current_time": 27.1,
+     "chunks": 151,
+     "bytes": 4488025,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 2,
+     "lens": "ea4dd24073cf1eb8#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 376,
+     "frames_delta": 356,
+     "current_time": 25.73,
+     "chunks": 444,
+     "bytes": 14222998,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 3,
+     "lens": "f96125b5d2450c45#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 441,
+     "frames_delta": 386,
+     "current_time": 27.11,
+     "chunks": 151,
+     "bytes": 4483388,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 4,
+     "lens": "df4c7263f5ab8768#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 385,
+     "frames_delta": 363,
+     "current_time": 25.77,
+     "chunks": 444,
+     "bytes": 14222998,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 5,
+     "lens": "5c0ac9ed25d20385#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 467,
+     "frames_delta": 411,
+     "current_time": 27.04,
+     "chunks": 151,
+     "bytes": 4506796,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    }
+   ]
+  },
+  "ws_6_with_http_baseline": {
+   "ws_state": "open",
+   "ready": true,
+   "slow": 0,
+   "elapsed_ms": 30396,
+   "api": {
+    "n": 30,
+    "p50": 1.8,
+    "p95": 5.2,
+    "max": 24.6,
+    "timeouts": 0,
+    "errors": 0
+   },
+   "sse": {
+    "opened": true,
+    "messages": 0,
+    "ms": 8000,
+    "error": ""
+   },
+   "http_baseline": {
+    "n": 20,
+    "timeouts": 6,
+    "errors": 0,
+    "p50": 1.6,
+    "p95": 897.6,
+    "max": 897.6,
+    "median": 1.6
+   },
+   "lenses": [
+    {
+     "index": 0,
+     "lens": "ca453459061944f4#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 388,
+     "frames_delta": 369,
+     "current_time": 25.48,
+     "chunks": 463,
+     "bytes": 14897823,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 1,
+     "lens": "8c518b8e05081f1d#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 494,
+     "frames_delta": 440,
+     "current_time": 27.01,
+     "chunks": 147,
+     "bytes": 4355408,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 2,
+     "lens": "ea4dd24073cf1eb8#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 386,
+     "frames_delta": 366,
+     "current_time": 25.5,
+     "chunks": 464,
+     "bytes": 14897823,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 3,
+     "lens": "f96125b5d2450c45#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 492,
+     "frames_delta": 438,
+     "current_time": 27.02,
+     "chunks": 152,
+     "bytes": 4481919,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 4,
+     "lens": "df4c7263f5ab8768#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 398,
+     "frames_delta": 378,
+     "current_time": 25.56,
+     "chunks": 463,
+     "bytes": 14897823,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    },
+    {
+     "index": 5,
+     "lens": "5c0ac9ed25d20385#1",
+     "state": "live",
+     "width": 1280,
+     "height": 720,
+     "frames_total": 443,
+     "frames_delta": 398,
+     "current_time": 26.95,
+     "chunks": 146,
+     "bytes": 4356098,
+     "audio": false,
+     "lane": "normal",
+     "ready_state": 4
+    }
+   ]
+  }
+ },
+ "extra_checks": {
+  "foreign_origin_http": "403",
+  "unsub_lens0": {
+   "pipes": [
+    "closed",
+    "live",
+    "live",
+    "live",
+    "live",
+    "live"
+   ],
+   "frames": [
+    52,
+    154,
+    85,
+    134,
+    92,
+    155
+   ]
+  },
+  "stop_all": {
+   "wsState": "closed",
+   "frames": [
+    52,
+    154,
+    85,
+    134,
+    92,
+    155
+   ]
+  },
+  "restart_reconnect": {
+   "wsState": "open",
+   "ready": true,
+   "frames": [
+    53,
+    106,
+    55,
+    102,
+    56,
+    110
+   ]
+  },
+  "auth_none_and_bad": {
+   "none": {
+    "messages": [],
+    "closed": true
+   },
+   "bad": {
+    "messages": [
+     "{\"error\":\"unauthorized\",\"type\":\"error\"}\n"
+    ],
+    "closed": true
+   }
+  },
+  "cpu_mem_container": "6.32%|98.37MiB / 3GiB"
+ },
+ "result": {
+  "six_lenses_sustained": true,
+  "api_not_starved": true,
+  "http_baseline_compared": true,
+  "verdict": "LAB_VERIFIED for the local 2-source/6-lens WS prototype: 6/6 lenses decode and advance, API p95 5.2 ms while 6 HTTP fetches on the same origin hit p95 897.6 ms with 6 timeouts",
+  "limitations": [
+   "2 synthetic sources mapped to 6 logical lenses (not 6 independent cameras)",
+   "no audio in the fixture (synthetic sources have no audio track)",
+   "slow-consumer cancellation implemented (per-lens bounded queue) but not exercised by a deliberately frozen client in this run",
+   "not wired into the production live view; experimental page only, default off",
+   "CPU/RSS sampled once via docker stats (6.32% / 98.4 MiB) while 6 lenses were decoding"
+  ]
+ }
+}
