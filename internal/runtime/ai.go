@@ -673,9 +673,12 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		// unless the supplement is due. It is the one case where a still frame
 		// is still worth a look, and it is bounded to one pass per period.
 		if skipInference(cur) && !a.floorDue(time.Now(), cur) {
-			// Age the tracks anyway, so an object that left the scene does not
-			// keep its identity until the next movement.
-			a.tracker.Update(nil, time.Now())
+			// A skipped frame was never inspected, so it is not evidence that
+			// an object left. Ageing the tracker here dropped a standing
+			// person's track about 2.5 s after they stopped moving, which is
+			// why a normal→supplement→normal presence could not keep one
+			// anonymous id (KJ-AI-R29-001). Absences arrive as motion frames
+			// with no detection, or as supplement passes that see nobody.
 			a.statMu.Lock()
 			a.skippedStill.Add(1)
 			a.processing--
@@ -760,12 +763,8 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		// shadow, the next frame has nothing there.
 		now := time.Now()
 		if floor {
-			// The tracker ages on every skipped frame, so at a 10 s cadence it has
-			// long forgotten the object by the next pass. The supplement carries
-			// its own two-pass rule instead, over the same class and place.
-			a.tracker.Update(nil, now)
 			var remembered int
-			dets, remembered = a.still.confirm(dets, now.UnixMilli(), a.supp.Milliseconds())
+			dets, remembered = a.floorConfirm(dets, now)
 			// remembered: seen once, not yet an event. confirmed: the same class in
 			// the same place on two passes, which is what the tracker's two-hit
 			// rule would have said at 2 fps.
@@ -866,6 +865,28 @@ func (a *lensAI) evalRules(dets []ai.Detection, now time.Time) []rules.Trigger {
 // become an event. At 2 fps this delays an event by half a second, which is
 // invisible to a human and fatal to single-frame noise.
 const aiTrackConfirmHits = 2
+
+// floorConfirm is the supplement's identity step. It hands the detections to
+// the ordinary tracker first, so an object that walked in (motion frame) and
+// then stood still keeps the same anonymous id at both cadences; the still
+// tracker's two-pass rule then decides whether the sighting is confirmed. The
+// two used to live in different id spaces (1<<40 vs 1), so the open event
+// could not match a supplement confirmation and a single stay was written as
+// several events (KJ-AI-R29-001).
+func (a *lensAI) floorConfirm(dets []ai.Detection, now time.Time) ([]ai.Detection, int) {
+	ins := make([]track.Det, len(dets))
+	for i, d := range dets {
+		ins[i] = track.Det{Class: d.Class, Score: d.Score,
+			Box: track.Box{X: d.Box.X, Y: d.Box.Y, W: d.Box.W, H: d.Box.H}}
+	}
+	tracks := a.tracker.Update(ins, now)
+	for i := range dets {
+		if tracks[i] != nil {
+			dets[i].TrackID = tracks[i].ID
+		}
+	}
+	return a.still.confirm(dets, now.UnixMilli(), a.supp.Milliseconds())
+}
 
 // attachTracks gives every detection an identity and drops the ones the tracker
 // has only seen once. The returned slice keeps the order of the input.

@@ -81,13 +81,22 @@ func (s *stillTracker) confirm(dets []ai.Detection, now, spanMS int64) (confirme
 		}
 		if best >= 0 {
 			used[best] = true
-			d.TrackID = s.entries[best].ID
+			id := d.TrackID
+			if id == 0 {
+				id = s.entries[best].ID
+			}
+			d.TrackID = id
 			confirmed = append(confirmed, d)
-			kept = append(kept, stillEntry{Class: d.Class, Box: d.Box, ID: d.TrackID, At: now})
+			kept = append(kept, stillEntry{Class: d.Class, Box: d.Box, ID: id, At: now})
 			continue
 		}
-		id := s.nextID
-		s.nextID++
+		// The caller may have handed in the ordinary tracker's id: keep it, so
+		// the sighting and the open event speak about the same object.
+		id := d.TrackID
+		if id == 0 {
+			id = s.nextID
+			s.nextID++
+		}
 		d.TrackID = id
 		kept = append(kept, stillEntry{Class: d.Class, Box: d.Box, ID: id, At: now})
 		remembered++

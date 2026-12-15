@@ -28,7 +28,7 @@
 
 | ID | 原义 | 本轮状态 | 说明 |
 |---|---|---|---|
-| KJ-AI-R29-001 | 补检同轨迹续写未收成一条事件 | **OPEN**（本轮未处理） | 根因：`ai.go:678` 跳过帧 `tracker.Update(nil,now)` + `tracker.go:79` maxMisses=5 → 约 2.5 s 丢轨；`stillTracker` id 从 `1<<40` 与普通 id 不交集；`extendOpen` gap 20 s 后只认交集 |
+| KJ-AI-R29-001 | 补检同轨迹续写未收成一条事件 | **CODE_FIXED（单测）；LAB_VERIFIED NOT_RUN；未发布** | 根因：`ai.go:678` 跳过帧 `tracker.Update(nil,now)` + `tracker.go:79` maxMisses=5 → 约 2.5 s 丢轨；`stillTracker` id 从 `1<<40` 与普通 id 不交集。修复：跳过帧不再老化 tracker（未推理≠负证据）；floor 分支 `floorConfirm()` 先把检测交给普通 tracker 复用 id，再由 still 两遍规则确认；`stillTracker.confirm` 保留传入的 TrackID。测试 `TestFloorConfirmationKeepsTheMotionTrackID`、`TestStillConfirmKeepsAProvidedTrackID`；`go test ./internal/runtime` 通过。真实模型/受控片段/真实素材与资源 NOT_RUN |
 | KJ-AI-R29-002 | 带 B 帧 H.264 流 offers=0（AI 静默） | **OPEN**（本轮未处理） | `decode.go` `Extractor`：`fflags nobuffer`、`-err_detect explode`、`first()` 等关键帧；需按 §6.1 分层定位 |
 | KJ-UI-R29-001 | 六路同页需要多路复用传输 | **LAB_VERIFIED**（原型，现默认关） | 本轮加 `stream.live_ws` 开关；未接入实时墙 |
 | KJ-UI-R29-002 | 实时墙媒体预算被离线相机占满 | **FIXED / RELEASED / PROD_VERIFIED**（v0.36.36） | 本轮复验：4 路直播（含异网前台）+ 2 离线不占名额；自动恢复边界（同设备多镜头、冷源、过期）NOT_RUN |
@@ -60,7 +60,7 @@
 | WS 性能/故障/音频/租约验收（§5.4） | NOT_RUN |
 | 预算自动恢复边界（§5.5） | NOT_RUN |
 | B 帧 offers=0 根因/修复（§6.1） | NOT_RUN |
-| 事件连续性 normal→floor→normal（§6.2） | NOT_RUN |
+| 事件连续性 normal→floor→normal（§6.2） | 代码修复+单测（CODE_FIXED）；受控真模型回归/LAB/真实素材 NOT_RUN；未发布 |
 | 真实动态素材/标注/资源/run.ais（§6.3） | NOT_RUN |
 | `.37` 逐镜头覆盖（§7.1） | NOT_RUN |
 | `.35+143755` 隔离恢复（§7.2） | NOT_RUN |
