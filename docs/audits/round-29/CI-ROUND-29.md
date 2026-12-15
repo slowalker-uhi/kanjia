@@ -9,10 +9,12 @@
 | run | workflow | 事件 | head | 结果 | 说明 |
 |---|---|---|---|---|---|
 | 49459766913 | integration | workflow_dispatch | main | **success** | `gh workflow run integration.yml` 手动触发；jobs：wall success。6bba6f0 移除 403 Microsoft 源后的**首次** integration 运行；前一条 49213362319 为 failure（apt 403） |
+| 49472202310 | ci | push main | 317a952 | **success** | 本轮代码 `56aadff` + 文档 `317a952` 的 CI（push） |
+| 49472225774 | integration | workflow_dispatch | 317a952 | **success** | 最终 HEAD 的 integration（headSha=317a952，4m14s） |
 | 49451388677 | ci | push main | d8d6299 | success | 上轮文档提交的 CI |
 | 49447095976 | ci | push main | fe0863a | success | R28 文档提交的 CI |
 
-本轮代码改动（WS 原型、middleware Hijack、go.mod）只在本地构建/测试（`go build ./...`、`go vet ./internal/httpapi`、`go test -count=1 ./internal/httpapi` 17.927 s；`check_js_syntax` 22 文件 0），**尚未提交/推送**，因此还没有对应的 CI run。
+本轮代码改动（WS 原型、middleware Hijack、go.mod）已在 `56aadff` 提交推送，本地构建/测试（`go build ./...`、`go vet ./internal/httpapi`、`go test -count=1 ./internal/httpapi` 17.927 s；`check_js_syntax` 22 文件 0）之外，最终 HEAD `317a952` 的 ci 与 integration 均 success（见上表）。
 
 ## 二、发布 / 部署
 

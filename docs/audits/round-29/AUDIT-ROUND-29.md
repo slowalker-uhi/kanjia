@@ -75,7 +75,7 @@
 | KJ-AI-R24-002（= KJ-AI-R22-002 = KJ-AI-R23-001） | 远景小目标 / 事件归属 | **DEFERRED / PARTIAL** | 本轮未做 |
 | KJ-R09-002 | 孤儿 camera_offline 告警（已解决） | **CLOSED（历史）** | 保持 |
 | KJ-R14-003 | 导出音轨混合错误 | **OPEN（历史）** | 未触碰 |
-| KJ-R21-003 | starved 重连发起方未知 | **OBSERVING** | 生产离线相机重连 72 次（upstream produced no frames），发起方仍未定位 |
+| KJ-R21-003 | starved 重连发起方未知 | **OBSERVING** | 生产离线相机重连 123 次（14:11 探针，upstream produced no frames），发起方仍未定位 |
 | KJ-R18-004 | 自动备份轮转误删 | **FIXED / 保护中** | 本轮未轮转；5 个备份保留 |
 | KJ-R18-001 | 视频-only RTSP Theora/Ogg | **LAB_VERIFIED + DEPLOYED** | 保持 |
 

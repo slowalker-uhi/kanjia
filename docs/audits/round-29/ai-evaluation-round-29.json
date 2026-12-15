@@ -50,7 +50,7 @@
    "image": "kanjia:v0.36.32",
    "supplement_sec": 10,
    "window_seconds": 90,
-   "lens": "dda92a5e04161d65#1",
+   "lens": "lab-lens-A",
    "counters_delta": {
     "offers": 181,
     "replaced": 0,
@@ -235,7 +235,7 @@
    "image": "kanjia:r29",
    "supplement_sec": 10,
    "window_seconds": 90,
-   "lens": "ba9f62996b58feee#1",
+   "lens": "lab-lens-B",
    "counters_delta": {
     "offers": 181,
     "replaced": 0,
@@ -388,7 +388,7 @@
    "image": "kanjia:r29",
    "supplement_sec": 0,
    "window_seconds": 90,
-   "lens": "9446d2f2e4790b77#1",
+   "lens": "lab-lens-C",
    "counters_delta": {
     "offers": 181,
     "replaced": 0,
@@ -541,5 +541,6 @@
    "run.ais rebuild regression NOT_RUN",
    "resources (CPU/RSS/p50/p95 per call) NOT_RUN"
   ]
- }
+ },
+ "lens_ids_anonymized": true
 }

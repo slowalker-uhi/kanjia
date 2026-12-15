@@ -1,6 +1,6 @@
 {
- "at": "2026-12-15T12:02:32+0800",
- "at_ms": 1797307352972,
+ "at": "2026-12-15T14:11:19+0800",
+ "at_ms": 1797315079227,
  "version": {
   "version": "v0.36.35",
   "commit": "7a54ef3",
@@ -15,7 +15,7 @@
    "source": "miss",
    "lenses": [
     {
-     "lens_alias": "lens-1",
+     "lens_alias": "camera-1/lens-1",
      "record": true,
      "detect": true
     }
@@ -27,12 +27,12 @@
    "source": "miss",
    "lenses": [
     {
-     "lens_alias": "lens-2",
+     "lens_alias": "camera-2/lens-1",
      "record": true,
      "detect": true
     },
     {
-     "lens_alias": "lens-2",
+     "lens_alias": "camera-2/lens-2",
      "record": true,
      "detect": true
     }
@@ -44,7 +44,7 @@
    "source": "auto",
    "lenses": [
     {
-     "lens_alias": "lens-3",
+     "lens_alias": "camera-3/lens-1",
      "record": false,
      "detect": false
     }
@@ -56,7 +56,7 @@
    "source": "auto",
    "lenses": [
     {
-     "lens_alias": "lens-4",
+     "lens_alias": "camera-4/lens-1",
      "record": false,
      "detect": false
     }
@@ -68,28 +68,13 @@
    "source": "auto",
    "lenses": [
     {
-     "lens_alias": "lens-5",
+     "lens_alias": "camera-5/lens-1",
      "record": false,
      "detect": false
     }
    ]
   }
  ],
- "camera_alias": {
-  "4f83d53103567a43": "camera-1",
-  "14e50f073c83a0d2": "camera-2",
-  "57374912c5a9a080": "camera-3",
-  "27cb7f857b8750e1": "camera-4",
-  "452e50038cb68949": "camera-5"
- },
- "lens_alias": {
-  "4f83d53103567a43#1": "lens-1",
-  "14e50f073c83a0d2#1": "lens-2",
-  "14e50f073c83a0d2#2": "lens-2",
-  "57374912c5a9a080#1": "lens-3",
-  "27cb7f857b8750e1#1": "lens-4",
-  "452e50038cb68949#1": "lens-5"
- },
  "health": {
   "storage_ok": true,
   "cameras": [
@@ -102,11 +87,11 @@
     "last_error": null,
     "lenses": [
      {
-      "lens_alias": "lens-1",
+      "lens_alias": "camera-1/lens-1",
       "record": true,
       "recording": true,
       "waiting_keyframe": false,
-      "last_video_ms": 1797307353807
+      "last_video_ms": 1797315080044
      }
     ]
    },
@@ -119,18 +104,18 @@
     "last_error": null,
     "lenses": [
      {
-      "lens_alias": "lens-2",
+      "lens_alias": "camera-2/lens-1",
       "record": true,
       "recording": true,
       "waiting_keyframe": false,
-      "last_video_ms": 1797307353775
+      "last_video_ms": 1797315080067
      },
      {
-      "lens_alias": "lens-2",
+      "lens_alias": "camera-2/lens-2",
       "record": true,
       "recording": true,
       "waiting_keyframe": false,
-      "last_video_ms": 1797307353807
+      "last_video_ms": 1797315080034
      }
     ]
    },
@@ -139,11 +124,11 @@
     "online": false,
     "running": true,
     "stalled": true,
-    "reconnects": 72,
+    "reconnects": 123,
     "last_error": "hub: upstream produced no frames",
     "lenses": [
      {
-      "lens_alias": "lens-3",
+      "lens_alias": "camera-3/lens-1",
       "record": false,
       "recording": false,
       "waiting_keyframe": false,
@@ -156,11 +141,11 @@
     "online": false,
     "running": true,
     "stalled": true,
-    "reconnects": 72,
+    "reconnects": 123,
     "last_error": "hub: upstream produced no frames",
     "lenses": [
      {
-      "lens_alias": "lens-4",
+      "lens_alias": "camera-4/lens-1",
       "record": false,
       "recording": false,
       "waiting_keyframe": false,
@@ -177,7 +162,7 @@
     "last_error": null,
     "lenses": [
      {
-      "lens_alias": "lens-5",
+      "lens_alias": "camera-5/lens-1",
       "record": false,
       "recording": false,
       "waiting_keyframe": false,
@@ -194,27 +179,27 @@
     "id": 56,
     "kind": "camera_offline",
     "subject_alias": "camera-3",
-    "count": 2883,
+    "count": 3140,
     "first_ms": 1797220672828,
-    "last_ms": 1797307350315,
+    "last_ms": 1797315060315,
     "resolved_ms": 0
    },
    {
     "id": 57,
     "kind": "camera_offline",
     "subject_alias": "camera-4",
-    "count": 2149,
+    "count": 2406,
     "first_ms": 1797242828589,
-    "last_ms": 1797307350315,
+    "last_ms": 1797315060315,
     "resolved_ms": 0
    }
   ]
  },
  "recordings_stats": {
-  "count": 9315,
-  "bytes": 121780694210,
-  "oldest_ms": 1796443175410,
-  "newest_ms": 1797307321926
+  "count": 9312,
+  "bytes": 119593394748,
+  "oldest_ms": 1796450825963,
+  "newest_ms": 1797314873898
  },
  "ai": {
   "ready": true,
@@ -222,70 +207,70 @@
   "runtime": "1.32.0",
   "lenses": [
    {
-    "lens_alias": "lens-2",
-    "offers": 14566,
-    "skipped_still": 14200,
-    "infer_start": 366,
-    "infer_ok": 366,
+    "lens_alias": "camera-1/lens-1",
+    "offers": 34860,
+    "skipped_still": 33673,
+    "infer_start": 1184,
+    "infer_ok": 1184,
     "supplement_sec": 0
    },
    {
-    "lens_alias": "lens-2",
-    "offers": 14560,
-    "skipped_still": 14475,
-    "infer_start": 85,
-    "infer_ok": 85,
+    "lens_alias": "camera-2/lens-1",
+    "offers": 26149,
+    "skipped_still": 25259,
+    "infer_start": 890,
+    "infer_ok": 890,
     "supplement_sec": 0
    },
    {
-    "lens_alias": "lens-1",
-    "offers": 19418,
-    "skipped_still": 18561,
-    "infer_start": 854,
-    "infer_ok": 854,
+    "lens_alias": "camera-2/lens-2",
+    "offers": 26146,
+    "skipped_still": 25923,
+    "infer_start": 223,
+    "infer_ok": 223,
     "supplement_sec": 0
    }
   ],
   "conservation": [
    {
-    "lens": "lens-2",
-    "offers": 14566,
-    "frames": 14566,
-    "replaced": 0,
-    "pending": 0,
-    "skipped_still": 14200,
-    "infer_start": 366,
-    "processing": 0,
-    "in_flight": 0,
-    "infer_ok": 366,
-    "infer_fail": 0,
-    "balanced": true
-   },
-   {
-    "lens": "lens-2",
-    "offers": 14560,
-    "frames": 14560,
-    "replaced": 0,
-    "pending": 0,
-    "skipped_still": 14475,
-    "infer_start": 85,
-    "processing": 0,
-    "in_flight": 0,
-    "infer_ok": 85,
-    "infer_fail": 0,
-    "balanced": true
-   },
-   {
-    "lens": "lens-1",
-    "offers": 19418,
-    "frames": 19415,
+    "lens": "camera-1/lens-1",
+    "offers": 34860,
+    "frames": 34857,
     "replaced": 3,
     "pending": 0,
-    "skipped_still": 18561,
-    "infer_start": 854,
+    "skipped_still": 33673,
+    "infer_start": 1184,
     "processing": 0,
     "in_flight": 0,
-    "infer_ok": 854,
+    "infer_ok": 1184,
+    "infer_fail": 0,
+    "balanced": true
+   },
+   {
+    "lens": "camera-2/lens-1",
+    "offers": 26149,
+    "frames": 26149,
+    "replaced": 0,
+    "pending": 0,
+    "skipped_still": 25259,
+    "infer_start": 890,
+    "processing": 0,
+    "in_flight": 0,
+    "infer_ok": 890,
+    "infer_fail": 0,
+    "balanced": true
+   },
+   {
+    "lens": "camera-2/lens-2",
+    "offers": 26146,
+    "frames": 26146,
+    "replaced": 0,
+    "pending": 0,
+    "skipped_still": 25923,
+    "infer_start": 223,
+    "processing": 0,
+    "in_flight": 0,
+    "infer_ok": 223,
     "infer_fail": 0,
     "balanced": true
    }
@@ -307,21 +292,21 @@
    "os": "linux",
    "arch": "amd64"
   },
-  "db_bytes": 14012416,
+  "db_bytes": 14028800,
   "recordings": {
    "path": "/vol5/1000/kanjia/data/recordings",
    "total_bytes": 1000047902720,
-   "free_bytes": 839399763968
+   "free_bytes": 841566703616
   },
   "counts": {
    "cameras": 5,
    "lenses": 6,
-   "segments": 9315,
-   "events": 15556,
+   "segments": 9312,
+   "events": 15585,
    "users": 1
   },
   "ai_enabled": true
  },
- "events_24h_total": 698,
- "events_30m_total": 10
+ "events_24h_total": 723,
+ "events_30m_total": 5
 }
