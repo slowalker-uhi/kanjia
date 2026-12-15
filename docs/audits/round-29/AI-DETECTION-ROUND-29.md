@@ -25,6 +25,7 @@
 1. 补检路径真实执行：两臂 supp 10 都出现 `floor_runs=8`、`floor_confirmed=5/6`、`floor_events=5/6`。
 2. b908aff 的同轨迹续写**没有**把持续静止存在收成一条事件：旧版 5 条、新版 4 条；基线（supp 0）3 条为运动边沿。见 KJ-AI-R29-001。
 3. 带 B 帧的 H.264 片段在旧/新镜像上都出现 `offers=0`（camera frames 增长、解码 ffmpeg 进程存在、`keyframe_age_ms` 正常）；`-bf 0` 重编码后正常。见 KJ-AI-R29-002。
+4. **根因（代码级）**：静止期每 0.5 s 的跳过帧在 `internal/runtime/ai.go:678` 调 `a.tracker.Update(nil, now)`，`internal/track/tracker.go:79` 的 `maxMisses=5` 使普通轨迹约 2.5 s 即被丢弃；floor 分支 `internal/runtime/ai.go:766` 同样 `Update(nil, now)`。补检确认的检测来自 `stillTracker`（`internal/runtime/ai_supplement.go:34` `supplementIDBase = 1 << 40`），与普通 tracker（id 从 1 起）不交集；`extendOpen`（`ai.go:310`）在 `now-lastFire ≥ gap`（默认 20 s）时只认 `sharesTrack`（`ai.go:333`）的 ID 交集，否则新开事件。因此 b908aff 的跨窗续写在 normal→floor 转换处必然失效——修复要让同一存在在 motion/floor 两种节奏间共享同一匿名 ID（或在静止期保留/重绑轨迹），不能只调时间窗。
 
 ## 三、未做
 

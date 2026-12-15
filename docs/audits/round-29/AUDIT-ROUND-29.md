@@ -19,7 +19,7 @@
 - 严重度：P1
 - 证据等级：LAB 复现确认（受控贴片）
 - 证据：`evidence/still-old-10.json`、`still-new-10.json`、`still-new-0.json`
-- 根因（推断）：normal 与 floor 的匿名轨迹 ID 空间/代次不同，`extendOpen` 找不到「已知轨迹号」；或 20 s 合并窗对 60 s 循环/静止间隙不成立；未最终定位
+- 根因（代码级定位）：normal 轨迹在静止期每 0.5 s 的跳过帧被 `ai.go:678` `tracker.Update(nil, now)` 老化，`tracker.go:79` `maxMisses=5` → 约 2.5 s 丢弃；floor 确认的检测来自 `stillTracker`（`ai_supplement.go:34` `supplementIDBase=1<<40`），与普通 tracker id 不交集；`extendOpen`（`ai.go:310`）在 gap 之后只认 `sharesTrack` 交集。故 b908aff 续写在 normal→floor 处必然失效；需统一匿名 ID 或静止期重绑轨迹，不能只放大时间窗
 - 状态：**OPEN**（LAB 复现）
 - 下一步：读 `attachTracks`/`stillTracker`/`supplementIDBase`，让 normal→floor→normal 共用同一匿名轨迹键；补单测与受控回归；真实许可静止视频 + 独立标注 NOT_RUN
 

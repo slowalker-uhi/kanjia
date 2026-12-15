@@ -1,6 +1,6 @@
 # Round 29 主报告 · v0.36.35（无新版本发布）
 
-时间：2026-12-15（Asia/Shanghai）　生产：`v0.36.35`（`7a54ef3`）　HEAD：`317a952`（代码 `56aadff` + 文档 `317a952`；未发版）
+时间：2026-12-15（Asia/Shanghai）　生产：`v0.36.35`（`7a54ef3`）　HEAD：`55edc5a`（代码 `56aadff` + 文档 `317a952`/`55edc5a`；未发版）
 仓库：`slowalker-uhi/kanjia`　生产：NAS 单机 compose，容器 `kanjia`
 
 ---
@@ -13,7 +13,7 @@
    - 新镜像 `kanjia:r29`（含 b908aff）supp 10：offers 181、skipped_still 149、infer 32、floor_runs 8、floor_confirmed 6、floor_events 6、person 事件 **4 条**（6.85/37.28/52.85/67.26 s 起）；
    - 新镜像 supp 0 基线：offers 181、skipped_still 145、infer 36、floor_runs 0、person 事件 3 条（运动边沿）。
    - 结论：补检路径真实执行（floor_runs 8、floor_confirmed 5–6）；旧版把一个持续静止存在拆成 5 条事件，新版仍拆成 4 条——**b908aff 的「同匿名轨迹跨 20 s 合并窗续写」没有把静止存在收成一条事件**；事件 API 行的 `track_ids` 仍为 null，无法从外部观察匿名轨迹号。真实许可静止视频 A/B 与独立标注 NOT_RUN；run.ais 重建回归 NOT_RUN。
-3. **Integration 真的跑了，且最终 HEAD 也跑过**（W3）：`gh workflow run integration.yml` → run 49459766913（workflow_dispatch，main，d8d6299）completed **success**——这是 6bba6f0 移除 403 Microsoft 源后的第一次 integration 运行，KJ-R27-005 的修复得到实测；随后在最终 HEAD `317a952` 上：ci run **49472202310** success、integration run **49472225774** success（4m14s，headSha=317a952）。
+3. **Integration 真的跑了，且最终 HEAD 也跑过**（W3）：`gh workflow run integration.yml` → run 49459766913（workflow_dispatch，main，d8d6299）completed **success**——这是 6bba6f0 移除 403 Microsoft 源后的第一次 integration 运行，KJ-R27-005 的修复得到实测；随后在 `317a952` 上：ci run **49472202310** success、integration run **49472225774** success（4m14s）；收尾文档提交 `55edc5a` 上：ci run **49477310407** success、integration run **49477343857** success（14 步全绿，headSha=55edc5a）。
 4. **`.32` + `091917` 近期回滚实测通过**（W3）：`kanjia:v0.36.32`（a6c24f5）+ 部署前备份 `kanjia-20261215-091917.db`（13,336,576 B），隔离容器仅 `127.0.0.1:18782`，副本内 `cameras.enabled=0`、ai/face/motion/notify 关闭：health 200（682 ms）、`/api/version` v0.36.32/a6c24f5、db 计数前后一致（events 15493 / segments 9318 / persons 3 / faces 15 / alerts 57 / cameras 5 / lenses 6 / user_version 0 / tables 25）、无 schema 迁移、七路由页面烟测全过（anchor true）。唯一 ERROR 是预期的「录像卷变化，写入被阻止」（overlay vs btrfs）。证据 `evidence/restore-evidence-32.json`。
 5. **生产同窗状态（2026-12-15 14:11:19 +0800，只读，收尾复测）**：v0.36.35/7a54ef3；5 相机 6 镜头，3 录 3 不录；2 台离线非录像设备（online=false, running=true, stalled=true，重连 123 次，`hub: upstream produced no frames`）与 2 条未解决 `camera_offline` 告警（id 56/57，count 3140/2406）一一对应；3 个录像镜头 `recording=true`；AI 守恒 3 镜头全 `balanced=true`（offers 87155、skipped_still 84855、infer_ok 2297，跳过 97.36%）；人脸 `faces_eligibility {total 15, usable 15, legacy 14, incompatible 0, excluded 0, legacy_usable true}`；24 h 事件 723（30 min 5）；db 15585 events / 9312 segments。**纠正 R28 的磁盘口径**：`/api/system/info.recordings.total_bytes` = 1,000,047,902,720 B 是卷总量（932 GiB），`free_bytes` = 841,566,703,616 B（783.8 GiB），已用 ≈ 158,481,199,104 B（147.6 GiB）——R28 报告把 `total_bytes` 写成了「已用」。此前 13:35:52 与 12:02:32 两次探针结论一致、计数随时间增长。
 6. **未发新版本**：本轮没有产品功能改动进入生产（WS 原型默认关、只挂 LAB 页；无 tag、无 Release、无部署、无重启）。生产仍为 v0.36.35，6fd0772 的按 release id 发布修复仍待下一次真实发版验证。
@@ -72,7 +72,7 @@
 
 ## 五、W3 生产 / CI / 恢复
 
-- Integration：run 49459766913 success（d8d6299，6bba6f0 修复 apt 403 后首次通过）；最终 HEAD `317a952` 上 ci 49472202310 success、integration 49472225774 success。
+- Integration：run 49459766913 success（d8d6299，6bba6f0 修复 apt 403 后首次通过）；`317a952` 上 ci 49472202310、integration 49472225774 success；收尾文档提交 `55edc5a` 上 ci 49477310407、integration 49477343857 success。
 - 生产同窗：见第一节第 5 条（`evidence/prod-r29-redacted.json`）。覆盖（新 .35 窗口逐镜头）**NOT_RUN**（本轮未做 kjcover 采样，R28 的 .32 coverage 不能代表 .35）。
 - `.32`+`091917` 隔离恢复：见第一节第 4 条。限制：bridge 网络 + 仅绑定 127.0.0.1 只限制入站，不证明无出站；副本内关闭相机、ai/face/motion/notify 关闭，未触碰生产卷/库；未验证媒体/真实卷。
 - 回滚资产保持：生产镜像 `.35/.32/.30`、5 个备份（含本轮新读的 091917）未动；本轮未清理生产/云端资产。
