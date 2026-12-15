@@ -109,22 +109,38 @@ func TestTheMemoryIsBounded(t *testing.T) {
 // The reported balance has to catch a counter that drifts. Both relations are
 // checked, and the detail says which one broke.
 func TestTheCountersBalance(t *testing.T) {
+	// A consistent moment with one frame mid-inference: the frame is counted
+	// in infer_start and in_flight, so all three identities still hold.
 	ok := conservationOf(AIStat{Lens: "l", Offers: 100, Frames: 90, Replaced: 5, Pending: 5,
-		SkippedStill: 80, InferStart: 10})
+		SkippedStill: 80, InferStart: 10, InferOK: 9, InferFail: 0, InFlight: 1})
 	if !ok.Balanced || ok.Detail != "" {
 		t.Fatalf("balanced case reported %v %q", ok.Balanced, ok.Detail)
 	}
 
 	lost := conservationOf(AIStat{Lens: "l", Offers: 100, Frames: 90, Replaced: 5, Pending: 4,
-		SkippedStill: 80, InferStart: 10})
+		SkippedStill: 80, InferStart: 10, InferOK: 10})
 	if lost.Balanced || lost.Detail != "offers != frames + replaced + pending" {
 		t.Fatalf("offer drift reported %v %q", lost.Balanced, lost.Detail)
 	}
 
 	split := conservationOf(AIStat{Lens: "l", Offers: 100, Frames: 90, Replaced: 5, Pending: 5,
-		SkippedStill: 80, InferStart: 9})
-	if split.Balanced || split.Detail != "frames != skipped_still + infer_start" {
+		SkippedStill: 80, InferStart: 9, InferOK: 9})
+	if split.Balanced || split.Detail != "frames != skipped_still + infer_start + processing" {
 		t.Fatalf("frame drift reported %v %q", split.Balanced, split.Detail)
+	}
+
+	// A frame between "taken" and "classified" is what round 27's A arm showed
+	// as frames 161 with offers 160: with processing counted it balances.
+	mid := conservationOf(AIStat{Lens: "l", Offers: 161, Frames: 161, Replaced: 0, Pending: 0,
+		SkippedStill: 127, InferStart: 33, Processing: 1, InferOK: 33})
+	if !mid.Balanced || mid.Detail != "" {
+		t.Fatalf("mid-frame snapshot reported %v %q", mid.Balanced, mid.Detail)
+	}
+
+	inflight := conservationOf(AIStat{Lens: "l", Offers: 100, Frames: 90, Replaced: 5, Pending: 5,
+		SkippedStill: 80, InferStart: 10, InferOK: 8, InferFail: 0, InFlight: 1})
+	if inflight.Balanced || inflight.Detail != "infer_start != infer_ok + infer_fail + in_flight" {
+		t.Fatalf("inference drift reported %v %q", inflight.Balanced, inflight.Detail)
 	}
 }
 

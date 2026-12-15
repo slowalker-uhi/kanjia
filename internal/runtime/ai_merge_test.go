@@ -105,8 +105,11 @@ func TestOpenRowIsExtendedOnlyByItsOwnObjects(t *testing.T) {
 	if !a.extendOpen(now, "person", idSet{2: true}, gap) {
 		t.Error("an object that joined the row must keep it open")
 	}
-	if a.extendOpen(now+gap, "person", idSet{1: true}, gap) {
-		t.Error("a gap longer than the merge window must start a new row")
+	if !a.extendOpen(now+gap, "person", idSet{1: true}, gap) {
+		t.Error("the same anonymous track is still being seen: the gap alone must not split the row")
+	}
+	if a.extendOpen(now+aiEventMaxSpan.Milliseconds(), "person", idSet{1: true}, gap) {
+		t.Error("the row must still stop at the maximum span")
 	}
 }
 

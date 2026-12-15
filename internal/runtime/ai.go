@@ -170,6 +170,18 @@ type lensAI struct {
 	still     *stillTracker
 	counts    supplementCounters
 
+	// statMu guards the frame ledger so a status read sees one consistent
+	// moment instead of a handful of independent atomics sampled while the loop
+	// runs. Round 27's A arm showed frames=161 with offers=160 and infer_ok=34
+	// with infer_start=33: not a lost frame, a torn read. Under this lock the
+	// three identities hold exactly:
+	//   offers == frames + replaced + pending
+	//   frames == skipped_still + infer_start + processing
+	//   infer_start == infer_ok + infer_fail + in_flight
+	statMu     sync.Mutex
+	processing int64
+	inFlight   int64
+
 	latest    atomic.Pointer[aiFrame]
 	consumed  atomic.Pointer[aiFrame]
 	frames    atomic.Int64
@@ -286,17 +298,48 @@ func (s idSet) with(other idSet) idSet {
 // extendOpen is the whole merge decision for one frame: time, kind and identity.
 // It is a method on lensAI so a test can drive the real state machine without a
 // database.
+//
+// The 20 s gap is a heuristic for "a new visit". It is wrong for a person who
+// stands still: the supplement confirms them every 10 s but the static filter
+// and the two-pass rule can leave a longer hole between confirmations, and the
+// open event then ended and a second one started for the same presence (round
+// 27 B: events 23 and 25 inside one still phase). When the frame carries an
+// anonymous track id the open event already knows, the gap no longer matters —
+// the same track is still being seen, so it is the same presence, up to the
+// existing 120 s cap. Without an id nothing changes.
 func (a *lensAI) extendOpen(now int64, kind string, cur idSet, gap int64) bool {
 	openID := a.eventID.Load()
 	if openID == 0 {
 		return false
 	}
 	openKind, _ := a.eventKind.Load().(string)
-	if !shouldMergeAI(now, a.lastFire.Load(), a.eventStart.Load(), openKind, kind, gap) {
+	if openKind == "" || openKind != kind {
+		return false
+	}
+	if now-a.eventStart.Load() >= aiEventMaxSpan.Milliseconds() {
 		return false
 	}
 	openTracks, _ := a.eventTracks.Load().(idSet)
-	return sameSighting(openTracks, cur)
+	if now-a.lastFire.Load() < gap {
+		return sameSighting(openTracks, cur)
+	}
+	return sharesTrack(openTracks, cur)
+}
+
+// sharesTrack reports whether the frame contains an anonymous track the open
+// event already stands for. Unlike sameSighting it never answers "cannot tell":
+// it is only used after the time gap has passed, where merging needs a positive
+// identity link rather than the absence of one.
+func sharesTrack(open, cur idSet) bool {
+	if len(open) == 0 || len(cur) == 0 {
+		return false
+	}
+	for id := range cur {
+		if open[id] {
+			return true
+		}
+	}
+	return false
 }
 
 // aiFrame is the newest frame plus the motion cells that moved with it, so the
@@ -427,6 +470,13 @@ type AIStat struct {
 	FloorNew       int64 `json:"floor_new"`
 	FloorConfirmed int64 `json:"floor_confirmed"`
 	FloorEvents    int64 `json:"floor_events"`
+	// Processing is the frame the loop has taken but not yet classified as
+	// skipped or handed to the detector; InFlight is an inference that has
+	// started and not returned. Both are gauges, 0 or 1 for a single loop, and
+	// they are what makes the two balance identities hold at every instant
+	// instead of only between frames (round 27 A looked torn without them).
+	Processing int64 `json:"processing"`
+	InFlight   int64 `json:"in_flight"`
 }
 
 // AIConservation reports the pipeline balance of one lens. Offers is the
@@ -442,6 +492,10 @@ type AIConservation struct {
 	Pending    int64  `json:"pending"`
 	Skipped    int64  `json:"skipped_still"`
 	InferStart int64  `json:"infer_start"`
+	Processing int64  `json:"processing"`
+	InFlight   int64  `json:"in_flight"`
+	InferOK    int64  `json:"infer_ok"`
+	InferFail  int64  `json:"infer_fail"`
 	Balanced   bool   `json:"balanced"`
 	Detail     string `json:"detail,omitempty"`
 }
@@ -451,12 +505,19 @@ type AIConservation struct {
 func conservationOf(l AIStat) AIConservation {
 	c := AIConservation{Lens: l.Lens, Offers: l.Offers, Frames: l.Frames,
 		Replaced: l.Replaced, Pending: l.Pending, Skipped: l.SkippedStill,
-		InferStart: l.InferStart}
-	c.Balanced = c.Frames+c.Replaced+c.Pending == c.Offers && c.Frames == c.Skipped+c.InferStart
-	if c.Frames+c.Replaced+c.Pending != c.Offers {
+		InferStart: l.InferStart, Processing: l.Processing, InFlight: l.InFlight,
+		InferOK: l.InferOK, InferFail: l.InferFail}
+	offersOK := c.Frames+c.Replaced+c.Pending == c.Offers
+	framesOK := c.Frames == c.Skipped+c.InferStart+c.Processing
+	inferOK := c.InferStart == c.InferOK+c.InferFail+c.InFlight
+	c.Balanced = offersOK && framesOK && inferOK
+	switch {
+	case !offersOK:
 		c.Detail = "offers != frames + replaced + pending"
-	} else if c.Frames != c.Skipped+c.InferStart {
-		c.Detail = "frames != skipped_still + infer_start"
+	case !framesOK:
+		c.Detail = "frames != skipped_still + infer_start + processing"
+	case !inferOK:
+		c.Detail = "infer_start != infer_ok + infer_fail + in_flight"
 	}
 	return c
 }
@@ -547,6 +608,10 @@ func (a *lensAI) offer(f decode.Frame, moved motion.Bits, gated bool) {
 		return
 	}
 	frame := &aiFrame{f: f, moved: moved, gated: gated}
+	// The ledger is updated under statMu so a concurrent status read sees
+	// either this frame as pending or as offered-and-replaced, never both and
+	// never neither.
+	a.statMu.Lock()
 	a.counts.offers.Add(1)
 	if prev := a.latest.Load(); prev != nil && prev != a.consumed.Load() {
 		// The loop had not reached this frame yet and now never will: that is a
@@ -555,6 +620,7 @@ func (a *lensAI) offer(f decode.Frame, moved motion.Bits, gated bool) {
 		a.counts.replaced.Add(1)
 	}
 	a.latest.Store(frame)
+	a.statMu.Unlock()
 	select {
 	case a.wake <- struct{}{}:
 	default:
@@ -597,7 +663,11 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			continue
 		}
 		last = cur
+		a.statMu.Lock()
 		a.consumed.Store(cur)
+		a.frames.Add(1)
+		a.processing++
+		a.statMu.Unlock()
 		f := cur.f
 		// Nothing moved under a running motion detector: skip the forward pass,
 		// unless the supplement is due. It is the one case where a still frame
@@ -606,17 +676,21 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			// Age the tracks anyway, so an object that left the scene does not
 			// keep its identity until the next movement.
 			a.tracker.Update(nil, time.Now())
+			a.statMu.Lock()
 			a.skippedStill.Add(1)
-			a.frames.Add(1)
+			a.processing--
+			a.statMu.Unlock()
 			continue
 		}
 		floor := skipInference(cur)
 		if floor && !a.r.aiFloorSlot() {
 			// Someone else's inference is running and the budget is one pass at a
 			// time: the supplement is the thing that yields, never the motion path.
+			a.statMu.Lock()
 			a.counts.floorBusy.Add(1)
 			a.skippedStill.Add(1)
-			a.frames.Add(1)
+			a.processing--
+			a.statMu.Unlock()
 			continue
 		}
 		if floor {
@@ -625,7 +699,11 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		started := time.Now()
 		var dets []ai.Detection
 		var err error
+		a.statMu.Lock()
 		a.counts.inferStart.Add(1)
+		a.processing--
+		a.inFlight++
+		a.statMu.Unlock()
 		if a.tiles > 0 {
 			// Second look: the crops are only spent when the full frame found
 			// nobody. That was measured to give the same recall as always
@@ -645,11 +723,17 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			a.r.aiFloorRelease()
 		}
 		if err != nil {
+			a.statMu.Lock()
+			a.inFlight--
 			a.counts.inferFail.Add(1)
+			a.statMu.Unlock()
 			r.log.Warn("ai: detect failed", "lens", a.lens, "err", err)
 			continue
 		}
+		a.statMu.Lock()
+		a.inFlight--
 		a.counts.inferOK.Add(1)
+		a.statMu.Unlock()
 		// Two cheap gates before anything is stored: the box has to sit on
 		// something that moved, and it must not be the same scenery the lens has
 		// been reporting all day.
@@ -670,7 +754,6 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		if n := before - len(dets); n > 0 {
 			a.droppedStatic.Add(int64(n))
 		}
-		a.frames.Add(1)
 		// Give every surviving box an identity, and let only tracks that have
 		// been seen in at least two frames through. A single-frame hit is a
 		// glitch far more often than it is an object: the detector fires on a
@@ -1006,33 +1089,49 @@ func (r *Runtime) AIStatus() AIStatus {
 	r.mu.Unlock()
 	for _, c := range runs {
 		for _, a := range c.ais {
+			// One consistent read: the ledger and the frame pointers move
+			// together under statMu, so the three balance identities hold for
+			// this snapshot even while the loop is mid-frame.
+			a.statMu.Lock()
 			pending := int64(0)
 			if l := a.latest.Load(); l != nil && l != a.consumed.Load() {
 				pending = 1
 			}
+			frames := a.frames.Load()
+			skipped := a.skippedStill.Load()
+			offers := a.counts.offers.Load()
+			replaced := a.counts.replaced.Load()
+			inferStart := a.counts.inferStart.Load()
+			inferOK := a.counts.inferOK.Load()
+			inferFail := a.counts.inferFail.Load()
+			processing := a.processing
+			inFlight := a.inFlight
+			a.statMu.Unlock()
 			st.Lenses = append(st.Lenses, AIStat{
 				Lens:             a.lens,
-				Frames:           a.frames.Load(),
+				Frames:           frames,
 				Events:           a.events.Load(),
 				LastScore:        math.Float64frombits(a.lastScore.Load()),
 				LastMS:           a.lastMS.Load(),
 				LatencyMS:        a.latMS.Load(),
 				DroppedStill:     a.droppedStill.Load(),
 				DroppedStatic:    a.droppedStatic.Load(),
-				SkippedStill:     a.skippedStill.Load(),
+				SkippedStill:     skipped,
 				DroppedTransient: a.droppedTransient.Load(),
 				DroppedOutside:   a.droppedOutside.Load(),
-				Offers:           a.counts.offers.Load(),
-				Replaced:         a.counts.replaced.Load(),
-				InferStart:       a.counts.inferStart.Load(),
-				InferOK:          a.counts.inferOK.Load(),
-				InferFail:        a.counts.inferFail.Load(),
+				Offers:           offers,
+				Replaced:         replaced,
+				InferStart:       inferStart,
+				InferOK:          inferOK,
+				InferFail:        inferFail,
 				SupplementSec:    int(a.supp / time.Second),
 				FloorRuns:        a.counts.floorRuns.Load(),
 				FloorBusy:        a.counts.floorBusy.Load(),
 				FloorNew:         a.counts.floorNew.Load(),
 				FloorConfirmed:   a.counts.floorLost.Load(),
 				FloorEvents:      a.counts.floorEvents.Load(),
+				Processing:       processing,
+				InFlight:         inFlight,
 				Pending:          pending,
 			})
 		}
