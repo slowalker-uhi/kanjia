@@ -32,7 +32,7 @@
 | KJ-UI-R29-002 | 实时墙预算被离线相机占满 | **FIXED / PROD_VERIFIED**（v0.36.36） | 本轮升级为 per-lens（KJ-UI-R31-001） |
 | KJ-UI-R29-001 / KJ-UI-R19-002 | 六路同页 / H1 连接饥饿 | **PARTIAL**（WS 默认关，未接入实时页） | 本轮未动 |
 | KJ-AI-R29-001 | 补检同轨迹续写未收成一条事件 | **CODE_FIXED（单测）b54bbdb；LAB/真模型 NOT_RUN；未发布** | 本轮未做真实回归 |
-| KJ-AI-R29-002 | B 帧 H.264 offers=0（P1） | **OPEN** | 本轮未做 |
+| KJ-AI-R29-002 | B 帧 H.264 offers=0（P1） | **OPEN（本轮受控夹具未复现）** | 本轮用 x264 bf=2 的 720p/15fps H.264 经生产 ffmpeg 5.1 的 Extractor 与 rtspsource→Extractor 两条路径实测均正常解码（decoded 8/7）；R29 的夹具/发布条件未复现（其 raw .h264 循环发布会让 ffmpeg 报 Timestamps are unset 并退出，接收端 0 帧）。见 `evidence/decode-bframes-round-31.json` |
 | KJ-R28-005 | 概览在线 vs 运维媒体不可达语义 | **FIXED（本轮，KJ-UI-R31-001）** | 概览/相机改用媒体语义 |
 | KJ-R28-001 | publish 草稿按 tag 查 404 | **FIXED / PROD_VERIFIED** | v0.36.38/v0.36.39 自动公开 5 资产 |
 | KJ-R28-002 | AI 计数撕裂 | **FIXED / PROD_VERIFIED** | 保持 |

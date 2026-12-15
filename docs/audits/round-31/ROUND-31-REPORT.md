@@ -49,3 +49,5 @@
 | B 帧 P1（KJ-AI-R29-002） | NOT_RUN |
 | 平板 1024×768、设置全部分区、事件/回放/交互截图 | NOT_RUN（ZIP 仅含 5 页 × 2 视口 + 320 实时） |
 | 生产/云端 `.38/.39` 后完整清理逐项盘点 | PARTIAL（见 CLEANUP） |
+| B 帧 P1 定位（§6.2） | 受控夹具（x264 bf=2）在 Extractor 与 rtspsource→Extractor 两条路径均正常解码，**未复现** R29 的 offers=0；根因仍 OPEN，R29 夹具/发布条件需原样重建（`evidence/decode-bframes-round-31.json`） |
+| `.38/.39` 窗口逐镜头覆盖（kjcover） | 已跑：3 个录像镜头 16:00–16:49 窗口 indexed 95.61–96.04%，`deploy_restart` 2.9–3.6 s，`unexplained` 2.6–5.8 s（各 1 处，.38 重启后），`index_lag` 111–124 s（开放尾段），short 8 处 <0.2 s；`evidence/coverage-round-31.json` |

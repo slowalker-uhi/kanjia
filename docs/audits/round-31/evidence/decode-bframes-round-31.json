@@ -1,0 +1,90 @@
+{
+ "issue": "KJ-AI-R29-002",
+ "at": "2026-12-15T16:57:00+08:00",
+ "status": "NOT_REPRODUCED_IN_THIS_FIXTURE; root cause OPEN",
+ "fixtures": {
+  "generator": "ffmpeg 9.0.2 (linuxserver/ffmpeg), libx264, testsrc2 1280x720 15fps 12s, -g 30, yuv420p, -f h264; then -c copy into mp4 with -r 15",
+  "bframes_h264": {
+   "sha256": "557109f1b938f214f06bc582017ef169538943bab87ac7fec8b6c7cc76e964e7",
+   "bytes": 3127032,
+   "aus": 180,
+   "keyframes": 6
+  },
+  "nob_h264": {
+   "sha256": "ebdee9d66f99131dbdaf2da6aedb9ff36ce177ef5090a61e03b0813e5fa28130",
+   "bytes": 3109394,
+   "aus": 180,
+   "keyframes": 6
+  },
+  "bframes_mp4": {
+   "sha256": "ca53a40ca3f12994836ebbadcf9977789b4f2539cead410ae872a8d5ef9f8570"
+  },
+  "nob_mp4": {
+   "sha256": "a1eb0d54b04524cabd833d00085487d25e719f20d91d9ed2521f1989566de782"
+  }
+ },
+ "probe_extractor_file": {
+  "harness": "internal/decode/bframes_probe_test.go (CGO_ENABLED=0 test binary) in kanjia:v0.36.32 image (ffmpeg 5.1.9-0+deb12u1)",
+  "bframes": {
+   "aus": 180,
+   "keyframes": 6,
+   "frames": 4,
+   "dropped": 0,
+   "gapDrops": 0
+  },
+  "nob": {
+   "aus": 180,
+   "keyframes": 6,
+   "frames": 4,
+   "dropped": 0,
+   "gapDrops": 0
+  }
+ },
+ "probe_rtsp_pipeline": {
+  "harness": "internal/source/rtspsource/bframes_probe_test.go: rtspsource.Run -> decode.Extractor, mediamtx 1.11.3, publisher ffmpeg -re -stream_loop -1 -i clip.mp4 -c copy -f rtsp -rtsp_transport tcp",
+  "bframes": {
+   "frames": 176,
+   "keyframes": 6,
+   "params": 6,
+   "decoded": 8,
+   "dropped": 0,
+   "gapDrops": 0,
+   "first": [
+    "K+params",
+    "P",
+    "P",
+    "P",
+    "P",
+    "P",
+    "P",
+    "P"
+   ]
+  },
+  "nob": {
+   "frames": 169,
+   "keyframes": 6,
+   "params": 6,
+   "decoded": 7,
+   "dropped": 0,
+   "gapDrops": 0,
+   "first": [
+    "K+params",
+    "P",
+    "P",
+    "P",
+    "P",
+    "P",
+    "P",
+    "P"
+   ]
+  }
+ },
+ "publisher_observation": "publishing a raw .h264 with -re -stream_loop -1 -c copy makes ffmpeg print Timestamps are unset and exit (Conversion failed) after ~11 s, so the receiver legitimately gets 0 frames; the same clip muxed to MP4 loops and publishes fine. This is a lab-fixture artefact, not a Kanjia defect.",
+ "conclusion": "The controlled B-frame H.264 fixture (x264 bf=2) decodes through rtspsource + Extractor with the production ffmpeg (5.1.9) and the 9.0.2 ffmpeg. KJ-AI-R29-002 could not be reproduced with this fixture; the R29 failure likely depended on its specific clip/publisher (raw h264 looping was shown to break publishing). Root cause remains OPEN; the R29 fixture must be preserved or regenerated identically to reproduce.",
+ "not_verified": [
+  "AI offers/infer/event with a real model on the B-frame fixture (no model in this lab run)",
+  "HEVC with B-frames",
+  "Recorder regression on B-frame RTSP input",
+  "the exact R29 clip/publisher conditions"
+ ]
+}
