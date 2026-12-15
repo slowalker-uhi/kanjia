@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { LENS_STATE, WRITING_WINDOW_MS, agoText, healthById, lensState, tally } from "../../internal/web/dist/assets/js/lensstate.js";
+import { LENS_STATE, WRITING_WINDOW_MS, agoText, healthById, lensState, tally, MEDIA_STATE, mediaState } from "../../internal/web/dist/assets/js/lensstate.js";
 
 const NOW = 1797215515908;
 
@@ -161,4 +161,43 @@ test("ago text stays short", () => {
   assert.equal(agoText(5e3), "刚刚");
   assert.equal(agoText(120e3), "2 分钟前");
   assert.equal(agoText(3 * 3600e3), "3 小时前");
+});
+
+// Round 31 (KJ-UI-R31-001): one media-state vocabulary for the live wall, the
+// overview and the cameras page. A camera that is stalled is unavailable; a
+// single dead channel of a running camera is unavailable on its own; an
+// unknown or expired snapshot never excludes a lens (the wall still tries it).
+test("mediaState: a stalled camera is unavailable for every lens", () => {
+  const live = { running: true, stalled: true, frames: 0, lenses: [] };
+  const ms = mediaState("cam#1", live, { now: NOW });
+  assert.equal(ms.key, MEDIA_STATE.UNAVAILABLE);
+  assert.equal(ms.text, "媒体不可用");
+});
+
+test("mediaState: a running camera with a fresh per-lens frame is live", () => {
+  const live = { running: true, stalled: false, frames: 100, lenses: ["cam#1"], lens_last_frame_ms: { "cam#1": NOW - 500 } };
+  const ms = mediaState("cam#1", live, { now: NOW });
+  assert.equal(ms.key, MEDIA_STATE.LIVE);
+  assert.equal(ms.text, "在线");
+});
+
+test("mediaState: one dead channel of a running dual-lens camera is unavailable alone", () => {
+  const live = { running: true, stalled: false, frames: 100, lenses: ["cam#1"], lens_last_frame_ms: { "cam#1": NOW - 500, "cam#2": NOW - 60e3 } };
+  assert.equal(mediaState("cam#2", live, { now: NOW }).key, MEDIA_STATE.UNAVAILABLE);
+  assert.equal(mediaState("cam#1", live, { now: NOW }).key, MEDIA_STATE.LIVE);
+  const noStamp = { running: true, stalled: false, frames: 100, lenses: ["cam#1"] };
+  assert.equal(mediaState("cam#2", noStamp, { now: NOW }).key, MEDIA_STATE.UNAVAILABLE);
+});
+
+test("mediaState: unknown or expired snapshots do not exclude a lens", () => {
+  assert.equal(mediaState("cam#1", null, { now: NOW }).key, MEDIA_STATE.UNKNOWN);
+  const live = { running: true, stalled: false, frames: 100, lenses: ["cam#1"], lens_last_frame_ms: { "cam#1": NOW - 500 } };
+  assert.equal(mediaState("cam#1", live, { now: NOW + 60e3, infoAt: NOW }).key, MEDIA_STATE.UNKNOWN);
+  assert.equal(mediaState("cam#1", { running: false }, { now: NOW }).key, MEDIA_STATE.UNKNOWN);
+});
+
+test("mediaState: a device the account reports offline reads 离线", () => {
+  const ms = mediaState("cam#1", { running: true, stalled: false }, { now: NOW, online: false });
+  assert.equal(ms.key, MEDIA_STATE.UNAVAILABLE);
+  assert.equal(ms.text, "离线");
 });

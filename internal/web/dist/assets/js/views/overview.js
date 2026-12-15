@@ -8,7 +8,7 @@ import { S, lensList, liveStats, lensName } from "../store.js";
 import { esc, fmtB, fmtHM, fmtAgo, labelOf, colorOf } from "../util.js";
 import { empty, icon } from "../ui.js";
 import { navigate } from "../router.js";
-import { lensState } from "../lensstate.js";
+import { lensState, mediaState, MEDIA_STATE } from "../lensstate.js";
 
 export async function render(root) {
   root.innerHTML = `<div class="stats">${[1, 2, 3, 4, 5, 6].map(() => `<div class="stat"><div class="skeleton" style="width:60%"></div><div class="skeleton" style="height:26px;margin-top:8px"></div></div>`).join("")}</div>`;
@@ -37,6 +37,9 @@ export async function render(root) {
   const counts = info.counts || {};
   const live = info.live || [];
   const running = live.filter((x) => x.running).length;
+  // A session can be running and still deliver no frames (stalled). "在线会话"
+  // must not count those as healthy media (KJ-UI-R31-001).
+  const mediaOnline = live.filter((x) => x.running && !x.stalled).length;
   const evs = events24.events || [];
   // The list request is capped at 300 rows, so it cannot answer "how many
   // people today": with ~2,000 motion events the newest page holds no person
@@ -61,6 +64,7 @@ export async function render(root) {
   } catch (e) {
     person24 = null;
   }
+  const healthCam = new Map(((media && media.report && media.report.cameras) || []).map((c) => [c.id, c]));
   const healthLens = (id) => {
     for (const c of (media && media.report && media.report.cameras) || []) {
       for (const l of c.lenses || []) if (l.lens === id) return l;
@@ -90,7 +94,7 @@ export async function render(root) {
     { k: "运动检测", ok: motionOn, text: motionOn ? "运行中" : "已关闭" },
     { k: "RTSP", ok: !!info.rtsp_addr, text: info.rtsp_addr || "未监听" },
     { k: "磁盘水位", ok: usedPct < water, text: `已用 ${usedPct.toFixed(1)}% / 阈值 ${water}%` },
-    { k: "在线会话", ok: running === live.length && live.length > 0, text: `${running}/${live.length}` },
+    { k: "媒体在线", ok: mediaOnline === live.length && live.length > 0, text: `${mediaOnline}/${live.length}` },
   ];
 
   // Banners only for things that need the operator today. A dashboard that
@@ -102,8 +106,8 @@ export async function render(root) {
   } else if (usedPct >= water) {
     banners.push(["warn", `磁盘已用 ${usedPct.toFixed(1)}%，到了水位 ${water}%，正在按最旧优先删除录像。`, "/settings"]);
   }
-  if (live.length && running < live.length) {
-    banners.push(["warn", `${live.length - running} 路镜头当前没有取到画面，检查相机是否断电或被其它 App 抢占会话。`, "/live"]);
+  if (live.length && mediaOnline < live.length) {
+    banners.push(["warn", `${live.length - mediaOnline} 路镜头当前没有有效画面（离线或媒体不可用），点这里看实时墙。`, "/live"]);
   }
   if (ai && ai.enabled && ai.ready === false) {
     banners.push(["warn", `AI 检测开着但没跑起来：${ai.error || "运行库或模型缺失"}。`, "/settings"]);
@@ -150,7 +154,7 @@ export async function render(root) {
   // "谁在录、录到哪、还剩多少"。
   const storeBytes = store ? store.bytes : (stats ? stats.bytes : 0);
   const statCards = [
-    { icon: "cameras", k: "相机 / 镜头", v: `${counts.cameras || 0} / ${counts.lenses || 0}`, s: `${running} 路在线`, to: "/cameras" },
+    { icon: "cameras", k: "相机 / 镜头", v: `${counts.cameras || 0} / ${counts.lenses || 0}`, s: `${mediaOnline} 路有画面`, to: "/cameras" },
     // The count is the server's exact total now; the old "+" was a leftover from
     // when this number came from a 300-row page and could only be a lower bound.
     { icon: "events", k: "近 24 小时事件", v: `${evTotal}`, s: person24 == null ? "其中人 未知" : `其中人 ${person24} 次`, to: "/events" },
@@ -188,12 +192,13 @@ export async function render(root) {
           <tbody>
             ${lensList().map(({ id, name, cam, lens }) => {
               const st = liveStats(cam.id);
-              const up = st && st.running;
+              const hc = healthCam.get(cam.id);
+              const ms = mediaState(id, st, { now, online: hc ? hc.online : undefined });
               const todayCount = lens24.has(id) ? lens24.get(id) : null;
               const [label, tone] = recordingState(lens);
               return `<tr data-open="${esc(id)}" class="clickable">
                 <td><b>${esc(name)}</b><div class="dim">${esc(cam.name)} · 通道 ${lens.channel}</div></td>
-                <td><span class="pill ${up ? "ok live" : "err"}">${up ? "在线" : "离线"}</span></td>
+                <td><span class="pill ${ms.tone === "ok" ? "ok live" : ms.tone === "err" ? "err" : ""}" title="${esc(ms.detail)}">${esc(ms.text)}</span></td>
                 <td><span class="pill ${tone}">${label}</span></td>
                 <td class="num col-wide">${todayCount == null ? "—" : todayCount}</td>
               </tr>`;

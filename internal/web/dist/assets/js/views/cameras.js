@@ -4,7 +4,7 @@ import { api, mediaURL } from "../api.js";
 import { S, loadCameras, rtspBase } from "../store.js";
 import { esc, fmtAgo, fmtB } from "../util.js";
 import { modal, toast, confirmDialog, copyText, empty, icon } from "../ui.js";
-import { healthById, lensState, tally } from "../lensstate.js";
+import { healthById, lensState, mediaState, MEDIA_STATE, tally } from "../lensstate.js";
 
 const QUALITY = [
   { v: 3, t: "主码流（最高）" },
@@ -195,9 +195,11 @@ export async function render(root) {
   }
 
   function camRow(c, st) {
-    const state = st && st.running ? (st.subs ? "ok" : "idle") : "err";
-    const stateText = state === "ok" ? "在线" : state === "idle" ? "已连接·无人看" : "离线";
     const lenses = c.lenses || [];
+    const firstLens = lenses.find((l) => l.enabled) || lenses[0] || null;
+    const ms = mediaState(firstLens ? firstLens.id : "", st, { now: Date.now() });
+    const state = ms.key === MEDIA_STATE.LIVE ? "ok" : ms.key === MEDIA_STATE.UNAVAILABLE ? "err" : "";
+    const stateText = ms.text;
     const first = lenses.find((l) => l.enabled) || lenses[0] || null;
     const thumb = first
       ? `<img loading="lazy" alt="" src="${mediaURL("/api/preview?lens=" + encodeURIComponent(first.id))}" onerror="this.style.opacity=.12">`
@@ -221,7 +223,7 @@ export async function render(root) {
       <div class="cam-main">
         <div class="cam-title">
           <b>${esc(c.name)}</b>
-          <span class="badge ${state === "ok" ? "ok" : state === "idle" ? "" : "err"} dot">${stateText}</span>
+          <span class="badge ${state === "ok" ? "ok" : state === "err" ? "err" : ""} dot" title="${esc(ms.detail)}">${stateText}</span>
           ${c.enabled ? "" : '<span class="badge warn">已停用</span>'}
           ${!c.host && c.source !== "rtsp" ? '<span class="badge warn" title="本机没有它的局域网地址，取流走云端中继">异地</span>' : ""}
           ${c.transport === "wan" ? '<span class="badge" title="强制走小米云中继，不用局域网">外网</span>' : ""}

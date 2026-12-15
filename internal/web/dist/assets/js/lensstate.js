@@ -123,6 +123,48 @@ export function tally(lenses, healthById, ctx) {
 // healthById(report) flattens /api/cameras/health into lens id -> lens health.
 // Accepts both the real shape (report.cameras[].lenses[]) and a bare
 // {lenses: []} answer so an older build cannot silently blank the map again.
+// mediaState(lensID, live, ctx) -> { key, text, tone, detail }
+//
+// One vocabulary for "can this lens show a picture right now", shared by the
+// live wall, the overview and the cameras page. `live` is one entry of
+// /api/system/info .live[] (camera-level); ctx.infoAt is when that snapshot
+// arrived and ctx.online is the device status when the page has it. A lens is
+// unavailable only on evidence: the hub session is stalled (no frame for
+// 10 s), or this lens itself has no fresh frame while the camera is running.
+// Unknown (no snapshot yet / snapshot too old) never excludes a lens: the wall
+// still tries it, and only a real decoded frame earns the 直播 badge.
+export const MEDIA_STATE = { LIVE: "live", UNAVAILABLE: "unavailable", UNKNOWN: "unknown" };
+
+export function mediaState(lensID, live, ctx) {
+  const opt = ctx || {};
+  const now = typeof opt.now === "number" ? opt.now : Date.now();
+  const staleMs = typeof opt.staleMs === "number" ? opt.staleMs : 15000;
+  if (opt.online === false) {
+    return { key: MEDIA_STATE.UNAVAILABLE, text: "离线", tone: "err", detail: "设备当前离线" };
+  }
+  if (!live) {
+    return { key: MEDIA_STATE.UNKNOWN, text: "状态未知", tone: "", detail: "还没有取到媒体状态" };
+  }
+  if (opt.infoAt && now - opt.infoAt > staleMs) {
+    return { key: MEDIA_STATE.UNKNOWN, text: "状态未知", tone: "", detail: "媒体状态已过期" };
+  }
+  if (live.stalled) {
+    return { key: MEDIA_STATE.UNAVAILABLE, text: "媒体不可用", tone: "err", detail: "相机已经很久没有送出画面" };
+  }
+  if (live.running === false) {
+    return { key: MEDIA_STATE.UNKNOWN, text: "未在取流", tone: "", detail: "还没有人观看，打开后开始取流" };
+  }
+  const lensLast = Number((live.lens_last_frame_ms || {})[lensID] || 0);
+  if (lensLast && now - lensLast > staleMs) {
+    return { key: MEDIA_STATE.UNAVAILABLE, text: "媒体不可用", tone: "err", detail: "这一路 " + agoText(now - lensLast) + "没有新画面" };
+  }
+  const seen = Array.isArray(live.lenses) ? live.lenses : [];
+  if (!lensLast && seen.length > 0 && !seen.includes(lensID) && (live.frames || 0) > 0) {
+    return { key: MEDIA_STATE.UNAVAILABLE, text: "媒体不可用", tone: "err", detail: "同设备的其它镜头有画面，这一路没有" };
+  }
+  return { key: MEDIA_STATE.LIVE, text: "在线", tone: "ok", detail: "最近有画面" };
+}
+
 export function healthById(body) {
   const map = new Map();
   const rep = (body && body.report) || {};

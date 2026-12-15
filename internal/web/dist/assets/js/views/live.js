@@ -11,6 +11,7 @@ import { api, token } from "../api.js";
 import { snapshot, supportsHEVC } from "../player.js";
 import { pool } from "../streams.js";
 import { createCarousel, renderDots, pauseOnHover } from "../carousel.js";
+import { mediaState, MEDIA_STATE } from "../lensstate.js";
 
 export function render(root, query = {}) {
   // debug handle: the pool owns the players, so tests and the console need a
@@ -70,6 +71,9 @@ let diag = localStorage.getItem("kanjia_live_diag") === "1";
   // lensID -> { entry, onState }. The pool owns the element; this map only
   // remembers what this view borrowed.
   const entries = new Map();
+  // Lenses that were unavailable and are now being retried: the badge reads
+  // 恢复中 until a real frame is decoded, so a reconnecting tile is honest.
+  const recovering = new Set();
   const tiles = new Map();   // lensID -> {nodes}
   const rtcSet = new Set();  // tiles handed over to a peer connection
 
@@ -467,9 +471,12 @@ const track = m.body.querySelector("#ptzTrack");
   // the two power-off cloud cameras did exactly that and the online one never
   // got a slot (KJ-UI-R29-002). The wall asks the hub snapshot first, skips
   // those lenses, and says why a tile is not streaming.
-  function cameraStalled(l) {
-    const st = liveStats(l.cam.id);
-    return !!(st && st.stalled);
+  // Per-lens media state (KJ-UI-R31-001): a camera that is stalled loses its
+  // slot; a single dead channel of a running camera loses only its own slot;
+  // an unknown/expired snapshot never excludes a lens, so a cold source is
+  // still tried and can recover without a manual reload.
+  function lensMedia(l) {
+    return mediaState(l.id, liveStats(l.cam.id), { infoAt: S.infoAt, now: Date.now() });
   }
 
   function showIdle(node, text, title) {
@@ -485,15 +492,16 @@ const track = m.body.querySelector("#ptzTrack");
     if (idle) idle.classList.add("hide");
   }
 
-  function paintIdleTile(node, l, stalled) {
+  function paintIdleTile(node, l, ms) {
     const badge = node && node.querySelector('[data-role="state"]');
     const offline = node && node.querySelector('[data-role="offline"]');
     const away = node && node.querySelector('[data-role="away"]');
     if (offline) offline.classList.add("hide");
     if (away) away.classList.add("hide");
-    if (stalled) {
-      if (badge) { badge.className = "badge err"; badge.textContent = "离线"; }
-      showIdle(node, "相机离线，取不到画面", "相机当前不在线；恢复上线后这里会自动重新连接");
+    if (ms.key === MEDIA_STATE.UNAVAILABLE) {
+      const gone = ms.text === "离线";
+      if (badge) { badge.className = "badge err"; badge.textContent = gone ? "离线" : "媒体不可用"; }
+      showIdle(node, gone ? "相机离线，取不到画面" : "这一路没有画面", ms.detail);
     } else {
       if (badge) { badge.className = "badge"; badge.textContent = "等待资源"; }
       showIdle(node, "等待资源", `同一时间最多看 ${MEDIA_BUDGET} 路，这一路要等前面的镜头让出连接`);
@@ -506,20 +514,22 @@ const track = m.body.querySelector("#ptzTrack");
     for (const [i, l] of list.entries()) {
       const node = grid.querySelector(`[data-lens="${cssEscape(l.id)}"]`);
       const have = entries.get(l.id);
-      const stalled = cameraStalled(l);
-      const want = shouldStream(l, i) && !stalled && streaming < MEDIA_BUDGET;
+      const ms = lensMedia(l);
+      const unavailable = ms.key === MEDIA_STATE.UNAVAILABLE;
+      if (unavailable) recovering.add(l.id);
+      const want = shouldStream(l, i) && !unavailable && streaming < MEDIA_BUDGET;
       if (want) streaming++;
       if (want && !have) {
         hideIdle(node);
         const badge = node && node.querySelector('[data-role="state"]');
-        if (badge) { badge.className = "badge"; badge.textContent = "连接中"; }
+        if (badge) { badge.className = "badge"; badge.textContent = recovering.has(l.id) ? "恢复中" : "连接中"; }
         if (node) attachStream(l, node, i);
       } else if (!want && have) {
         pool.stopOne(have.entry.key);
         entries.delete(l.id);
-        paintIdleTile(node, l, stalled);
+        paintIdleTile(node, l, ms);
       } else if (!want) {
-        paintIdleTile(node, l, stalled);
+        paintIdleTile(node, l, ms);
       }
     }
   }
@@ -647,7 +657,7 @@ const track = m.body.querySelector("#ptzTrack");
       const resEl = node.querySelector('[data-role="res"]');
       const offline = node.querySelector('[data-role="offline"]');
       const away = node.querySelector('[data-role="away"]');
-      tiles.set(l.id, { node, stateBadge, statsBadge, resEl, offline, away, camID: l.cam.id });
+      tiles.set(l.id, { node, stateBadge, statsBadge, resEl, offline, away, camID: l.cam.id, lensID: l.id });
 
       node.querySelector('[data-act="snap"]').onclick = () => {
         const v = node.querySelector(".stage video");
@@ -728,8 +738,11 @@ const track = m.body.querySelector("#ptzTrack");
       text = "重连中"; cls = "badge warn dot";
     } else if (w > 0 && v.readyState >= 3 && progressed) {
       text = "直播"; cls = "badge ok dot";
+      if (t.lensID) recovering.delete(t.lensID);
     } else if (w > 0) {
       text = "缓冲中"; cls = "badge warn dot";
+    } else if (t.lensID && recovering.has(t.lensID)) {
+      text = "恢复中"; cls = "badge warn dot";
     } else if (bytes > 0) {
       text = "已收到数据，等待解码"; cls = "badge warn dot";
     }

@@ -24,6 +24,7 @@ export async function loadCameras() {
 
 export async function loadInfo() {
   S.info = await api("/api/system/info");
+  S.infoAt = Date.now();
   return S.info;
 }
 

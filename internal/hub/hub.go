@@ -161,6 +161,10 @@ func New(opt Options) *Hub {
 type gopState struct {
 	frames []media.Frame
 	bytes  int
+	// lastMS is when this lens last delivered a video frame in the current
+	// generation. It is what lets the wall and the dashboard tell one dead
+	// channel of a dual-lens camera from a dead camera (KJ-UI-R31-001).
+	lastMS int64
 	// codec is the codec of the cached frames. A camera asked for another
 	// profile can switch from H.265 to H.264 mid-session; frames of both kinds
 	// in one cache would hand a new viewer a keyframe its decoder cannot
@@ -361,11 +365,15 @@ type Stats struct {
 	Generation uint64   `json:"generation"`
 	GOPBytes   int      `json:"gop_bytes"`
 	Lenses     []string `json:"lenses"`
-	Frames     int64    `json:"frames"`
-	Drops      int64    `json:"drops"`
-	Resets     int64    `json:"resets"`
-	Reconnects int64    `json:"reconnects"`
-	LastError  string   `json:"last_error,omitempty"`
+	// LensLastFrameMS is the last video frame of each lens in the current
+	// generation (unix ms). A camera can be running and still have one dead
+	// channel; Lenses alone only says which lenses have a cached GOP.
+	LensLastFrameMS map[string]int64 `json:"lens_last_frame_ms,omitempty"`
+	Frames          int64            `json:"frames"`
+	Drops           int64            `json:"drops"`
+	Resets          int64            `json:"resets"`
+	Reconnects      int64            `json:"reconnects"`
+	LastError       string           `json:"last_error,omitempty"`
 
 	// RecordSubs + Viewers split Subs by what the consumer feeds. Only a
 	// record consumer may trigger an upstream reconnect, so the two numbers
@@ -429,6 +437,12 @@ func (h *Hub) Stats() []Stats {
 		for lens, g := range s.gops {
 			st.Lenses = append(st.Lenses, lens)
 			st.GOPBytes += g.bytes
+			if g.lastMS > 0 {
+				if st.LensLastFrameMS == nil {
+					st.LensLastFrameMS = make(map[string]int64, len(s.gops))
+				}
+				st.LensLastFrameMS[lens] = g.lastMS
+			}
 		}
 		if s.lastErr != nil {
 			st.LastError = s.lastErr.Error()
@@ -945,6 +959,7 @@ func (s *source) dispatch(f media.Frame) {
 	}
 	if !f.Audio {
 		g.codec = f.Codec
+		g.lastMS = time.Now().UnixMilli()
 	}
 	// The GOP cache exists so a subscriber that joins mid-stream can start on a
 	// keyframe. Audio packets have no such role, and keeping them would push
