@@ -102,4 +102,15 @@
 4. 生产只读探针：`py -3 runs/r29/probe_prod29.py`。
 5. 交付文件：以本目录最终文件为准；`runs/r29/write_reports29.py` / `make_round29_docs.py` 是初稿生成脚本，重跑会用旧内容覆盖已校订的报告，不要重跑。
 
-证据索引（`evidence/`）：`media-transport-round-29.json`、`mux-0/4/6/6-http/extra.json`、`still-old-10.json`、`still-new-10.json`、`still-new-0.json`、`still-clip.json`、`prod-r29-redacted.json`、`restore-evidence-32.json`、`page-smoke-restore32.json`、`integration-run-49459766913.json`。
+证据索引（`evidence/`）：`media-transport-round-29.json`、`mux-0/4/6/6-http/extra.json`、`still-old-10.json`、`still-new-10.json`、`still-new-0.json`、`still-clip.json`、`prod-r29-redacted.json`、`restore-evidence-32.json`、`page-smoke-restore32.json`、`integration-run-49459766913.json`、`live-budget-before-after.json`。
+---
+
+## 八、后续修复 v0.36.36（2026-12-15，生产发布）
+
+用户报告生产主机异网摄像头无法播放（3 台异网相机 2 台电源离线）。分析：两台断电相机在日志里为 `cs2: no cloud relay servers returned` → `hub: upstream produced no frames`；在线的前台异网相机（`source=auto`，非录像）服务端 `/api/live/<lens>` 与单镜头 `#/live?lens=…` 实测正常（HEVC→H.264 480p 转码，848×480，readyState 4）。问题在默认 6 路实时墙：`MEDIA_BUDGET=4` 按选择顺序分配，离线相机 2-1 占第 4 个名额，在线前台排第 6 位从未取流且无状态提示（KJ-UI-R29-002）。
+
+- 修复（`227c173`，`internal/web/dist/assets/js/views/live.js`）：`stalled` 相机不占预算；未取流格子显示「离线 / 相机离线，取不到画面」或「等待资源」；2 s 定时器重新同步预算。
+- 发布：tag `v0.36.36`（`9d740be`）→ release run **49480782728** 三个 job 全 success（linux-amd64、image、publish）；publish 用 release id 查到草稿（id 482780980）、核对 5 资产后公开（**6fd0772 按 id 发布在新 tag 上首次自动闭环成功**，KJ-R28-001 可更新为已验证）；5 资产：`kanjiad-linux-amd64`（21,094,064 B，sha256 `f479ca74…`）、`kanjia-image-v0.36.36.tar`（216,757,760 B，sha256 `3214e59c…`）、两个 `.sha256`、`manifest.json`。
+- 部署：`deploy_guard pre` 全 PASS（备份 `kanjia-20261215-143755.db`，baseline `runs/r30/deploy-baseline.json`）；上传 tar → 远端 sha256 严格比对 → `docker load` → `.env KANJIA_TAG=v0.36.36` → `docker compose up -d --no-build`；`deploy_guard post` 全 PASS（版本 `v0.36.36 (9d740be)`、容器 running restarts 0、计数 5/3/15/3 保持、3 路录像在写、运行二进制 sha `f846e57d…` 与发布资产一致、无新 ERROR）。
+- 生产复验（Playwright，默认 6 路）：4 路直播（indoor 864×480、yard#1/#2 640×360、前台异网 848×480，`readyState=4`、`currentTime` 递增），2 台断电相机显示「离线」并释放名额；截图 `runs/livecheck-patched.png`（本地，不入库）。
+- 证据：`evidence/live-budget-before-after.json`。

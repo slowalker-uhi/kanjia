@@ -53,6 +53,21 @@
 
 ---
 
+### KJ-UI-R29-002 — 实时墙的媒体预算被离线相机占满，在线异网镜头永远不取流
+- 发现来源：用户报告（生产主机异网摄像头无法播放；3 台异网相机中 2 台为电源离线）
+- 环境：PROD v0.36.35（7a54ef3），默认实时墙 6 路选中
+- 观察窗口：2026-12-15 14:25–14:45（Asia/Shanghai）
+- 频次：确定性复现
+- 预期：6 路选中时 4 路媒体预算分配给能出帧的镜头；离线相机不占名额，未取流的格子有明确状态
+- 实际：`views/live.js` 的 `syncStreams()` 按选择顺序把 4 个名额分给前 4 路；离线相机 2-1（`stalled=true`）占住第 4 个名额等待关键帧，在线的前台异网相机排第 6 位，从未发起 `/api/live` 请求，徽标永远「连接中」。单镜头 `#/live?lens=…` 与 `GET /api/live/<lens>` 实测正常（readyState 4、848×480、moof/mdat 持续；服务端 HEVC→H.264 480p 转码 + AAC）。
+- 业务影响：离线/无画面相机挤占媒体名额，能播的异网镜头不播放；用户看到「异网摄像头无法播放」
+- 严重度：P1（可用性）
+- 证据等级：生产确认（Playwright 复现；修复后生产复验）
+- 证据：`evidence/live-budget-before-after.json`（镜头/相机已别名）
+- 根因：`internal/web/dist/assets/js/views/live.js:36` `MEDIA_BUDGET = 4`；`syncStreams()` 未过滤 `liveStats(cam.id).stalled` 的相机；`else if (!want && have)` 只在已有 entry 时更新 idle，从未取流的 tile 保持模板徽标「连接中」且 idle 隐藏
+- 状态：**FIXED / RELEASED / PROD_VERIFIED**（v0.36.36，2026-12-15 发布并部署）
+- 修复：`cameraStalled()` 读取 hub 快照 `stalled` 并排除出预算分配；`paintIdleTile()` 为未取流格子显示「离线 / 相机离线，取不到画面」或「等待资源」；2 s 统计定时器重新调用 `syncStreams()`，相机掉线释放名额、恢复后自动接上
+- 验收标准：默认 6 路下 4 路持续直播（3 路录像镜头 + 在线前台异网镜头），两台断电相机显示「离线」且不占名额；`check_js_syntax` / `check_encoding` 通过；生产复验通过
 ## 二、历史条目状态（沿用原定义，不改写）
 
 | ID | 原始定义 | 本轮状态 | 说明 |

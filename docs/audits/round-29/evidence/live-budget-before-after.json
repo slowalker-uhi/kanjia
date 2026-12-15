@@ -1,0 +1,200 @@
+{
+ "issue": "KJ-UI-R29-002",
+ "at": "2026-12-15T14:45:00+0800",
+ "summary": "默认 6 路实时墙的 4 路媒体预算被离线相机占满，在线的前台异网镜头从不取流；修复后 4 路直播、2 台断电相机显示离线并释放名额",
+ "versions": {
+  "before": "v0.36.35 (7a54ef3)",
+  "after": "v0.36.36 (9d740be)"
+ },
+ "setup": {
+  "page": "#/live (default selection = all 6 lenses)",
+  "media_budget": 4,
+  "client": "headless Chrome via Playwright (1440x900)",
+  "lenses": [
+   {
+    "alias": "camera-1/lens-1",
+    "source": "miss",
+    "record": true,
+    "detect": true,
+    "state": "healthy"
+   },
+   {
+    "alias": "camera-2/lens-1",
+    "source": "miss",
+    "record": true,
+    "detect": true,
+    "state": "healthy"
+   },
+   {
+    "alias": "camera-2/lens-2",
+    "source": "miss",
+    "record": true,
+    "detect": true,
+    "state": "healthy"
+   },
+   {
+    "alias": "camera-3/lens-1",
+    "source": "auto",
+    "record": false,
+    "detect": false,
+    "state": "offline (power)",
+    "hub_stalled": true
+   },
+   {
+    "alias": "camera-4/lens-1",
+    "source": "auto",
+    "record": false,
+    "detect": false,
+    "state": "offline (power)",
+    "hub_stalled": true
+   },
+   {
+    "alias": "camera-5/lens-1",
+    "source": "auto",
+    "record": false,
+    "detect": false,
+    "state": "online, cloud relay",
+    "hub_stalled": false
+   }
+  ]
+ },
+ "before": {
+  "note": "v0.36.35: budget allocated by selection order; camera-3 (offline) took slot 4; camera-4 and camera-5 got no stream and no state text",
+  "tiles": [
+   {
+    "lens": "camera-1/lens-1",
+    "video": true,
+    "readyState": 4,
+    "currentTime": 24.9,
+    "size": "864x480",
+    "badge": "直播"
+   },
+   {
+    "lens": "camera-2/lens-1",
+    "video": true,
+    "readyState": 4,
+    "currentTime": 23.4,
+    "size": "640x360",
+    "badge": "直播"
+   },
+   {
+    "lens": "camera-2/lens-2",
+    "video": true,
+    "readyState": 4,
+    "currentTime": 25.4,
+    "size": "640x360",
+    "badge": "直播"
+   },
+   {
+    "lens": "camera-3/lens-1",
+    "video": true,
+    "readyState": 0,
+    "currentTime": 0,
+    "size": "0x0",
+    "badge": "离线 (away overlay shown)"
+   },
+   {
+    "lens": "camera-4/lens-1",
+    "video": false,
+    "badge": "连接中",
+    "idle": ""
+   },
+   {
+    "lens": "camera-5/lens-1",
+    "video": false,
+    "badge": "连接中",
+    "idle": ""
+   }
+  ]
+ },
+ "after": {
+  "note": "v0.36.36 (deployed): stalled cameras are skipped for the budget; camera-5 streams; offline tiles show 离线",
+  "observed_at_seconds": 30,
+  "tiles": [
+   {
+    "lens": "camera-1/lens-1",
+    "video": true,
+    "readyState": 4,
+    "currentTime": 24.8,
+    "size": "864x480",
+    "badge": "直播"
+   },
+   {
+    "lens": "camera-2/lens-1",
+    "video": true,
+    "readyState": 4,
+    "currentTime": 24.7,
+    "size": "640x360",
+    "badge": "直播"
+   },
+   {
+    "lens": "camera-2/lens-2",
+    "video": true,
+    "readyState": 4,
+    "currentTime": 26.1,
+    "size": "640x360",
+    "badge": "直播"
+   },
+   {
+    "lens": "camera-3/lens-1",
+    "video": true,
+    "readyState": 0,
+    "size": "0x0",
+    "badge": "离线",
+    "idle": "相机离线，取不到画面"
+   },
+   {
+    "lens": "camera-4/lens-1",
+    "video": false,
+    "badge": "离线",
+    "idle": "相机离线，取不到画面"
+   },
+   {
+    "lens": "camera-5/lens-1",
+    "video": true,
+    "readyState": 4,
+    "currentTime": 13.3,
+    "size": "848x480",
+    "badge": "直播"
+   }
+  ]
+ },
+ "api_checks_before": {
+  "live_endpoint_camera5": {
+   "path": "/api/live/<camera-5 lens> (id redacted)",
+   "status": 200,
+   "contentType": "video/mp4",
+   "first_byte_s": 2.56,
+   "bytes_8s": 393216,
+   "moof": 4,
+   "mdat": 4,
+   "codec": "avc1+mp4a",
+   "lane": "low"
+  },
+  "solo_page_camera5": {
+   "video": true,
+   "readyState": 4,
+   "currentTime": 25.4,
+   "size": "848x480",
+   "badge": "直播"
+  },
+  "offline_logs": "miss: lens disconnected err=\"dial: cs2: no cloud relay servers returned\"; upstream ended err=\"hub: upstream produced no frames\""
+ },
+ "root_cause": "internal/web/dist/assets/js/views/live.js:36 MEDIA_BUDGET = 4; syncStreams() allocated slots by selection order without checking liveStats(cam.id).stalled; tiles without a stream kept the template badge 连接中 and never showed an idle state",
+ "fix": "227c173: cameraStalled() + paintIdleTile() + syncStreams() skips stalled cameras; statsTimer re-syncs every 2 s; offline tiles show 离线/相机离线，取不到画面; waiting tiles show 等待资源",
+ "checks": {
+  "check_js_syntax": "22 files checked, 0 with problems",
+  "check_encoding": "855 files scanned, 0 with problems",
+  "check_secrets_staged": "0 findings",
+  "deploy_guard_pre": "0 failures (backup kanjia-20261215-143755.db)",
+  "deploy_guard_post": "0 failures (v0.36.36 / 9d740be, restarts 0, 3 lenses recording, binary sha matches release)"
+ },
+ "release": {
+  "tag": "v0.36.36",
+  "head": "9d740be",
+  "run": "49480782728",
+  "publish_draft_id": 482780980,
+  "assets": 5,
+  "published_at": "2026-12-15T06:39:46Z"
+ }
+}
