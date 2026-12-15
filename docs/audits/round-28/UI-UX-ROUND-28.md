@@ -1,7 +1,7 @@
 # UI/UX 审计 · Round 28
 
 版本：`v0.36.35`（`7a54ef3`）　时间：2026-12-15（Asia/Shanghai）
-交付包：`deliverables/screenshots/KANJIA-UI-ROUND-28-v0.36.35.zip`（21,696,249 B，`sha256:a6e438ff…`，162 成员 / 159 行，problems []）
+交付包：`docs/audits/round-28/KANJIA-UI-ROUND-28-v0.36.35.zip`（与本报告同处一个文件夹；ZIP 被 `.gitignore` 忽略，不入库），21,696,249 B，`sha256:a6e438ff…`，162 成员 / 159 行，problems []
 
 ---
 

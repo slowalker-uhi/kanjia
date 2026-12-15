@@ -43,5 +43,7 @@ android/*.iml
 *.jks
 *.keystore
 
-# screenshot packs: production footage, kept out of the public repo (see deliverables/README.md)
-deliverables/screenshots/
+# screenshot packs: production footage, kept out of the public repo.
+# The ZIP lives in the round's audit folder next to its reports; only the ZIP is
+# ignored, the reports in the same folder stay tracked (see docs/audits/README.md)
+docs/audits/round-*/KANJIA-UI-*.zip

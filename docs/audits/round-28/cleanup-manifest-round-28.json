@@ -107,8 +107,9 @@
    "created": "2026-12-15T00:41Z by this round"
   },
   "protected": [
-   "deliverables/screenshots/*.zip (all rounds incl. KANJIA-UI-ROUND-28-v0.36.35.zip)",
-   "deliverables/README.md",
+   "docs/audits/round-28/ (all reports, evidence/, KANJIA-UI-ROUND-28-v0.36.35.zip)",
+   "docs/audits/MEDIA-PIPELINE-BASELINE.md and docs/audits/README.md",
+   "deliverables/README.md (updated to point at the round folder)",
    "runs/r28 small evidence JSON/logs/scripts (1.37 MB)",
    "local images kanjia:v0.36.32 / v0.36.30 / v0.36.28 (not created this round)",
    "other projects containers/volumes (fundana-api etc.) untouched"
@@ -216,15 +217,26 @@
   "note": "formal Release assets (5 per release, .27..v0.36.35) untouched; tags untouched"
  },
  "deliverables": {
-  "files": 20,
-  "bytes": 421897987,
-  "round28_zip": {
-   "name": "KANJIA-UI-ROUND-28-v0.36.35.zip",
-   "bytes": 21696249,
-   "sha256": "a6e438ff7ec1387e8fcaf43bddc55e16c6226aca9c8b91f6006a425a941761b0",
-   "members": 162,
-   "rows": 159,
-   "problems": []
+  "at_round_cleanup": {
+   "files": 20,
+   "bytes": 421897987,
+   "note": "19 screenshot ZIPs (R13-R28) + deliverables/README.md"
+  },
+  "followup_2026_12_15": {
+   "round28_zip_moved_to": "docs/audits/round-28/KANJIA-UI-ROUND-28-v0.36.35.zip",
+   "round28_zip_bytes": 21696249,
+   "round28_zip_sha256": "a6e438ff7ec1387e8fcaf43bddc55e16c6226aca9c8b91f6006a425a941761b0",
+   "old_round_zips_deleted": 18,
+   "old_round_zips_bytes": 400200287,
+   "deleted_dir": "deliverables/screenshots/",
+   "old_ci_reports_removed": [
+    "docs/CI-ROUND-21.md",
+    "docs/CI-ROUND-22.md",
+    "docs/CI-ROUND-23.md",
+    "docs/CI-ROUND-24.md"
+   ],
+   "gitignore_rule_added": "docs/audits/round-*/KANJIA-UI-*.zip",
+   "reason": "owner instruction 2026-12-15: integrate each round reports + screenshot ZIP in one folder; clear previous audit reports locally"
   }
  },
  "verification": {
@@ -233,5 +245,24 @@
   "runs_under_1gib": true,
   "git": "clean tree before the round-28 docs commit"
  },
- "errors": []
+ "errors": [],
+ "followup": {
+  "at": "2026-12-15T11:05:00+08:00",
+  "instruction": "reports + screenshot ZIP in one folder per round; previous audit reports cleared locally",
+  "done": [
+   "R28 ZIP moved into docs/audits/round-28/",
+   "18 old ZIPs (R13-R27) 400,200,287 B deleted with deliverables/screenshots/",
+   "docs/CI-ROUND-21..24.md removed",
+   "AGENTS.md / docs/audits/README.md / deliverables/README.md updated",
+   "R28 report paths updated"
+  ],
+  "not_touched": [
+   "production",
+   "cloud artifacts",
+   "Release assets",
+   "tags",
+   "docs/GITHUB-MIGRATION-ROUND-21.md",
+   "docs/migration-manifest-round-21.json"
+  ]
+ }
 }

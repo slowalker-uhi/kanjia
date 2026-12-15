@@ -34,7 +34,7 @@
 
 LAB（本轮 00:41Z 创建）：容器 `kj-nvr`、`kj-rtsp`、`kj-pub1` 已移除；镜像 `kanjia:r28`（57367c21a4fc，810 MB）已移除；`runs/lab`（130,571,067 B：测试库、日志、测试录像、模型/库副本）已删除。**没有**动其他项目的容器/卷（fundana 等）与本轮之前创建的本地镜像（`kanjia:v0.36.32/.30/.28`）。
 
-`deliverables/screenshots/` 保留全部 19 个历史 ZIP（含本轮 `KANJIA-UI-ROUND-28-v0.36.35.zip`，21,696,249 B，`sha256:a6e438ff…`）与 `deliverables/README.md`，共 20 文件 421,897,987 B。
+`deliverables/screenshots/` 当时保留 19 个历史 ZIP（含本轮 `KANJIA-UI-ROUND-28-v0.36.35.zip`，21,696,249 B，`sha256:a6e438ff…`）与 `deliverables/README.md`，共 20 文件 421,897,987 B。**随后按所有者 2026-12-15 的新要求（见第六节）**：本轮 ZIP 移入 `docs/audits/round-28/`，18 个旧轮次 ZIP（400,200,287 B）与 `deliverables/screenshots/` 目录从本地清除。
 
 ---
 
@@ -62,7 +62,7 @@ LAB（本轮 00:41Z 创建）：容器 `kj-nvr`、`kj-rtsp`、`kj-pub1` 已移�
 
 - 生产：容器 `kanjia`（`.35`）；镜像 `.35/.32/.30`；5 个备份库副本（含本轮新增的部署前恢复点）；业务库/录像/人物库/事件/标注/告警/配置/日志。
 - 发布：`v0.36.35` 的 5 资产、`v0.36.32`/`v0.36.30`/`v0.36.28` 等历史 Release（含长期镜像归档）；所有 tag。
-- 本机：`deliverables/screenshots/` 全部 ZIP（含 R28）；`runs/r28` 的小体积证据/日志/脚本（1.37 MB）；本轮之前的本地镜像与其他项目资源。
+- 本机：`docs/audits/round-28/` 的全部报告、`evidence/` 与截图 ZIP `KANJIA-UI-ROUND-28-v0.36.35.zip`（与报告同一文件夹）；`runs/r28` 的小体积证据/日志/脚本（1.37 MB）；本轮之前的本地镜像与其他项目资源。
 - 审计：`docs/audits/round-28/`（报告、登记册、AI 评估、清理清单、`evidence/`）。
 
 ---
@@ -74,3 +74,16 @@ LAB（本轮 00:41Z 创建）：容器 `kj-nvr`、`kj-rtsp`、`kj-pub1` 已移�
 - 生产 health 200、`/api/version` = `v0.36.35 / 7a54ef3`、`restarts=0`（部署后未再重启）。
 - 云端：`gh api .../actions/artifacts` 复核 6 个工件、451,851,832 B。
 - 本轮没有清理错误；未出现删除失败或需要回滚的清理操作。
+
+---
+
+## 六、后续：截图包与报告整合、旧轮次本地清除（2026-12-15 所有者要求）
+
+所有者要求：后续每轮的审计报告文件与截图压缩包整合在一个文件夹中输出，并本地清除之前的审计报告。本轮据此执行：
+
+- `KANJIA-UI-ROUND-28-v0.36.35.zip` 从 `deliverables/screenshots/` 移入 `docs/audits/round-28/`，与本轮全部报告、`evidence/` 同处一个文件夹；`.gitignore` 增加 `docs/audits/round-*/KANJIA-UI-*.zip`（ZIP 不入库，同目录报告照常入库），并移除 `deliverables/screenshots/` 规则。
+- 本地清除 18 个旧轮次截图 ZIP（R13–R27，共 **400,200,287 B**）与 `deliverables/screenshots/` 目录；`deliverables/` 只保留更新后的 `README.md`（指向新约定）。
+- 本地清除旧轮次的审计类文档 `docs/CI-ROUND-21.md`、`docs/CI-ROUND-22.md`、`docs/CI-ROUND-23.md`、`docs/CI-ROUND-24.md`（历史在 git）；`docs/audits/round-27/` 已在第 5 节所述提交中移除。
+- 更新 `AGENTS.md`（审计目录约定、每轮截图两段）、`docs/audits/README.md`、`deliverables/README.md` 与本轮报告中的交付路径；`build_zip28.py` 的 `OUT` 改为 `docs/audits/round-28/`。
+- 保留：`docs/audits/round-28/` 全部内容（含 ZIP）、`docs/audits/MEDIA-PIPELINE-BASELINE.md`、`docs/audits/README.md`、`docs/GITHUB-MIGRATION-ROUND-21.md` 与 `docs/migration-manifest-round-21.json`（迁移记录，不是审计报告）；生产、云端、Release 资产未变。
+- 复验：ZIP 仍在原路径的 SHA256 不变（`a6e438ff…`，21,696,249 B）；`git check-ignore` 命中 `docs/audits/round-28/KANJIA-UI-ROUND-28-v0.36.35.zip`；`deliverables/screenshots/` 不存在。

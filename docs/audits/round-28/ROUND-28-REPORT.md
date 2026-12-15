@@ -128,4 +128,4 @@
 7. 部署：`py -3 runs/r28/deploy_verify.py --tar <tar> --sha <sha> --tag v0.36.35`。
 8. 清理：`runs/r28/cloud_cleanup28.py`、`runs/r28/prod_cleanup28.sh`。
 
-交付包：`deliverables/screenshots/KANJIA-UI-ROUND-28-v0.36.35.zip`，21,696,249 B，`sha256:a6e438ff7ec1387e8fcaf43bddc55e16c6226aca9c8b91f6006a425a941761b0`，162 成员 / 159 行（53 BEFORE + 53 AFTER + 53 派生），ready 86、交互状态 20、派生 53、未就绪 0、problems []。
+交付包：`docs/audits/round-28/KANJIA-UI-ROUND-28-v0.36.35.zip`（与全部报告同一文件夹），21,696,249 B，`sha256:a6e438ff7ec1387e8fcaf43bddc55e16c6226aca9c8b91f6006a425a941761b0`，162 成员 / 159 行（53 BEFORE + 53 AFTER + 53 派生），ready 86、交互状态 20、派生 53、未就绪 0、problems []。该 ZIP 被 `.gitignore` 忽略，不入库。
