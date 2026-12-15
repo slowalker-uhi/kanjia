@@ -240,11 +240,20 @@ jobs:
             dist/kanjiad-linux-amd64 dist/kanjiad-linux-amd64.sha256 \
             "dist/kanjia-image-${TAG}.tar" "dist/kanjia-image-${TAG}.tar.sha256" \
             "dist/kanjia-image-${TAG}.manifest.json"
-          count=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq '.assets | length')
-          echo "assets on the draft: $count"
+          # A draft is not reachable through /releases/tags/{tag} (404), so the
+          # check and the publish step go through the release id. The upload
+          # above already worked: gh release upload resolves the draft by tag.
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=50" \
+            --jq ".[] | select(.tag_name == \"${TAG}\" and .draft) | .id" | head -1)
+          if [ -z "$id" ]; then
+            echo "no draft release found for ${TAG}" >&2
+            exit 1
+          fi
+          count=$(gh api "repos/${GITHUB_REPOSITORY}/releases/${id}" --jq '.assets | length')
+          echo "assets on the draft: $count (id ${id})"
           if [ "$count" != "5" ]; then
             echo "expected five assets, got $count" >&2
             exit 1
           fi
-          gh release edit "$TAG" --draft=false
-          gh release view "$TAG" --json assets --jq '.assets | length'
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" -F draft=false --jq '.html_url'
+          gh api "repos/${GITHUB_REPOSITORY}/releases/${id}" --jq '.assets | length'
