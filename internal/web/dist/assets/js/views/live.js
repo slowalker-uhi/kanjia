@@ -461,26 +461,65 @@ const track = m.body.querySelector("#ptzTrack");
     return entry;
   }
 
+  // A camera whose hub has stopped delivering frames cannot produce a live
+  // picture: opening a stream for it only holds one of the four connection
+  // slots while ffmpeg waits for a keyframe that never comes. In production
+  // the two power-off cloud cameras did exactly that and the online one never
+  // got a slot (KJ-UI-R29-002). The wall asks the hub snapshot first, skips
+  // those lenses, and says why a tile is not streaming.
+  function cameraStalled(l) {
+    const st = liveStats(l.cam.id);
+    return !!(st && st.stalled);
+  }
+
+  function showIdle(node, text, title) {
+    const idle = node && node.querySelector('[data-role="idle"]');
+    if (!idle) return;
+    idle.classList.remove("hide");
+    idle.textContent = text;
+    idle.title = title || "";
+  }
+
+  function hideIdle(node) {
+    const idle = node && node.querySelector('[data-role="idle"]');
+    if (idle) idle.classList.add("hide");
+  }
+
+  function paintIdleTile(node, l, stalled) {
+    const badge = node && node.querySelector('[data-role="state"]');
+    const offline = node && node.querySelector('[data-role="offline"]');
+    const away = node && node.querySelector('[data-role="away"]');
+    if (offline) offline.classList.add("hide");
+    if (away) away.classList.add("hide");
+    if (stalled) {
+      if (badge) { badge.className = "badge err"; badge.textContent = "离线"; }
+      showIdle(node, "相机离线，取不到画面", "相机当前不在线；恢复上线后这里会自动重新连接");
+    } else {
+      if (badge) { badge.className = "badge"; badge.textContent = "等待资源"; }
+      showIdle(node, "等待资源", `同一时间最多看 ${MEDIA_BUDGET} 路，这一路要等前面的镜头让出连接`);
+    }
+  }
+
   function syncStreams() {
     const list = tilesFor();
     let streaming = 0;
     for (const [i, l] of list.entries()) {
+      const node = grid.querySelector(`[data-lens="${cssEscape(l.id)}"]`);
       const have = entries.get(l.id);
-      const want = shouldStream(l, i) && streaming < MEDIA_BUDGET;
+      const stalled = cameraStalled(l);
+      const want = shouldStream(l, i) && !stalled && streaming < MEDIA_BUDGET;
       if (want) streaming++;
       if (want && !have) {
-        const node = grid.querySelector(`[data-lens="${cssEscape(l.id)}"]`);
+        hideIdle(node);
+        const badge = node && node.querySelector('[data-role="state"]');
+        if (badge) { badge.className = "badge"; badge.textContent = "连接中"; }
         if (node) attachStream(l, node, i);
       } else if (!want && have) {
         pool.stopOne(have.entry.key);
         entries.delete(l.id);
-        const node = grid.querySelector(`[data-lens="${cssEscape(l.id)}"]`);
-        const idle = node && node.querySelector('[data-role="idle"]');
-        if (idle) {
-          idle.classList.remove("hide");
-          idle.textContent = "等待资源";
-          idle.title = `同一时间最多看 ${MEDIA_BUDGET} 路，这一路要等前面的镜头让出连接`;
-        }
+        paintIdleTile(node, l, stalled);
+      } else if (!want) {
+        paintIdleTile(node, l, stalled);
       }
     }
   }
@@ -721,6 +760,9 @@ const track = m.body.querySelector("#ptzTrack");
       const st = liveStats(t.camID);
       t.statsBadge.textContent = diag && st && st.subs ? `订阅 ${st.subs} · 丢帧 ${st.drops}` : "";
     }
+    // The hub snapshot refreshes every 5 s; re-evaluate the budget so a camera
+    // that goes offline releases its slot and a recovered one gets one back.
+    syncStreams();
   }, 2000);
 
   root.querySelector("#lvLayout").onchange = (e) => {
