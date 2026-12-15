@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanjia Mux Lab</title>
+<style>
+  body { margin: 0; background: #111; color: #ddd; font: 13px/1.4 system-ui, sans-serif; }
+  header { padding: 8px 12px; background: #1b1b1b; display: flex; gap: 12px; align-items: center; }
+  #grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; }
+  .tile { position: relative; background: #000; aspect-ratio: 16/9; }
+  .tile .badge { position: absolute; left: 4px; top: 4px; background: rgba(0,0,0,.6); padding: 1px 5px; border-radius: 3px; }
+  pre { margin: 4px; padding: 6px; background: #181818; max-height: 40vh; overflow: auto; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Kanjia Mux Lab</strong>
+  <span id="status">idle</span>
+  <button id="start" type="button">start</button>
+  <button id="stop" type="button">stop</button>
+</header>
+<div id="grid"></div>
+<pre id="stats"></pre>
+<script type="module">
+import { MuxLive } from "/assets/js/livews.js";
+
+const q = new URLSearchParams(location.search);
+const lenses = (q.get("lenses") || "").split(",").map(s => decodeURIComponent(s.trim())).filter(Boolean);
+const lease = "MUX" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const grid = document.getElementById("grid");
+const statsEl = document.getElementById("stats");
+const statusEl = document.getElementById("status");
+const tiles = lenses.map((lens, i) => {
+  const d = document.createElement("div");
+  d.className = "tile";
+  const b = document.createElement("span");
+  b.className = "badge";
+  b.textContent = "lens " + i;
+  d.appendChild(b);
+  grid.appendChild(d);
+  return d;
+});
+
+let mux = null;
+let timer = 0;
+function paint() {
+  if (!mux) return;
+  const s = mux.stats();
+  statusEl.textContent = `ws=${s.wsState} ready=${s.ready} lenses=${s.lenses} slow=${s.slow} elapsed=${s.elapsedMs}ms`;
+  statsEl.textContent = JSON.stringify(s, null, 1);
+}
+function start() {
+  if (mux) mux.stop();
+  for (const tile of tiles) {
+    for (const v of tile.querySelectorAll("video")) v.remove();
+  }
+  mux = new MuxLive({ lenses, codec: "h264", height: 720, lease });
+  window.__mux = mux;
+  mux.attach(tiles);
+  mux.start();
+  clearInterval(timer);
+  timer = setInterval(paint, 1000);
+  paint();
+}
+function stop() { if (mux) mux.stop(); clearInterval(timer); paint(); }
+
+// --- probes (same page, same origin, while the wall is running) ---
+window.__apiProbe = async function (n = 40, timeoutMs = 3000) {
+  const out = { n, timeouts: 0, errors: 0, ms: [] };
+  for (let i = 0; i < n; i++) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), timeoutMs);
+    const t0 = performance.now();
+    try {
+      const r = await fetch("/api/version", { cache: "no-store", signal: ctl.signal });
+      if (!r.ok) out.errors++;
+      await r.text();
+      out.ms.push(+(performance.now() - t0).toFixed(1));
+    } catch (e) {
+      if (e && e.name === "AbortError") out.timeouts++; else out.errors++;
+    } finally { clearTimeout(t); }
+  }
+  const a = out.ms.slice().sort((x, y) => x - y);
+  const pick = (p) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * p))] : null;
+  out.p50 = pick(0.5); out.p95 = pick(0.95); out.max = a.length ? a[a.length - 1] : null;
+  out.median = out.p50;
+  delete out.ms;
+  return out;
+};
+
+window.__sseProbe = function (ms = 15000) {
+  return new Promise((resolve) => {
+    const token = localStorage.getItem("kanjia_token") || "";
+    const es = new EventSource("/api/events/stream?t=" + encodeURIComponent(token));
+    let messages = 0, opened = false, error = "";
+    es.onopen = () => { opened = true; };
+    es.onmessage = () => { messages++; };
+    es.onerror = (e) => { error = "sse-error"; };
+    setTimeout(() => {
+      es.close();
+      resolve({ opened, messages, ms, error });
+    }, ms);
+  });
+};
+
+window.__muxStart = start;
+window.__muxStop = stop;
+document.getElementById("start").onclick = start;
+document.getElementById("stop").onclick = stop;
+start();
+</script>
+</body>
+</html>

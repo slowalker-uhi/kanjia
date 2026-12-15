@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -84,6 +86,17 @@ func (s *statusRecorder) Flush() {
 	if f, ok := s.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}
+}
+
+// Hijack forwards to the wrapped writer so a WebSocket upgrade works through
+// the access-log recorder. Without it gorilla/websocket answers 500
+// ("response does not implement http.Hijacker") and no WS route can connect.
+func (s *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	h, ok := s.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, errors.New("httpapi: underlying writer does not support hijacking")
+	}
+	return h.Hijack()
 }
 
 // statusLevel decides how loud one request should be.

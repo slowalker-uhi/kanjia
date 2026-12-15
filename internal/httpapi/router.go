@@ -208,6 +208,12 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/alerts/{id}/ack", s.requireAuth(s.handleAckAlert))
 	mux.HandleFunc("POST /api/notify/test", s.requireAuth(s.handleNotifyTest))
 	mux.HandleFunc("GET /api/live/{lens}", s.requireAuth(s.handleLiveMP4))
+	// Multiplexed live transport (Round 29): one WebSocket carries every lens of
+	// a wall, so six lenses no longer eat the browser's six-connection budget for
+	// the origin. The handler authenticates the first message itself (a browser
+	// WebSocket cannot set an Authorization header and a token must not go in a
+	// URL). Experimental: the HTTP path stays the default.
+	mux.HandleFunc("GET /api/live/ws", s.handleLiveWS)
 	// The viewing lease: renewed while the tab is on #/live, released when it
 	// leaves (KJ-UI-R23-001). Both verbs answer JSON; the media endpoint takes
 	// the same id as ?lease=.
