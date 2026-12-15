@@ -1270,6 +1270,28 @@ type FaceStatus struct {
 	ModelAction string `json:"model_action,omitempty"`
 	// DetectorFP identifies the detector file the same way.
 	DetectorFP string `json:"detector_fp,omitempty"`
+	// Eligibility spells out what the counters above mean, because
+	// "quarantined" was read as "excluded" while the legacy state kept those
+	// vectors in matching (round 26/27). The old fields stay for compatibility:
+	//   FacesQuarantined counts rows whose recorded fingerprint is not the
+	//     loaded one (empty included) — a record-keeping count, not a verdict.
+	//   FacesUsable counts rows the matcher actually considers right now.
+	// This object names each bucket explicitly:
+	//   Legacy        empty fingerprint, model identity not confirmed
+	//   Incompatible  a fingerprint that differs from the loaded model
+	//   Excluded      not considered by the matcher right now
+	//   Usable        considered by the matcher right now
+	Eligibility FaceEligibility `json:"faces_eligibility"`
+}
+
+// FaceEligibility is the explicit version of the face counters.
+type FaceEligibility struct {
+	Total        int  `json:"total"`
+	Usable       int  `json:"usable"`
+	Legacy       int  `json:"legacy"`
+	Incompatible int  `json:"incompatible"`
+	Excluded     int  `json:"excluded"`
+	LegacyUsable bool `json:"legacy_usable"`
 }
 
 // faceUsable answers "how many vectors can the matcher actually use right now".
@@ -1290,6 +1312,26 @@ func faceUsable(state string, total, verified, legacy int) int {
 		return total
 	}
 	return verified
+}
+
+// faceEligibility names the buckets the counters used to blur. In the legacy
+// state the empty-fingerprint rows still match, so "quarantined" never meant
+// "excluded"; here excluded is exactly total - usable and legacy_usable says
+// whether the legacy rows are in the usable count.
+func faceEligibility(state string, total, usable, legacy, stale int) FaceEligibility {
+	excluded := total - usable
+	if excluded < 0 {
+		excluded = 0
+	}
+	incompatible := stale
+	if incompatible > excluded {
+		incompatible = excluded
+	}
+	return FaceEligibility{
+		Total: total, Usable: usable, Legacy: legacy,
+		Incompatible: incompatible, Excluded: excluded,
+		LegacyUsable: state == store.FaceModelLegacy,
+	}
 }
 
 // FaceStatus gathers the state shown in the settings page.
@@ -1360,6 +1402,7 @@ func (r *Runtime) FaceStatus(ctx context.Context) FaceStatus {
 			st.FacesLegacy = n
 		}
 		st.FacesUsable = faceUsable(st.ModelFPState, faceTotal, faceVerified, st.FacesLegacy)
+		st.Eligibility = faceEligibility(st.ModelFPState, faceTotal, st.FacesUsable, st.FacesLegacy, st.FacesStale)
 		if st.ModelFPState == store.FaceModelLegacy {
 			st.ModelAction = "confirm_identity"
 		}
