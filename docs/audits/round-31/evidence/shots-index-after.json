@@ -1,0 +1,194 @@
+[
+ {
+  "name": "live-desktop",
+  "route": "#/live",
+  "viewport": "1440x900",
+  "overflow": 0,
+  "tiles": [
+   {
+    "lens": "4f83",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 11,
+    "w": 864
+   },
+   {
+    "lens": "14e5",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 9.9,
+    "w": 640
+   },
+   {
+    "lens": "14e5",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 9.4,
+    "w": 640
+   },
+   {
+    "lens": "5737",
+    "badge": "等待资源",
+    "idle": "等待资源",
+    "rs": null,
+    "ct": null,
+    "w": null
+   },
+   {
+    "lens": "27cb",
+    "badge": "等待资源",
+    "idle": "等待资源",
+    "rs": null,
+    "ct": null,
+    "w": null
+   },
+   {
+    "lens": "452e",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 9.8,
+    "w": 848
+   }
+  ],
+  "version": "v0.36.39",
+  "path": "runs/r31/shots-after\\live-desktop.png"
+ },
+ {
+  "name": "live-mobile",
+  "route": "#/live",
+  "viewport": "390x844",
+  "overflow": 0,
+  "tiles": [
+   {
+    "lens": "4f83",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 9.5,
+    "w": 864
+   },
+   {
+    "lens": "14e5",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 9.9,
+    "w": 640
+   },
+   {
+    "lens": "14e5",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 10.8,
+    "w": 640
+   },
+   {
+    "lens": "5737",
+    "badge": "媒体不可用",
+    "idle": "这一路没有画面",
+    "rs": null,
+    "ct": null,
+    "w": null
+   },
+   {
+    "lens": "27cb",
+    "badge": "媒体不可用",
+    "idle": "这一路没有画面",
+    "rs": null,
+    "ct": null,
+    "w": null
+   },
+   {
+    "lens": "452e",
+    "badge": "缓冲中",
+    "idle": "",
+    "rs": 2,
+    "ct": 7.8,
+    "w": 848
+   }
+  ],
+  "version": "v0.36.39",
+  "path": "runs/r31/shots-after\\live-mobile.png"
+ },
+ {
+  "name": "live-320",
+  "route": "#/live",
+  "viewport": "320x640",
+  "overflow": 0,
+  "tiles": [
+   {
+    "lens": "4f83",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 10.9,
+    "w": 864
+   },
+   {
+    "lens": "14e5",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 9.3,
+    "w": 640
+   },
+   {
+    "lens": "14e5",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 10.8,
+    "w": 640
+   },
+   {
+    "lens": "5737",
+    "badge": "等待资源",
+    "idle": "等待资源",
+    "rs": null,
+    "ct": null,
+    "w": null
+   },
+   {
+    "lens": "27cb",
+    "badge": "等待资源",
+    "idle": "等待资源",
+    "rs": null,
+    "ct": null,
+    "w": null
+   },
+   {
+    "lens": "452e",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 9.7,
+    "w": 848
+   }
+  ],
+  "version": "v0.36.39",
+  "path": "runs/r31/shots-after\\live-320.png"
+ },
+ {
+  "name": "overview-desktop",
+  "route": "#/overview",
+  "viewport": "1440x900",
+  "overflow": 0,
+  "tiles": [],
+  "version": "v0.36.39",
+  "path": "runs/r31/shots-after\\overview-desktop.png"
+ },
+ {
+  "name": "cameras-desktop",
+  "route": "#/cameras",
+  "viewport": "1440x900",
+  "overflow": 0,
+  "tiles": [],
+  "version": "v0.36.39",
+  "path": "runs/r31/shots-after\\cameras-desktop.png"
+ }
+]

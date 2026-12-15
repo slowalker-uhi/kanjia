@@ -1,0 +1,545 @@
+{
+ "round": 31,
+ "at": "2026-12-15T16:20:00+08:00",
+ "user_task": "实时墙/概览/相机 每镜头可信媒体状态 + 自动恢复 + 预算优先给已出帧镜头",
+ "old_behavior": {
+  "version": "v0.36.37 (2fa4f98)",
+  "live": "cameraStalled 相机级; 4 live + 2 offline (badge 离线); overview 连接列 running→在线; cameras badge running/subs"
+ },
+ "new_behavior": {
+  "version": "v0.36.39 (f4c0982)",
+  "live": "per-lens mediaState; LIVE first budget; 4 live + 2 媒体不可用; 恢复中 badge; overview 媒体在线 3/5; cameras 2 媒体不可用"
+ },
+ "shots_before": [
+  {
+   "name": "live-desktop",
+   "route": "#/live",
+   "viewport": "1440x900",
+   "overflow": 0,
+   "version": "v0.36.37",
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 11,
+     "w": 864
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.5,
+     "w": 640
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 10.1,
+     "w": 640
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.9,
+     "w": 848
+    }
+   ]
+  },
+  {
+   "name": "live-mobile",
+   "route": "#/live",
+   "viewport": "390x844",
+   "overflow": 0,
+   "version": "v0.36.37",
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 10.9,
+     "w": 864
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "缓冲中",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.3,
+     "w": 640
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "缓冲中",
+     "idle": "",
+     "rs": 2,
+     "ct": 9.6,
+     "w": 640
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.8,
+     "w": 848
+    }
+   ]
+  },
+  {
+   "name": "live-320",
+   "route": "#/live",
+   "viewport": "320x640",
+   "overflow": 0,
+   "version": "v0.36.37",
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 10.9,
+     "w": 864
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.3,
+     "w": 640
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 10.5,
+     "w": 640
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "离线",
+     "idle": "相机离线，取不到画面",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.8,
+     "w": 848
+    }
+   ]
+  },
+  {
+   "name": "overview-desktop",
+   "route": "#/overview",
+   "viewport": "1440x900",
+   "overflow": 0,
+   "version": "v0.36.37",
+   "tiles": []
+  },
+  {
+   "name": "cameras-desktop",
+   "route": "#/cameras",
+   "viewport": "1440x900",
+   "overflow": 0,
+   "version": "v0.36.37",
+   "tiles": []
+  }
+ ],
+ "shots_after": [
+  {
+   "name": "live-desktop",
+   "route": "#/live",
+   "viewport": "1440x900",
+   "overflow": 0,
+   "version": "v0.36.39",
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 11,
+     "w": 864
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.9,
+     "w": 640
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.4,
+     "w": 640
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "等待资源",
+     "idle": "等待资源",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "等待资源",
+     "idle": "等待资源",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.8,
+     "w": 848
+    }
+   ]
+  },
+  {
+   "name": "live-mobile",
+   "route": "#/live",
+   "viewport": "390x844",
+   "overflow": 0,
+   "version": "v0.36.39",
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.5,
+     "w": 864
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.9,
+     "w": 640
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 10.8,
+     "w": 640
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "媒体不可用",
+     "idle": "这一路没有画面",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "媒体不可用",
+     "idle": "这一路没有画面",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "缓冲中",
+     "idle": "",
+     "rs": 2,
+     "ct": 7.8,
+     "w": 848
+    }
+   ]
+  },
+  {
+   "name": "live-320",
+   "route": "#/live",
+   "viewport": "320x640",
+   "overflow": 0,
+   "version": "v0.36.39",
+   "tiles": [
+    {
+     "lens": "camera-1/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 10.9,
+     "w": 864
+    },
+    {
+     "lens": "camera-2/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.3,
+     "w": 640
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 10.8,
+     "w": 640
+    },
+    {
+     "lens": "camera-3/lens-1",
+     "badge": "等待资源",
+     "idle": "等待资源",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-4/lens-1",
+     "badge": "等待资源",
+     "idle": "等待资源",
+     "rs": null,
+     "ct": null,
+     "w": null
+    },
+    {
+     "lens": "camera-5/lens-1",
+     "badge": "直播",
+     "idle": "",
+     "rs": 4,
+     "ct": 9.7,
+     "w": 848
+    }
+   ]
+  },
+  {
+   "name": "overview-desktop",
+   "route": "#/overview",
+   "viewport": "1440x900",
+   "overflow": 0,
+   "version": "v0.36.39",
+   "tiles": []
+  },
+  {
+   "name": "cameras-desktop",
+   "route": "#/cameras",
+   "viewport": "1440x900",
+   "overflow": 0,
+   "version": "v0.36.39",
+   "tiles": []
+  }
+ ],
+ "after_verify": {
+  "overview": {
+   "rows": [
+    [
+     "camera-1 镜头1camera-1 · 通道 1",
+     "在线",
+     "正在录像"
+    ],
+    [
+     "camera-2 镜头1camera-2 · 通道 1",
+     "在线",
+     "正在录像"
+    ],
+    [
+     "camera-2 镜头2camera-2 · 通道 2",
+     "在线",
+     "正在录像"
+    ],
+    [
+     "camera-3camera-3 · 通道 1",
+     "离线",
+     "未开录像"
+    ],
+    [
+     "camera-4camera-4 · 通道 1",
+     "离线",
+     "未开录像"
+    ],
+    [
+     "camera-5camera-5 · 通道 1",
+     "在线",
+     "未开录像"
+    ],
+    [
+     "camera-2 镜头1",
+     "36.5 GB",
+     "3089"
+    ],
+    [
+     "camera-2 镜头2",
+     "35.6 GB",
+     "3083"
+    ],
+    [
+     "camera-4",
+     "0 B",
+     "0"
+    ],
+    [
+     "camera-5",
+     "0 B",
+     "0"
+    ],
+    [
+     "camera-1 镜头1",
+     "37.2 GB",
+     "3146"
+    ],
+    [
+     "camera-3",
+     "0 B",
+     "0"
+    ]
+   ]
+  },
+  "cameras": [
+   {
+    "name": "camera-1",
+    "badge": "在线"
+   },
+   {
+    "name": "camera-2",
+    "badge": "在线"
+   },
+   {
+    "name": "camera-3",
+    "badge": "媒体不可用"
+   },
+   {
+    "name": "camera-4",
+    "badge": "媒体不可用"
+   },
+   {
+    "name": "camera-5",
+    "badge": "在线"
+   }
+  ],
+  "live": [
+   {
+    "lens": "camera-1/lens-1",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 16.9,
+    "w": 864
+   },
+   {
+    "lens": "camera-2/lens-1",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 17.4,
+    "w": 640
+   },
+   {
+    "lens": "camera-2/lens-2",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 18.3,
+    "w": 640
+   },
+   {
+    "lens": "camera-3/lens-1",
+    "badge": "媒体不可用",
+    "idle": "这一路没有画面",
+    "rs": null,
+    "ct": null,
+    "w": null
+   },
+   {
+    "lens": "camera-4/lens-1",
+    "badge": "媒体不可用",
+    "idle": "这一路没有画面",
+    "rs": null,
+    "ct": null,
+    "w": null
+   },
+   {
+    "lens": "camera-5/lens-1",
+    "badge": "直播",
+    "idle": "",
+    "rs": 4,
+    "ct": 15.1,
+    "w": 848
+   }
+  ]
+ },
+ "prod_api_same_window": {
+  "note": "lens_last_frame_ms present for 4 delivering lenses; 2 power-off cameras stalled=true frames=0",
+  "lenses_with_frames": 4,
+  "stalled_cameras": 2
+ },
+ "not_verified": [
+  "isolated offline→recovery auto-play timing",
+  "dual-lens one-bad-one-good",
+  "cold source/stale bounded probing",
+  "WS integration into #/live",
+  "tablet 1024 screenshots",
+  "settings/events/playback screenshots",
+  "coverage .39",
+  "restore .38+161302",
+  "Integration on final candidate"
+ ]
+}

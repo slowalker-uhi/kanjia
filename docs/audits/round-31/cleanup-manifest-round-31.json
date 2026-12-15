@@ -1,0 +1,50 @@
+{
+ "round": 31,
+ "at": "2026-12-15T16:20:00+08:00",
+ "version": "v0.36.39",
+ "local": {
+  "runs_before": 744698647,
+  "runs_during": 1179672223,
+  "deleted": {
+   "runs/r31/release": 216761535,
+   "runs/r31/release39": 216761535
+  },
+  "runs_after": 746149153,
+  "deleted_audit_dirs": [
+   "docs/audits/round-29",
+   "docs/audits/round-30"
+  ]
+ },
+ "production": {
+  "images": [
+   "kanjia:v0.36.39 ab1965cebaa7",
+   "kanjia:v0.36.38 32473449a9d1",
+   "kanjia:v0.36.37 b9e149b01c63",
+   "kanjia:v0.36.36 aebf24a72c58",
+   "kanjia:v0.36.35 01991fbad184",
+   "kanjia:v0.36.32 9ec314cb358f",
+   "kanjia:v0.36.30 1468ddb4f77d"
+  ],
+  "db_backups": 9,
+  "latest_backup": "kanjia-20261215-161302.db",
+  "backups_added": [
+   "kanjia-20261215-160300.db",
+   "kanjia-20261215-161302.db"
+  ],
+  "disk": "932G total / 144G used / 785G avail (15:09)"
+ },
+ "cloud": {
+  "new_releases": [
+   "v0.36.38",
+   "v0.36.39"
+  ],
+  "artifacts_enumerated": false
+ },
+ "protected": [
+  "prod images .39/.38/.37/.36/.35/.32/.30",
+  "9 DB backups",
+  "Releases v0.36.36-v0.36.39",
+  "docs/audits/round-31 (reports, evidence, ZIP)",
+  "runs/r31 checkpoint and shots"
+ ]
+}

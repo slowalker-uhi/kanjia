@@ -1,4 +1,0 @@
-arm,image,supplement_sec,window_s,person_events,offers,frames,skipped_still,infer_start,infer_ok,infer_fail,floor_runs,floor_busy,floor_new,floor_confirmed,floor_events,events,balanced
-old_supplement_10,kanjia:v0.36.32,10,90,5,181,181,137,44,44,0,8,0,1,5,5,28,True
-new_supplement_10,kanjia:r29,10,90,4,181,181,149,32,32,0,8,0,1,6,6,22,True
-new_supplement_0,kanjia:r29,0,90,3,181,181,145,36,36,0,0,0,0,0,0,25,True
