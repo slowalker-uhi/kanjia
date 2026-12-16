@@ -47,3 +47,5 @@ android/*.iml
 # The ZIP lives in the round's audit folder next to its reports; only the ZIP is
 # ignored, the reports in the same folder stay tracked (see docs/audits/README.md)
 docs/audits/round-*/KANJIA-UI-*.zip
+# source review pack: binary snapshot of the same round, kept local with the screenshot ZIP.
+docs/audits/round-*/CODE-REVIEW-PACK-*.zip

@@ -1,0 +1,605 @@
+{
+ "round": 32,
+ "generated_utc": "2026-12-16T03:18:16Z",
+ "local": {
+  "runs_before_bytes": 1004700545,
+  "runs_after_bytes_at_cleanup": 4796700,
+  "runs_current_bytes": 4867076,
+  "runs_current_note": "清理后又补写了少量脚本/证据，当前值略高于清理当时；CI 门限为 ≤1GiB。",
+  "runs_removed_entries": 691,
+  "runs_removed_bytes": 1006056433,
+  "note": "runs/ 只保留 runs/r32 的脚本、流程证据与 LAB 日志；历史运行目录与发布归档在逐项登记后删除。",
+  "audit_folders_removed": [
+   "docs/audits/round-31/"
+  ],
+  "round31_files_removed": [
+   "docs/audits/round-31/ROUND-31-REPORT.md",
+   "docs/audits/round-31/AUDIT-ROUND-31.md",
+   "docs/audits/round-31/UI-UX-ROUND-31.md",
+   "docs/audits/round-31/CI-ROUND-31.md",
+   "docs/audits/round-31/CLEANUP-ROUND-31.md",
+   "docs/audits/round-31/AI-DETECTION-ROUND-31.md",
+   "docs/audits/round-31/cleanup-manifest-round-31.json",
+   "docs/audits/round-31/evidence/ai-regression-round-31.json",
+   "docs/audits/round-31/evidence/coverage-round-31.json",
+   "docs/audits/round-31/evidence/decode-bframes-round-31.json",
+   "docs/audits/round-31/evidence/integration-round-31.json",
+   "docs/audits/round-31/evidence/restore-evidence-38.json",
+   "docs/audits/round-31/evidence/shots-index-after.json",
+   "docs/audits/round-31/evidence/shots-index-before.json",
+   "docs/audits/round-31/evidence/shots-index-extra.json",
+   "docs/audits/round-31/live-product-round-31.json",
+   "docs/audits/round-31/KANJIA-UI-ROUND-31-v0.36.39.zip"
+  ],
+  "round31_zip_note": "旧 R31 ZIP（22px 模糊，KANJIA-UI-ROUND-31-v0.36.39.zip）随 round-31 文件夹整体删除；纠正包为本目录 KANJIA-UI-ROUND-31-v0.36.39-REDACTED.zip。",
+  "audit_folders_kept": [
+   "docs/audits/round-32/"
+  ]
+ },
+ "production": {
+  "host_alias": "HOST",
+  "images_removed": [
+   {
+    "tag": "kanjia:v0.36.38",
+    "id": "32473449a9d1",
+    "size": "572MB",
+    "reason": "旧回滚版本（新回滚为 .39）"
+   },
+   {
+    "tag": "kanjia:v0.36.37",
+    "id": "b9e149b01c63",
+    "size": "572MB",
+    "reason": "旧版本"
+   },
+   {
+    "tag": "kanjia:v0.36.36",
+    "id": "aebf24a72c58",
+    "size": "572MB",
+    "reason": "旧版本"
+   },
+   {
+    "tag": "kanjia:v0.36.35",
+    "id": "01991fbad184",
+    "size": "572MB",
+    "reason": "旧版本"
+   },
+   {
+    "tag": "kanjia:v0.36.32",
+    "id": "9ec314cb358f",
+    "size": "572MB",
+    "reason": "旧版本"
+   },
+   {
+    "tag": "kanjia:v0.36.30",
+    "id": "1468ddb4f77d",
+    "size": "572MB",
+    "reason": "旧版本"
+   }
+  ],
+  "dangling_removed": 218,
+  "dangling_note": "218 个全部为 kanjia 悬空镜像（1 个 entrypoint kanjiad + 217 个 /opt/kanjia/entrypoint.sh），清理前已逐项核对。",
+  "tmp_removed": "/tmp/kanjia-image-v0.36.40.tar (216,764,928 B)",
+  "images_kept": [
+   {
+    "tag": "kanjia:v0.36.40",
+    "id": "sha256:089bc31185f2906ccadf43d3d9b7535f768e9a181a56c77062b40dc72b2ab0c7",
+    "size": "572MB",
+    "role": "current"
+   },
+   {
+    "tag": "kanjia:v0.36.39",
+    "id": "sha256:ab1965cebaa7bf866079a7be306259661954e6e09476add98c72ebb6e2aa02c7",
+    "size": "572MB",
+    "role": "rollback"
+   }
+  ],
+  "dangling_after": 0,
+  "backups": {
+   "dir": "/vol5/1000/kanjia/backups",
+   "db_count_after": 10,
+   "new_pre_backup": "kanjia-20261216-104104.db"
+  },
+  "disk_after": {
+   "total": "932G",
+   "used": "127G",
+   "avail": "802G",
+   "use_pct": "14%",
+   "mount": "/vol5/1000"
+  },
+  "docker_system_df_after": "12 images / 14.07 GB (4.208 GB reclaimable); build cache 10.19 GB 未删除",
+  "not_touched": [
+   "真实录像",
+   "数据库",
+   "人物库",
+   "事件",
+   "告警",
+   "用户配置",
+   "卷",
+   "所有备份（9 → 10 份）",
+   "Docker build cache",
+   "非 kanjia 镜像与其他项目资源"
+  ]
+ },
+ "github_artifacts": {
+  "repo": "slowalker-uhi/kanjia",
+  "total_before": 60,
+  "total_bytes_before": 5971920120,
+  "deleted_count": 52,
+  "deleted_bytes": 5085216300,
+  "kept_count": 8,
+  "kept_bytes": 886703820,
+  "protected_runs": [
+   49494253041,
+   49494268065,
+   49703413226,
+   49703419337
+  ],
+  "kept": [
+   {
+    "id": 16956492491,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8636903,
+    "run": 49703413226,
+    "created_at": "2026-12-16T02:42:50Z",
+    "expires_at": "2026-12-23T02:42:49Z"
+   },
+   {
+    "id": 16956161951,
+    "name": "release-image",
+    "bytes": 214478466,
+    "run": 49703419337,
+    "created_at": "2026-12-16T02:41:41Z",
+    "expires_at": "2027-03-16T02:39:31Z"
+   },
+   {
+    "id": 16955483753,
+    "name": "kanjia-image",
+    "bytes": 211604533,
+    "run": 49703413226,
+    "created_at": "2026-12-16T02:40:54Z",
+    "expires_at": "2026-12-23T02:40:48Z"
+   },
+   {
+    "id": 16954864601,
+    "name": "release-binary",
+    "bytes": 8634644,
+    "run": 49703419337,
+    "created_at": "2026-12-16T02:40:18Z",
+    "expires_at": "2027-03-16T02:39:31Z"
+   },
+   {
+    "id": 16857845383,
+    "name": "kanjia-image",
+    "bytes": 211605098,
+    "run": 49494253041,
+    "created_at": "2026-12-15T08:08:41Z",
+    "expires_at": "2026-12-22T08:08:35Z"
+   },
+   {
+    "id": 16857676127,
+    "name": "release-binary",
+    "bytes": 8630257,
+    "run": 49494268065,
+    "created_at": "2026-12-15T08:08:15Z",
+    "expires_at": "2027-03-15T08:07:24Z"
+   },
+   {
+    "id": 16857211927,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8632391,
+    "run": 49494253041,
+    "created_at": "2026-12-15T08:11:23Z",
+    "expires_at": "2026-12-22T08:11:21Z"
+   },
+   {
+    "id": 16857136665,
+    "name": "release-image",
+    "bytes": 214481528,
+    "run": 49494268065,
+    "created_at": "2026-12-15T08:09:32Z",
+    "expires_at": "2027-03-15T08:07:24Z"
+   }
+  ],
+  "deleted": [
+   {
+    "id": 16952213596,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8632674,
+    "run": 49694347700,
+    "expires_at": "2026-12-23T01:40:23Z"
+   },
+   {
+    "id": 16951850531,
+    "name": "kanjia-image",
+    "bytes": 211595954,
+    "run": 49692262618,
+    "expires_at": "2026-12-23T01:24:40Z"
+   },
+   {
+    "id": 16951388086,
+    "name": "kanjia-image",
+    "bytes": 211605531,
+    "run": 49694347700,
+    "expires_at": "2026-12-23T01:38:52Z"
+   },
+   {
+    "id": 16951255749,
+    "name": "kanjia-image",
+    "bytes": 211596233,
+    "run": 49691410485,
+    "expires_at": "2026-12-23T01:19:13Z"
+   },
+   {
+    "id": 16950777312,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8632668,
+    "run": 49692262618,
+    "expires_at": "2026-12-23T01:26:34Z"
+   },
+   {
+    "id": 16949259530,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8632676,
+    "run": 49691410485,
+    "expires_at": "2026-12-23T01:20:57Z"
+   },
+   {
+    "id": 16947822003,
+    "name": "integration-wall",
+    "bytes": 3926,
+    "run": 49683831984,
+    "expires_at": "2026-12-23T00:33:42Z"
+   },
+   {
+    "id": 16861730528,
+    "name": "kanjia-image",
+    "bytes": 211602505,
+    "run": 49502616923,
+    "expires_at": "2026-12-22T08:59:17Z"
+   },
+   {
+    "id": 16861121578,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8632391,
+    "run": 49502616923,
+    "expires_at": "2026-12-22T09:01:19Z"
+   },
+   {
+    "id": 16858815243,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8632393,
+    "run": 49496616736,
+    "expires_at": "2026-12-22T08:26:02Z"
+   },
+   {
+    "id": 16857494491,
+    "name": "kanjia-image",
+    "bytes": 211605748,
+    "run": 49496616736,
+    "expires_at": "2026-12-22T08:23:26Z"
+   },
+   {
+    "id": 16857335200,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8632340,
+    "run": 49492726032,
+    "expires_at": "2026-12-22T08:01:46Z"
+   },
+   {
+    "id": 16856995042,
+    "name": "release-binary",
+    "bytes": 8630162,
+    "run": 49492791396,
+    "expires_at": "2027-03-15T07:58:07Z"
+   },
+   {
+    "id": 16856985218,
+    "name": "kanjia-image",
+    "bytes": 211593753,
+    "run": 49492726032,
+    "expires_at": "2026-12-22T07:58:58Z"
+   },
+   {
+    "id": 16856845724,
+    "name": "release-image",
+    "bytes": 214475330,
+    "run": 49492791396,
+    "expires_at": "2027-03-15T07:58:07Z"
+   },
+   {
+    "id": 16856122691,
+    "name": "kanjia-image",
+    "bytes": 211596436,
+    "run": 49492784988,
+    "expires_at": "2026-12-22T07:59:41Z"
+   },
+   {
+    "id": 16855449470,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8632334,
+    "run": 49492784988,
+    "expires_at": "2026-12-22T08:02:06Z"
+   },
+   {
+    "id": 16854432464,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8630798,
+    "run": 49487576088,
+    "expires_at": "2026-12-22T07:27:37Z"
+   },
+   {
+    "id": 16854155157,
+    "name": "kanjia-image",
+    "bytes": 211594674,
+    "run": 49485813567,
+    "expires_at": "2026-12-22T07:13:21Z"
+   },
+   {
+    "id": 16854053460,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8630588,
+    "run": 49487280974,
+    "expires_at": "2026-12-22T07:25:42Z"
+   },
+   {
+    "id": 16854016132,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8630582,
+    "run": 49485813567,
+    "expires_at": "2026-12-22T07:15:30Z"
+   },
+   {
+    "id": 16853359644,
+    "name": "kanjia-image",
+    "bytes": 211601044,
+    "run": 49487576088,
+    "expires_at": "2026-12-22T07:24:55Z"
+   },
+   {
+    "id": 16853124572,
+    "name": "kanjia-image",
+    "bytes": 211602817,
+    "run": 49487280974,
+    "expires_at": "2026-12-22T07:23:22Z"
+   },
+   {
+    "id": 16852773005,
+    "name": "release-image",
+    "bytes": 214482489,
+    "run": 49485821211,
+    "expires_at": "2027-03-15T07:11:54Z"
+   },
+   {
+    "id": 16852702739,
+    "name": "kanjia-image",
+    "bytes": 211605589,
+    "run": 49485652022,
+    "expires_at": "2026-12-22T07:12:20Z"
+   },
+   {
+    "id": 16852694429,
+    "name": "release-binary",
+    "bytes": 8628376,
+    "run": 49485821211,
+    "expires_at": "2027-03-15T07:11:54Z"
+   },
+   {
+    "id": 16852293577,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8630584,
+    "run": 49485652022,
+    "expires_at": "2026-12-22T07:14:36Z"
+   },
+   {
+    "id": 16851538411,
+    "name": "kanjia-image",
+    "bytes": 211601396,
+    "run": 49481939664,
+    "expires_at": "2026-12-22T06:47:00Z"
+   },
+   {
+    "id": 16851427257,
+    "name": "release-binary",
+    "bytes": 8627910,
+    "run": 49480782728,
+    "expires_at": "2027-03-15T06:37:08Z"
+   },
+   {
+    "id": 16851417944,
+    "name": "release-image",
+    "bytes": 214477616,
+    "run": 49480782728,
+    "expires_at": "2027-03-15T06:37:08Z"
+   },
+   {
+    "id": 16851367350,
+    "name": "kanjia-image",
+    "bytes": 211591992,
+    "run": 49480777365,
+    "expires_at": "2026-12-22T06:38:36Z"
+   },
+   {
+    "id": 16851182689,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8630099,
+    "run": 49480777365,
+    "expires_at": "2026-12-22T06:40:19Z"
+   },
+   {
+    "id": 16851148276,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8630096,
+    "run": 49481939664,
+    "expires_at": "2026-12-22T06:48:31Z"
+   },
+   {
+    "id": 16849918044,
+    "name": "kanjia-image",
+    "bytes": 211590086,
+    "run": 49477310407,
+    "expires_at": "2026-12-22T06:14:09Z"
+   },
+   {
+    "id": 16849462977,
+    "name": "integration-wall",
+    "bytes": 3880,
+    "run": 49477343857,
+    "expires_at": "2026-12-22T06:16:56Z"
+   },
+   {
+    "id": 16849343820,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8629871,
+    "run": 49477310407,
+    "expires_at": "2026-12-22T06:15:44Z"
+   },
+   {
+    "id": 16849174497,
+    "name": "kanjia-image",
+    "bytes": 211581531,
+    "run": 49478026411,
+    "expires_at": "2026-12-22T06:19:06Z"
+   },
+   {
+    "id": 16848664686,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8629870,
+    "run": 49478026411,
+    "expires_at": "2026-12-22T06:20:18Z"
+   },
+   {
+    "id": 16847732372,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8629873,
+    "run": 49472202310,
+    "expires_at": "2026-12-22T05:38:15Z"
+   },
+   {
+    "id": 16847483391,
+    "name": "integration-wall",
+    "bytes": 3898,
+    "run": 49472225774,
+    "expires_at": "2026-12-22T05:39:41Z"
+   },
+   {
+    "id": 16845914607,
+    "name": "kanjia-image",
+    "bytes": 211598574,
+    "run": 49472202310,
+    "expires_at": "2026-12-22T05:37:10Z"
+   },
+   {
+    "id": 16842214547,
+    "name": "integration-wall",
+    "bytes": 3879,
+    "run": 49459766913,
+    "expires_at": "2026-12-22T04:06:24Z"
+   },
+   {
+    "id": 16838192545,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8608668,
+    "run": 49451388677,
+    "expires_at": "2026-12-22T03:03:05Z"
+   },
+   {
+    "id": 16838157263,
+    "name": "kanjia-image",
+    "bytes": 211574735,
+    "run": 49451388677,
+    "expires_at": "2026-12-22T03:01:35Z"
+   },
+   {
+    "id": 16837265577,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8608667,
+    "run": 49447095976,
+    "expires_at": "2026-12-22T02:32:11Z"
+   },
+   {
+    "id": 16837250391,
+    "name": "kanjia-image",
+    "bytes": 211571232,
+    "run": 49447095976,
+    "expires_at": "2026-12-22T02:30:23Z"
+   },
+   {
+    "id": 16832680482,
+    "name": "kanjiad-linux-amd64",
+    "bytes": 8608665,
+    "run": 49437030099,
+    "expires_at": "2026-12-22T01:22:33Z"
+   },
+   {
+    "id": 16832455095,
+    "name": "release-image",
+    "bytes": 214456598,
+    "run": 49436242611,
+    "expires_at": "2027-03-15T01:13:08Z"
+   },
+   {
+    "id": 16832051633,
+    "name": "kanjia-image",
+    "bytes": 211575139,
+    "run": 49437030099,
+    "expires_at": "2026-12-22T01:20:04Z"
+   },
+   {
+    "id": 16830513920,
+    "name": "release-binary",
+    "bytes": 8606293,
+    "run": 49436242611,
+    "expires_at": "2027-03-15T01:13:08Z"
+   },
+   {
+    "id": 16730847051,
+    "name": "release-binary",
+    "bytes": 8604147,
+    "run": 49244963205,
+    "expires_at": "2027-03-14T08:31:37Z"
+   },
+   {
+    "id": 16730559698,
+    "name": "release-page-smoke",
+    "bytes": 990,
+    "run": 49244963205,
+    "expires_at": "2027-03-14T08:31:37Z"
+   }
+  ]
+ },
+ "protected_set": {
+  "production_images": [
+   "v0.36.40",
+   "v0.36.39"
+  ],
+  "releases": [
+   "v0.36.36",
+   "v0.36.37",
+   "v0.36.38",
+   "v0.36.39",
+   "v0.36.40"
+  ],
+  "db_backups": 10,
+  "audit_folder": "docs/audits/round-32/",
+  "run_evidence": "runs/r32/",
+  "github_runs": [
+   49494253041,
+   49494268065,
+   49703413226,
+   49703419337
+  ]
+ },
+ "evidence": {
+  "local_cleanup": "runs/r32/local-cleanup.json",
+  "remote_cleanup": "runs/r32/cleanup-remote.log",
+  "artifacts_inventory": "runs/r32/artifacts.json",
+  "artifacts_cleanup": "runs/r32/artifacts-cleanup.json",
+  "post_cleanup_check": "runs/r32/final-check.sh output (2026-12-16T03:11Z)"
+ },
+ "final_check_utc": "2026-12-16T03:11Z",
+ "final_state": {
+  "container": "kanjia:v0.36.40 running healthy restarts=0 started=2026-12-16T02:44:36Z",
+  "version": "kanjia v0.36.40 (6f41fc0) linux/amd64 go1.26.12",
+  "health_ok": true
+ }
+}
