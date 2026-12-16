@@ -49,3 +49,4 @@ android/*.iml
 docs/audits/round-*/KANJIA-UI-*.zip
 # source review pack: binary snapshot of the same round, kept local with the screenshot ZIP.
 docs/audits/round-*/CODE-REVIEW-PACK-*.zip
+docs/audits/round-*/PRIVACY-CORRECTIONS-*.zip

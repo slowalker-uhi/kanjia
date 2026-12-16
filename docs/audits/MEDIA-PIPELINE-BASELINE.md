@@ -128,3 +128,17 @@ Round 04 之前，这就是运维看到的全部：一个“在线”的摄像�
 - 模型内容指纹只做隔离，不做重算；不重写特征库（见 ROUND-04-REPORT.md §7）。
 - 观看者隔离只有单元测试证据：本地 1 KB/s 慢消费者实验没有把缓冲吃穿，`viewers_stalled` 始终为 0，未复现真实饥饿。
 - 带载性能只测了本地合成流，真实米家设备与生产负载未测。
+
+## 10. Round 33 回放路径（v0.36.41 / v0.36.42）
+
+- 前端回放（internal/web/dist/assets/js/views/playback.js）：有来源事件或显式 	 时 **target-first** —— loadDay 不预载首段、不请求 /api/thumbs/strip，
+esolveJump(t) 命中段后 startAt 只启动目标段（不立即 preloadNext）；目标当前 video 
+eadyState>=2 && videoWidth>0（	argetReady）后才显示「已定位到事件时间」、600ms 后补缩略图带、再预载下一段。12 秒无首帧显示「正在加载目标录像（较慢，仍在等待）…」。
+- 定位语义：段命中用半开区间（最后一段含 end_ms）；事件区间回退段首并注明；lensMissing 显式镜头不存在/无权限时不加载、不回落第一镜头；stats 失败单独文案；早于最早可用录像只写「早于最早可用录像」；索引超前只写「当前索引最新录像到 …，还没有 … 的录像（可能尚未生成或尚未写入索引）」，不臆断「正在写入」；dayBounds() 用 setDate(+1)；limit=2000 截断有提示。
+- 生命周期：
+outer.js 世代 + AbortController 取消旧视图；loadDay 带 signal + 世代守卫；DualVideo epoch 防过期 play() rejection 回调；stop() 清 dataset.url/base；cleanup() 清定时器/监听器/dual.stop/	l.destroy。
+- 服务端（internal/httpapi/media.go）：转码前 os.Stat(seg.Path)，缺失返回 404（media_test.go）；rom 非法归零。
+untime/transcode.go 仍为 -ss（opt.From>0.05）→ -i → H.264/AAC → rag_keyframe+empty_moov 管道；冷启动 HEVC 中间段 seek 首帧 >25s 仍为 OBSERVING（KJ-UI-R33-009）。
+- 事件列表（iews/events.js + evctx.js V2）：loadSeq 最后一次筛选生效；固定时间窗 windowFrom/windowTo 分页；SSE 上限 50 条 + 「刷新列表」；cceptLive 支持 hour；锚点卡片恢复（nchorId/anchorTop）；上下文账号绑定 + 30 分钟 TTL + 有界字段，q/personName 仅内存。
+- 证据：docs/audits/round-33/playback-performance-round-33.json、event-playback-round-33.json、evidence/media-integration-round-33.json（LAB 10/10，ffmpeg baseline 4 → after close 4）；生产 AFTER 请求顺序 /api/recordings → /media/… → /api/thumbs/strip（首帧后）。
+

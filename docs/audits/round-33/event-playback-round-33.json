@@ -1,0 +1,567 @@
+{
+ "round": 33,
+ "generated_utc": "2026-12-16T13:44:49Z",
+ "product": "playback target-first loading, honest locate states, cancellation of stale requests, lens-switch playback fix",
+ "deployed": {
+  "version": "v0.36.42",
+  "commit": "1a7a8a4",
+  "previous_version": "v0.36.41 (3dadfcf)",
+  "image_manifest_binary_sha256": "2b4e7bbb5ea526972747851af59622e888aa59a45019bd07b41ec1c0d89b2cf1",
+  "release": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.42"
+ },
+ "environments": {
+  "PRODUCTION": {
+   "host_alias": "HOST",
+   "version_before": "v0.36.40 (6f41fc0)",
+   "version_after": "v0.36.42 (1a7a8a4)",
+   "flows_before": "production/flow-before.json",
+   "flows_after": "production/flow-after.json",
+   "screenshots": "docs/audits/round-33/KANJIA-UI-ROUND-33-v0.36.42.zip",
+   "note": "v0.36.41 was deployed earlier the same day (3dadfcf) and v0.36.42 is a one-commit playback fix on top; BEFORE was captured on v0.36.40."
+  },
+  "LAB": {
+   "media_lab": "scripts/testing/medialab.py: 2 streams (lab-1 h264, lab-2 hevc) + audio, image kanjia:v0.36.42",
+   "integration": "runs/r33/media_integration.py -> 10/10 PASS (media-integration-round-33.json)",
+   "harness": "runs/r32/fe/fe_harness.py (mock API + real mp4 640x360) -> ALL PASS (runs/r33/harness-r33.log)"
+  }
+ },
+ "checks": {
+  "first_frame_goal": "目标优先：有来源事件时不先预加载/转码首段，也不请求缩略图带；目标首帧后 600ms 才加载 strip。",
+  "target_first_order_production_after": [
+   [
+    84,
+    "/api/recordings"
+   ],
+   [
+    131,
+    "/media/15764"
+   ],
+   [
+    1228,
+    "/api/thumbs/strip"
+   ]
+  ],
+  "target_first_order_production_before": [
+   [
+    122,
+    "/api/recordings"
+   ],
+   [
+    154,
+    "/api/thumbs/strip"
+   ],
+   [
+    159,
+    "/media/15704"
+   ],
+   [
+    159,
+    "/media/15707"
+   ]
+  ],
+  "target_first_lab": "target_first_no_strip_before_media: PASS（首媒体请求 /media/37 在 315ms，strip 请求 0）",
+  "cancel_lab": "fast_switch_cancelled_old / leave_cancelled_old / no_orphan_ffmpeg_after_close: PASS（ffmpeg baseline 4 → after close 4）",
+  "real_decode_after": "production AFTER: desktop video 640x360 t=0.91 rs=4 paused=False",
+  "clock": "AFTER clockText 21:20:28 / clockTitle 2026/12/16 21:20:28（事件 1797427228031）",
+  "return_context": "AFTER restored filters/anchor: {\"filters\": true, \"scroll_delta\": 0, \"scroll_ok\": true, \"anchor_before_top\": 346, \"anchor_after_top\": 346, \"anchor_ok\": true, \"cards_before\": 40, \"cards_after\": 40}；BEFORE 返回后筛选丢失/滚动回顶（见 flow-before.json）",
+  "lens_switch_play_fix": "v0.36.42: pbPlay checks src attribute instead of stale currentSrc; LAB fast_switch_new_target_frame PASS; production flows pass."
+ },
+ "production_before": {
+  "desktop": {
+   "event_id": 16960,
+   "viewport": "1440x900",
+   "ok": true,
+   "filter": {
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "cards": 40,
+    "count": "60 / 2558 条"
+   },
+   "event": {
+    "id": 16960,
+    "type": "motion",
+    "start_ms": 1797421520359,
+    "end_ms": 1797421530359,
+    "clip": true
+   },
+   "playback": {
+    "video": {
+     "w": 640,
+     "h": 360,
+     "t": 0.23,
+     "paused": false,
+     "rs": 4,
+     "src": "15704"
+    },
+    "state": {
+     "cursor": 1797421520554.553,
+     "clockBase": 1797421520359,
+     "segStart": 1797421374559,
+     "segEnd": 1797421675169,
+     "clockText": "19:45:20",
+     "clockTitle": "2026/12/16 19:45:20",
+     "jumpState": "已定位到事件时间",
+     "source": 16960
+    },
+    "firstFrameMs": 461,
+    "click_to_first_frame_ms": 734,
+    "media_requests_after_click": [
+     {
+      "ms": 122,
+      "path": "/api/recordings"
+     },
+     {
+      "ms": 154,
+      "path": "/api/thumbs/strip"
+     },
+     {
+      "ms": 159,
+      "path": "/media/15704"
+     },
+     {
+      "ms": 159,
+      "path": "/media/15707"
+     }
+    ],
+    "overflow": 0
+   },
+   "returned": {
+    "step": "events-returned",
+    "via": "pbBackEv",
+    "hash": "#/events",
+    "cards": 40,
+    "scrollY": 171,
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "count": "60 / 2558 条",
+    "lens_alias": "camera-2/lens-2"
+   },
+   "restored": {
+    "filters": true,
+    "scroll_delta": 0,
+    "scroll_ok": true,
+    "cards_before": 40,
+    "cards_after": 40
+   }
+  },
+  "m390": {
+   "event_id": 16960,
+   "viewport": "390x844",
+   "ok": true,
+   "filter": {
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "cards": 40,
+    "count": "60 / 2558 条"
+   },
+   "event": {
+    "id": 16960,
+    "type": "motion",
+    "start_ms": 1797421520359,
+    "end_ms": 1797421530359,
+    "clip": true
+   },
+   "playback": {
+    "video": {
+     "w": 640,
+     "h": 360,
+     "t": 0.21,
+     "paused": false,
+     "rs": 4,
+     "src": "15704"
+    },
+    "state": {
+     "cursor": 1797421520567.085,
+     "clockBase": 1797421520359,
+     "segStart": 1797421374559,
+     "segEnd": 1797421675169,
+     "clockText": "19:45:20",
+     "clockTitle": "2026/12/16 19:45:20",
+     "jumpState": "已定位到事件时间",
+     "source": 16960
+    },
+    "firstFrameMs": 461,
+    "click_to_first_frame_ms": 727,
+    "media_requests_after_click": [
+     {
+      "ms": 96,
+      "path": "/api/recordings"
+     },
+     {
+      "ms": 142,
+      "path": "/api/thumbs/strip"
+     },
+     {
+      "ms": 151,
+      "path": "/media/15704"
+     },
+     {
+      "ms": 152,
+      "path": "/media/15707"
+     }
+    ],
+    "overflow": 0
+   },
+   "returned": {
+    "step": "events-returned",
+    "via": "pbBackEv",
+    "hash": "#/events",
+    "cards": 40,
+    "scrollY": 613,
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "count": "60 / 2558 条",
+    "lens_alias": "camera-2/lens-2"
+   },
+   "restored": {
+    "filters": true,
+    "scroll_delta": 0,
+    "scroll_ok": true,
+    "cards_before": 40,
+    "cards_after": 40
+   }
+  },
+  "m320": {
+   "event_id": 16960,
+   "viewport": "320x640",
+   "ok": true,
+   "filter": {
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "cards": 40,
+    "count": "60 / 2558 条"
+   },
+   "event": {
+    "id": 16960,
+    "type": "motion",
+    "start_ms": 1797421520359,
+    "end_ms": 1797421530359,
+    "clip": true
+   },
+   "playback": {
+    "video": {
+     "w": 640,
+     "h": 360,
+     "t": 0.21,
+     "paused": false,
+     "rs": 4,
+     "src": "15704"
+    },
+    "state": {
+     "cursor": 1797421520563.625,
+     "clockBase": 1797421520359,
+     "segStart": 1797421374559,
+     "segEnd": 1797421675169,
+     "clockText": "19:45:20",
+     "clockTitle": "2026/12/16 19:45:20",
+     "jumpState": "已定位到事件时间",
+     "source": 16960
+    },
+    "firstFrameMs": 461,
+    "click_to_first_frame_ms": 700,
+    "media_requests_after_click": [
+     {
+      "ms": 79,
+      "path": "/api/recordings"
+     },
+     {
+      "ms": 119,
+      "path": "/api/thumbs/strip"
+     },
+     {
+      "ms": 126,
+      "path": "/media/15704"
+     },
+     {
+      "ms": 126,
+      "path": "/media/15707"
+     }
+    ],
+    "overflow": 0
+   },
+   "returned": {
+    "step": "events-returned",
+    "via": "pbBackEv",
+    "hash": "#/events",
+    "cards": 40,
+    "scrollY": 770,
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "count": "60 / 2558 条",
+    "lens_alias": "camera-2/lens-2"
+   },
+   "restored": {
+    "filters": true,
+    "scroll_delta": 0,
+    "scroll_ok": true,
+    "cards_before": 40,
+    "cards_after": 40
+   }
+  }
+ },
+ "production_after": {
+  "desktop": {
+   "event_id": 17028,
+   "viewport": "1440x900",
+   "ok": true,
+   "filter": {
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "cards": 40,
+    "count": "60 / 2559 条"
+   },
+   "event": {
+    "id": 17028,
+    "type": "motion",
+    "start_ms": 1797427228031,
+    "end_ms": 1797427238031,
+    "clip": false
+   },
+   "playback": {
+    "video": {
+     "w": 640,
+     "h": 360,
+     "t": 0.91,
+     "paused": false,
+     "rs": 4,
+     "src": "15764"
+    },
+    "state": {
+     "cursor": 1797427228699.242,
+     "clockBase": 1797427228031,
+     "segStart": 1797427117266,
+     "segEnd": 1797427307074,
+     "clockText": "21:20:28",
+     "clockTitle": "2026/12/16 21:20:28",
+     "jumpState": "已定位到事件时间",
+     "source": 17028,
+     "lens": "camera-2/lens-2",
+     "lensMissing": false,
+     "pending": false,
+     "ready": 4,
+     "width": 640
+    },
+    "firstFrameMs": 642,
+    "click_to_first_frame_ms": 1579,
+    "media_requests_after_click": [
+     {
+      "ms": 84,
+      "path": "/api/recordings"
+     },
+     {
+      "ms": 131,
+      "path": "/media/15764"
+     },
+     {
+      "ms": 1228,
+      "path": "/api/thumbs/strip"
+     }
+    ],
+    "overflow": 0
+   },
+   "returned": {
+    "step": "events-returned",
+    "via": "pbBackEv",
+    "hash": "#/events",
+    "cards": 40,
+    "scrollY": 170,
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "count": "60 / 2559 条",
+    "anchor_top": 346,
+    "lens_alias": "camera-2/lens-2"
+   },
+   "restored": {
+    "filters": true,
+    "scroll_delta": 0,
+    "scroll_ok": true,
+    "anchor_before_top": 346,
+    "anchor_after_top": 346,
+    "anchor_ok": true,
+    "cards_before": 40,
+    "cards_after": 40
+   }
+  },
+  "m390": {
+   "event_id": 17028,
+   "viewport": "390x844",
+   "ok": true,
+   "filter": {
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "cards": 40,
+    "count": "60 / 2559 条"
+   },
+   "event": {
+    "id": 17028,
+    "type": "motion",
+    "start_ms": 1797427228031,
+    "end_ms": 1797427238031,
+    "clip": false
+   },
+   "playback": {
+    "video": {
+     "w": 640,
+     "h": 360,
+     "t": 0.94,
+     "paused": false,
+     "rs": 4,
+     "src": "15764"
+    },
+    "state": {
+     "cursor": 1797427228764.095,
+     "clockBase": 1797427228031,
+     "segStart": 1797427117266,
+     "segEnd": 1797427307074,
+     "clockText": "21:20:28",
+     "clockTitle": "2026/12/16 21:20:28",
+     "jumpState": "已定位到事件时间",
+     "source": 17028,
+     "lens": "camera-2/lens-2",
+     "lensMissing": false,
+     "pending": false,
+     "ready": 4,
+     "width": 640
+    },
+    "firstFrameMs": 361,
+    "click_to_first_frame_ms": 1329,
+    "media_requests_after_click": [
+     {
+      "ms": 87,
+      "path": "/api/recordings"
+     },
+     {
+      "ms": 129,
+      "path": "/media/15764"
+     },
+     {
+      "ms": 949,
+      "path": "/api/thumbs/strip"
+     }
+    ],
+    "overflow": 0
+   },
+   "returned": {
+    "step": "events-returned",
+    "via": "pbBackEv",
+    "hash": "#/events",
+    "cards": 40,
+    "scrollY": 176,
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "count": "60 / 2559 条",
+    "anchor_top": 345,
+    "lens_alias": "camera-2/lens-2"
+   },
+   "restored": {
+    "filters": true,
+    "scroll_delta": -264,
+    "scroll_ok": false,
+    "anchor_before_top": 345,
+    "anchor_after_top": 345,
+    "anchor_ok": true,
+    "cards_before": 40,
+    "cards_after": 40
+   }
+  },
+  "m320": {
+   "event_id": 17028,
+   "viewport": "320x640",
+   "ok": true,
+   "filter": {
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "cards": 40,
+    "count": "60 / 2559 条"
+   },
+   "event": {
+    "id": 17028,
+    "type": "motion",
+    "start_ms": 1797427228031,
+    "end_ms": 1797427238031,
+    "clip": false
+   },
+   "playback": {
+    "video": {
+     "w": 640,
+     "h": 360,
+     "t": 0.93,
+     "paused": false,
+     "rs": 4,
+     "src": "15764"
+    },
+    "state": {
+     "cursor": 1797427228777.752,
+     "clockBase": 1797427228031,
+     "segStart": 1797427117266,
+     "segEnd": 1797427307074,
+     "clockText": "21:20:28",
+     "clockTitle": "2026/12/16 21:20:28",
+     "jumpState": "已定位到事件时间",
+     "source": 17028,
+     "lens": "camera-2/lens-2",
+     "lensMissing": false,
+     "pending": false,
+     "ready": 4,
+     "width": 640
+    },
+    "firstFrameMs": 340,
+    "click_to_first_frame_ms": 1310,
+    "media_requests_after_click": [
+     {
+      "ms": 76,
+      "path": "/api/recordings"
+     },
+     {
+      "ms": 110,
+      "path": "/media/15764"
+     },
+     {
+      "ms": 941,
+      "path": "/api/thumbs/strip"
+     }
+    ],
+    "overflow": 0
+   },
+   "returned": {
+    "step": "events-returned",
+    "via": "pbBackEv",
+    "hash": "#/events",
+    "cards": 40,
+    "scrollY": 289,
+    "lens": "camera-2/lens-2",
+    "typeOn": "motion",
+    "range": "7d",
+    "count": "60 / 2559 条",
+    "anchor_top": 252,
+    "lens_alias": "camera-2/lens-2"
+   },
+   "restored": {
+    "filters": true,
+    "scroll_delta": -329,
+    "scroll_ok": false,
+    "anchor_before_top": 252,
+    "anchor_after_top": 252,
+    "anchor_ok": true,
+    "cards_before": 40,
+    "cards_after": 40
+   }
+  }
+ },
+ "limits": [
+  "生产流程只覆盖每个视口一次事件跳转（同一镜头、有录像的 motion 事件）；无录像/开放尾/保留期/当天无段/加载失败/SSE 由 LAB harness 验证。",
+  "目标首帧耗时是生产单次实测（每视口 1 次），不是统计分布；LAB 转码/取消/音频/跨段由 media_integration.py 在真实合成 HEVC/H264 流上验证。",
+  "冷启动转码 seek 延迟未做专门优化（KJ-UI-R32-004 / OBSERVING）；本轮通过目标优先避免首段预加载和 strip 竞争。"
+ ]
+}

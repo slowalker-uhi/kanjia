@@ -1,0 +1,87 @@
+{
+ "round": 33,
+ "generated_utc": "2026-12-16T13:46:00Z",
+ "scope_note": "同一轮、同一范围、同一采样口径：本地 = 工作区 runs/ 与 docs/audits/round-32/ 与本地 Docker（kanjia 项目资源）；生产 = NAS 上 kanjia 镜像、/tmp 发布 tar、备份、磁盘与 docker df；云端 = GitHub Actions artifacts 与 Release。",
+ "local": {
+  "runs_after_bytes": 8821328,
+  "runs_before_note": "清理前 runs/ 实测约 1484.5 MB（runs/r33 1478.2 MB + runs/r32 6.3 MB）",
+  "runs_removed_dirs": [
+   {"path": "runs/r33/lab", "bytes": 873296977, "reason": "LAB 媒体实验数据（合成流 + NVR 数据卷），实验已结束"},
+   {"path": "runs/r33/release", "bytes": 237897669, "reason": "v0.36.41 发布资产下载副本"},
+   {"path": "runs/r33/release42", "bytes": 237897157, "reason": "v0.36.42 发布资产下载副本"},
+   {"path": "runs/r33/rollback39", "bytes": 237859781, "reason": "v0.36.39 回滚隔离验证资产副本"},
+   {"path": "runs/r33/privacy", "bytes": 7753738, "reason": "隐私纠正包构建中间目录（成品在 docs/audits/round-33/PRIVACY-CORRECTIONS-ROUND-33.zip）"},
+   {"path": "runs/r33/__pycache__", "bytes": 37550, "reason": "Python 缓存"},
+   {"path": "runs/r32", "bytes": null, "reason": "Round 32 运行目录（脚本/截图/证据），报告已在 git 历史"}
+  ],
+  "runs_removed_files": ["runs/r32_probe.py", "runs/r32_shots.py"],
+  "audit_folders_removed": ["docs/audits/round-32/"],
+  "round32_files_removed_bytes": 7684586,
+  "audit_folders_kept": ["docs/audits/round-33/"],
+  "local_docker_images_removed": [
+   {"tag": "kanjia:v0.36.42", "id": "cc79019125b7", "size": "810MB"},
+   {"tag": "kanjia:v0.36.41", "id": "2d67e43e1db8", "size": "810MB"},
+   {"tag": "kanjia:v0.36.39", "id": "79af86d7a27d", "size": "810MB"},
+   {"tag": "kanjia:v0.36.32", "id": "5aa7318b2557", "size": "810MB"},
+   {"tag": "kanjia:v0.36.30", "id": "177875b664de", "size": "810MB"},
+   {"tag": "kanjia:v0.36.28", "id": "189250d7529b", "size": "810MB"}
+  ],
+  "local_docker_images_kept": ["golang:1.26-bookworm (3b99e9aac875, 1.24GB, 构建工具镜像)"],
+  "local_docker_containers_removed": ["kj-nvr", "kj-pub1", "kj-pub2", "kj-rtsp"],
+  "local_docker_networks_removed": ["kj-lab"],
+  "local_other_projects_untouched": ["fundana-api", "fundana-scheduler", "nifty_diffie", "jovial_herschel", "friendly_saha", "mediadiscover", "md-img", "md-smoke"]
+ },
+ "production": {
+  "host_alias": "HOST",
+  "images_before": ["kanjia:v0.36.42 52f9b50f695a", "kanjia:v0.36.41 b09f9ea4e892", "kanjia:v0.36.40 089bc31185f2", "kanjia:v0.36.39 ab1965cebaa7"],
+  "images_removed": [
+   {"tag": "kanjia:v0.36.40", "id": "089bc31185f2", "size": "572MB", "reason": "旧版本（当前 .42，回滚 .41）"},
+   {"tag": "kanjia:v0.36.39", "id": "ab1965cebaa7", "size": "572MB", "reason": "旧版本；隔离回滚验证已完成，证据在 evidence/rollback39-evidence.json"}
+  ],
+  "images_kept": [
+   {"tag": "kanjia:v0.36.42", "id": "52f9b50f695a", "size": "572MB", "role": "current (image sha256:52f9b50f695ac2b7a6f9e9c9e9d8438fa876d9c8e1742649d0aff96a6a059904)"},
+   {"tag": "kanjia:v0.36.41", "id": "b09f9ea4e892", "size": "572MB", "role": "rollback"}
+  ],
+  "tmp_files_removed": [
+   {"path": "/tmp/kanjia-image-v0.36.41.tar", "bytes": 216770048},
+   {"path": "/tmp/kanjia-image-v0.36.42.tar", "bytes": 216769536}
+  ],
+  "dangling_before": 0,
+  "dangling_after": 0,
+  "backups_kept_db": 12,
+  "backups_note": "12 份 DB 备份全部保留：均为部署前 deploy_guard 的 VACUUM INTO 自动备份，约 160 MB；其中 161302/104104 被 R31/R33 的隔离恢复验证引用，未做轮换删除。",
+  "disk_after": {"total": "932G", "used": "118G", "free": "811G", "use_pct": "13%"},
+  "docker_system_df_after": {"images": 12, "containers": 4, "volumes": 2, "image_size": "14.07GB", "reclaimable": "4.208GB", "build_cache": "10.19GB"},
+  "build_cache_note": "10.19GB 构建缓存来源未逐项确认，保留未动。",
+  "final_check": {
+   "container": "kanjia kanjia:v0.36.42 Up (healthy)",
+   "restarts": 0,
+   "image": "sha256:52f9b50f695ac2b7a6f9e9c9e9d8438fa876d9c8e1742649d0aff96a6a059904",
+   "version": "kanjia v0.36.42 (1a7a8a4) linux/amd64 go1.26.12",
+   "health_ok": true,
+   "uptime_s": 1468,
+   "recordings_backups": 12
+  }
+ },
+ "cloud": {
+  "artifacts_before": 18,
+  "artifacts_before_bytes": 1993691747,
+  "artifacts_deleted": 10,
+  "artifacts_deleted_bytes": 1106940558,
+  "artifacts_remaining": 8,
+  "artifacts_remaining_bytes": 886751189,
+  "protected_runs": [49805194114, 49805185360, 49791043312, 49791035629],
+  "kept_artifacts": [
+   {"id": 17004546856, "name": "release-binary", "run": 49805194114, "bytes": 8639516},
+   {"id": 17003779323, "name": "kanjiad-linux-amd64", "run": 49805185360, "bytes": 8641651},
+   {"id": 17003433674, "name": "kanjia-image", "run": 49805185360, "bytes": 211605362},
+   {"id": 17002403595, "name": "release-image", "run": 49805194114, "bytes": 214485083},
+   {"id": 16995044532, "name": "release-image", "run": 49791043312, "bytes": 214483700},
+   {"id": 16994854021, "name": "kanjiad-linux-amd64", "run": 49791035629, "bytes": 8641558},
+   {"id": 16994529477, "name": "release-binary", "run": 49791043312, "bytes": 8639419},
+   {"id": 16993599641, "name": "kanjia-image", "run": 49791035629, "bytes": 211614900}
+  ],
+  "deleted_note": "删除的 10 个 artifact 属于 49709136120、49703413226、49703419337、49494253041、49494268065；对应 Release 资产仍在 GitHub Release，可重新下载。",
+  "releases_kept": ["v0.36.42", "v0.36.41", "v0.36.40", "v0.36.39", "v0.36.38", "v0.36.37", "v0.36.36", "v0.36.35", "v0.36.32"]
+ }
+}

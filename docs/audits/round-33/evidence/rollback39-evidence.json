@@ -1,0 +1,95 @@
+{
+ "what": "v0.36.39 release image + pre-v0.36.40 backup kanjia-20261216-104104.db, isolated container on --internal network",
+ "collected_utc": "2026-12-16T13:39:17Z",
+ "image": {
+  "tag": "v0.36.39",
+  "tar_sha256": "f9335ff61bb7424d8a5fcb3ad1ef1efc6fe273fbf286a718127767c8d57ae209",
+  "tar_bytes": 216760832,
+  "version": "kanjia v0.36.39 (f4c0982) linux/amd64 go1.26.12",
+  "id": "sha256:79af86d7a27d5e94ba2e471eb3507802ba7df2fb48fe89a78fd73f9e73d385e2"
+ },
+ "db_copy": {
+  "file": "kanjia-20261216-104104.db",
+  "bytes": 13660160,
+  "sha256": "284417459788ef6a5e193baaeb4722023a1243d412b41de6087e1958a86942c3",
+  "origin": "backup dir, read-only sftp"
+ },
+ "db_before": {
+  "events": 16524,
+  "segments": 9278,
+  "persons": 3,
+  "faces": 15,
+  "alerts": 58,
+  "cameras": 5,
+  "lenses": 6,
+  "user_version": 0,
+  "tables": 22
+ },
+ "container_id": "c0093979a192a1065f60f5d5f06ce94a0a556e53646e78611c0d729215ec3c50",
+ "health_ms": 154,
+ "health": {
+  "ok": true,
+  "uptime_s": 0
+ },
+ "isolation": {
+  "container_outbound_rc": 7,
+  "container_outbound_stderr": "curl: (7) Failed to connect to 1.1.1.1 port 80 after 0 ms: Couldn't connect to server",
+  "container_route": "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT                                                       \neth0\t000015AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0",
+  "network_internal": "true"
+ },
+ "version_endpoint": {
+  "rc": 0,
+  "body": {
+   "version": "v0.36.39",
+   "commit": "f4c0982",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  }
+ },
+ "login": {
+  "rc": 0,
+  "ok": true
+ },
+ "cameras": {
+  "rc": 0,
+  "count": 5
+ },
+ "recordings": {
+  "rc": 0,
+  "body": {
+   "count": 9278,
+   "bytes": 100575155342,
+   "oldest_ms": 1796524581579,
+   "newest_ms": 1797388855006
+  }
+ },
+ "events": {
+  "rc": 0,
+  "total": 16524
+ },
+ "faces": {
+  "rc": 0,
+  "persons": 3
+ },
+ "log_errors": [],
+ "log_lines": 6,
+ "db_after": {
+  "events": 16524,
+  "segments": 9278,
+  "persons": 3,
+  "faces": 15,
+  "alerts": 58,
+  "cameras": 5,
+  "lenses": 6,
+  "user_version": 0,
+  "tables": 22
+ },
+ "db_unchanged": true,
+ "schema_migrated": false,
+ "cleanup": {
+  "container_removed": true,
+  "network_removed": true,
+  "data_copy_removed": true
+ }
+}
