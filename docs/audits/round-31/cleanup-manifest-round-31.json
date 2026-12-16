@@ -46,5 +46,81 @@
   "Releases v0.36.36-v0.36.39",
   "docs/audits/round-31 (reports, evidence, ZIP)",
   "runs/r31 checkpoint and shots"
- ]
+ ],
+ "followup_2026_12_16": {
+  "runs_before_cleanup": 1164131044,
+  "deleted": {
+   "runs/r31/restore38": 243616284,
+   "runs/r31/ai": 45754862,
+   "runs/r31/ai-lab": 46505207,
+   "runs/r31/ai-lab-diag": 46607046,
+   "runs/r31/bin": 14792920,
+   "runs/r31/clip": 15782140
+  },
+  "deleted_total": 412803459,
+  "runs_after": 751072585,
+  "runs_r31_after": 6312678,
+  "local_docker": {
+   "removed_image": "kanjia:v0.36.38 (10c92576370a)",
+   "removed_network": "kj-lab",
+   "containers_removed": [
+    "kj-rb38",
+    "kj-rb38-relay",
+    "kj-ai38",
+    "kj-pub",
+    "kj-rtsp",
+    "kj-diag",
+    "kj-diag2"
+   ],
+   "kept": [
+    "kanjia:v0.36.32",
+    "kanjia:v0.36.30",
+    "kanjia:v0.36.28"
+   ]
+  },
+  "production": {
+   "images_tagged": [
+    "kanjia:v0.36.39",
+    "kanjia:v0.36.38",
+    "kanjia:v0.36.37",
+    "kanjia:v0.36.36",
+    "kanjia:v0.36.35",
+    "kanjia:v0.36.32",
+    "kanjia:v0.36.30"
+   ],
+   "dangling_images": 218,
+   "backups_entries": 20,
+   "backups_dir_bytes": 119537664,
+   "disk": "932G total / 129G used / 800G avail (2026-12-16 08:26)",
+   "cleaned": false
+  },
+  "cloud": {
+   "artifacts_total": 52,
+   "new_this_followup": [
+    {
+     "id": 16951255749,
+     "name": "kanjia-image",
+     "bytes": 211596233,
+     "run": "49691410485"
+    },
+    {
+     "id": 16949259530,
+     "name": "kanjiad-linux-amd64",
+     "bytes": 8632676,
+     "run": "49691410485"
+    },
+    {
+     "id": 16947822003,
+     "name": "integration-wall",
+     "bytes": 3926,
+     "run": "49683831984"
+    }
+   ],
+   "deleted": false,
+   "releases_protected": [
+    "v0.36.38",
+    "v0.36.39"
+   ]
+  }
+ }
 }

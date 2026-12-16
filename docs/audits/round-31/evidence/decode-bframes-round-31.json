@@ -86,5 +86,29 @@
   "HEVC with B-frames",
   "Recorder regression on B-frame RTSP input",
   "the exact R29 clip/publisher conditions"
- ]
+ ],
+ "round31_followup": {
+  "at": "2026-12-16T09:20:00+08:00",
+  "reproduced": true,
+  "repro": "B-frame controlled clip (person-still.mp4, x264 veryfast crf20, has_b_frames=2, 900 frames, keyframes AU 0/250/500/750) over mediamtx RTSP -> kanjia:v0.36.38 real-model LAB: camera frames grow 15/s but /api/ai/status offers=0 frames=0 floor_runs=0 for 90s; no-bframe re-encode (-bf 0) gives offers>0 and ai event person score 0.851",
+  "root_cause": "internal/decode/decode.go Extractor skipping race: New() leaves skipping=false; run() sets skipping=true after Start(); if Write(AU0 keyframe) wins, AU0 is queued and skipping cleared, then run() re-arms skipping=true and drops AU1..249; ffmpeg gets an isolated IDR then a long gap; with B-frames + -fflags nobuffer + -err_detect explode ffmpeg 5.1.9 aborts: Too many errors when draining, this is a bug. Stop draining and force EOF / Error while decoding stream #0:0: Internal bug, should not have happened / Conversion failed! -> 0 frames -> offers=0. Control: no-B-frame long GOP (-bf 0 -g 250) with same gap test decodes 50 frames",
+  "ffmpeg_flags_ab": {
+   "nobuffer+explode": "0 bytes",
+   "nobuffer only": "9158400 bytes",
+   "explode only": "15033600 bytes",
+   "none": "15033600 bytes"
+  },
+  "fix": {
+   "commit": "8b2fd74",
+   "change": "New() skipping:true; Write() holds mutex across queue send; rearm() re-arms skipping and drains queue after run() returns; loop() calls rearm(); run() no longer sets skipping",
+   "tests": [
+    "TestFreshExtractorWaitsForKeyframe",
+    "TestWriteSkipsToTheNextKeyframe",
+    "TestRearmDropsQueuedFramesAndWaitsForKeyframe"
+   ],
+   "verified": "TestBFrameProbe 3/3 frames=83; go test ./internal/decode ./internal/media ./internal/source/rtspsource ok; kanjia image decode tests with ffmpeg PASS",
+   "released": false
+  },
+  "still_open": "After the fix the RTSP path (rtspsource->Extractor) with B-frame streams still yields decoded=0 in 15-20s windows (TestRTSPBFrameProbe frames=172-256 keys=6-9 decoded=0; nobf control PASS decoded=8); paced decode at real-time 15fps shows first frame only after the 2nd keyframe (~18.6s at keyint 250); rtspsource AU dump (81 AU, 3 keyframes, ffmpeg decodes 81 frames directly) through Extractor 12ms/66ms -> 0 frames. Likely -fflags nobuffer interaction with B-frames; next step A/B without nobuffer or adjust decode buffering."
+ }
 }

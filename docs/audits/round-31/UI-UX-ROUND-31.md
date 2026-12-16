@@ -1,6 +1,6 @@
 # UI/UX 审计 · Round 31
 
-版本：`v0.36.37` → `v0.36.39`（`f4c0982`）　时间：2026-12-15（Asia/Shanghai）
+版本：`v0.36.37` → `v0.36.39`（`f4c0982`）　时间：2026-12-15 / 2026-12-16（Asia/Shanghai）
 
 ## 一、本轮用户改进前后
 
@@ -16,17 +16,22 @@
 - **ADD（复用现有元素）**：实时墙徽标新增「恢复中」「媒体不可用」；概览连接列新增「媒体不可用」「状态未知」；无新卡片、无新页面、无新导航。
 - **MERGE**：`mediaState()` 一个 helper 供实时墙、概览、相机三页共用（`lensstate.js`）。
 - **REMOVE**：无。
+- **RELOCATE**：无。
+- **SIMPLIFY**：无新增设置项；本轮无前端代码在 v0.36.39 之后改动。
 
 ## 三、移动端与溢出
 
 - 390×844 与 320×640 实时墙截图：`overflow_px = 0`；桌面 1440×900 概览/相机 `overflow_px = 0`。
-- 未覆盖：平板 1024×768、200% 文字、横屏、键盘焦点、axe —— NOT_RUN。
+- 2026-12-16 补充采集（v0.36.39 生产，35 张，`overflow_px = 0`、0 JS 错误）：平板 1024×768（实时/概览/相机/事件/回放/运维/设置）、手机 390×844（概览/相机/事件/回放/设置/运维/多镜头/更多面板/实时）、桌面 1440×900（13 个设置分区、事件列表与详情、回放、运维、多镜头、单镜头实时）。
+- 仍 NOT_RUN：200% 文字、横屏、键盘焦点、axe、对比度实测。
 
 ## 四、截图
 
-- `KANJIA-UI-ROUND-31-v0.36.39.zip`：`production/before/{live-desktop,live-mobile,live-320,overview-desktop,cameras-desktop}.png`（v0.36.37）与 `production/after/…`（v0.36.39），含 `README.md`、`screenshot-index.json`、`SHA256SUMS`。
-- 隐私：video 与相机缩略图 22px 高斯模糊；相机/镜头名替换为 `camera-N` / `camera-N/lens-M` 别名（DOM 文本替换，未改布局）。
+- `KANJIA-UI-ROUND-31-v0.36.39.zip`（48 条目）：`production/before/{live-desktop,live-mobile,live-320,overview-desktop,cameras-desktop}.png`（v0.36.37）、`production/after/…`（v0.36.39）、`production/after-extra/*.png`（35 张，v0.36.39，2026-12-16 采集），含 `README.md`、`screenshot-index.json`（45 条）、`SHA256SUMS`。
+- 隐私：video 与图片 22px 高斯模糊；相机/镜头/人物名替换为 `camera-N` / `camera-N/lens-M` / `person-K` 别名（DOM 文本替换，未改布局）。
+- 索引：`evidence/shots-index-extra.json`（35 张的 name/route/viewport/overflow/version/h2/textLen/errors）。
 
-## 五、未做
+## 五、未做 / 限制
 
-平板、设置全部分区、事件/回放页、交互状态、LAB 恢复场景截图 —— NOT_RUN。
+- LAB 恢复场景截图（离线→恢复计时、双镜头一坏一好、冷源）—— NOT_RUN（仅代码路径与生产自然状态验证）。
+- 生产「离线→恢复」由隔离 LAB 证据替代，未在生产制造故障。

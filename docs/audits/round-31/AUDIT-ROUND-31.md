@@ -31,8 +31,8 @@
 | KJ-UI-R29-003 | WS 原型无服务端开关 | **FIXED / PROD_VERIFIED**（v0.36.37） | `stream.live_ws` 默认 false；三处 404 |
 | KJ-UI-R29-002 | 实时墙预算被离线相机占满 | **FIXED / PROD_VERIFIED**（v0.36.36） | 本轮升级为 per-lens（KJ-UI-R31-001） |
 | KJ-UI-R29-001 / KJ-UI-R19-002 | 六路同页 / H1 连接饥饿 | **PARTIAL**（WS 默认关，未接入实时页） | 本轮未动 |
-| KJ-AI-R29-001 | 补检同轨迹续写未收成一条事件 | **CODE_FIXED（单测）b54bbdb；LAB/真模型 NOT_RUN；未发布** | 本轮未做真实回归 |
-| KJ-AI-R29-002 | B 帧 H.264 offers=0（P1） | **OPEN（本轮受控夹具未复现）** | 本轮用 x264 bf=2 的 720p/15fps H.264 经生产 ffmpeg 5.1 的 Extractor 与 rtspsource→Extractor 两条路径实测均正常解码（decoded 8/7）；R29 的夹具/发布条件未复现（其 raw .h264 循环发布会让 ffmpeg 报 Timestamps are unset 并退出，接收端 0 帧）。见 `evidence/decode-bframes-round-31.json` |
+| KJ-AI-R29-001 | 补检同轨迹续写未收成一条事件 | **LAB_VERIFIED + RELEASED/DEPLOYED（v0.36.38/.39）** | b54bbdb 随 v0.36.38 发布；2026-12-16 真模型 LAB 回归（v0.36.38，nobf 静止片段，supplement 10s，90s 窗）：offers 181、infer_ok 36、floor_runs 7、floor_confirmed 5、floor_events 5，person 事件 2 条 + motion 1 条（R29 同族 5 条 person）。`evidence/ai-regression-round-31.json` |
+| KJ-AI-R29-002 | B 帧 H.264 offers=0（P1） | **INVESTIGATING / 根因已定位 / 修复 8b2fd74 未发布** | 2026-12-16 复现：受控 B 帧片段（has_b_frames=2，keyint 250）经 mediamtx RTSP → kanjia:v0.36.38 真模型 LAB：camera frames 增长但 AI offers=0、无事件；换 `-bf 0` 片段恢复（offers 10→60、floor_runs 1→3、person 事件 score 0.851）。根因：`internal/decode/decode.go` Extractor `skipping` 竞态（New 未置位、Write(AU0) 与 run() 竞态导致 AU1..249 被丢，B 帧 + `-fflags nobuffer` + `-err_detect explode` 下 ffmpeg 报 drain 错误中止，0 帧）。修复 `8b2fd74`：单测 + TestBFrameProbe 3/3 + 镜像内 decode 测试 PASS，CI 49691410485 success；**未发布**：RTSP 路径 B 帧流在 15–20s 窗口仍 decoded=0（首帧延迟~18.6s，nobuffer 交互待查）。见 `evidence/decode-bframes-round-31.json` |
 | KJ-R28-005 | 概览在线 vs 运维媒体不可达语义 | **FIXED（本轮，KJ-UI-R31-001）** | 概览/相机改用媒体语义 |
 | KJ-R28-001 | publish 草稿按 tag 查 404 | **FIXED / PROD_VERIFIED** | v0.36.38/v0.36.39 自动公开 5 资产 |
 | KJ-R28-002 | AI 计数撕裂 | **FIXED / PROD_VERIFIED** | 保持 |
@@ -52,16 +52,16 @@
 
 ## 四、未验证 / 未做（NOT_RUN）
 
-| 项 | 原因 |
+| 项 | 原因（2026-12-16 更新） |
 |---|---|
-| 隔离环境离线→恢复自动播放计时、双镜头一坏一好、冷源/过期有界探测（§5.2–5.3） | 本轮只做代码与生产自然状态验证 |
+| 隔离环境离线→恢复自动播放计时、双镜头一坏一好、冷源/过期有界探测（§5.2–5.3） | NOT_RUN（只做代码与生产自然状态验证） |
 | WS 接入真实 `#/live`（§5.4） | 未做 |
-| AI 连续性 b54bbdb 真模型回归（§6.1） | NOT_RUN |
-| B 帧 P1 定位与修复（§6.2） | NOT_RUN |
+| AI 连续性 b54bbdb 真模型回归（§6.1） | **已做**（v0.36.38 LAB，nobf 片段；见 `evidence/ai-regression-round-31.json`） |
+| B 帧 P1 定位与修复（§6.2） | 已复现 + 根因定位 + 修复 8b2fd74（未发布）；RTSP 路径 B 帧首帧延迟仍 OPEN |
 | 真实动态素材/标注/资源（§6.3） | NOT_RUN |
-| `.39` 逐镜头覆盖、`.38+161302` 隔离恢复、最终候选 Integration（§7） | NOT_RUN |
-| 平板 1024×768、设置全部分区、事件/回放/交互截图（§8） | NOT_RUN |
-| 生产/云端 `.38/.39` 后完整清理（§8.2） | PARTIAL |
+| `.39` 逐镜头覆盖、`.38+161302` 隔离恢复、最终候选 Integration（§7） | 已做：coverage-round-31.json；restore-evidence-38.json PASS；integration-round-31.json success（run 49683831984） |
+| 平板 1024×768、设置全部分区、事件/回放/交互截图（§8） | 已补 35 张（ZIP 48 条目） |
+| 生产/云端 `.38/.39` 后完整清理（§8.2） | PARTIAL（本地已清至 runs 751,072,585 B；生产悬空镜像 218、云端 artifacts 52 未逐项清） |
 
 ## 五、证据索引（`evidence/`）
 
@@ -70,3 +70,24 @@
 | `shots-index-before.json` | v0.36.37 生产截图索引（5 张，视口、overflow、tile 状态） |
 | `shots-index-after.json` | v0.36.39 生产截图索引 |
 | `live-product-round-31.json` | 新旧用户任务、同窗 API 每镜头字段、Playwright 结果 |
+| `integration-round-31.json` | Integration run 49683831984（head f782b45）：wall-6 / 布局扫描 / page-smoke 摘要 |
+| `restore-evidence-38.json` | 隔离恢复 v0.36.38 + kanjia-20261215-161302.db（--internal 网络、health、login、DB 计数、page_smoke） |
+| `ai-regression-round-31.json` | b54bbdb 真模型 LAB 回归（v0.36.38，nobf 片段，90 s 窗） |
+| `decode-bframes-round-31.json` | KJ-AI-R29-002 复现、根因（decode.go 竞态 + ffmpeg nobuffer/explode）、修复 8b2fd74 状态 |
+| `coverage-round-31.json` | .38/.39 窗口逐镜头 kjcover 覆盖 |
+| `shots-index-extra.json` | v0.36.39 补充 35 张生产截图索引 |
+
+## 六、2026-12-16 新增登记
+
+### KJ-AI-R31-001 — Extractor 关键帧门控竞态：首帧被接受后 skipping 又被置位，丢整段 GOP（B 帧流下触发 ffmpeg drain 中止）
+- 发现来源：KJ-AI-R29-002 复现 + 根因定位
+- 环境：CODE / LAB `kanjia:v0.36.38` + `internal/decode/decode.go`
+- 频次：竞态（TestBFrameProbe 3 次中 1 次 0 帧；真实流水线几乎总是命中）
+- 预期：新 ffmpeg 必须等到关键帧才开始解码；关键帧之后的帧不能被再次置位的 skipping 丢弃
+- 实际（旧）：`New()` 的 `skipping` 为零值 false；`Start()` 后 `run()` 才置 true；`Write(AU0 关键帧)` 先到时 AU0 入队且 skipping 仍 false，随后 `run()` 置 true 丢掉 AU1…249；B 帧 + `-fflags nobuffer` + `-err_detect explode` 下 ffmpeg 报 `Too many errors when draining…` / `Internal bug, should not have happened` 中止 → 0 帧 → offers=0
+- 严重度：P1（AI 检测静默无输入）
+- 证据等级：LAB 复现确认 + 源码确认
+- 状态：**CODE_FIXED + LAB_VERIFIED（Extractor 层）**；修复 `8b2fd74` 已提交（CI 49691410485 success），**未发布**（RTSP 路径 B 帧首帧延迟仍 OPEN）
+- 修复：`New()` 置 `skipping: true`；`Write()` 持锁入队；`rearm()` 在 `run()` 返回后重置并排空队列；`loop()` 调用 `rearm()`；`run()` 不再重复置位
+- 验收标准：`TestFreshExtractorWaitsForKeyframe`、`TestRearmDropsQueuedFramesAndWaitsForKeyframe` 等通过；`TestBFrameProbe` 3/3 83 帧；`go test ./internal/decode ./internal/media ./internal/source/rtspsource` 通过
+- 遗留：RTSP 路径 B 帧流 `TestRTSPBFrameProbe` 仍 decoded=0（nobf 对照 PASS decoded=8）；真实 15fps 节奏下首帧要等到第 2 个关键帧（~18.6 s）

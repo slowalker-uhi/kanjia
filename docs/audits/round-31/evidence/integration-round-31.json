@@ -1,0 +1,519 @@
+{
+ "run": {
+  "id": 49683831984,
+  "workflow": "integration",
+  "event": "workflow_dispatch",
+  "head": "f782b4529a27958db7fcffb1ae911e2034c22ae4",
+  "status": "completed",
+  "conclusion": "success",
+  "createdAt": "2026-12-16T00:29:24Z",
+  "updatedAt": "2026-12-16T00:33:46Z",
+  "url": "https://github.com/slowalker-uhi/kanjia/actions/runs/49683831984"
+ },
+ "artifact": {
+  "name": "integration-wall",
+  "dir": "runs/r31/integration",
+  "files": [
+   "lab-lenses.json",
+   "page-smoke.json",
+   "wall-1.json",
+   "wall-16.json",
+   "wall-2.json",
+   "wall-4.json",
+   "wall-6.json",
+   "wall-9.json"
+  ],
+  "retention_days": 7
+ },
+ "lab": {
+  "note": "six logical lenses over two synthetic publishers; record on 4, view-only 2",
+  "cameras": 6,
+  "lenses": 6,
+  "record_on": 4,
+  "added": [
+   "lab-3",
+   "lab-4",
+   "lab-5",
+   "lab-6"
+  ]
+ },
+ "wall6": {
+  "layout": "6",
+  "tiles": 6,
+  "playing": 4,
+  "expect": 4,
+  "api_samples": 8,
+  "api_min_ms": 2.4,
+  "api_max_ms": 5.5,
+  "api_timeouts": 0,
+  "first": [
+   {
+    "lens": "6021",
+    "w": 640,
+    "h": 360,
+    "ready": 4,
+    "frames": 397,
+    "state": "直播",
+    "idle": ""
+   },
+   {
+    "lens": "8353",
+    "w": 640,
+    "h": 360,
+    "ready": 4,
+    "frames": 439,
+    "state": "直播",
+    "idle": ""
+   },
+   {
+    "lens": "dc41",
+    "w": 640,
+    "h": 360,
+    "ready": 4,
+    "frames": 395,
+    "state": "直播",
+    "idle": ""
+   },
+   {
+    "lens": "cfc4",
+    "w": 640,
+    "h": 360,
+    "ready": 4,
+    "frames": 430,
+    "state": "直播",
+    "idle": ""
+   },
+   {
+    "lens": "8b39",
+    "w": 0,
+    "h": 0,
+    "ready": 0,
+    "frames": 0,
+    "state": "等待资源",
+    "idle": "等待资源"
+   },
+   {
+    "lens": "4230",
+    "w": 0,
+    "h": 0,
+    "ready": 0,
+    "frames": 0,
+    "state": "等待资源",
+    "idle": "等待资源"
+   }
+  ],
+  "second": [
+   {
+    "lens": "6021",
+    "frames": 698,
+    "ready": 4,
+    "state": "直播"
+   },
+   {
+    "lens": "8353",
+    "frames": 745,
+    "ready": 4,
+    "state": "直播"
+   },
+   {
+    "lens": "dc41",
+    "frames": 696,
+    "ready": 4,
+    "state": "直播"
+   },
+   {
+    "lens": "cfc4",
+    "frames": 731,
+    "ready": 4,
+    "state": "直播"
+   },
+   {
+    "lens": "8b39",
+    "frames": 0,
+    "ready": 0,
+    "state": "等待资源"
+   },
+   {
+    "lens": "4230",
+    "frames": 0,
+    "ready": 0,
+    "state": "等待资源"
+   }
+  ]
+ },
+ "layouts": {
+  "1": {
+   "layout": "1",
+   "tiles": 1,
+   "playing": 1,
+   "expect": 1,
+   "api_samples": 3,
+   "api_max_ms": 2.7,
+   "api_timeouts": 0,
+   "first": [
+    {
+     "lens": "6021",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 95,
+     "state": "直播"
+    }
+   ],
+   "second": [
+    {
+     "lens": "6021",
+     "frames": 240,
+     "ready": 4,
+     "state": "直播"
+    }
+   ]
+  },
+  "2": {
+   "layout": "2",
+   "tiles": 2,
+   "playing": 2,
+   "expect": 1,
+   "api_samples": 3,
+   "api_max_ms": 5.1,
+   "api_timeouts": 0,
+   "first": [
+    {
+     "lens": "6021",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 95,
+     "state": "直播"
+    },
+    {
+     "lens": "8353",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 134,
+     "state": "直播"
+    }
+   ],
+   "second": [
+    {
+     "lens": "6021",
+     "frames": 236,
+     "ready": 4,
+     "state": "直播"
+    },
+    {
+     "lens": "8353",
+     "frames": 273,
+     "ready": 4,
+     "state": "直播"
+    }
+   ]
+  },
+  "4": {
+   "layout": "4",
+   "tiles": 4,
+   "playing": 4,
+   "expect": 1,
+   "api_samples": 3,
+   "api_max_ms": 3.9,
+   "api_timeouts": 0,
+   "first": [
+    {
+     "lens": "6021",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 95,
+     "state": "直播"
+    },
+    {
+     "lens": "8353",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 131,
+     "state": "直播"
+    },
+    {
+     "lens": "dc41",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 95,
+     "state": "直播"
+    },
+    {
+     "lens": "cfc4",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 131,
+     "state": "直播"
+    }
+   ],
+   "second": [
+    {
+     "lens": "6021",
+     "frames": 240,
+     "ready": 4,
+     "state": "直播"
+    },
+    {
+     "lens": "8353",
+     "frames": 275,
+     "ready": 4,
+     "state": "直播"
+    },
+    {
+     "lens": "dc41",
+     "frames": 240,
+     "ready": 4,
+     "state": "直播"
+    },
+    {
+     "lens": "cfc4",
+     "frames": 275,
+     "ready": 4,
+     "state": "直播"
+    }
+   ]
+  },
+  "9": {
+   "layout": "9",
+   "tiles": 6,
+   "playing": 4,
+   "expect": 1,
+   "api_samples": 3,
+   "api_max_ms": 6.6,
+   "api_timeouts": 0,
+   "first": [
+    {
+     "lens": "6021",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 91,
+     "state": "直播"
+    },
+    {
+     "lens": "8353",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 132,
+     "state": "直播"
+    },
+    {
+     "lens": "dc41",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 91,
+     "state": "直播"
+    },
+    {
+     "lens": "cfc4",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 130,
+     "state": "直播"
+    },
+    {
+     "lens": "8b39",
+     "w": 0,
+     "h": 0,
+     "ready": 0,
+     "frames": 0,
+     "state": "等待资源"
+    },
+    {
+     "lens": "4230",
+     "w": 0,
+     "h": 0,
+     "ready": 0,
+     "frames": 0,
+     "state": "等待资源"
+    }
+   ],
+   "second": [
+    {
+     "lens": "6021",
+     "frames": 240,
+     "ready": 4,
+     "state": "直播"
+    },
+    {
+     "lens": "8353",
+     "frames": 273,
+     "ready": 4,
+     "state": "直播"
+    },
+    {
+     "lens": "dc41",
+     "frames": 239,
+     "ready": 4,
+     "state": "直播"
+    },
+    {
+     "lens": "cfc4",
+     "frames": 273,
+     "ready": 4,
+     "state": "直播"
+    },
+    {
+     "lens": "8b39",
+     "frames": 0,
+     "ready": 0,
+     "state": "等待资源"
+    },
+    {
+     "lens": "4230",
+     "frames": 0,
+     "ready": 0,
+     "state": "等待资源"
+    }
+   ]
+  },
+  "16": {
+   "layout": "16",
+   "tiles": 6,
+   "playing": 4,
+   "expect": 1,
+   "api_samples": 3,
+   "api_max_ms": 2.7,
+   "api_timeouts": 0,
+   "first": [
+    {
+     "lens": "6021",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 96,
+     "state": "直播"
+    },
+    {
+     "lens": "8353",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 134,
+     "state": "直播"
+    },
+    {
+     "lens": "dc41",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 95,
+     "state": "直播"
+    },
+    {
+     "lens": "cfc4",
+     "w": 640,
+     "h": 360,
+     "ready": 4,
+     "frames": 130,
+     "state": "直播"
+    },
+    {
+     "lens": "8b39",
+     "w": 0,
+     "h": 0,
+     "ready": 0,
+     "frames": 0,
+     "state": "等待资源"
+    },
+    {
+     "lens": "4230",
+     "w": 0,
+     "h": 0,
+     "ready": 0,
+     "frames": 0,
+     "state": "等待资源"
+    }
+   ],
+   "second": [
+    {
+     "lens": "6021",
+     "frames": 241,
+     "ready": 4,
+     "state": "直播"
+    },
+    {
+     "lens": "8353",
+     "frames": 271,
+     "ready": 2,
+     "state": "直播"
+    },
+    {
+     "lens": "dc41",
+     "frames": 241,
+     "ready": 4,
+     "state": "直播"
+    },
+    {
+     "lens": "cfc4",
+     "frames": 271,
+     "ready": 4,
+     "state": "直播"
+    },
+    {
+     "lens": "8b39",
+     "frames": 0,
+     "ready": 0,
+     "state": "等待资源"
+    },
+    {
+     "lens": "4230",
+     "frames": 0,
+     "ready": 0,
+     "state": "等待资源"
+    }
+   ]
+  }
+ },
+ "page_smoke": {
+  "ok": true,
+  "fatal": [],
+  "routes": [
+   [
+    "#/overview",
+    true,
+    0
+   ],
+   [
+    "#/live",
+    true,
+    0
+   ],
+   [
+    "#/playback",
+    true,
+    0
+   ],
+   [
+    "#/events",
+    true,
+    0
+   ],
+   [
+    "#/cameras",
+    true,
+    0
+   ],
+   [
+    "#/ops",
+    true,
+    0
+   ],
+   [
+    "#/settings",
+    true,
+    0
+   ]
+  ]
+ },
+ "notes": "Integration workflow on the round-31 final candidate head f782b45 (same head that produced the round-31 docs commit). Local synthetic lab only; no production NAS or real cameras."
+}

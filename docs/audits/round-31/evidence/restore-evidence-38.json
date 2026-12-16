@@ -1,0 +1,132 @@
+{
+  "what": "v0.36.38 local image (release tar) + pre-v0.36.39 backup 161302, isolated container on --internal network",
+  "why": "v0.36.38 is the direct previous production version; 161302 is the snapshot taken before the v0.36.39 deploy",
+  "image": {
+    "tag": "kanjia:v0.36.38",
+    "version": ""
+  },
+  "db_copy": {
+    "file": "kanjia-20261215-161302.db",
+    "bytes": 13377536,
+    "origin": "/vol5/1000/kanjia/backups/ (sftp, read-only)"
+  },
+  "isolation": {
+    "network": "kj-rb38-net",
+    "internal": "true",
+    "port": "127.0.0.1:18783 via relay container",
+    "volume": "C:/Users/nick/Documents/micamera/kanjia/runs/r31/restore38/work/data",
+    "cameras_disabled_in_copy": true,
+    "container_curl_1_1_1_1_rc": 7,
+    "container_curl_stderr": "curl: (7) Failed to connect to 1.1.1.1 port 80 after 0 ms: Couldn't connect to server",
+    "container_route": "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT                                                       \neth0\t000014AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0",
+    "relay_outbound_rc": 0,
+    "relay_outbound": "relay-outbound-ok"
+  },
+  "docker_run_rc": 0,
+  "health": {
+    "status": 200,
+    "at_ms": 1131,
+    "body": {
+      "ok": true,
+      "uptime_s": 0
+    }
+  },
+  "version_endpoint": {
+    "status": 200,
+    "body": {
+      "version": "v0.36.38",
+      "commit": "dd4e006",
+      "go": "go1.26.12",
+      "os": "linux",
+      "arch": "amd64"
+    }
+  },
+  "login": {
+    "status": 200,
+    "ok": true
+  },
+  "cameras": {
+    "status": 200,
+    "body": "ok"
+  },
+  "recordings": {
+    "status": 200,
+    "body": {
+      "count": 9315,
+      "bytes": 117363829275,
+      "oldest_ms": 1796457940132,
+      "newest_ms": 1797322149869
+    }
+  },
+  "faces": {
+    "status": 200,
+    "persons": 3,
+    "faces": 15
+  },
+  "db_before": {
+    "events": 15594,
+    "segments": 9315,
+    "persons": 3,
+    "faces": 15,
+    "alerts": 57,
+    "cameras": 5,
+    "lenses": 6,
+    "user_version": 0,
+    "tables": 25
+  },
+  "db_after": {
+    "events": 15594,
+    "segments": 9315,
+    "persons": 3,
+    "faces": 15,
+    "alerts": 57,
+    "cameras": 5,
+    "lenses": 6,
+    "user_version": 0,
+    "tables": 25
+  },
+  "db_unchanged": true,
+  "schema_migrated": false,
+  "log_errors": [],
+  "log_migrations": [],
+  "page_smoke": {
+    "ok": true,
+    "routes": [
+      [
+        "#/overview",
+        true,
+        []
+      ],
+      [
+        "#/live",
+        true,
+        []
+      ],
+      [
+        "#/playback",
+        true,
+        []
+      ],
+      [
+        "#/events",
+        true,
+        []
+      ],
+      [
+        "#/cameras",
+        true,
+        []
+      ],
+      [
+        "#/ops",
+        true,
+        []
+      ],
+      [
+        "#/settings",
+        true,
+        []
+      ]
+    ]
+  }
+}

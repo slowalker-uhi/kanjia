@@ -38,16 +38,25 @@
 
 ## 四、NOT_RUN / 开发中
 
-| 项 | 状态 |
+| 项 | 状态（2026-12-16 更新） |
 |---|---|
 | WS 多路复用接入 `#/live`（§5.4） | 未做；`stream.live_ws` 保持默认关闭 |
 | 隔离环境「离线→恢复」自动播放计时、双镜头一坏一好、冷源/过期有界探测 | NOT_RUN（仅代码路径与生产自然状态验证） |
-| 真实 `.39` 逐镜头覆盖（kjcover 新窗口） | NOT_RUN |
-| `.38+161302` 隔离恢复 | NOT_RUN |
-| 最终候选 Integration（含本轮改动） | NOT_RUN |
-| AI 连续性 `b54bbdb` 真模型回归（KJ-AI-R29-001） | NOT_RUN（CODE_FIXED，未发布） |
-| B 帧 P1（KJ-AI-R29-002） | NOT_RUN |
-| 平板 1024×768、设置全部分区、事件/回放/交互截图 | NOT_RUN（ZIP 仅含 5 页 × 2 视口 + 320 实时） |
+| 真实 `.39` 逐镜头覆盖（kjcover 新窗口） | 已跑（见下） |
+| `.38+161302` 隔离恢复 | **PASS**：`evidence/restore-evidence-38.json`（v0.36.38 `dd4e006`，release tar sha 校验一致，`--internal` 网络无出站，health 200@1131 ms，login ok，DB 计数不变、无迁移、0 ERROR，page_smoke 7 路由全 ok） |
+| 最终候选 Integration（含本轮改动） | **success**：run `49683831984`（head `f782b45`，2026-12-16T00:29:24Z→00:33:46Z）；wall-6 四路直播 + 两路等待资源，API 2.4–5.5 ms / 0 超时，page-smoke 7 路由 ok，布局 1/2/4/9/16 全过；`evidence/integration-round-31.json` |
+| AI 连续性 `b54bbdb` 真模型回归（KJ-AI-R29-001） | **已跑**（v0.36.38 LAB，`person-still-nobf.mp4`，supplement 10 s，90 s 窗）：offers 181、infer_ok 36、floor_runs 7、floor_confirmed 5、floor_events 5，person 事件 2 条（7.29–16.80 s、42.80–53.79 s）＋ motion 1 条；`b54bbdb` 已随 v0.36.38 发布部署（更正此前“未发布”）；`evidence/ai-regression-round-31.json` |
+| B 帧 P1（KJ-AI-R29-002） | **已复现 + 根因定位**：受控 B 帧片段经 RTSP→v0.36.38 LAB 出现 camera frames 增长但 offers=0；根因 `internal/decode/decode.go` Extractor `skipping` 竞态（`New()` 未置位，`Write(AU0)` 与 `run()` 竞态导致 AU1..249 被丢，B 帧 + `-fflags nobuffer` + `-err_detect explode` 下 ffmpeg 报 drain 错误中止）。修复 `8b2fd74`（未发布）：单测 + `TestBFrameProbe` 3/3 frames=83 + 镜像内 decode 测试 PASS；RTSP 路径 B 帧首帧延迟（~18.6 s / 15–20 s 窗口 0 帧）仍 OPEN，需继续定位 |
+| 平板 1024×768、设置 13 分区、事件/回放/交互截图 | **已补**：35 张生产截图（v0.36.39，全 overflow=0、0 JS 错误），ZIP 重建为 48 条目 / 45 条索引；`evidence/shots-index-extra.json` |
 | 生产/云端 `.38/.39` 后完整清理逐项盘点 | PARTIAL（见 CLEANUP） |
-| B 帧 P1 定位（§6.2） | 受控夹具（x264 bf=2）在 Extractor 与 rtspsource→Extractor 两条路径均正常解码，**未复现** R29 的 offers=0；根因仍 OPEN，R29 夹具/发布条件需原样重建（`evidence/decode-bframes-round-31.json`） |
 | `.38/.39` 窗口逐镜头覆盖（kjcover） | 已跑：3 个录像镜头 16:00–16:49 窗口 indexed 95.61–96.04%，`deploy_restart` 2.9–3.6 s，`unexplained` 2.6–5.8 s（各 1 处，.38 重启后），`index_lag` 111–124 s（开放尾段），short 8 处 <0.2 s；`evidence/coverage-round-31.json` |
+
+---
+
+## 五、2026-12-16 补验记录（同一 Round 31）
+
+- 只读巡检生产：`v0.36.39 (f4c0982)` healthy，Restarts=1（planned scheduled refresh，gap 1 s），uptime 38483 s，镜像 `.39/.38/.37/.36/.35/.32/.30` 在，备份 9 份，磁盘 932G/129G/800G。
+- Integration `49683831984` success；隔离恢复 `v0.36.38 + 161302` PASS；35 张生产截图（桌面/平板/手机）补采并并入 ZIP。
+- AI：b54bbdb 真模型回归完成（LAB，v0.36.38）；B 帧 KJ-AI-R29-002 复现并定位根因（decode.go 竞态），修复 `8b2fd74` 已提交（单测/探针通过、CI 运行中），**未发布**（RTSP 路径 B 帧首帧延迟仍 OPEN）。
+- 仍 NOT_RUN：WS 接入、隔离「离线→恢复」自动播放计时/双镜头/冷源、真实精度评测、`run.ais` 重建、200% 文字/键盘焦点/axe。
+- 交付物更新：`CI-ROUND-31.md`、`UI-UX-ROUND-31.md`、`AI-DETECTION-ROUND-31.md`、`ROUND-31-REPORT.md`、`evidence/{integration-round-31,restore-evidence-38,ai-regression-round-31,decode-bframes-round-31,shots-index-extra}.json`、`KANJIA-UI-ROUND-31-v0.36.39.zip`。
