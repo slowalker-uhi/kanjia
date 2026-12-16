@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.35`（`a6c24f5`），前端 8 个路由 + 分享页；截图见 `deliverables/screenshots/KANJIA-UI-ROUND-27-v0.36.32.zip`（生产 BEFORE 53 张 + AFTER 53 张，无实验室截图）
+- 本版对应：`v0.36.40`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-32/KANJIA-UI-ROUND-32-v0.36.40.zip`（生产 BEFORE/AFTER）
 
 ## 1. 状态词表
 
@@ -81,6 +81,9 @@
 | 截图 | 客户端 canvas | 可用 | 控制栏 | E2E | — |
 | 导出计划 → 下载 | `POST /api/export/plan`、`GET /api/export` | 可用 | 控制栏「导出」 | E2E | `desktop/playback-export.png` |
 | 导出进度/取消 | — | UI 不完整 | — | E2E | 见 KJ-UI-R12-018（未修） |
+| 从事件进入回放（来源条 + 返回事件） | `GET /api/recordings`、`/api/recordings/stats`、`evctx.js` | 可用 | 事件详情「跳转回放」→ 回放页顶部「返回事件」 | E2E（LAB 1440/390/320）+ 生产 BEFORE/AFTER | `AFTER/*/playback-from-event*.png` |
+| 定位事件时刻与无录像说明 | 同上 | 可用 | 跳到事件发生时刻；不可定位时说明切片未生成/开放尾/保留期/无录像/无该日期段/加载失败，并给最近一段入口 | E2E | `AFTER/*/playback-from-event*.png` |
+| 窄屏回放（390/320） | — | 可用 | 隐藏副标题/时间轴提示/当天汇总，来源条紧凑，控制条「更多」可展开 | E2E | `AFTER/*/playback*.png` |
 
 ### 4.4 多镜头 `#/sync`
 
@@ -95,7 +98,9 @@
 | 列表/筛选（类型/镜头/时间） | `GET /api/events` | 可用 | 工具栏 | E2E | `desktop/events.png` |
 | 事件详情（切片、检测框、关联录像） | `GET /api/events/{id}` | 可用 | 点卡片 | E2E | `desktop/events-detail.png` |
 | 批量选择与删除 | `POST /api/events/bulk` | 可用 | 勾选 | API | — |
-| 实时推送新事件 | `GET /api/events/stream`（SSE） | 入口缺失 | 目前只有手动「刷新」 | API | 见 KJ-UI-R12-019 |
+| 实时推送新事件 | `GET /api/events/stream`（SSE） | 可用 | 自动连接；新事件先提示「N 条新事件」，点击后合并到列表 | E2E | — |
+| 事件→回放→返回原列表 | `evctx.js`（sessionStorage） | 可用 | 详情「跳转回放」；返回用「返回事件」或浏览器返回 | E2E（LAB 1440/390/320）+ 生产 BEFORE/AFTER | `AFTER/*/events-returned*.png` |
+| 返回后保留筛选、已加载页与滚动位置 | 同上 | 可用 | 返回时重取已加载页后回到原位置 | E2E + 生产 AFTER | 同上 |
 
 ### 4.6 相机 `#/cameras`
 

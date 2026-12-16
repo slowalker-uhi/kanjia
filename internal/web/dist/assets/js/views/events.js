@@ -5,6 +5,7 @@ import { lensList, lensName } from "../store.js";
 import { esc, fmtT, fmtHM, fmtWhen, fmtDayLabel, fmtAgo, labelOf, colorOf, fmtDur, dayKey } from "../util.js";
 import { confirmDialog, modal, toast, empty, icon } from "../ui.js";
 import { navigate } from "../router.js";
+import { saveEventList, readEventList, saveEventSource } from "../evctx.js";
 
 const PAGE = 60;
 const TYPES = [
@@ -19,24 +20,29 @@ const TYPES = [
 
 export function render(root, query = {}) {
   const lenses = lensList();
+  // Coming back from playback (button or browser Back) must land on the same
+  // filters, loaded pages and scroll offset. A deep link carrying its own
+  // filter or an event id starts fresh instead of inheriting old state.
+  const saved = !query.type && !query.lens && !query.range && !query.id ? readEventList() : null;
   const state = {
-    type: query.type || "",
-    lens: query.lens || "",
-    handled: "",
-    clip: "",
-    q: "",
-    person: 0,
-    personName: "",
+    type: query.type || (saved && saved.type) || "",
+    lens: query.lens || (saved && saved.lens && lenses.some((l) => l.id === saved.lens) ? saved.lens : ""),
+    handled: (saved && saved.handled) || "",
+    clip: (saved && saved.clip) || "",
+    q: (saved && saved.q) || "",
+    person: (saved && saved.person) || 0,
+    personName: (saved && saved.personName) || "",
     total: 0,
-    range: query.range || "7d",
-    hour: null,
-    bucket: 3600e3,
+    range: query.range || (saved && saved.range) || "7d",
+    hour: saved && saved.hour != null ? saved.hour : null,
+    bucket: saved && saved.bucket ? saved.bucket : 3600e3,
     offset: 0,
     items: [],
     more: true,
     loading: false,
     selected: new Set(),
   };
+  const restore = saved ? { loaded: saved.loaded || 0, scrollY: saved.scrollY || 0 } : null;
 
   // Detection can be switched off per lens (and per camera). When it is, that
   // lens silently produces no events at all, which reads as "the feature is
@@ -54,6 +60,7 @@ export function render(root, query = {}) {
     <div class="page-head">
       <div><h2>事件</h2><p class="sub">按类型、镜头和时间筛选；点卡片看切片与检测明细，勾选可批量处理。</p></div>
       <div class="page-actions">
+        <button class="btn sm subtle hide" id="evNew" aria-live="polite"></button>
         <span class="badge" id="evCount"></span>
         <span class="chip-btn" id="evLive" title="新事件会自己冒出来；断线时这里变灰，EventSource 会自动重连">连接中</span>
         <button class="btn sm subtle" id="evReload">${icon("refresh")}刷新</button>
@@ -68,21 +75,21 @@ export function render(root, query = {}) {
       </div>
       <label class="toolbar-field"><span>时间</span>
         <select id="evRange">
-          <option value="1d">今天</option>
-          <option value="7d" selected>近 7 天</option>
-          <option value="30d">近 30 天</option>
-          <option value="all">全部</option>
+          <option value="1d" ${state.range === "1d" ? "selected" : ""}>今天</option>
+          <option value="7d" ${state.range === "7d" ? "selected" : ""}>近 7 天</option>
+          <option value="30d" ${state.range === "30d" ? "selected" : ""}>近 30 天</option>
+          <option value="all" ${state.range === "all" ? "selected" : ""}>全部</option>
         </select>
       </label>
       <details class="ev-more" id="evMore">
         <summary class="chip-btn" id="evMoreBtn">更多筛选<span class="ev-more-state" id="evMoreState"></span></summary>
         <div class="ev-more-body">
           <label class="toolbar-field grow"><span>搜索</span>
-            <input id="evQ" type="search" placeholder="车 昨天 / 人名 / 规则名" autocomplete="off">
+            <input id="evQ" type="search" placeholder="车 昨天 / 人名 / 规则名" autocomplete="off" value="${esc(state.q)}">
           </label>
-          <button class="chip-btn" id="evClip" title="只看已经生成切片的事件">有切片</button>
-          <span class="chip-btn hide" id="evPersonChip" title="点击取消">
-            <span id="evPersonName"></span> ${icon("x")}
+          <button class="chip-btn ${state.clip ? "on" : ""}" id="evClip" title="只看已经生成切片的事件">有切片</button>
+          <span class="chip-btn ${state.person ? "" : "hide"}" id="evPersonChip" title="点击取消">
+            <span id="evPersonName">${esc(state.personName)}</span> ${icon("x")}
           </span>
           <label class="toolbar-field"><span>人物</span>
             <select id="evPerson"><option value="">全部人物</option></select>
@@ -96,8 +103,8 @@ export function render(root, query = {}) {
           <label class="toolbar-field"><span>状态</span>
             <select id="evHandled">
               <option value="">全部</option>
-              <option value="0">未处理</option>
-              <option value="1">已处理</option>
+              <option value="0" ${state.handled === "0" ? "selected" : ""}>未处理</option>
+              <option value="1" ${state.handled === "1" ? "selected" : ""}>已处理</option>
             </select>
           </label>
         </div>
@@ -130,6 +137,17 @@ export function render(root, query = {}) {
 
   const $ = (id) => root.querySelector("#" + id);
   const grid = $("evGrid");
+  let pendingLive = [];
+
+  function persist() {
+    saveEventList({ ...state, loaded: state.offset, scrollY: window.scrollY || 0 });
+  }
+
+  function clearPending() {
+    pendingLive = [];
+    const b = $("evNew");
+    if (b) { b.classList.add("hide"); b.textContent = ""; }
+  }
 
   function fromMS() {
     const now = Date.now();
@@ -174,7 +192,7 @@ export function render(root, query = {}) {
   async function load(reset) {
     if (state.loading) return;
     state.loading = true;
-    if (reset) { state.offset = 0; state.items = []; state.more = true; grid.innerHTML = skeleton(); }
+    if (reset) { clearPending(); state.offset = 0; state.items = []; state.more = true; grid.innerHTML = skeleton(); }
     try {
       const d = await api("/api/events?" + queryString(state.offset));
       const list = d.events || [];
@@ -188,9 +206,12 @@ export function render(root, query = {}) {
       $("evCount").textContent = state.total === state.items.length
         ? `${state.total} 条`
         : `${state.items.length} / ${state.total} 条`;
+      persist();
+      return true;
     } catch (e) {
       toast(e.message, "err");
       if (reset) grid.innerHTML = empty("加载失败");
+      return false;
     } finally {
       state.loading = false;
     }
@@ -435,9 +456,14 @@ export function render(root, query = {}) {
       };
       m.foot.querySelector('[data-act="jump"]').onclick = () => {
         m.close();
+        // The event is carried as bounded in-tab state; the URL keeps only the
+        // lens/day/time deep-link parameters that already existed.
+        saveEventSource({ id: e.id, type: e.type, lens: e.lens_id, start: e.start_ms, end: e.end_ms, clip: !!e.clip_path });
+        persist();
         // dayKey gives a zero-padded YYYY-MM-DD; fmtT is locale text and would
-        // yield "2026-12-1 " which the playback date input rejects.
-        navigate("/playback", { lens: e.lens_id, day: dayKey(e.start_ms), t: String(e.start_ms - 5000) });
+        // yield "2026-12-1 " which the playback date input rejects. Jump at the
+        // event's own start instead of five seconds early.
+        navigate("/playback", { lens: e.lens_id, day: dayKey(e.start_ms), t: String(e.start_ms) });
       };
       const dl = m.foot.querySelector('[data-act="dl"]');
       if (dl) dl.onclick = () => download(`/api/events/${id}/clip`, `kanjia-event-${id}.mp4`).catch((err) => toast(err.message, "err"));
@@ -665,6 +691,40 @@ export function render(root, query = {}) {
   let es = null;
   const liveChip = $("evLive");
   const setLive = (on) => { if (liveChip) { liveChip.classList.toggle("on", on); liveChip.textContent = on ? "实时" : "离线"; } };
+  function showNewChip() {
+    const b = $("evNew");
+    if (!b) return;
+    const n = pendingLive.length;
+    b.classList.toggle("hide", n === 0);
+    b.textContent = n ? `${n} 条新事件 · 点击查看` : "";
+  }
+  // New events are buffered behind a chip instead of re-rendering under the
+  // operator's cursor. Applying them keeps the first visible card anchored so
+  // the row being read does not jump away.
+  function applyPending() {
+    if (!pendingLive.length) return;
+    const anchor = [...grid.querySelectorAll(".ev-card")].find((n) => n.getBoundingClientRect().bottom > 0);
+    const anchorId = anchor ? anchor.dataset.id : null;
+    const anchorTop = anchor ? anchor.getBoundingClientRect().top : 0;
+    const added = pendingLive;
+    pendingLive = [];
+    for (const e of added) {
+      if (state.items.some((x) => x.id === e.id)) continue;
+      state.items.unshift(e);
+      state.total += 1;
+    }
+    renderGrid();
+    $("evCount").textContent = state.total === state.items.length
+      ? `${state.total} 条`
+      : `${state.items.length} / ${state.total} 条`;
+    showNewChip();
+    if (anchorId) {
+      const now = grid.querySelector(`.ev-card[data-id="${anchorId}"]`);
+      if (now) window.scrollBy(0, now.getBoundingClientRect().top - anchorTop);
+    }
+    persist();
+  }
+  $("evNew").onclick = applyPending;
   function acceptLive(e) {
     if (state.type && e.type !== state.type) return false;
     if (state.lens && e.lens_id !== state.lens) return false;
@@ -696,19 +756,38 @@ export function render(root, query = {}) {
       const e = note && note.event;
       if (!e || !e.id || !acceptLive(e)) return;
       if (state.items.some((x) => x.id === e.id)) return;
-      state.items.unshift(e);
-      state.total += 1;
-      renderGrid();
-      $("evCount").textContent = state.total === state.items.length
-        ? `${state.total} 条`
-        : `${state.items.length} / ${state.total} 条`;
+      if (pendingLive.some((x) => x.id === e.id)) return;
+      pendingLive.push(e);
+      showNewChip();
     });
   }
 
+  // Restore the loaded-page depth and scroll offset once the first page is
+  // rendered. Extra pages are fetched sequentially and bounded by what had
+  // been loaded before; a failed fetch stops the loop instead of spinning.
+  async function restoreList() {
+    if (!restore) return;
+    while (state.items.length < restore.loaded && state.more && !state.loading) {
+      let ok;
+      try { ok = await load(false); } catch (e) { console.error("restoreList", e); break; }
+      if (!ok) break;
+    }
+    if (restore.scrollY > 0) {
+      requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, restore.scrollY)));
+    }
+  }
+
   drawDensity();
-  load(true);
+  load(true).then(() => restoreList());
   connectLive();
+  window.addEventListener("pagehide", persist);
+  $("evDenClear").classList.toggle("hide", state.hour == null);
   if (query.id) setTimeout(() => openDetail(Number(query.id)), 120);
 
-  return () => { io.disconnect(); if (es) { es.close(); es = null; } };
+  return () => {
+    persist();
+    window.removeEventListener("pagehide", persist);
+    io.disconnect();
+    if (es) { es.close(); es = null; }
+  };
 }

@@ -1110,3 +1110,31 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
 .ptz-pad [data-move="stop"]{grid-column:2;grid-row:2}
 .ptz-pad [data-move="right"]{grid-column:3;grid-row:2}
 .ptz-pad [data-move="down"]{grid-column:2;grid-row:3}
+
+/* --- event -> playback source bar (Round 32) ------------------------------ */
+.pb-source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  padding: 8px 12px;
+  margin-bottom: var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+}
+.pb-source.hide { display: none; }
+.pb-source #pbSourceText { min-width: 0; overflow-wrap: anywhere; }
+.pb-source #pbJumpState:not(:empty) { color: var(--warn); }
+
+@media (max-width: 720px) {
+  .pctl-more.open { flex-wrap: wrap; }
+  .modal-foot .btn { flex: 1 1 auto; }
+}
+@media (max-width: 560px) {
+  .pb-sub, .pb-tl-hint, .pb-summary-sec { display: none; }
+  .pb-source { margin-bottom: var(--sp-2); padding: 6px 10px; }
+  .pb-source #pbJumpState { font-size: var(--fs-xs, 12px); }
+  .pb-side { padding: 8px var(--sp-2); }
+}
