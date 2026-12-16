@@ -453,9 +453,11 @@ export class DualVideo {
     this.videos = [a, b];
     this.active = 0;
     this.rate = 1;
+    this.epoch = 0;
     this.onEnded = null;
     this.onTime = null;
     this.onState = null;
+    this.onPlayError = null;
     a.addEventListener("ended", () => this.handleEnded(0));
     b.addEventListener("ended", () => this.handleEnded(1));
   }
@@ -473,7 +475,7 @@ export class DualVideo {
   preload(url, baseMS) {
     const v = this.idle;
     if (baseMS != null) v.dataset.base = String(baseMS);
-    if (!url) { v.removeAttribute("src"); return; }
+    if (!url) { v.removeAttribute("src"); v.dataset.url = ""; return; }
     if (v.dataset.url === url) return;
     v.dataset.url = url;
     v.src = url;
@@ -484,6 +486,7 @@ export class DualVideo {
   // play swaps to the idle element (already preloaded) and starts playback.
   play(url, offset = 0, { autoplay = true } = {}) {
     const v = this.idle;
+    const epoch = ++this.epoch;
     if (v.dataset.url !== url) { v.src = url; v.dataset.url = url; }
     v.currentTime = offset || 0;
     v.playbackRate = this.rate;
@@ -491,7 +494,14 @@ export class DualVideo {
     const old = this.current;
     this.active = 1 - this.active;
     this.syncStyles();
-    if (autoplay) v.play().catch(() => {});
+    if (autoplay) {
+      v.play().catch((err) => {
+        // A newer play()/stop() supersedes this attempt; its rejection is not
+        // an error for the current request.
+        if (this.epoch !== epoch || v !== this.current) return;
+        if (this.onPlayError) this.onPlayError(err, v);
+      });
+    }
     old.pause();
     old.dataset.url = "";
     // Detach the retiring element only if it is still retired: a second swap
@@ -499,7 +509,7 @@ export class DualVideo {
     // the player stuck at networkState 0.
     setTimeout(() => {
       if (old === this.current || old.dataset.url) return;
-      try { old.removeAttribute("src"); old.load(); } catch {}
+      try { old.removeAttribute("src"); old.dataset.base = ""; old.load(); } catch {}
     }, 1500);
     return v;
   }
@@ -514,7 +524,16 @@ export class DualVideo {
   }
 
   stop() {
-    this.videos.forEach((v) => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch {} });
+    this.epoch++;
+    this.videos.forEach((v) => {
+      try {
+        v.pause();
+        v.removeAttribute("src");
+        v.dataset.url = "";
+        v.dataset.base = "";
+        v.load();
+      } catch {}
+    });
   }
 }
 

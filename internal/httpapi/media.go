@@ -29,8 +29,17 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.URL.Query().Get("codec") == "h264" && seg.Codec != "h264" {
+		// Fail before the 200 header: a transcode of a missing file would
+		// otherwise look like a successful empty response to the browser.
+		if _, statErr := os.Stat(seg.Path); statErr != nil {
+			writeErr(w, errNotFound("segment file is gone"))
+			return
+		}
 		height, _ := strconv.Atoi(r.URL.Query().Get("h"))
 		from, _ := strconv.ParseFloat(r.URL.Query().Get("from"), 64)
+		if from < 0 || from != from {
+			from = 0
+		}
 		w.Header().Set("Content-Type", "video/mp4")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Accel-Buffering", "no")

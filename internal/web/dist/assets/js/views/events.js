@@ -1,7 +1,7 @@
 // views/events.js — event browser: filters, infinite scroll, batch actions, detail.
 
 import { api, mediaURL, download } from "../api.js";
-import { lensList, lensName } from "../store.js";
+import { S, lensList, lensName } from "../store.js";
 import { esc, fmtT, fmtHM, fmtWhen, fmtDayLabel, fmtAgo, labelOf, colorOf, fmtDur, dayKey } from "../util.js";
 import { confirmDialog, modal, toast, empty, icon } from "../ui.js";
 import { navigate } from "../router.js";
@@ -18,12 +18,23 @@ const TYPES = [
   { k: "dwell", label: "停留" },
 ];
 
-export function render(root, query = {}) {
+function rangeFrom(range, now) {
+  if (range === "1d") return new Date(now).setHours(0, 0, 0, 0);
+  if (range === "7d") return now - 7 * 86400e3;
+  if (range === "30d") return now - 30 * 86400e3;
+  return 0;
+}
+
+export function render(root, query = {}, opts = {}) {
   const lenses = lensList();
   // Coming back from playback (button or browser Back) must land on the same
   // filters, loaded pages and scroll offset. A deep link carrying its own
   // filter or an event id starts fresh instead of inheriting old state.
-  const saved = !query.type && !query.lens && !query.range && !query.id ? readEventList() : null;
+  const saved = !query.type && !query.lens && !query.range && !query.id ? readEventList(S.user) : null;
+  const now0 = Date.now();
+  const initialWindow = saved && saved.windowTo > 0
+    ? { from: saved.windowFrom, to: saved.windowTo }
+    : { from: rangeFrom("7d", now0), to: now0 };
   const state = {
     type: query.type || (saved && saved.type) || "",
     lens: query.lens || (saved && saved.lens && lenses.some((l) => l.id === saved.lens) ? saved.lens : ""),
@@ -36,13 +47,28 @@ export function render(root, query = {}) {
     range: query.range || (saved && saved.range) || "7d",
     hour: saved && saved.hour != null ? saved.hour : null,
     bucket: saved && saved.bucket ? saved.bucket : 3600e3,
+    windowFrom: initialWindow.from,
+    windowTo: initialWindow.to,
     offset: 0,
     items: [],
     more: true,
     loading: false,
     selected: new Set(),
   };
-  const restore = saved ? { loaded: saved.loaded || 0, scrollY: saved.scrollY || 0 } : null;
+  const restore = saved ? {
+    loaded: saved.loaded || 0,
+    scrollY: saved.scrollY || 0,
+    anchorId: saved.anchorId || 0,
+    anchorTop: saved.anchorTop || 0,
+  } : null;
+  let disposed = false;
+  const routeSignal = opts && opts.signal;
+  // When the restored range was the old default the saved window may be older
+  // than the saved range's start; recompute once so the window is valid.
+  if (state.range === "1d" && state.hour == null) {
+    const midnight = new Date().setHours(0, 0, 0, 0);
+    if (state.windowFrom < midnight) state.windowFrom = midnight;
+  }
 
   // Detection can be switched off per lens (and per camera). When it is, that
   // lens silently produces no events at all, which reads as "the feature is
@@ -138,23 +164,42 @@ export function render(root, query = {}) {
   const $ = (id) => root.querySelector("#" + id);
   const grid = $("evGrid");
   let pendingLive = [];
+  const pendingIds = new Set();
+  let pendingOverflow = false;
+  const MAX_PENDING = 50;
+  let loadSeq = 0;
+  let qTimer = null;
+  let detailTimer = 0;
 
   function persist() {
-    saveEventList({ ...state, loaded: state.offset, scrollY: window.scrollY || 0 });
+    if (disposed) return;
+    const anchor = [...grid.querySelectorAll(".ev-card")].find((n) => n.getBoundingClientRect().bottom > 0);
+    saveEventList({
+      ...state,
+      user: S.user,
+      loaded: state.offset,
+      scrollY: window.scrollY || 0,
+      anchorId: anchor ? Number(anchor.dataset.id) || 0 : 0,
+      anchorTop: anchor ? Math.round(anchor.getBoundingClientRect().top) : 0,
+    });
   }
 
   function clearPending() {
     pendingLive = [];
+    pendingIds.clear();
+    pendingOverflow = false;
     const b = $("evNew");
     if (b) { b.classList.add("hide"); b.textContent = ""; }
   }
 
-  function fromMS() {
+  // Freeze the requested window when a filter changes. Every page of one list
+  // then asks the server the same [from, to), so offset pagination cannot skip
+  // or repeat an event because "now" moved between pages. Newer events arrive
+  // through SSE and wait behind the new-events chip.
+  function setWindow() {
     const now = Date.now();
-    if (state.range === "1d") return new Date().setHours(0, 0, 0, 0);
-    if (state.range === "7d") return now - 7 * 86400e3;
-    if (state.range === "30d") return now - 30 * 86400e3;
-    return 0;
+    state.windowTo = now;
+    state.windowFrom = rangeFrom(state.range, now);
   }
 
   // The density strip always covers a bounded window; "全部" uses the same 30
@@ -183,18 +228,31 @@ export function render(root, query = {}) {
       q.set("from", String(state.hour));
       q.set("to", String(state.hour + state.bucket));
     } else {
-      const from = fromMS();
-      if (from) q.set("from", String(from));
+      if (state.windowFrom) q.set("from", String(state.windowFrom));
+      if (state.windowTo) q.set("to", String(state.windowTo));
     }
     return q.toString();
   }
 
   async function load(reset) {
-    if (state.loading) return;
+    if (disposed) return false;
+    const mySeq = ++loadSeq;
+    if (reset) {
+      clearPending();
+      state.offset = 0;
+      state.items = [];
+      state.more = true;
+      state.selected.clear();
+      updateBatchBar();
+      setWindow();
+      grid.innerHTML = skeleton();
+    }
     state.loading = true;
-    if (reset) { clearPending(); state.offset = 0; state.items = []; state.more = true; grid.innerHTML = skeleton(); }
     try {
       const d = await api("/api/events?" + queryString(state.offset));
+      // A newer filter/page request owns the list now; a slow older answer is
+      // dropped instead of overwriting it.
+      if (disposed || mySeq !== loadSeq) return false;
       const list = d.events || [];
       state.items = state.items.concat(list);
       state.offset += list.length;
@@ -209,11 +267,12 @@ export function render(root, query = {}) {
       persist();
       return true;
     } catch (e) {
+      if (disposed || mySeq !== loadSeq) return false;
       toast(e.message, "err");
       if (reset) grid.innerHTML = empty("加载失败");
       return false;
     } finally {
-      state.loading = false;
+      if (mySeq === loadSeq) state.loading = false;
     }
   }
 
@@ -458,7 +517,7 @@ export function render(root, query = {}) {
         m.close();
         // The event is carried as bounded in-tab state; the URL keeps only the
         // lens/day/time deep-link parameters that already existed.
-        saveEventSource({ id: e.id, type: e.type, lens: e.lens_id, start: e.start_ms, end: e.end_ms, clip: !!e.clip_path });
+        saveEventSource({ id: e.id, type: e.type, lens: e.lens_id, start: e.start_ms, end: e.end_ms, clip: !!e.clip_path }, S.user);
         persist();
         // dayKey gives a zero-padded YYYY-MM-DD; fmtT is locale text and would
         // yield "2026-12-1 " which the playback date input rejects. Jump at the
@@ -602,7 +661,8 @@ export function render(root, query = {}) {
     paintDensity();
     load(true);
   };
-  window.addEventListener("resize", () => paintDensity());
+  const onEvResize = () => paintDensity();
+  window.addEventListener("resize", onEvResize);
 
   $("evTypes").onclick = (e) => {
     const b = e.target.closest("[data-type]");
@@ -626,11 +686,11 @@ export function render(root, query = {}) {
   loadPersons();
   // Typing fires on every keystroke; wait for a pause so the server sees one
   // query instead of one per character.
-  let qTimer = null;
   $("evQ").oninput = (e) => {
     const v = e.target.value.trim();
     clearTimeout(qTimer);
     qTimer = setTimeout(() => {
+      if (disposed) return;
       if (v === state.q) return;
       state.q = v;
       load(true);
@@ -660,20 +720,32 @@ export function render(root, query = {}) {
     updateBatchBar();
   };
   $("evMark").onclick = async () => {
-    for (const id of state.selected) {
-      try { await api(`/api/events/${id}/handled`, { method: "POST", body: { handled: true } }); } catch {}
+    const ids = [...state.selected];
+    if (!ids.length) return;
+    let ok = 0, failed = 0;
+    for (const id of ids) {
+      if (disposed) return;
+      try { await api(`/api/events/${id}/handled`, { method: "POST", body: { handled: true } }); ok += 1; }
+      catch { failed += 1; }
     }
-    toast(`已处理 ${state.selected.size} 条`, "ok");
+    if (disposed) return;
+    toast(`已处理 ${ok} 条${failed ? `，${failed} 条失败` : ""}`, failed ? "warn" : "ok");
     state.selected.clear();
     load(true);
   };
   $("evDel").onclick = async () => {
-    const ok = await confirmDialog({ title: "删除事件", text: `将删除选中的 ${state.selected.size} 条事件及其文件。`, danger: true, okText: "删除" });
-    if (!ok) return;
-    for (const id of state.selected) {
-      try { await api("/api/events/" + id, { method: "DELETE" }); } catch {}
+    const ids = [...state.selected];
+    if (!ids.length) return;
+    const ok = await confirmDialog({ title: "删除事件", text: `将删除选中的 ${ids.length} 条事件及其文件。`, danger: true, okText: "删除" });
+    if (!ok || disposed) return;
+    let deleted = 0, failed = 0;
+    for (const id of ids) {
+      if (disposed) return;
+      try { await api("/api/events/" + id, { method: "DELETE" }); deleted += 1; }
+      catch { failed += 1; }
     }
-    toast(`已删除 ${state.selected.size} 条`, "ok");
+    if (disposed) return;
+    toast(`已删除 ${deleted} 条${failed ? `，${failed} 条失败` : ""}`, failed ? "warn" : "ok");
     state.selected.clear();
     load(true);
   };
@@ -695,19 +767,21 @@ export function render(root, query = {}) {
     const b = $("evNew");
     if (!b) return;
     const n = pendingLive.length;
-    b.classList.toggle("hide", n === 0);
-    b.textContent = n ? `${n} 条新事件 · 点击查看` : "";
+    b.classList.toggle("hide", n === 0 && !pendingOverflow);
+    b.textContent = pendingOverflow ? "有新事件 · 点击刷新列表" : n ? `${n} 条新事件 · 点击查看` : "";
   }
   // New events are buffered behind a chip instead of re-rendering under the
   // operator's cursor. Applying them keeps the first visible card anchored so
   // the row being read does not jump away.
   function applyPending() {
-    if (!pendingLive.length) return;
+    if (!pendingLive.length) { pendingOverflow = false; showNewChip(); return; }
     const anchor = [...grid.querySelectorAll(".ev-card")].find((n) => n.getBoundingClientRect().bottom > 0);
     const anchorId = anchor ? anchor.dataset.id : null;
     const anchorTop = anchor ? anchor.getBoundingClientRect().top : 0;
     const added = pendingLive;
     pendingLive = [];
+    pendingIds.clear();
+    pendingOverflow = false;
     for (const e of added) {
       if (state.items.some((x) => x.id === e.id)) continue;
       state.items.unshift(e);
@@ -724,7 +798,12 @@ export function render(root, query = {}) {
     }
     persist();
   }
-  $("evNew").onclick = applyPending;
+  $("evNew").onclick = () => {
+    // Overflowed buffer: the bounded queue dropped the middle, so fetch a
+    // fresh list rather than show a partial patch.
+    if (pendingOverflow) load(true);
+    else applyPending();
+  };
   function acceptLive(e) {
     if (state.type && e.type !== state.type) return false;
     if (state.lens && e.lens_id !== state.lens) return false;
@@ -734,9 +813,16 @@ export function render(root, query = {}) {
     // A text query or a person filter is a server-side judgement; guessing here
     // would show a card that the filter says should be hidden.
     if (state.q.trim() || state.person) return false;
-    const now = Date.now();
-    const span = state.range === "1d" ? 86400e3 : state.range === "7d" ? 7 * 86400e3 : state.range === "30d" ? 30 * 86400e3 : 0;
-    if (span && now - (e.start_ms || 0) > span) return false;
+    const start = e.start_ms || 0;
+    if (state.hour != null) {
+      if (start < state.hour || start >= state.hour + state.bucket) return false;
+    } else {
+      // Only events newer than the frozen list window are "new"; anything
+      // inside the window belongs to the server's offset pages and would
+      // shift them if inserted here.
+      if (!state.windowTo || start <= state.windowTo) return false;
+      if (state.windowFrom && start < state.windowFrom) return false;
+    }
     return true;
   }
   function connectLive() {
@@ -756,7 +842,9 @@ export function render(root, query = {}) {
       const e = note && note.event;
       if (!e || !e.id || !acceptLive(e)) return;
       if (state.items.some((x) => x.id === e.id)) return;
-      if (pendingLive.some((x) => x.id === e.id)) return;
+      if (pendingIds.has(e.id)) return;
+      if (pendingLive.length >= MAX_PENDING) { pendingOverflow = true; showNewChip(); return; }
+      pendingIds.add(e.id);
       pendingLive.push(e);
       showNewChip();
     });
@@ -766,28 +854,46 @@ export function render(root, query = {}) {
   // rendered. Extra pages are fetched sequentially and bounded by what had
   // been loaded before; a failed fetch stops the loop instead of spinning.
   async function restoreList() {
-    if (!restore) return;
-    while (state.items.length < restore.loaded && state.more && !state.loading) {
+    if (!restore || disposed) return;
+    while (!disposed && state.items.length < restore.loaded && state.more) {
       let ok;
       try { ok = await load(false); } catch (e) { console.error("restoreList", e); break; }
-      if (!ok) break;
+      if (!ok || disposed) break;
     }
-    if (restore.scrollY > 0) {
-      requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, restore.scrollY)));
-    }
+    if (disposed) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (disposed) return;
+      if (restore.anchorId) {
+        const card = grid.querySelector(`.ev-card[data-id="${restore.anchorId}"]`);
+        if (card) {
+          window.scrollBy(0, card.getBoundingClientRect().top - restore.anchorTop);
+          return;
+        }
+      }
+      if (restore.scrollY > 0) window.scrollTo(0, restore.scrollY);
+    }));
   }
 
   drawDensity();
-  load(true).then(() => restoreList());
+  load(true).then(() => { if (!disposed) return restoreList(); });
   connectLive();
   window.addEventListener("pagehide", persist);
   $("evDenClear").classList.toggle("hide", state.hour == null);
-  if (query.id) setTimeout(() => openDetail(Number(query.id)), 120);
+  if (query.id) detailTimer = setTimeout(() => { if (!disposed) openDetail(Number(query.id)); }, 120);
 
-  return () => {
+  function cleanup() {
+    if (disposed) return;
     persist();
+    disposed = true;
+    loadSeq += 1;
+    clearTimeout(qTimer);
+    clearTimeout(detailTimer);
+    window.removeEventListener("resize", onEvResize);
     window.removeEventListener("pagehide", persist);
     io.disconnect();
     if (es) { es.close(); es = null; }
-  };
+    if (routeSignal) routeSignal.removeEventListener("abort", cleanup);
+  }
+  if (routeSignal) routeSignal.addEventListener("abort", cleanup, { once: true });
+  return cleanup;
 }

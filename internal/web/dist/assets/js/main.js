@@ -5,6 +5,7 @@ import { pool } from "./streams.js";
 import { S, loadCameras, loadInfo, emit } from "./store.js";
 import { route, startRouter } from "./router.js";
 import { toast, modal } from "./ui.js";
+import { clearEventCtx } from "./evctx.js";
 import * as overview from "./views/overview.js";
 import * as live from "./views/live.js";
 import * as playback from "./views/playback.js";
@@ -86,6 +87,7 @@ function stopPolling() {
 async function boot() {
   setUnauthorizedHandler(() => {
     stopPolling();
+    clearEventCtx();
     // A dead session cannot watch anything: release this browser's own streams
     // now rather than waiting out the grace window.
     pool.stopAll();
@@ -105,6 +107,7 @@ async function boot() {
   try {
     const st = await api("/api/auth/status");
     if (!st.authenticated) return showLogin();
+    if (S.user && S.user !== (st.username || "admin")) clearEventCtx();
     S.user = st.username || "admin";
     $("who").textContent = S.user;
     if (st.must_change_password) {
@@ -168,6 +171,7 @@ $("loginForm").addEventListener("submit", async (ev) => {
 $("logoutBtn").addEventListener("click", async () => {
   try { await api("/api/auth/logout", { method: "POST" }); } catch {}
   setToken("");
+  clearEventCtx();
   stopPolling();
   location.hash = "";
   showLogin();
