@@ -91,3 +91,39 @@ func TestSettingsPatchJSONTags(t *testing.T) {
 		t.Fatalf("retain_days not bound: %+v", p.RetainDays)
 	}
 }
+
+// AI target settings bind through the public JSON names, accept an explicit
+// zero pre-roll, and are serialised back to the settings page.
+func TestAITargetSettingsPatchAndPayload(t *testing.T) {
+	var p settingsPatch
+	if err := json.Unmarshal([]byte(`{"ai_target_classes":["person","pet"],"ai_target_pre_sec":0,"ai_target_post_sec":25,"ai_target_fallback":false}`), &p); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	got := applySettingsPatch(config.Default(), p)
+	if len(got.Storage.AITargetClasses) != 2 || got.Storage.AITargetClasses[0] != "person" || got.Storage.AITargetClasses[1] != "pet" {
+		t.Fatalf("classes = %v, want person,pet", got.Storage.AITargetClasses)
+	}
+	if got.Storage.AITargetPreSec != 0 || got.Storage.AITargetPostSec != 25 || got.Storage.AITargetFallback {
+		t.Fatalf("AI target options = pre %d post %d fallback %v",
+			got.Storage.AITargetPreSec, got.Storage.AITargetPostSec, got.Storage.AITargetFallback)
+	}
+
+	raw, err := json.Marshal(settingsPayload{
+		AITargetClasses:  []string{"vehicle"},
+		AITargetPreSec:   3,
+		AITargetPostSec:  12,
+		AITargetFallback: true,
+	})
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("unmarshal payload: %v", err)
+	}
+	for _, key := range []string{"ai_target_classes", "ai_target_pre_sec", "ai_target_post_sec", "ai_target_fallback"} {
+		if _, ok := m[key]; !ok {
+			t.Fatalf("settings payload is missing %q: %s", key, raw)
+		}
+	}
+}

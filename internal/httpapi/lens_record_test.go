@@ -49,3 +49,31 @@ func TestLensRecordMode(t *testing.T) {
 		t.Fatalf("a rejected mode must not be stored: %q", lens.RecordMode)
 	}
 }
+
+// AI target recording is a first-class per-lens mode and survives the round
+// trip through the API.
+func TestLensRecordModeAITargets(t *testing.T) {
+	h := newHarness(t)
+	token := h.login(t)
+
+	res, body := h.do(t, http.MethodPost, "/api/cameras", token, map[string]any{
+		"name": "yard", "model": "isa.camera.hlmax", "did": "1066217603", "host": "192.168.50.14", "channels": 1,
+	})
+	if res.StatusCode != http.StatusCreated {
+		t.Fatalf("create camera: %d %v", res.StatusCode, body)
+	}
+	camID, _ := body["id"].(string)
+	lensURL := "/api/lenses/" + camID + "%231"
+
+	res, body = h.do(t, http.MethodPatch, lensURL, token, map[string]any{"record_mode": recorder.ModeAITargets})
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("patch record_mode ai_targets: %d %v", res.StatusCode, body)
+	}
+	lens, err := h.st.GetLens(t.Context(), camID+"#1")
+	if err != nil {
+		t.Fatalf("get lens: %v", err)
+	}
+	if lens.RecordMode != recorder.ModeAITargets {
+		t.Fatalf("record_mode = %q, want ai_targets", lens.RecordMode)
+	}
+}

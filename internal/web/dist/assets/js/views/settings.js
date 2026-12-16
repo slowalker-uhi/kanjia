@@ -121,6 +121,19 @@ export async function render(root) {
   const chk = (sel) => body.querySelector(sel).checked;
   const saveBtn = (id, fn) => { body.querySelector(id).onclick = fn; };
 
+  // AI 目标录像的状态说明：AI 是否可用、当前有没有镜头因 AI 不健康而回退。
+  function aiTargetStatusText() {
+    const parts = [];
+    if (ai && ai.ready) parts.push("AI 检测可用");
+    else if (ai) parts.push("AI 检测不可用" + (ai.error ? "：" + ai.error : (ai.enabled ? "：模型未就绪" : "：未在设置中开启")));
+    else parts.push("AI 检测状态未知");
+    const rm = (cams && cams.record_modes) || {};
+    const fb = Object.values(rm).filter((s) => s && s.fallback).length;
+    if (fb) parts.push(`当前有 ${fb} 路正在回退到移动录像`);
+    else parts.push("当前没有镜头处于回退状态");
+    return esc(parts.join("；"));
+  }
+
   // ---------------- 1. recordings & storage ----------------
   function renderRec() {
     const rec = (store && store.recordings) || {};
@@ -150,8 +163,9 @@ export async function render(root) {
             <select id="sRecMode">
               <option value="continuous" ${(cfg.record_mode || "continuous") === "continuous" ? "selected" : ""}>连续录制（全部保存）</option>
               <option value="motion" ${cfg.record_mode === "motion" ? "selected" : ""}>仅在有动静时（省空间）</option>
+              <option value="ai_targets" ${cfg.record_mode === "ai_targets" ? "selected" : ""}>AI 目标录像（只保留目标片段）</option>
             </select>
-            <small>单个镜头可以在「相机」页覆盖。动静模式带几秒前摇，画面静止 20 秒后自动收尾；没人没车的时间不落盘。</small>
+            <small>单个镜头可以在「相机」页覆盖。动静模式带几秒前摇，画面静止 20 秒后自动收尾；AI 目标录像只把确认的目标片段写到录像盘，普通树影和光线变化不会单独触发保存。</small>
           </div>
           <div class="set-field">
             <span>录像声音</span>
@@ -163,6 +177,40 @@ export async function render(root) {
             <small class="muted">RTSP 摄像头目前只取画面（不拉音轨），这一项对它们没有作用；米家摄像头才有声音。</small>
           </div>
         </div>
+        <div id="sAITargetBox" class="set-grid" style="margin-top:12px" ${cfg.record_mode === "ai_targets" ? "" : "hidden"}>
+          <div class="set-field">
+            <span>目标类别（AI 目标录像只保存这些类别）</span>
+            <div class="row gap-2 fs-13" style="align-items:center;flex-wrap:wrap">
+              <label class="row gap-2" style="align-items:center"><input type="checkbox" id="sAITPerson" ${(cfg.ai_target_classes || []).includes("person") ? "checked" : ""}><span>人</span></label>
+              <label class="row gap-2" style="align-items:center"><input type="checkbox" id="sAITVehicle" ${(cfg.ai_target_classes || []).includes("vehicle") ? "checked" : ""}><span>车辆</span></label>
+              <label class="row gap-2" style="align-items:center"><input type="checkbox" id="sAITPet" ${(cfg.ai_target_classes || []).includes("pet") ? "checked" : ""}><span>动物</span></label>
+            </div>
+            <small>只有已确认（连续两帧跟踪确认）且达到类别阈值的检测才会触发录像；人脸识别不是录像门槛。</small>
+          </div>
+          <div class="set-field">
+            <span>目标出现前保留（秒，0–30）</span>
+            <input id="sAITPre" type="number" min="0" max="30" value="${cfg.ai_target_pre_sec ?? 5}">
+            <small>从有界内存预录缓冲取画面，默认 5 秒；无目标时不写入录像盘。</small>
+          </div>
+          <div class="set-field">
+            <span>目标消失后继续录（秒，5–60）</span>
+            <input id="sAITPost" type="number" min="5" max="60" value="${cfg.ai_target_post_sec ?? 10}">
+            <small>最后一个目标离开后继续录这么久再收尾；收尾前出现新目标会重新计时。</small>
+          </div>
+          <div class="set-field">
+            <span>AI 不可用时回退</span>
+            <label class="row gap-2 fs-13" style="align-items:center">
+              <input id="sAITFallback" type="checkbox" ${cfg.ai_target_fallback !== false ? "checked" : ""}>
+              <span>AI 进程、模型或解码链路不健康时，自动回退到普通移动录像</span>
+            </label>
+            <small>回退只能应对 AI 不可用；AI 健康时的漏检无法补回，会表现为片段缺失。关掉后接受漏录风险。</small>
+          </div>
+          <div class="set-field" style="grid-column:1/-1">
+            <div class="msg" id="sAITStatus">${aiTargetStatusText()}</div>
+            <small>视频流仍持续接收，预录窗口保存在有界内存中；AI 漏检会导致片段缺失。</small>
+          </div>
+        </div>
+        <div class="set-grid">
           <div class="set-field">
             <span>归档目录（绝对路径，留空 = 不归档）</span>
             <input id="sArchDir" value="${esc(cfg.archive_dir || "")}" placeholder="/vol1/backup/kanjia-recordings">
@@ -207,14 +255,19 @@ export async function render(root) {
             <div class="dim fs-12">${(store && store.segments) || 0} 段 · 最旧 ${store && store.oldest_ms ? fmtAgo(store.oldest_ms) : "—"}</div>
           </div>
           <div class="disk-card">
+            <div class="dim fs-12">过去 24 小时实际录像</div>
+            <div class="big">${store && store.count_24h ? fmtB(store.bytes_24h || 0) : "数据不足"}</div>
+            <div class="dim fs-12">${store && store.count_24h ? `${store.count_24h} 段 · 按保留分段实际字节` : "还没有可用的 24 小时样本"}</div>
+          </div>
+          <div class="disk-card">
             <div class="dim fs-12">写入速度 / 可录天数</div>
             <div class="big">${fmtB((store && store.bytes_per_day) || 0)}<span class="dim fs-13">/天</span></div>
             <div class="dim fs-12">按当前码率约还能录 ${store && store.days_left ? Math.floor(store.days_left) : "—"} 天</div>
           </div>
         </div>
-        ${store && store.lenses && store.lenses.length ? `<table class="tbl tight">
-          <thead><tr><th>镜头</th><th>占用</th><th>段</th><th>最新</th></tr></thead><tbody>
-          ${store.lenses.map((l) => `<tr><td>${esc(lensName(l.lens))}</td><td>${fmtB(l.bytes)}</td><td>${l.count}</td><td>${l.newest_ms ? fmtAgo(l.newest_ms) : "—"}</td></tr>`).join("")}
+        ${store && store.lenses && store.lenses.length ? `<div class="tbl-wrap"><table class="tbl tight">
+          <thead><tr><th>镜头</th><th>占用</th><th>段</th><th>24 小时</th><th>最新</th></tr></thead><tbody>
+          ${store.lenses.map((l) => `<tr><td>${esc(lensName(l.lens))}</td><td>${fmtB(l.bytes)}</td><td>${l.count}</td><td>${l.count_24h ? fmtB(l.bytes_24h) : "—"}</td><td>${l.newest_ms ? fmtAgo(l.newest_ms) : "—"}</td></tr>`).join("")}
           </tbody></table>` : ""}
         ${rec.writable === false ? `<div class="msg err">目录当前不可写：${esc(rec.message || "")}</div>` : ""}
       </div>
@@ -249,8 +302,10 @@ export async function render(root) {
         <div class="set-grid">
           <label class="set-field"><span>分段时长（秒）</span><input id="sSeg" type="number" min="60" max="3600" value="${cfg.segment_sec}">
             <small>只按关键帧切分，实际段长 ≥ 该值。改后需重启。</small></label>
-          <label class="set-field"><span>录像保留（天，0 = 永久）</span><input id="sRetain" type="number" min="0" max="3650" value="${cfg.retain_days}"></label>
-          <label class="set-field"><span>事件保留（天）</span><input id="sEvRetain" type="number" min="0" max="3650" value="${cfg.event_retain_days}"></label>
+          <label class="set-field"><span>录像保留（天，0 = 永久）</span><input id="sRetain" type="number" min="0" max="3650" value="${cfg.retain_days}">
+            <small>原始录像文件（含 AI 目标片段）的保留天数。</small></label>
+          <label class="set-field"><span>事件保留（天）</span><input id="sEvRetain" type="number" min="0" max="3650" value="${cfg.event_retain_days}">
+            <small>事件列表、缩略图与事件剪辑；原始录像按上一项保留。</small></label>
           <label class="set-field"><span>磁盘水位（%）</span><input id="sWater" type="number" min="50" max="95" value="${cfg.water_percent}">
             <small>超过就从最旧的段开始删。</small></label>
           <label class="set-field"><span>最小剩余空间（GB）</span><input id="sMinFree" type="number" min="1" max="500" value="${cfg.min_free_gb}"></label>
@@ -258,6 +313,9 @@ export async function render(root) {
         <div class="row mt-2"><span class="grow"></span><button class="btn primary" id="sSave">保存</button></div>
       </div>`;
 
+    const recModeSel = body.querySelector("#sRecMode");
+    const aiBox = body.querySelector("#sAITargetBox");
+    if (recModeSel && aiBox) recModeSel.onchange = () => { aiBox.hidden = recModeSel.value !== "ai_targets"; };
     const check = async (path, btnSel) => {
       const btn = body.querySelector(btnSel);
       btn.disabled = true;
@@ -297,6 +355,13 @@ export async function render(root) {
       cache_dir: txt("#sCacheDir"),
       cache_limit_gb: num("#sCacheLimit"),
       record_mode: body.querySelector("#sRecMode") ? body.querySelector("#sRecMode").value : undefined,
+      ai_target_classes: ["person", "vehicle", "pet"].filter((c) => {
+        const el = body.querySelector(c === "person" ? "#sAITPerson" : c === "vehicle" ? "#sAITVehicle" : "#sAITPet");
+        return el && el.checked;
+      }),
+      ai_target_pre_sec: num("#sAITPre"),
+      ai_target_post_sec: num("#sAITPost"),
+      ai_target_fallback: body.querySelector("#sAITFallback") ? body.querySelector("#sAITFallback").checked : undefined,
       audio: body.querySelector("#sAudio") ? body.querySelector("#sAudio").checked : undefined,
       archive_dir: txt("#sArchDir"),
       archive_after_days: num("#sArchDays"),

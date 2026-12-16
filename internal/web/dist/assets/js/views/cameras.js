@@ -30,6 +30,10 @@ export async function render(root) {
   let health = new Map();
   let healthLoaded = false;
   let healthStorage = true;
+  let recModes = {};
+  let recorders = new Map();
+  let aiInfo = null;
+  let defaultRecMode = "continuous";
   const openCams = new Set(); // which device details the operator expanded
 
   // The picker exists so adding a camera does not mean copying a did out of the
@@ -52,6 +56,10 @@ export async function render(root) {
     }
     S.cams = data.cameras || [];
     const live = new Map((data.live || []).map((l) => [l.id, l]));
+    recModes = data.record_modes || {};
+    recorders = new Map((data.recorders || []).map((r) => [r.lens, r]));
+    aiInfo = data.ai || null;
+    defaultRecMode = data.default_record_mode || "continuous";
     if (!S.cams.length) {
       listEl.innerHTML = empty("还没有相机。点右上角「添加相机」。");
       return;
@@ -194,6 +202,29 @@ export async function render(root) {
     return lensState(l, health.get(l.id), { loaded: healthLoaded, storageOk: healthStorage });
   }
 
+  const TARGET_KIND = { person: "人", vehicle: "车辆", pet: "宠物" };
+
+  // lensRecState turns the runtime's configured/effective mode and the
+  // recorder snapshot into the short state shown on each lens card.
+  function lensRecState(l) {
+    const ms = recModes[l.id] || {};
+    const rs = recorders.get(l.id) || {};
+    const eff = ms.effective || l.record_mode || defaultRecMode;
+    if (!l.enabled || !l.record) return { text: "未录像", tone: "", title: "镜头已停用或录像开关关闭" };
+    if (!recModes[l.id]) return { text: "未启动", tone: "", title: "相机会话未运行，暂无录像状态" };
+    if (ms.fallback) return { text: "故障回退", tone: "warn", title: "AI 检测不可用，已回退到「有动静时」录像" };
+    if (eff === "ai_targets") {
+      if (ms.ai_healthy === false) {
+        const why = aiInfo && aiInfo.error ? aiInfo.error : "该镜头没有运行 AI 检测（检查「检测」开关与 AI 设置）";
+        return { text: "AI 不可用", tone: "warn", title: why + "，目标录像无法触发" };
+      }
+      if (rs.open) return rs.target_active ? { text: "目标触发录制", tone: "ok" } : { text: "收尾中", tone: "" };
+      return { text: "预缓冲", tone: "" };
+    }
+    if (eff === "motion") return rs.open ? { text: "有动静时录像中", tone: "ok" } : { text: "等待动静", tone: "" };
+    return rs.open ? { text: "连续录像中", tone: "ok" } : { text: "准备中", tone: "" };
+  }
+
   function camRow(c, st) {
     const lenses = c.lenses || [];
     const firstLens = lenses.find((l) => l.enabled) || lenses[0] || null;
@@ -283,6 +314,7 @@ export async function render(root) {
           <option value="" ${!l.record_mode ? "selected" : ""}>跟随全局</option>
           <option value="continuous" ${l.record_mode === "continuous" ? "selected" : ""}>连续</option>
           <option value="motion" ${l.record_mode === "motion" ? "selected" : ""}>有动静时</option>
+          <option value="ai_targets" ${l.record_mode === "ai_targets" ? "selected" : ""}>AI 目标</option>
         </select>
         <label class="sw"><input type="checkbox" data-lens-detect="${esc(l.id)}" ${l.detect ? "checked" : ""}><span>检测</span></label>
         <span class="grow"></span>
@@ -294,6 +326,18 @@ export async function render(root) {
         <input value="${esc(rtsp)}" readonly class="mono" style="font-size:11px;flex:1" data-rtsp>
         <button class="btn sm ghost" data-copy-rtsp="${esc(rtsp)}">复制</button>
       </div>
+      ${(() => {
+        const st = lensRecState(l);
+        const rs = recorders.get(l.id) || {};
+        const bits = [`<span class="badge ${st.tone}" title="${esc(st.title || "")}">${esc(st.text)}</span>`];
+        const configured = (recModes[l.id] && recModes[l.id].configured) || l.record_mode || defaultRecMode;
+        if (configured === "ai_targets") {
+          bits.push(rs.target_kind && rs.target_ms
+            ? `<span class="faint fs-11">最近触发：${esc(TARGET_KIND[rs.target_kind] || rs.target_kind)} · ${esc(fmtAgo(rs.target_ms))}</span>`
+            : `<span class="faint fs-11">尚无目标触发</span>`);
+        }
+        return `<div class="row tight" style="margin-top:6px">${bits.join("")}</div>`;
+      })()}
       ${(() => {
         const u = usage.get(l.id);
         if (!u || !u.count) return `<div class="faint fs-11 mt-1">还没有录像</div>`;
@@ -376,8 +420,9 @@ export async function render(root) {
       n.onchange = async () => {
         try {
           await api("/api/lenses/" + encodeURIComponent(n.dataset.lensMode), { method: "PATCH", body: { record_mode: n.value } });
-          toast(n.value === "motion" ? "改为：有动静时录像" : n.value === "continuous" ? "改为：连续录像" : "改为：跟随全局", "ok");
-        } catch (e) { toast(e.message, "err"); }
+          toast(n.value === "ai_targets" ? "改为：AI 目标录像" : n.value === "motion" ? "改为：有动静时录像" : n.value === "continuous" ? "改为：连续录像" : "改为：跟随全局", "ok");
+          await load();
+        } catch (e) { toast(e.message, "err"); await load(); }
       };
     });
     listEl.querySelectorAll("[data-lens-detect]").forEach((n) => {

@@ -360,6 +360,9 @@ export function render(root, query = {}, opts = {}) {
     const lo = e._n > 1 ? Math.min(e.start_ms, e._last) : e.start_ms;
     const hi = e._n > 1 ? Math.max(e.start_ms, e._last) : 0;
     const when = hi ? `${esc(fmtWhen(lo))} – ${esc(fmtHM(hi))}` : esc(fmtWhen(lo));
+    const spanMS = hi ? Math.max(0, hi - lo) : Math.max(0, (e.end_ms || 0) - e.start_ms);
+    const durText = spanMS > 0 ? `时长 ${fmtDur(spanMS)}` : "时长未知";
+    const playText = e.clip_path ? "有切片可回放" : "仅快照，无切片";
     return `<div class="ev-card ${e.handled ? "" : "unread"} ${sel ? "sel" : ""}" data-id="${e.id}"
         style="--type-color:${colorOf(e.type)}">
       <input type="checkbox" class="pick" data-pick="${e.id}" ${sel ? "checked" : ""} aria-label="选择事件">
@@ -371,7 +374,8 @@ export function render(root, query = {}, opts = {}) {
       </div>
       <div class="ev-sub">
         <span>${e.score ? "分数 " + e.score.toFixed(2) : "无分数"}</span>
-        <span>${e.clip_path ? "有切片" : "仅快照"}${e.handled ? " · 已处理" : ""}</span>
+        <span>${durText}</span>
+        <span>${playText}${e.handled ? " · 已处理" : ""}</span>
       </div>
       ${ruleName(e) ? `<div class="ev-rule">${icon("filter")}<span>${esc(ruleName(e))}</span></div>` : ""}
     </div>`;

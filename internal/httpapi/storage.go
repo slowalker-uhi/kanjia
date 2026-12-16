@@ -80,16 +80,21 @@ func ensureDir(path string) error {
 
 // storageSummary is the aggregate view: totals, growth and per-lens usage.
 type storageSummary struct {
-	Recordings storageTarget  `json:"recordings"`
-	Cache      storageTarget  `json:"cache"`
-	Data       storageTarget  `json:"data"`
-	Count      int64          `json:"segments"`
-	Bytes      int64          `json:"bytes"`
-	OldestMS   int64          `json:"oldest_ms"`
-	NewestMS   int64          `json:"newest_ms"`
-	PerDay     int64          `json:"bytes_per_day"`
-	DaysLeft   float64        `json:"days_left"`
-	Lenses     []lensUsageRow `json:"lenses"`
+	Recordings storageTarget `json:"recordings"`
+	Cache      storageTarget `json:"cache"`
+	Data       storageTarget `json:"data"`
+	Count      int64         `json:"segments"`
+	Bytes      int64         `json:"bytes"`
+	OldestMS   int64         `json:"oldest_ms"`
+	NewestMS   int64         `json:"newest_ms"`
+	PerDay     int64         `json:"bytes_per_day"`
+	DaysLeft   float64       `json:"days_left"`
+	// Bytes24h and Count24h come from the segments actually retained in the
+	// last 24 hours. The AI target recording estimate uses this real sample
+	// instead of a theoretical hit rate.
+	Bytes24h int64          `json:"bytes_24h"`
+	Count24h int64          `json:"count_24h"`
+	Lenses   []lensUsageRow `json:"lenses"`
 }
 
 type lensUsageRow struct {
@@ -98,6 +103,8 @@ type lensUsageRow struct {
 	Bytes    int64  `json:"bytes"`
 	OldestMS int64  `json:"oldest_ms"`
 	NewestMS int64  `json:"newest_ms"`
+	Bytes24h int64  `json:"bytes_24h"`
+	Count24h int64  `json:"count_24h"`
 }
 
 // buildStorageSummary fills the numbers the dashboard and settings page show.
@@ -124,6 +131,17 @@ func (s *Server) buildStorageSummary(ctx context.Context) storageSummary {
 	if out.PerDay > 0 && out.Recordings.FreeByte > 0 {
 		out.DaysLeft = float64(out.Recordings.FreeByte) / float64(out.PerDay)
 	}
+	nowMS := time.Now().UnixMilli()
+	recentBytes := map[string]int64{}
+	recentCount := map[string]int64{}
+	if segs, err := s.d.Store.SegmentsBetween(ctx, nowMS-int64(24*time.Hour/time.Millisecond), nowMS); err == nil {
+		for _, seg := range segs {
+			recentBytes[seg.LensID] += seg.Bytes
+			recentCount[seg.LensID]++
+			out.Bytes24h += seg.Bytes
+			out.Count24h++
+		}
+	}
 	if lenses, err := s.d.Store.ListLenses(ctx, ""); err == nil {
 		for _, l := range lenses {
 			u, err := s.d.Store.SegmentUsage(ctx, l.ID)
@@ -136,6 +154,8 @@ func (s *Server) buildStorageSummary(ctx context.Context) storageSummary {
 				Bytes:    u.Bytes,
 				OldestMS: u.Oldest,
 				NewestMS: u.Newest,
+				Bytes24h: recentBytes[l.ID],
+				Count24h: recentCount[l.ID],
 			})
 		}
 	}

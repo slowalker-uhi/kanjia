@@ -215,13 +215,21 @@ type lensAI struct {
 	// droppedTransient counts detections that only ever appeared in one frame:
 	// a real object is still there half a second later, a glitch is not.
 	droppedTransient atomic.Int64
-	wake             chan struct{}
+	// failStreak counts consecutive inference failures. AI target recording
+	// treats a long run of failures as an unhealthy pipeline and falls back to
+	// motion recording when the user allowed it.
+	failStreak atomic.Int64
+	wake       chan struct{}
 }
 
 // aiEventMaxSpan caps how long one row may be extended. Continuous presence is
 // real, but it should read as "someone was here 20:31–20:33", not as a single
 // event covering the whole evening.
 const aiEventMaxSpan = 120 * time.Second
+
+// aiUnhealthyFailStreak is how many consecutive inference failures mark the
+// AI pipeline as unhealthy for AI target recording's fallback.
+const aiUnhealthyFailStreak = 5
 
 // shouldMergeAI decides whether the current burst extends the open event.
 // Merging needs all three: the previous detection was recent, it was the same
@@ -730,9 +738,11 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			a.inFlight--
 			a.counts.inferFail.Add(1)
 			a.statMu.Unlock()
+			a.failStreak.Add(1)
 			r.log.Warn("ai: detect failed", "lens", a.lens, "err", err)
 			continue
 		}
+		a.failStreak.Store(0)
 		a.statMu.Lock()
 		a.inFlight--
 		a.counts.inferOK.Add(1)
@@ -922,6 +932,11 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	// A detection is also a reason to keep recording in motion mode: a car can
 	// sit still enough that the grid never fires.
 	r.NoteMotion(a.lens, f.At)
+	// AI target recording only arms on confirmed detections of the enabled
+	// classes; pixel motion alone must never open a segment in that mode.
+	if kind := r.targetKindOf(dets); kind != "" {
+		r.NoteTarget(a.lens, f.At, kind)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -1004,6 +1019,47 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		fr := decode.Frame{RGB: append([]byte(nil), f.RGB...), W: f.W, H: f.H, At: f.At}
 		go r.recognizeEvent(id, a.lens, fr, dets)
 	}
+}
+
+// targetKindOf returns the representative enabled AI target class present in
+// dets, or "" when none of the confirmed detections is configured to trigger
+// recording. Priority is fixed (person, vehicle, pet) so the reported last
+// trigger is stable when several classes are in frame together.
+func (r *Runtime) targetKindOf(dets []ai.Detection) string {
+	r.mu.Lock()
+	enabled := append([]string(nil), r.cfg.Storage.AITargetClasses...)
+	r.mu.Unlock()
+	if len(enabled) == 0 {
+		return ""
+	}
+	var have [3]bool
+	for _, d := range dets {
+		switch ai.Kind(d.Class) {
+		case "person":
+			have[0] = true
+		case "vehicle":
+			have[1] = true
+		case "pet":
+			have[2] = true
+		}
+	}
+	for _, cls := range enabled {
+		switch cls {
+		case "person":
+			if have[0] {
+				return "person"
+			}
+		case "vehicle":
+			if have[1] {
+				return "vehicle"
+			}
+		case "pet":
+			if have[2] {
+				return "pet"
+			}
+		}
+	}
+	return ""
 }
 
 // recordRuleEvents stores one event per rule trigger. A dwell fires once per

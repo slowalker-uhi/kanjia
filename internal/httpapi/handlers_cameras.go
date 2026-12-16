@@ -58,6 +58,7 @@ type Live interface {
 	TokenStatus() runtime.TokenStatus
 	Stats() []hub.Stats
 	RecorderStats() []recorder.RecorderStats
+	RecordModeStates() map[string]runtime.RecordModeState
 	MotionStats() []runtime.MotionStat
 	// CameraStatuses reports the last MIoT status code per camera, for alerts
 	// and for /metrics.
@@ -149,12 +150,12 @@ type Live interface {
 // ---------- cameras ----------
 
 type cameraPayload struct {
-	Name      string                  `json:"name"`
-	Model     string                  `json:"model"`
-	DID       string                  `json:"did"`
-	Host      string                  `json:"host"`
-	Source    string                  `json:"source"`
-	Transport string                  `json:"transport"`
+	Name      string `json:"name"`
+	Model     string `json:"model"`
+	DID       string `json:"did"`
+	Host      string `json:"host"`
+	Source    string `json:"source"`
+	Transport string `json:"transport"`
 	// LowBandwidth is a pointer so "absent" keeps the stored value: the camera
 	// dialog only sends the fields it changed.
 	LowBandwidth *bool                   `json:"low_bandwidth"`
@@ -264,7 +265,19 @@ func (s *Server) handleListCameras(w http.ResponseWriter, r *http.Request) {
 	for _, c := range cams {
 		out = append(out, item{Camera: c, Lenses: byCam[c.ID]})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"cameras": out, "live": s.liveStats()})
+	resp := map[string]any{
+		"cameras":             out,
+		"live":                s.liveStats(),
+		"default_record_mode": s.d.Cfg.Storage.RecordMode,
+		"ai_target_fallback":  s.d.Cfg.Storage.AITargetFallback,
+	}
+	if s.d.Live != nil {
+		resp["recorders"] = s.d.Live.RecorderStats()
+		resp["record_modes"] = s.d.Live.RecordModeStates()
+		ai := s.d.Live.AIStatus()
+		resp["ai"] = map[string]any{"enabled": ai.Enabled, "ready": ai.Ready, "error": ai.Error}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) liveStats() []hub.Stats {
@@ -591,7 +604,7 @@ func (s *Server) handlePatchLens(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.RecordMode != nil {
 		if !recorder.ValidMode(*p.RecordMode) {
-			writeErr(w, errBadRequest("record_mode 必须是 continuous 或 motion"))
+			writeErr(w, errBadRequest("record_mode 必须是 continuous、motion 或 ai_targets"))
 			return
 		}
 		lens.RecordMode = *p.RecordMode

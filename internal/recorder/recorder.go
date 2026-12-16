@@ -39,17 +39,25 @@ const defaultAudioRate = 48000
 
 // Recording modes. Continuous writes every frame that arrives; motion keeps
 // only the stretches around detected movement, taking its pre-roll from a
-// buffer that never touches the disk.
+// buffer that never touches the disk. AI target mode keeps only the stretches
+// around confirmed AI targets (person / vehicle / pet) and never opens a
+// segment for pixel motion alone.
 const (
 	ModeContinuous = "continuous"
 	ModeMotion     = "motion"
+	ModeAITargets  = "ai_targets"
 )
+
+// aiTargetActiveWindow is how recently a confirmed target must have been seen
+// for an open AI target segment to still count as "target triggered" rather
+// than its post-roll tail.
+const aiTargetActiveWindow = 2 * time.Second
 
 // ValidMode reports whether mode names a known recording mode. The empty
 // string is valid and means "inherit".
 func ValidMode(mode string) bool {
 	switch mode {
-	case "", ModeContinuous, ModeMotion:
+	case "", ModeContinuous, ModeMotion, ModeAITargets:
 		return true
 	}
 	return false
@@ -57,6 +65,9 @@ func ValidMode(mode string) bool {
 
 // NormalizeMode maps anything unknown onto continuous recording.
 func NormalizeMode(mode string) string {
+	if mode == ModeAITargets {
+		return ModeAITargets
+	}
 	if mode == ModeMotion {
 		return ModeMotion
 	}
@@ -110,6 +121,14 @@ type Options struct {
 	Preroll    time.Duration
 	PrerollMax int64
 
+	// AI target mode: how much video is kept before the first confirmed target
+	// and how long recording continues after the last target was seen. The
+	// pre-roll is bounded by PrerollMax bytes exactly like motion mode. A
+	// negative AITargetPre means "use the 5 s default"; zero is a real value
+	// (no pre-roll) and the runtime passes it explicitly.
+	AITargetPre  time.Duration
+	AITargetPost time.Duration
+
 	// Audio asks for a second track in every segment. The track is written
 	// even before the first audio packet arrives: an empty audio track is
 	// valid, and deciding at open time keeps the header simple.
@@ -151,6 +170,12 @@ func (o *Options) apply() {
 	}
 	if o.PrerollMax <= 0 {
 		o.PrerollMax = 16 << 20
+	}
+	if o.AITargetPre < 0 {
+		o.AITargetPre = 5 * time.Second
+	}
+	if o.AITargetPost <= 0 {
+		o.AITargetPost = 10 * time.Second
 	}
 	if o.MaxSegmentBytes <= 0 {
 		o.MaxSegmentBytes = 1 << 30
@@ -248,6 +273,23 @@ func (m *Manager) NoteMotion(lens string, at time.Time) {
 	m.mu.Unlock()
 	if r != nil {
 		r.NoteMotion(at)
+	}
+}
+
+// NoteTarget tells the recorder of a lens that a confirmed AI target is
+// active. Only AI target mode arms on it; a lens in motion mode ignores it.
+func (m *Manager) NoteTarget(lens string, at time.Time, kind string) {
+	m.mu.Lock()
+	r := m.recs[lens]
+	if r == nil && NormalizeMode(m.modes[lens]) == ModeAITargets {
+		cam, idx := splitLens(lens)
+		r = NewRecorder(m.opt, lens, cam, idx)
+		r.mode = ModeAITargets
+		m.recs[lens] = r
+	}
+	m.mu.Unlock()
+	if r != nil {
+		r.NoteTarget(at, kind)
 	}
 }
 
@@ -383,6 +425,17 @@ type RecorderStats struct {
 	WaitingKey  bool   `json:"waiting_keyframe"`
 	Mode        string `json:"mode"`
 	Idle        int64  `json:"idle_frames"`
+	// Armed is the current mode's trigger state: motion seen (motion mode) or
+	// a confirmed target seen (AI target mode).
+	Armed bool `json:"armed"`
+	// TargetMS is the wall clock of the last confirmed AI target (0 if none).
+	TargetMS int64 `json:"target_ms,omitempty"`
+	// TargetKind is the category of the last confirmed AI target.
+	TargetKind string `json:"target_kind,omitempty"`
+	// TargetActive is true while a segment is open and the last confirmed
+	// target is recent enough to still be driving AI target recording, as
+	// opposed to the post-roll tail after the target left.
+	TargetActive bool `json:"target_active,omitempty"`
 }
 
 // Recorder writes the segments of a single lens.
@@ -423,6 +476,12 @@ type Recorder struct {
 	hold      []media.Frame // pre-roll: frames since the last keyframe
 	holdBytes int64         //
 	idle      int64         // frames skipped while nothing moved
+
+	// AI target mode state: confirmed targets arm the recorder; pixel motion
+	// (NoteMotion) never does.
+	targetArmed bool
+	targetUS    int64 // last confirmed target, microseconds
+	targetKind  string
 }
 
 // NewRecorder creates a recorder for one lens.
@@ -446,8 +505,12 @@ func (r *Recorder) Write(f media.Frame) error {
 			r.closeLocked("gap")
 		}
 	}
-	if r.seg == nil && r.mode == ModeMotion {
-		if !r.armed {
+	if r.seg == nil && (r.mode == ModeMotion || r.mode == ModeAITargets) {
+		armed := r.armed
+		if r.mode == ModeAITargets {
+			armed = r.targetArmed
+		}
+		if !armed {
 			r.buffer(f)
 			r.idle++
 			return nil
@@ -461,8 +524,18 @@ func (r *Recorder) Write(f media.Frame) error {
 	if err := r.writeFrame(f); err != nil {
 		return err
 	}
-	if r.seg != nil && r.mode == ModeMotion && r.motionExpired(f.PTS) {
-		r.closeLocked("idle")
+	if r.seg != nil {
+		switch r.mode {
+		case ModeMotion:
+			if r.motionExpired(f.PTS) {
+				r.closeLocked("idle")
+			}
+		case ModeAITargets:
+			if r.targetExpired(f.PTS) {
+				r.targetArmed = false
+				r.closeLocked("idle")
+			}
+		}
 	}
 	return nil
 }
@@ -563,6 +636,9 @@ func (r *Recorder) SetMode(mode string) {
 	r.hold = nil
 	r.holdBytes = 0
 	r.armed = false
+	r.targetArmed = false
+	r.targetUS = 0
+	r.targetKind = ""
 	// The idle counter describes the current mode's waiting state; carrying a
 	// motion-mode count into continuous mode reads as "still buffering".
 	r.idle = 0
@@ -586,6 +662,26 @@ func (r *Recorder) motionExpired(pts int64) bool {
 	return pts-r.motionUS > r.opt.MotionIdle.Microseconds()
 }
 
+// NoteTarget records that a confirmed AI target was active at the given
+// instant. While a segment is open this extends the post-roll window.
+func (r *Recorder) NoteTarget(at time.Time, kind string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if us := at.UnixMicro(); us > r.targetUS {
+		r.targetUS = us
+	}
+	if kind != "" {
+		r.targetKind = kind
+	}
+	r.targetArmed = true
+}
+
+// targetExpired reports whether the last confirmed target is older than the
+// configured post-roll window.
+func (r *Recorder) targetExpired(pts int64) bool {
+	return pts-r.targetUS > r.opt.AITargetPost.Microseconds()
+}
+
 // buffer keeps the last frames since the most recent keyframe, so a segment
 // that starts on motion still has a few seconds of lead-in. The leading
 // keyframe is never dropped (a segment has to open decodable), which means the
@@ -601,8 +697,12 @@ func (r *Recorder) buffer(f media.Frame) {
 	}
 	r.hold = append(r.hold, f)
 	r.holdBytes += int64(len(f.Data))
+	pre := r.opt.Preroll
+	if r.mode == ModeAITargets {
+		pre = r.opt.AITargetPre
+	}
 	for len(r.hold) > 2 &&
-		(f.PTS-r.hold[0].PTS > r.opt.Preroll.Microseconds() || r.holdBytes > r.opt.PrerollMax) {
+		(f.PTS-r.hold[0].PTS > pre.Microseconds() || r.holdBytes > r.opt.PrerollMax) {
 		r.holdBytes -= int64(len(r.hold[1].Data))
 		r.hold = append(r.hold[:1], r.hold[2:]...)
 	}
@@ -614,6 +714,7 @@ func (r *Recorder) takeHold() []media.Frame {
 	r.hold = nil
 	r.holdBytes = 0
 	r.armed = false
+	r.targetArmed = false
 	return held
 }
 
@@ -757,6 +858,15 @@ func (r *Recorder) Stats() RecorderStats {
 		WaitingKey:  r.seg == nil,
 		Mode:        NormalizeMode(r.mode),
 		Idle:        r.idle,
+		Armed:       r.armed,
+		TargetMS:    r.targetUS / 1000,
+		TargetKind:  r.targetKind,
+	}
+	if st.Mode == ModeAITargets {
+		st.Armed = r.targetArmed
+		if r.seg != nil && r.targetUS > 0 && r.lastPTS-r.targetUS <= aiTargetActiveWindow.Microseconds() {
+			st.TargetActive = true
+		}
 	}
 	if r.seg != nil {
 		st.Open = true

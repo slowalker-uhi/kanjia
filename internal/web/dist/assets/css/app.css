@@ -21,6 +21,7 @@ button{font:inherit;color:inherit}
 h1,h2,h3,h4{margin:0;font-weight:600;letter-spacing:-.01em}
 ::selection{background:var(--info-line);color:var(--text)}
 .hide{display:none!important}
+[hidden]{display:none!important}
 .grow{flex:1}
 .nowrap{white-space:nowrap}
 .right{margin-left:auto}

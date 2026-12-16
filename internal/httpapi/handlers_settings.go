@@ -12,10 +12,14 @@ import (
 
 // settingsPayload is the runtime-tunable subset exposed to the UI.
 type settingsPayload struct {
-	SegmentSec      int    `json:"segment_sec"`
-	RecordMode      string `json:"record_mode"`
-	RetainDays      int    `json:"retain_days"`
-	EventRetainDays int    `json:"event_retain_days"`
+	SegmentSec       int      `json:"segment_sec"`
+	RecordMode       string   `json:"record_mode"`
+	AITargetClasses  []string `json:"ai_target_classes"`
+	AITargetPreSec   int      `json:"ai_target_pre_sec"`
+	AITargetPostSec  int      `json:"ai_target_post_sec"`
+	AITargetFallback bool     `json:"ai_target_fallback"`
+	RetainDays       int      `json:"retain_days"`
+	EventRetainDays  int      `json:"event_retain_days"`
 	// EventRetainByType overrides event_retain_days per type; 0 means inherit.
 	EventRetainByType map[string]int `json:"event_retain_by_type"`
 	WaterPercent      int            `json:"water_percent"`
@@ -101,6 +105,10 @@ type settingsPayload struct {
 type settingsPatch struct {
 	SegmentSec        *int            `json:"segment_sec"`
 	RecordMode        *string         `json:"record_mode"`
+	AITargetClasses   *[]string       `json:"ai_target_classes"`
+	AITargetPreSec    *int            `json:"ai_target_pre_sec"`
+	AITargetPostSec   *int            `json:"ai_target_post_sec"`
+	AITargetFallback  *bool           `json:"ai_target_fallback"`
 	RetainDays        *int            `json:"retain_days"`
 	EventRetainDays   *int            `json:"event_retain_days"`
 	EventRetainByType *map[string]int `json:"event_retain_by_type"`
@@ -186,9 +194,17 @@ func (s *Server) settingsFrom(cfg config.Config) settingsPayload {
 	if notifyTypes == nil {
 		notifyTypes = []string{}
 	}
+	targetClasses := cfg.Storage.AITargetClasses
+	if targetClasses == nil {
+		targetClasses = []string{}
+	}
 	return settingsPayload{
 		SegmentSec:        cfg.Storage.SegmentSec,
 		RecordMode:        cfg.Storage.RecordMode,
+		AITargetClasses:   targetClasses,
+		AITargetPreSec:    cfg.Storage.AITargetPreSec,
+		AITargetPostSec:   cfg.Storage.AITargetPostSec,
+		AITargetFallback:  cfg.Storage.AITargetFallback,
 		RetainDays:        cfg.Storage.RetainDays,
 		EventRetainDays:   cfg.Storage.EventRetainDays,
 		EventRetainByType: cfg.Storage.EventRetainByType,
@@ -303,6 +319,12 @@ func applySettingsPatch(cfg config.Config, p settingsPatch) config.Config {
 	if p.RecordMode != nil && *p.RecordMode != "" {
 		cfg.Storage.RecordMode = *p.RecordMode
 	}
+	if p.AITargetClasses != nil {
+		cfg.Storage.AITargetClasses = append([]string(nil), (*p.AITargetClasses)...)
+	}
+	setInt(&cfg.Storage.AITargetPreSec, p.AITargetPreSec)
+	setInt(&cfg.Storage.AITargetPostSec, p.AITargetPostSec)
+	setBool(&cfg.Storage.AITargetFallback, p.AITargetFallback)
 	setInt(&cfg.Storage.RetainDays, p.RetainDays)
 	setInt(&cfg.Storage.EventRetainDays, p.EventRetainDays)
 	if p.EventRetainByType != nil {

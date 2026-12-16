@@ -49,6 +49,12 @@ type Runtime struct {
 	aiFloor chan struct{}
 	mq      *mqttbridge.Bridge
 
+	// lensModeMu guards lensModes: the recording mode each lens asked for
+	// (resolved against the global default). The recorder holds the effective
+	// mode, which may be motion while AI target recording falls back.
+	lensModeMu sync.Mutex
+	lensModes  map[string]string
+
 	mu    sync.Mutex
 	cams  map[string]*cameraRun
 	token string
@@ -317,6 +323,8 @@ func (r *Runtime) Start(ctx context.Context) error {
 		Logger:          r.log,
 		Audio:           r.cfg.Storage.Audio,
 		AudioFor:        r.audioForLens,
+		AITargetPre:     time.Duration(r.cfg.Storage.AITargetPreSec) * time.Second,
+		AITargetPost:    time.Duration(r.cfg.Storage.AITargetPostSec) * time.Second,
 		// Refuse to create a segment on a different filesystem than the one the
 		// previous segments went to. Without this an unmounted volume silently
 		// redirects a day of video onto the host's system disk.
@@ -347,6 +355,8 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 	r.wg.Add(1)
 	go r.retentionLoop()
+	r.wg.Add(1)
+	go r.recordModeLoop()
 	r.wg.Add(1)
 	go r.scheduleLoop()
 	r.wg.Add(1)
@@ -609,7 +619,7 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 		// has to be disabled here or it silently resumes recording after a
 		// daemon restart.
 		r.rec.SetLens(l.ID, l.Record && l.Enabled)
-		r.rec.SetLensMode(l.ID, r.lensRecordMode(l.RecordMode))
+		r.setLensRecordModeConfigured(l.ID, l.RecordMode)
 		ov := ParseLensOverrides(l.Settings)
 		overrides[l.ID] = ov
 		rawSettings[l.ID] = l.Settings
@@ -721,6 +731,9 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 	r.mu.Lock()
 	r.cams[id] = run
 	r.mu.Unlock()
+	for _, lensID := range lensIDs {
+		r.reconcileLensMode(lensID)
+	}
 
 	r.wg.Add(1)
 	go func() {
@@ -885,10 +898,146 @@ func (r *Runtime) SetLensRecording(lensID string, on bool) {
 	}
 }
 
-// SetLensRecordMode switches one lens between continuous and motion recording.
+// SetLensRecordMode switches one lens between continuous, motion and AI target
+// recording. The mode a lens asked for is remembered so the AI fallback can
+// switch the recorder to motion and back without losing the user's choice.
 func (r *Runtime) SetLensRecordMode(lensID, mode string) {
-	if r.rec != nil {
-		r.rec.SetLensMode(lensID, r.lensRecordMode(mode))
+	if r.rec == nil {
+		return
+	}
+	r.setLensRecordModeConfigured(lensID, mode)
+	r.reconcileLensMode(lensID)
+}
+
+// setLensRecordModeConfigured stores the mode a lens asked for without
+// touching the recorder.
+func (r *Runtime) setLensRecordModeConfigured(lensID, lensMode string) {
+	resolved := r.lensRecordMode(lensMode)
+	r.lensModeMu.Lock()
+	if r.lensModes == nil {
+		r.lensModes = make(map[string]string)
+	}
+	r.lensModes[lensID] = resolved
+	r.lensModeMu.Unlock()
+}
+
+// reconcileLensMode applies the lens's configured mode to the recorder,
+// switching to motion recording while AI target recording is unhealthy and
+// the fallback is enabled.
+func (r *Runtime) reconcileLensMode(lensID string) {
+	if r.rec == nil {
+		return
+	}
+	state := r.RecordModeState(lensID)
+	r.rec.SetLensMode(lensID, state.Effective)
+}
+
+// RecordModeState describes the configured and effective recording mode of
+// one lens, and whether AI target recording is currently falling back to
+// motion recording.
+type RecordModeState struct {
+	Configured string `json:"configured"`
+	Effective  string `json:"effective"`
+	Fallback   bool   `json:"fallback"`
+	AIHealthy  bool   `json:"ai_healthy"`
+}
+
+// RecordModeState reports the configured and effective mode of one lens.
+func (r *Runtime) RecordModeState(lensID string) RecordModeState {
+	r.lensModeMu.Lock()
+	configured := r.lensModes[lensID]
+	r.lensModeMu.Unlock()
+	r.mu.Lock()
+	defaultMode := r.cfg.Storage.RecordMode
+	fallbackEnabled := r.cfg.Storage.AITargetFallback
+	r.mu.Unlock()
+	if configured == "" {
+		configured = recorder.NormalizeMode(defaultMode)
+	}
+	healthy := r.aiTargetsHealthy(lensID)
+	effective := configured
+	fallback := false
+	if configured == recorder.ModeAITargets && !healthy && fallbackEnabled && r.motionAvailable(lensID) {
+		effective = recorder.ModeMotion
+		fallback = true
+	}
+	return RecordModeState{Configured: configured, Effective: effective, Fallback: fallback, AIHealthy: healthy}
+}
+
+// motionAvailable reports whether the lens has a running motion detector, so
+// falling back to motion recording can actually trigger.
+func (r *Runtime) motionAvailable(lensID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, c := range r.cams {
+		if m := c.motions[lensID]; m != nil && m.motionOn.Load() {
+			return true
+		}
+	}
+	return false
+}
+
+// RecordModeStates returns the state for every lens the runtime knows about.
+func (r *Runtime) RecordModeStates() map[string]RecordModeState {
+	r.lensModeMu.Lock()
+	ids := make([]string, 0, len(r.lensModes))
+	for id := range r.lensModes {
+		ids = append(ids, id)
+	}
+	r.lensModeMu.Unlock()
+	out := make(map[string]RecordModeState, len(ids))
+	for _, id := range ids {
+		out[id] = r.RecordModeState(id)
+	}
+	return out
+}
+
+// aiTargetsHealthy reports whether the AI pipeline of a lens can drive AI
+// target recording. A healthy detector that saw nothing is still healthy; a
+// disabled detector, a missing AI pipeline or repeated inference failures is
+// not.
+func (r *Runtime) aiTargetsHealthy(lensID string) bool {
+	r.mu.Lock()
+	enabled := r.cfg.AI.Enabled
+	var a *lensAI
+	for _, c := range r.cams {
+		if x := c.ais[lensID]; x != nil {
+			a = x
+			break
+		}
+	}
+	r.mu.Unlock()
+	if !enabled || r.aiDet == nil || r.aiErr != "" {
+		return false
+	}
+	if a == nil {
+		return false
+	}
+	return a.failStreak.Load() < aiUnhealthyFailStreak
+}
+
+// recordModeLoop re-evaluates the AI target fallback so a lens switches to
+// motion recording when inference keeps failing and returns to AI target
+// recording once the pipeline is healthy again.
+func (r *Runtime) recordModeLoop() {
+	defer r.wg.Done()
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-r.ctx.Done():
+			return
+		case <-t.C:
+			r.lensModeMu.Lock()
+			ids := make([]string, 0, len(r.lensModes))
+			for id := range r.lensModes {
+				ids = append(ids, id)
+			}
+			r.lensModeMu.Unlock()
+			for _, id := range ids {
+				r.reconcileLensMode(id)
+			}
+		}
 	}
 }
 
@@ -905,6 +1054,14 @@ func (r *Runtime) lensRecordMode(lensMode string) string {
 func (r *Runtime) NoteMotion(lensID string, at time.Time) {
 	if r.rec != nil {
 		r.rec.NoteMotion(lensID, at)
+	}
+}
+
+// NoteTarget tells the recorder that a confirmed AI target of the given kind
+// is active in front of a lens. Only AI target mode records on it.
+func (r *Runtime) NoteTarget(lensID string, at time.Time, kind string) {
+	if r.rec != nil {
+		r.rec.NoteTarget(lensID, at, kind)
 	}
 }
 

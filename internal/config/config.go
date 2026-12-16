@@ -109,9 +109,20 @@ type Storage struct {
 	// RecordMode is the default recording mode of every lens: "continuous"
 	// writes everything, "motion" keeps only the stretches around movement.
 	// A lens may override it.
-	RecordMode      string `yaml:"record_mode"`
-	RetainDays      int    `yaml:"retain_days"`
-	EventRetainDays int    `yaml:"event_retain_days"`
+	RecordMode string `yaml:"record_mode"`
+	// AI target recording ("ai_targets") keeps only the stretches around
+	// confirmed AI targets. AITargetClasses lists the kinds that may trigger
+	// recording (person / vehicle / pet); AITargetPreSec is the bounded memory
+	// pre-roll before the first target and AITargetPostSec how long recording
+	// continues after the last target disappears. AITargetFallback makes a
+	// lens whose AI pipeline is unavailable fall back to motion recording
+	// instead of silently recording nothing.
+	AITargetClasses  []string `yaml:"ai_target_classes"`
+	AITargetPreSec   int      `yaml:"ai_target_pre_sec"`
+	AITargetPostSec  int      `yaml:"ai_target_post_sec"`
+	AITargetFallback bool     `yaml:"ai_target_fallback"`
+	RetainDays       int      `yaml:"retain_days"`
+	EventRetainDays  int      `yaml:"event_retain_days"`
 	// EventRetainByType overrides EventRetainDays per event type (person,
 	// vehicle, pet, motion, object). 0 or missing means "use the global days".
 	EventRetainByType map[string]int `yaml:"event_retain_by_type"`
@@ -328,6 +339,10 @@ func Default() Config {
 			SegmentSec:       600,
 			MaxSegmentMB:     defaultMaxSegmentMB,
 			RecordMode:       "continuous",
+			AITargetClasses:  []string{"person", "vehicle", "pet"},
+			AITargetPreSec:   5,
+			AITargetPostSec:  10,
+			AITargetFallback: true,
 			RetainDays:       10,
 			EventRetainDays:  30,
 			WaterPercent:     85,
@@ -559,6 +574,9 @@ func (c *Config) finalize() error {
 	if c.Storage.RecordMode == "" {
 		c.Storage.RecordMode = "continuous"
 	}
+	c.Storage.AITargetClasses = normalizeAITargetClasses(c.Storage.AITargetClasses)
+	c.Storage.AITargetPreSec = clampInt(c.Storage.AITargetPreSec, 0, 30)
+	c.Storage.AITargetPostSec = clampInt(c.Storage.AITargetPostSec, 5, 60)
 	c.Storage.RetainDays = clampInt(c.Storage.RetainDays, 0, 3650)
 	c.Storage.EventRetainDays = clampInt(c.Storage.EventRetainDays, 0, 3650)
 	c.Storage.EventRetainByType = normalizeTypeDays(c.Storage.EventRetainByType)
@@ -677,10 +695,22 @@ func (c Config) Validate() error {
 		checkInt("max_segment_mb", c.Storage.MaxSegmentMB, 64, 16384)
 	}
 	switch c.Storage.RecordMode {
-	case "continuous", "motion":
+	case "continuous", "motion", "ai_targets":
 	default:
-		add("record_mode", "必须是 continuous 或 motion")
+		add("record_mode", "必须是 continuous、motion 或 ai_targets")
 	}
+	for _, cls := range c.Storage.AITargetClasses {
+		switch cls {
+		case "person", "vehicle", "pet":
+		default:
+			add("ai_target_classes", "只支持 person、vehicle、pet："+cls)
+		}
+	}
+	if len(c.Storage.AITargetClasses) == 0 {
+		add("ai_target_classes", "至少选择一种目标类别：person、vehicle、pet")
+	}
+	checkInt("ai_target_pre_sec", c.Storage.AITargetPreSec, 0, 30)
+	checkInt("ai_target_post_sec", c.Storage.AITargetPostSec, 5, 60)
 	checkInt("retain_days", c.Storage.RetainDays, 0, 3650)
 	checkInt("event_retain_days", c.Storage.EventRetainDays, 0, 3650)
 	checkInt("archive_after_days", c.Storage.ArchiveAfterDays, 0, 3650)
@@ -999,6 +1029,31 @@ func normalizeTypeDays(in map[string]int) map[string]int {
 	}
 	if len(out) == 0 {
 		return nil
+	}
+	return out
+}
+
+// normalizeAITargetClasses lowercases, deduplicates and filters the classes
+// that may trigger AI target recording. Empty means the default trio, so a
+// config written before this key existed keeps the documented behaviour.
+func normalizeAITargetClasses(in []string) []string {
+	seen := make(map[string]bool, 3)
+	var out []string
+	for _, s := range in {
+		t := strings.ToLower(strings.TrimSpace(s))
+		switch t {
+		case "person", "vehicle", "pet":
+		default:
+			continue
+		}
+		if seen[t] {
+			continue
+		}
+		seen[t] = true
+		out = append(out, t)
+	}
+	if len(out) == 0 {
+		return []string{"person", "vehicle", "pet"}
 	}
 	return out
 }

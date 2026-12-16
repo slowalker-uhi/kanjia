@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.42`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-33/KANJIA-UI-ROUND-33-v0.36.42.zip`（生产 BEFORE/AFTER）
+- 本版对应：`v0.36.43`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-34/KANJIA-UI-ROUND-34-v0.36.43.zip`（生产 BEFORE/AFTER）
 
 ## 1. 状态词表
 
@@ -106,6 +106,7 @@
 | 返回后保留筛选、已加载页与滚动位置 | 同上 | 可用 | 返回时重取已加载页后按事件锚点恢复位置 | E2E + 生产 AFTER | 同上 |
 | 快速筛选与 SSE 有界队列 | `GET /api/events`、`/api/events/stream` | 可用 | 最后一次筛选生效；新事件最多排队 50 条，遵循小时筛选 | E2E（LAB） | — |
 | 返回上下文隐私边界 | `evctx.js`（sessionStorage，v2） | 可用 | 账号绑定、30 分钟有效；不持久保存搜索词与人物名；登出/401/切换账号清除 | E2E（LAB） | — |
+| 事件卡片类别、时长与可回放状态 | `GET /api/events`（`clip_path`、`start_ms`/`end_ms`） | 可用 | 卡片副标题显示时长与「有切片可回放 / 仅快照，无切片」 | E2E（LAB） | `LAB/events-*.png` |
 
 ### 4.6 相机 `#/cameras`
 
@@ -117,6 +118,8 @@
 | PTZ（方向、预设、变焦） | `/api/ptz/*` | 可用 | 双镜头卡片 | E2E | — |
 | 米家设备导入/扫码登录 | `/api/xiaomi/*` | 可用 | 添加设备 | E2E | `desktop/settings-xiaomi.png` |
 | 摄像头内嵌预览 | `GET /api/live/{lens}` | 可用 | 卡片内 | E2E | `desktop/cameras.png` |
+| 每镜头录像模式（跟随全局/连续/移动/AI 目标） | `PATCH /api/lenses/{id}`（`record_mode`）、`GET /api/cameras`（`record_modes`） | 可用 | 镜头卡片下拉框 | E2E（LAB）+ 生产 | `production/after/desktop/cameras.png` |
+| 录像状态与最近触发 | `GET /api/cameras`（`recorders`、`ai`） | 可用 | 镜头卡片状态徽标（预缓冲/目标触发录制/收尾中/故障回退/AI 不可用/未录像）与最近触发类别/时间 | E2E（LAB） | `LAB/cameras-*.png` |
 
 ### 4.7 运维 `#/ops`
 
@@ -130,7 +133,7 @@
 
 | 分区 | 关键能力 | 后端 | 状态 | 验证 | 截图 |
 | --- | --- | --- | --- | --- | --- |
-| 录像与存储 | 分段时长、保留、存储路径、音频开关 | `/api/config` | 可用 | E2E | `desktop/settings-rec.png` |
+| 录像与存储 | 分段时长、保留、存储路径、音频开关、录像模式（连续/移动/AI 目标）、AI 目标类别与前/后缓冲、AI 故障回退开关与状态、过去 24 小时实际录像量 | `/api/settings`、`/api/storage`、`/api/ai/status` | 可用 | E2E（LAB）+ 生产 | `desktop/settings-rec.png` |
 | 运动检测 | 灵敏度、排除区、实时分数 | `/api/motion/*` | 可用 | E2E | `desktop/settings-motion.png` |
 | 计划与保留 | 时间段计划、动静模式 | `/api/schedules` | 可用 | E2E | `desktop/settings-plan.png` |
 | AI 检测 | 模型、阈值、类别 | `/api/ai/*` | 可用 | E2E | `desktop/settings-ai.png` |
