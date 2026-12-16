@@ -23,6 +23,7 @@
 
 | run | 工作流 | 触发/提交 | 结果 |
 |---|---|---|---|
+| 49813411830 | ci | push main `aafed46`（Round 33 docs） | success |
 | 49805194114 | release | push tag `v0.36.42`（`1a7a8a4`） | success（linux-amd64 / image / publish） |
 | 49805185360 | ci | push main `1a7a8a4` | success |
 | 49791043312 | release | push tag `v0.36.41`（`3dadfcf`） | success |

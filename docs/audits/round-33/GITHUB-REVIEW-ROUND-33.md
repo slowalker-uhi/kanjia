@@ -54,7 +54,7 @@ diff stat 与完整 patch 在包内 `diffs/round-33.stat`、`diffs/round-33.patc
 | `kanjia-image-v0.36.42.tar` | 216,769,536 | `2e143fcc3a87c35ab4cf57c26de53251f2caea29c524dbcc36fa52d53eda1b79` |
 | `kanjia-image-v0.36.42.tar.sha256` | 83 | `3b0ad3aba30b01df2249bff8df3fba75550fa06fba294a564d480191713595ff` |
 | `kanjiad-linux-amd64` | 21,126,832 | `0981d005c2ad1410e8443a696efa2e4f7bba3ad2e63942df24833dc7fd731759` |
-| `kanjiad-linux-amd64.sha256` | 86 | `4eeb8fa4a865d97e553f28ed78b796bacf141eba134315f763181a5e7f9ce3` |
+| `kanjiad-linux-amd64.sha256` | 86 | `4eeb8fa4a865d97e553f28ed78b796bacf141eba134315fcc763181a5e7f9ce3` |
 
 manifest 内身份：`version kanjia v0.36.42 (1a7a8a4) linux/amd64 go1.26.12`；`in_image_binary` `2b4e7bbb5ea526972747851af59622e888aa59a45019bd07b41ec1c0d89b2cf1`（与生产容器内二进制一致）；本地下载核对 `.sha256` 一致。v0.36.41 资产：manifest `ca1a074f…`、tar `33838276…`（216,770,048 B）、kanjiad `ff206f25…`（21,126,832 B）。
 
