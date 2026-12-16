@@ -161,12 +161,6 @@ func New(opt Options) *Extractor {
 		in:   make(chan []byte, 16),
 		out:  make(chan Frame, 2),
 		done: make(chan struct{}),
-		// No ffmpeg has seen a keyframe yet, so the first access unit has to
-		// be one. This used to be set inside run(), after Start returned: a
-		// Write() that won that race queued the keyframe and cleared skipping,
-		// then run() set it again and dropped every frame up to the next
-		// keyframe (KJ-AI-R29-002).
-		skipping: true,
 	}
 }
 
@@ -189,29 +183,31 @@ func (e *Extractor) Write(annexb []byte, keyframe bool) {
 	if len(annexb) == 0 {
 		return
 	}
-	// Hold the lock across the queue send: rearm() must not interleave
-	// between clearing skipping and the frame reaching the queue.
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	closed := e.closed
 	if closed {
+		e.mu.Unlock()
 		return
 	}
 	if e.skipping {
 		// Inside a damaged GOP: nothing is decodable until the next keyframe,
 		// so do not spend the queue on it.
 		if !keyframe {
+			e.mu.Unlock()
 			return
 		}
 		e.skipping = false
 	}
+	e.mu.Unlock()
 
 	buf := make([]byte, len(annexb))
 	copy(buf, annexb)
 	select {
 	case e.in <- buf:
 	default:
+		e.mu.Lock()
 		e.skipping = true
+		e.mu.Unlock()
 		if n := e.gapDrops.Add(1); n == 1 || n%100 == 0 {
 			e.opt.Logger.Warn("decode: queue full, waiting for a keyframe", "drops", n)
 		}
@@ -246,7 +242,6 @@ func (e *Extractor) loop(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		e.rearm()
 		if time.Since(started) > 30*time.Second {
 			backoff = 500 * time.Millisecond
 		}
@@ -262,26 +257,10 @@ func (e *Extractor) loop(ctx context.Context) {
 	}
 }
 
-// rearm prepares the queue for a fresh ffmpeg after the previous one exited.
-// The skip state is re-armed here, not at the top of run(): run() is launched
-// from a goroutine, so a Write() that arrived first would clear skipping and
-// then have it set again underneath it, dropping the rest of the GOP
-// (KJ-AI-R29-002). Frames still queued for the dead process are discarded so
-// first() starts on a keyframe instead of the middle of a GOP.
-func (e *Extractor) rearm() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.skipping = true
-	for {
-		select {
-		case <-e.in:
-		default:
-			return
-		}
-	}
-}
-
 func (e *Extractor) run(ctx context.Context) error {
+	e.mu.Lock()
+	e.skipping = true // a fresh ffmpeg needs a keyframe before anything decodes
+	e.mu.Unlock()
 	w, h := e.opt.Width, e.opt.Height
 
 	// The input format must match the stream. ffmpeg's hevc demuxer does not
