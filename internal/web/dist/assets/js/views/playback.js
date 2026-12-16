@@ -981,7 +981,10 @@ export async function render(root, query = {}, opts = {}) {
 
   $("pbPlay").onclick = () => {
     const v = dual.current;
-    if (!v.currentSrc) { startAt(segments[0] ? segments[0].start_ms : Date.now()); return; }
+    // After DualVideo.stop() the element has no src attribute, but Chrome keeps
+    // the stale currentSrc of the previous resource; only the attribute tells
+    // whether this element actually has something to play.
+    if (!v.getAttribute("src")) { startAt(segments[0] ? segments[0].start_ms : Date.now()); return; }
     if (v.paused) {
       v.play().catch((err) => {
         if (err && err.name === "AbortError") return;
@@ -1059,7 +1062,7 @@ export async function render(root, query = {}, opts = {}) {
   };
   const seekBy = (deltaSec) => {
     const v = dual.current;
-    if (!v || !v.currentSrc) return;
+    if (!v || !v.getAttribute("src")) return;
     if (canSeekNow()) {
       v.currentTime = Math.max(0, (v.currentTime || 0) + deltaSec);
       cursorMS = baseOf() + v.currentTime * 1000;
@@ -1074,7 +1077,7 @@ export async function render(root, query = {}, opts = {}) {
   };
   const stepFrame = (dir) => {
     const v = dual.current;
-    if (!v || !v.currentSrc) return;
+    if (!v || !v.getAttribute("src")) return;
     const wasPaused = v.paused;
     if (canSeekNow()) {
       if (!wasPaused) v.pause();
