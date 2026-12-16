@@ -1,0 +1,2578 @@
+{
+ "round": 34,
+ "title": "AI target recording (ai_targets) — Round 34 evidence pack",
+ "generated_utc": "2026-12-16T17:43:51Z",
+ "repo": "slowalker-uhi/kanjia",
+ "version": "v0.36.43",
+ "commit": "ccf3676255b857ae76a05ac22550ec58c65c97d7",
+ "tag": "v0.36.43",
+ "delivery_status": {
+  "code": "CODE_FIXED",
+  "lab": "LAB_VERIFIED (unit/race tests; UI harness 36/36; LAB media fallback/no-fallback 23/23)",
+  "release": "RELEASED (v0.36.43, release run 49856970061)",
+  "deploy": "DEPLOYED (prod image sha256:bf0a3483a57fd2217523ce923e2534a0776232993aa429db303554cca42e3756, restarts=0)",
+  "prod_verified": "mode switch/state exposure/restore on one production lens; AI-triggered recording NOT observed in the 540.7s night window (NOT_RUN for live trigger; OBSERVING)",
+  "ci": {
+   "ci": 49856958441,
+   "release": 49856970061
+  }
+ },
+ "local_checks": {
+  "js_syntax": "py -3 scripts/check_js_syntax.py: 23 files, 0 problems",
+  "encoding": "py -3 scripts/check_encoding.py: 853 files, 0 problems",
+  "secrets": "scripts/check_secrets.py --staged: 15 items, no findings",
+  "go_build_vet_test": "Docker golang:1.26-bookworm: go build ./... OK; go vet config/recorder/runtime/httpapi OK; go test -count=1 those pkgs OK (config 0.040s, recorder 0.292s, runtime 10.491s, httpapi 18.828s)",
+  "go_full_test": "all packages ok (httpapi 18.8s, runtime 10.5s, store 7.1s etc.)",
+  "go_race": "config ok 1.055s, recorder ok 1.346s, runtime ok 26.193s, httpapi ok 65.146s, store ok 113.879s; no DATA RACE"
+ },
+ "unit_tests": {
+  "config": "internal/config/ai_targets_test.go: defaults (classes person/vehicle/pet, pre 5, post 10, fallback true), validate bounds/classes/record_mode, load normalize+clamp",
+  "recorder": "internal/recorder/ai_targets_test.go: pixel motion does not arm ai_targets; pre/post roll with keyframe; new target resets post-roll timer; 600s rotation; zero pre-roll; Manager routes NoteTarget only in ai_targets mode",
+  "runtime": "internal/runtime/ai_targets_test.go: targetKindOf priority/classes; RecordModeState fallback/recovery; NoteTarget reaches recorder",
+  "httpapi": "settings_patch_test.go TestAITargetSettingsPatchAndPayload; lens_record_test.go TestLensRecordModeAITargets"
+ },
+ "lab_ui": {
+  "ok": true,
+  "total": 36,
+  "failed": [],
+  "checks": [
+   {
+    "check": "settings: ai_targets option present",
+    "ok": true,
+    "detail": "['continuous', 'motion', 'ai_targets']"
+   },
+   {
+    "check": "settings: ai box visible when ai_targets selected",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: person/vehicle/pet checked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: pre=5 post=10 fallback checked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: status text says AI available",
+    "ok": true,
+    "detail": "AI 检测可用；当前有 1 路正在回退到移动录像"
+   },
+   {
+    "check": "settings: 24h no-sample shows 数据不足",
+    "ok": true,
+    "detail": "磁盘状态 /DATA/recordings\n已用 / 总量\n186.3 GB / 931.3 GB\n20.0% 已用 · 剩余 745.1 GB\n录像占用\n4.66 GB\n120 段 · 最旧 10 天前\n过去 24 小时实际录像\n数据不足\n还没有可用的 24 小时样本\n写入速度 / 可录天数\n476.8 MB/天\n按当前码率约还能录 30 天\n镜头\t占用\t段\t24 小时\t最新\n连续镜头\t2.79"
+   },
+   {
+    "check": "settings: ai box hidden for motion",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: ai box visible again",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: PUT sends ai_target fields",
+    "ok": true,
+    "detail": "{\"recordings_dir\": \"/DATA/recordings\", \"cache_dir\": \"/DATA/cache\", \"cache_limit_gb\": 20, \"record_mode\": \"ai_targets\", \"ai_target_classes\": [\"person\", \"vehicle\"], \"ai_target_pre_sec\": 7, \"ai_target_post_sec\": 15, \"ai_target_fallback\": false, \"audio\": true, \"archive_dir\": \"\", \"archive_after_days\": 0, \"archive_move\": false, \"segment_sec\": 300, \"retain_days\": 10, \"event_retain_days\": 30, \"water_percent\": 90, \"min_free_gb\": 10}"
+   },
+   {
+    "check": "settings: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "settings: 24h sample shows real bytes",
+    "ok": true,
+    "detail": "磁盘状态 /DATA/recordings\n已用 / 总量\n186.3 GB / 931.3 GB\n20.0% 已用 · 剩余 745.1 GB\n录像占用\n4.66 GB\n120 段 · 最旧 10 天前\n过去 24 小时实际录像\n1.15 GB\n14 段 · 按保留分段实际字节\n写入速度 / 可录天数\n476.8 MB/天\n按当前码率约还能录 30 天\n镜头\t占用\t段\t24 小时\t最新\n连续镜头\t2.79 GB\t60\t381.5 MB\t1 分钟前\nAI 触发中镜头\t1.86 GB\t60\t381.5 MB\t1 分钟前\n转码缓存 /DATA/cache\n已用 / 上限\n—\n上限 20 GB，超出"
+   },
+   {
+    "check": "cameras: lens select has ai_targets",
+    "ok": true,
+    "detail": "[['', 'continuous', 'motion', 'ai_targets']]"
+   },
+   {
+    "check": "cameras: badge 预缓冲",
+    "ok": true,
+    "detail": "['#1 main', '连续录像中', '#2 main', '预缓冲', '#1 main', '目标触发录制', '#2 main', '收尾中', '#1 main', '故障回退', '#2 main', 'AI 不可用', '#1 main', '未录像', '#2 main', '预缓冲']"
+   },
+   {
+    "check": "cameras: badge 目标触发录制",
+    "ok": true,
+    "detail": "['#1 main', '连续录像中', '#2 main', '预缓冲', '#1 main', '目标触发录制', '#2 main', '收尾中', '#1 main', '故障回退', '#2 main', 'AI 不可用', '#1 main', '未录像', '#2 main', '预缓冲']"
+   },
+   {
+    "check": "cameras: badge 收尾中",
+    "ok": true,
+    "detail": "['#1 main', '连续录像中', '#2 main', '预缓冲', '#1 main', '目标触发录制', '#2 main', '收尾中', '#1 main', '故障回退', '#2 main', 'AI 不可用', '#1 main', '未录像', '#2 main', '预缓冲']"
+   },
+   {
+    "check": "cameras: badge 故障回退",
+    "ok": true,
+    "detail": "['#1 main', '连续录像中', '#2 main', '预缓冲', '#1 main', '目标触发录制', '#2 main', '收尾中', '#1 main', '故障回退', '#2 main', 'AI 不可用', '#1 main', '未录像', '#2 main', '预缓冲']"
+   },
+   {
+    "check": "cameras: badge AI 不可用",
+    "ok": true,
+    "detail": "['#1 main', '连续录像中', '#2 main', '预缓冲', '#1 main', '目标触发录制', '#2 main', '收尾中', '#1 main', '故障回退', '#2 main', 'AI 不可用', '#1 main', '未录像', '#2 main', '预缓冲']"
+   },
+   {
+    "check": "cameras: badge 未录像",
+    "ok": true,
+    "detail": "['#1 main', '连续录像中', '#2 main', '预缓冲', '#1 main', '目标触发录制', '#2 main', '收尾中', '#1 main', '故障回退', '#2 main', 'AI 不可用', '#1 main', '未录像', '#2 main', '预缓冲']"
+   },
+   {
+    "check": "cameras: badge 连续录像中",
+    "ok": true,
+    "detail": "['#1 main', '连续录像中', '#2 main', '预缓冲', '#1 main', '目标触发录制', '#2 main', '收尾中', '#1 main', '故障回退', '#2 main', 'AI 不可用', '#1 main', '未录像', '#2 main', '预缓冲']"
+   },
+   {
+    "check": "cameras: recent trigger person shown",
+    "ok": true,
+    "detail": "前院\n状态未知\nlab · 2 镜头 · 2 路已开启录像（0 路正在写入，2 路未知）\n连续镜头 · 状态未知\nAI 预缓冲镜头 · 状态未知\n启用\n查看\n编辑\n收起\n删除\n相机级开关（可被单个镜头覆盖）\n运动\n继承\n开\n关\nAI\n继承\n开\n关\nx · 2 通道 · rtsp://x\n连续镜头\n#1 main\n录像\n跟随全局\n连续\n有动静时\nAI 目标\n检测\n主码流（最高）\n次高\n流畅\n自动\n复制\n连续录像中\n占用 95.4 MB · 3 段 · 最旧 1 小时前\nAI 预缓冲镜头\n#2 main\n录像\n跟随全局\n连续\n有动静时\nAI 目标\n检测\n主码流（最高）\n次高\n流畅\n自动\n复制\n预缓"
+   },
+   {
+    "check": "cameras: recent trigger vehicle shown",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: fallback title explains",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: PATCH record_mode sent",
+    "ok": true,
+    "detail": "{'path': '/api/lenses/l-follow', 'body': {'record_mode': 'motion'}}"
+   },
+   {
+    "check": "cameras: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "events: duration shown",
+    "ok": true,
+    "detail": "今天\n无快照\n人\n· AI 触发中镜头\n00:52\n分数 0.91\n时长 0:10\n有切片可回放\n无快照\n车\n· AI 收尾中镜头\n00:50\n分数 0.85\n时长 0:12\n仅快照，无切片\n无快照\n宠物\n· AI 触发中镜头\n00:48\n分数 0.77\n时长 0:10\n有切片可回放 · 已处理"
+   },
+   {
+    "check": "events: playable text shown",
+    "ok": true,
+    "detail": "今天\n无快照\n人\n· AI 触发中镜头\n00:52\n分数 0.91\n时长 0:10\n有切片可回放\n无快照\n车\n· AI 收尾中镜头\n00:50\n分数 0.85\n时长 0:12\n仅快照，无切片\n无快照\n宠物\n· AI 触发中镜头\n00:48\n分数 0.77\n时长 0:10\n有切片可回放 · 已处理"
+   },
+   {
+    "check": "events: pet label shown",
+    "ok": true,
+    "detail": "今天\n无快照\n人\n· AI 触发中镜头\n00:52\n分数 0.91\n时长 0:10\n有切片可回放\n无快照\n车\n· AI 收尾中镜头\n00:50\n分数 0.85\n时长 0:12\n仅快照，无切片\n无快照\n宠物\n· AI 触发中镜头\n00:48\n分数 0.77\n时长 0:10\n有切片可回放 · 已处理"
+   },
+   {
+    "check": "events: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overflow m390 settings-rec",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m390 cameras",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m390 events",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "mobile m390 no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overflow m320 settings-rec",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m320 cameras",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m320 events",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "mobile m320 no page errors",
+    "ok": true,
+    "detail": "[]"
+   }
+  ],
+  "screenshots": [
+   "cameras-desktop.png",
+   "cameras-m320.png",
+   "cameras-m390.png",
+   "events-desktop.png",
+   "events-m320.png",
+   "events-m390.png",
+   "settings-rec-24h-desktop.png",
+   "settings-rec-desktop.png",
+   "settings-rec-m320.png",
+   "settings-rec-m390.png"
+  ],
+  "note": "real frontend bundle + mock APIs (no real data); covers settings/cameras/events, ai_targets states, fallback, recent trigger, 24h storage data/数据不足, overflow at 1440/390/320"
+ },
+ "lab_media": {
+  "checks": [
+   {
+    "name": "lab image has no AI model (expected)",
+    "ok": true,
+    "detail": {
+     "enabled": false,
+     "error": "AI 检测在设置里是关闭的",
+     "ready": false
+    }
+   },
+   {
+    "name": "default mode continuous",
+    "ok": true,
+    "detail": "continuous"
+   },
+   {
+    "name": "lens starts continuous",
+    "ok": true,
+    "detail": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "fallback": false,
+     "ai_healthy": false
+    }
+   },
+   {
+    "name": "continuous recording opens a segment",
+    "ok": true,
+    "detail": {
+     "lens": "lab-camera-1/lens-1",
+     "path": "/DATA/.../recordings/camera-x/1/20261217/010546.mp4",
+     "open": true,
+     "start_ms": 1797440746447,
+     "frames": 1481,
+     "bytes": 30770423,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 1797440805644,
+     "last_video_ms": 1797440805644,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "continuous",
+     "idle_frames": 0,
+     "armed": true
+    }
+   },
+   {
+    "name": "PATCH rejects bogus record_mode",
+    "ok": true,
+    "detail": [
+     400,
+     {
+      "error": "record_mode 必须是 continuous、motion 或 ai_targets",
+      "code": "bad_request"
+     }
+    ]
+   },
+   {
+    "name": "PUT rejects pre 99",
+    "ok": true,
+    "detail": [
+     400,
+     {
+      "code": "invalid_setting",
+      "error": "settings rejected",
+      "fields": [
+       {
+        "field": "ai_target_pre_sec",
+        "message": "必须在 0 到 30 之间"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "PUT rejects post 4",
+    "ok": true,
+    "detail": [
+     400,
+     {
+      "code": "invalid_setting",
+      "error": "settings rejected",
+      "fields": [
+       {
+        "field": "ai_target_post_sec",
+        "message": "必须在 5 到 60 之间"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "PUT rejects empty classes",
+    "ok": true,
+    "detail": [
+     400,
+     {
+      "code": "invalid_setting",
+      "error": "settings rejected",
+      "fields": [
+       {
+        "field": "ai_target_classes",
+        "message": "至少选择一种目标类别：person、vehicle、pet"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "PUT rejects unknown class",
+    "ok": true,
+    "detail": [
+     400,
+     {
+      "code": "invalid_setting",
+      "error": "settings rejected",
+      "fields": [
+       {
+        "field": "ai_target_classes",
+        "message": "只支持 person、vehicle、pet：cat"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "PATCH record_mode ai_targets accepted",
+    "ok": true,
+    "detail": [
+     200,
+     {
+      "id": "lab-camera-1/lens-1",
+      "camera_id": "camera-x",
+      "channel": 1,
+      "role": "main",
+      "name": "lab-camera-1/lens-1",
+      "quality": 3,
+      "record": true,
+      "record_mode": "ai_targets",
+      "detect": true,
+      "enabled": true,
+      "settings": "{}"
+     }
+    ]
+   },
+   {
+    "name": "fallback state exposed",
+    "ok": true,
+    "detail": {
+     "configured": "ai_targets",
+     "effective": "motion",
+     "fallback": true,
+     "ai_healthy": false
+    }
+   },
+   {
+    "name": "fallback keeps recording real media",
+    "ok": true,
+    "detail": [
+     {
+      "count": 4,
+      "bytes": 92614890,
+      "oldest_ms": 1797440536447,
+      "newest_ms": 1797440805688
+     },
+     {
+      "count": 6,
+      "bytes": 114813260,
+      "oldest_ms": 1797440536447,
+      "newest_ms": 1797440866012
+     },
+     {
+      "lens": "lab-camera-1/lens-1",
+      "path": "/DATA/.../recordings/camera-x/1/20261217/010756.mp4",
+      "open": true,
+      "start_ms": 1797440876443,
+      "frames": 57,
+      "bytes": 1227679,
+      "segments": 3,
+      "segment_errors": 0,
+      "last_end_ms": 1797440866012,
+      "last_write_ms": 1797440878689,
+      "last_video_ms": 1797440878689,
+      "dropped": 0,
+      "waiting_keyframe": false,
+      "mode": "motion",
+      "idle_frames": 768,
+      "armed": false
+     }
+    ]
+   },
+   {
+    "name": "PUT ai_target_fallback=false accepted",
+    "ok": true,
+    "detail": [
+     200,
+     {
+      "changed": {
+       "ai_target_fallback": [
+        true,
+        false
+       ]
+      },
+      "ok": true,
+      "restart_needed": true,
+      "settings": {
+       "segment_sec": 60,
+       "record_mode": "continuous",
+       "ai_target_classes": [
+        "person",
+        "vehicle",
+        "pet"
+       ],
+       "ai_target_pre_sec": 5,
+       "ai_target_post_sec": 10,
+       "ai_target_fallback": false,
+       "retain_days": 1,
+       "event_retain_days": 30,
+       "event_retain_by_type": null,
+       "water_percent": 85,
+       "min_free_gb": 1,
+       "recordings_dir": "/DATA/.../recordings",
+       "archive_dir": "",
+       "archive_after_days": 0,
+       "archive_move": false,
+       "audio": true,
+       "cache_dir": "/DATA/.../cache",
+       "cache_limit_gb": 20,
+       "motion_enabled": true,
+       "motion_threshold": 0.008,
+       "motion_interval_ms": 500,
+       "motion_cooldown_sec": 30,
+       "motion_confirm_frames": 2,
+       "ai_enabled": false,
+       "ai_min_score": 0.45,
+       "ai_fps": 2,
+       "ai_event_gap_sec": 20,
+       "ai_provider": "cpu",
+       "ai_threads": 2,
+       "ai_openvino_device": "CPU",
+       "ai_classes": [],
+       "ai_class_min_score": {
+        "person": 0.45,
+        "pet": 0.35,
+        "vehicle": 0.5
+       },
+       "live_height": 720,
+       "live_codec": "h264",
+       "playback_height": 720,
+       "hls_segment_sec": 10,
+       "hls_list_size": 6,
+       "hls_idle_sec": 30,
+       "rtsp_enabled": true,
+       "rtsp_addr": ":8654",
+       "rtsp_username": "kanjia",
+       "rtsp_password": "",
+       "mqtt_enabled": false,
+       "mqtt_broker": "",
+       "mqtt_prefix": "kanjia",
+       "mqtt_username": "",
+       "mqtt_password": "",
+       "webhook_url": "",
+       "webhook_secret": "",
+       "ntfy_url": "",
+       "ntfy_token": "",
+       "telegram_token": "",
+       "telegram_chat_id": "",
+       "smtp_host": "",
+       "smtp_port": 587,
+       "smtp_user": "",
+       "smtp_pass": "",
+       "smtp_from": "",
+       "smtp_to": "",
+       "smtp_tls": false,
+       "encoder": "auto",
+       "notify_enabled": true,
+       "mail_enabled": false,
+       "notify_types": [],
+       "notify_min_score": 0,
+       "notify_quiet_start": "",
+       "notify_quiet_end": "",
+       "notify_cooldown_sec": 0,
+       "face_enabled": false,
+       "face_min_score": 0.6,
+       "face_match_threshold": 0.42,
+       "face_match_margin": 0.06,
+       "face_min_face_px": 40,
+       "face_cooldown_sec": 10,
+       "face_keep_unknown": true,
+       "notify_persons": [],
+       "data_dir": "/data"
+      }
+     }
+    ]
+   },
+   {
+    "name": "no-fallback state exposed",
+    "ok": true,
+    "detail": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "fallback": false,
+     "ai_healthy": false
+    }
+   },
+   {
+    "name": "pixel motion does not open/rotate ai_targets segments",
+    "ok": true,
+    "detail": [
+     {
+      "count": 6,
+      "bytes": 114813260,
+      "oldest_ms": 1797440536447,
+      "newest_ms": 1797440866012
+     },
+     {
+      "count": 6,
+      "bytes": 114813260,
+      "oldest_ms": 1797440536447,
+      "newest_ms": 1797440866012
+     }
+    ]
+   },
+   {
+    "name": "recorder stays closed without target",
+    "ok": true,
+    "detail": {
+     "lens": "lab-camera-1/lens-1",
+     "open": false,
+     "start_ms": 0,
+     "frames": 0,
+     "bytes": 0,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0,
+     "dropped": 0,
+     "waiting_keyframe": true,
+     "mode": "ai_targets",
+     "idle_frames": 46,
+     "armed": false
+    }
+   },
+   {
+    "name": "restore lens record_mode='' accepted",
+    "ok": true,
+    "detail": [
+     200,
+     {
+      "id": "lab-camera-1/lens-1",
+      "camera_id": "camera-x",
+      "channel": 1,
+      "role": "main",
+      "name": "lab-camera-1/lens-1",
+      "quality": 3,
+      "record": true,
+      "record_mode": "",
+      "detect": true,
+      "enabled": true,
+      "settings": "{}"
+     }
+    ]
+   },
+   {
+    "name": "restore ai_target_fallback=true accepted",
+    "ok": true,
+    "detail": [
+     200,
+     {
+      "changed": {
+       "ai_target_fallback": [
+        false,
+        true
+       ]
+      },
+      "ok": true,
+      "restart_needed": true,
+      "settings": {
+       "segment_sec": 60,
+       "record_mode": "continuous",
+       "ai_target_classes": [
+        "person",
+        "vehicle",
+        "pet"
+       ],
+       "ai_target_pre_sec": 5,
+       "ai_target_post_sec": 10,
+       "ai_target_fallback": true,
+       "retain_days": 1,
+       "event_retain_days": 30,
+       "event_retain_by_type": null,
+       "water_percent": 85,
+       "min_free_gb": 1,
+       "recordings_dir": "/DATA/.../recordings",
+       "archive_dir": "",
+       "archive_after_days": 0,
+       "archive_move": false,
+       "audio": true,
+       "cache_dir": "/DATA/.../cache",
+       "cache_limit_gb": 20,
+       "motion_enabled": true,
+       "motion_threshold": 0.008,
+       "motion_interval_ms": 500,
+       "motion_cooldown_sec": 30,
+       "motion_confirm_frames": 2,
+       "ai_enabled": false,
+       "ai_min_score": 0.45,
+       "ai_fps": 2,
+       "ai_event_gap_sec": 20,
+       "ai_provider": "cpu",
+       "ai_threads": 2,
+       "ai_openvino_device": "CPU",
+       "ai_classes": [],
+       "ai_class_min_score": {
+        "person": 0.45,
+        "pet": 0.35,
+        "vehicle": 0.5
+       },
+       "live_height": 720,
+       "live_codec": "h264",
+       "playback_height": 720,
+       "hls_segment_sec": 10,
+       "hls_list_size": 6,
+       "hls_idle_sec": 30,
+       "rtsp_enabled": true,
+       "rtsp_addr": ":8654",
+       "rtsp_username": "kanjia",
+       "rtsp_password": "",
+       "mqtt_enabled": false,
+       "mqtt_broker": "",
+       "mqtt_prefix": "kanjia",
+       "mqtt_username": "",
+       "mqtt_password": "",
+       "webhook_url": "",
+       "webhook_secret": "",
+       "ntfy_url": "",
+       "ntfy_token": "",
+       "telegram_token": "",
+       "telegram_chat_id": "",
+       "smtp_host": "",
+       "smtp_port": 587,
+       "smtp_user": "",
+       "smtp_pass": "",
+       "smtp_from": "",
+       "smtp_to": "",
+       "smtp_tls": false,
+       "encoder": "auto",
+       "notify_enabled": true,
+       "mail_enabled": false,
+       "notify_types": [],
+       "notify_min_score": 0,
+       "notify_quiet_start": "",
+       "notify_quiet_end": "",
+       "notify_cooldown_sec": 0,
+       "face_enabled": false,
+       "face_min_score": 0.6,
+       "face_match_threshold": 0.42,
+       "face_match_margin": 0.06,
+       "face_min_face_px": 40,
+       "face_cooldown_sec": 10,
+       "face_keep_unknown": true,
+       "notify_persons": [],
+       "data_dir": "/data"
+      }
+     }
+    ]
+   },
+   {
+    "name": "continuous resumed after restore",
+    "ok": true,
+    "detail": [
+     {
+      "configured": "continuous",
+      "effective": "continuous",
+      "fallback": false,
+      "ai_healthy": false
+     },
+     {
+      "lens": "lab-camera-1/lens-1",
+      "path": "/DATA/.../recordings/camera-x/1/20261217/010836.mp4",
+      "open": true,
+      "start_ms": 1797440916450,
+      "frames": 160,
+      "bytes": 3308996,
+      "segments": 0,
+      "segment_errors": 0,
+      "last_end_ms": 0,
+      "last_write_ms": 1797440922811,
+      "last_video_ms": 1797440922811,
+      "dropped": 0,
+      "waiting_keyframe": false,
+      "mode": "continuous",
+      "idle_frames": 0,
+      "armed": false
+     }
+    ]
+   },
+   {
+    "name": "segments exist on disk",
+    "ok": true,
+    "detail": 11
+   },
+   {
+    "name": "ffprobe reads the newest segment",
+    "ok": true,
+    "detail": "{\n    \"programs\": [\n\n    ],\n    \"streams\": [\n        {\n            \"codec_name\": \"h264\",\n            \"width\": 1280,\n            \"height\": 720\n        }\n    ],\n    \"format\": {\n        \"duration\": \"8.236666\"\n    }\n}\n"
+   },
+   {
+    "name": "newest segment starts on a keyframe",
+    "ok": true,
+    "detail": "1,I"
+   },
+   {
+    "name": "newest segment decodes without error",
+    "ok": true,
+    "detail": ""
+   }
+  ],
+  "observations": [
+   {
+    "phase": "continuous",
+    "recorder": {
+     "lens": "lab-camera-1/lens-1",
+     "path": "/DATA/.../recordings/camera-x/1/20261217/010546.mp4",
+     "open": true,
+     "start_ms": 1797440746447,
+     "frames": 1481,
+     "bytes": 30770423,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 1797440805644,
+     "last_video_ms": 1797440805644,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "continuous",
+     "idle_frames": 0,
+     "armed": true
+    }
+   },
+   {
+    "phase": "ai_targets_fallback",
+    "record_mode": {
+     "configured": "ai_targets",
+     "effective": "motion",
+     "fallback": true,
+     "ai_healthy": false
+    }
+   },
+   {
+    "phase": "ai_targets_fallback_70s",
+    "recorder": {
+     "lens": "lab-camera-1/lens-1",
+     "path": "/DATA/.../recordings/camera-x/1/20261217/010756.mp4",
+     "open": true,
+     "start_ms": 1797440876443,
+     "frames": 57,
+     "bytes": 1227679,
+     "segments": 3,
+     "segment_errors": 0,
+     "last_end_ms": 1797440866012,
+     "last_write_ms": 1797440878689,
+     "last_video_ms": 1797440878689,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "motion",
+     "idle_frames": 768,
+     "armed": false
+    },
+    "stats": {
+     "count": 6,
+     "bytes": 114813260,
+     "oldest_ms": 1797440536447,
+     "newest_ms": 1797440866012
+    }
+   },
+   {
+    "phase": "ai_targets_no_fallback",
+    "record_mode": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "fallback": false,
+     "ai_healthy": false
+    }
+   },
+   {
+    "phase": "ai_targets_no_fallback_20s",
+    "recorder": {
+     "lens": "lab-camera-1/lens-1",
+     "open": false,
+     "start_ms": 0,
+     "frames": 0,
+     "bytes": 0,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0,
+     "dropped": 0,
+     "waiting_keyframe": true,
+     "mode": "ai_targets",
+     "idle_frames": 46,
+     "armed": false
+    },
+    "stats_before": {
+     "count": 6,
+     "bytes": 114813260,
+     "oldest_ms": 1797440536447,
+     "newest_ms": 1797440866012
+    },
+    "stats_after": {
+     "count": 6,
+     "bytes": 114813260,
+     "oldest_ms": 1797440536447,
+     "newest_ms": 1797440866012
+    }
+   }
+  ],
+  "lens": "lab-camera-1/lens-1",
+  "ai": {
+   "enabled": false,
+   "error": "AI 检测在设置里是关闭的",
+   "ready": false
+  },
+  "segment_files": [
+   "data/recordings/camera-x/1/20261217/010546.mp4",
+   "data/recordings/camera-x/1/20261217/010654.mp4",
+   "data/recordings/camera-x/1/20261217/010724.mp4",
+   "data/recordings/camera-x/1/20261217/010756.mp4",
+   "data/recordings/camera-x/1/20261217/010828.mp4",
+   "data/recordings/camera-x/1/20261217/010836.mp4"
+  ],
+  "first_frame": "1,I",
+  "decode_stderr_tail": "",
+  "ok": true
+ },
+ "prod_before_probe": {
+  "at_utc": "2026-12-16T16:50:06.869054Z",
+  "version": {
+   "version": "v0.36.42",
+   "commit": "1a7a8a4",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "uptime_s": 12498,
+  "cameras": [
+   {
+    "alias": "camera-1",
+    "source": "miss",
+    "lenses": [
+     {
+      "alias": "camera-1/lens-1",
+      "enabled": true,
+      "record": true,
+      "detect": true,
+      "record_mode": ""
+     }
+    ]
+   },
+   {
+    "alias": "camera-3",
+    "source": "miss",
+    "lenses": [
+     {
+      "alias": "camera-3/lens-1",
+      "enabled": true,
+      "record": true,
+      "detect": true,
+      "record_mode": ""
+     },
+     {
+      "alias": "camera-3/lens-2",
+      "enabled": true,
+      "record": true,
+      "detect": true,
+      "record_mode": ""
+     }
+    ]
+   },
+   {
+    "alias": "camera-5",
+    "source": "auto",
+    "lenses": [
+     {
+      "alias": "camera-5/lens-1",
+      "enabled": true,
+      "record": false,
+      "detect": false,
+      "record_mode": ""
+     }
+    ]
+   },
+   {
+    "alias": "camera-7",
+    "source": "auto",
+    "lenses": [
+     {
+      "alias": "camera-7/lens-1",
+      "enabled": true,
+      "record": false,
+      "detect": false,
+      "record_mode": ""
+     }
+    ]
+   },
+   {
+    "alias": "camera-9",
+    "source": "auto",
+    "lenses": [
+     {
+      "alias": "camera-9/lens-1",
+      "enabled": true,
+      "record": false,
+      "detect": false,
+      "record_mode": ""
+     }
+    ]
+   }
+  ],
+  "ai": {
+   "enabled": true,
+   "ready": true,
+   "error": null
+  },
+  "settings": {
+   "record_mode": "continuous",
+   "retain_days": 10,
+   "event_retain_days": 30,
+   "ai_enabled": true,
+   "ai_target_classes": null,
+   "ai_target_pre_sec": null,
+   "ai_target_post_sec": null,
+   "ai_target_fallback": null,
+   "segment_sec": 300
+  },
+  "stats": {}
+ },
+ "prod_verification": {
+  "at_utc": "2026-12-16T17:26:49Z",
+  "version": "v0.36.43",
+  "commit": "ccf3676",
+  "lens": "camera-1/lens-1",
+  "orig_mode": "",
+  "default_record_mode": "continuous",
+  "ai_target_fallback": true,
+  "ai": {
+   "enabled": true,
+   "error": "",
+   "ready": true
+  },
+  "before_state": {
+   "configured": "continuous",
+   "effective": "continuous",
+   "fallback": false,
+   "ai_healthy": true,
+   "recorder": {
+    "lens": "camera-1/lens-1",
+    "path": "/DATA/...",
+    "open": true,
+    "start_ms": 1797441973106,
+    "frames": 370,
+    "bytes": 333616,
+    "segments": 1,
+    "segment_errors": 0,
+    "last_end_ms": 1797441972993,
+    "last_write_ms": 1797442010024,
+    "last_video_ms": 1797442010024,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "continuous",
+    "idle_frames": 0,
+    "armed": false
+   }
+  },
+  "before_stats": {
+   "count": 3095,
+   "bytes": 26322556559,
+   "oldest_ms": 1796577686180,
+   "newest_ms": 1797441972993
+  },
+  "other_modes_before": {
+   "camera-3/lens-1": "continuous",
+   "camera-3/lens-2": "continuous",
+   "camera-7/lens-1": "continuous",
+   "camera-9/lens-1": "continuous",
+   "camera-5/lens-1": "continuous"
+  },
+  "steps": [
+   {
+    "step": "enable",
+    "at": "2026-12-16T17:26:50Z",
+    "http": 200,
+    "body": {
+     "id": "camera-1/lens-1",
+     "camera_id": "camera-1",
+     "channel": 1,
+     "role": "main",
+     "name": "camera-1/lens-1",
+     "quality": 3,
+     "record": true,
+     "record_mode": "ai_targets",
+     "detect": true,
+     "enabled": true,
+     "settings": "{\"ai\":{},\"exclude\":[[0,0.125,0.375,0.125],[0,0.25,0.375,0.125],[0,0.375,0.375,0.125]],\"motion\":{},\"rules\":[]}"
+    }
+   },
+   {
+    "step": "after_enable",
+    "at": "2026-12-16T17:26:53Z",
+    "state": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "fallback": false,
+     "ai_healthy": true,
+     "recorder": {
+      "lens": "camera-1/lens-1",
+      "open": false,
+      "start_ms": 0,
+      "frames": 0,
+      "bytes": 0,
+      "segments": 2,
+      "segment_errors": 0,
+      "last_end_ms": 1797442010230,
+      "last_write_ms": 1797442010230,
+      "last_video_ms": 1797442010230,
+      "dropped": 0,
+      "waiting_keyframe": true,
+      "mode": "ai_targets",
+      "idle_frames": 39,
+      "armed": false
+     }
+    }
+   },
+   {
+    "step": "restore",
+    "at": "2026-12-16T17:35:54Z",
+    "http": 200,
+    "body": {
+     "id": "camera-1/lens-1",
+     "camera_id": "camera-1",
+     "channel": 1,
+     "role": "main",
+     "name": "camera-1/lens-1",
+     "quality": 3,
+     "record": true,
+     "record_mode": "",
+     "detect": true,
+     "enabled": true,
+     "settings": "{\"ai\":{},\"exclude\":[[0,0.125,0.375,0.125],[0,0.25,0.375,0.125],[0,0.375,0.375,0.125]],\"motion\":{},\"rules\":[]}"
+    }
+   }
+  ],
+  "timeline": [
+   {
+    "t": 0.1,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 8.1,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 16.2,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 24.3,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 32.3,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 40.4,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 48.4,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 56.5,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 64.5,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 72.6,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 80.7,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 88.7,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 96.7,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 104.8,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 112.8,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 120.9,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 128.9,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 137.0,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 145.0,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 153.1,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 161.2,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 169.2,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 177.2,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 185.3,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 193.4,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 201.4,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 209.5,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 217.7,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 225.8,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 233.9,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 241.9,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 250.8,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3096,
+    "bytes_total": 26322891089,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 258.8,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 266.9,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 274.9,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 283.0,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 291.0,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 299.0,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 307.1,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 315.1,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 323.2,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 331.3,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 339.3,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 347.4,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 355.5,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 363.5,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 371.6,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 379.6,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 387.7,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 395.8,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 403.8,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 411.8,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 419.9,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 428.0,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 436.0,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 444.1,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 452.1,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 460.2,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 468.2,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 476.3,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 484.3,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 492.3,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 500.4,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 508.4,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 516.5,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 524.5,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 532.6,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   },
+   {
+    "t": 540.7,
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "fallback": false,
+    "ai_healthy": true,
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "target_active": null,
+    "target_kind": null,
+    "target_ms": null,
+    "frames": 0,
+    "bytes": 0,
+    "count": 3095,
+    "bytes_total": 26262545122,
+    "newest_ms": 1797442010230
+   }
+  ],
+  "triggered": false,
+  "trigger_evidence": null,
+  "restored": false,
+  "errors": [],
+  "stats_after_enable": {
+   "count": 3096,
+   "bytes": 26322891089,
+   "oldest_ms": 1796577686180,
+   "newest_ms": 1797442010230
+  },
+  "enabled_at": "2026-12-16T17:26:53Z",
+  "enabled_ms": 1797442013527,
+  "stats_after_observe": {
+   "count": 3095,
+   "bytes": 26262545122,
+   "oldest_ms": 1796577989444,
+   "newest_ms": 1797442010230
+  },
+  "observe_seconds": 540.7,
+  "observe_end_ms": 1797442554237,
+  "events_in_window": {},
+  "events_in_window_total": 0,
+  "restored_state": {
+   "configured": "continuous",
+   "effective": "continuous",
+   "fallback": false,
+   "ai_healthy": true,
+   "recorder": {
+    "lens": "camera-1/lens-1",
+    "path": "/DATA/...",
+    "open": true,
+    "start_ms": 1797442555627,
+    "frames": 34,
+    "bytes": 37636,
+    "segments": 2,
+    "segment_errors": 0,
+    "last_end_ms": 1797442010230,
+    "last_write_ms": 1797442558938,
+    "last_video_ms": 1797442558938,
+    "dropped": 6,
+    "waiting_keyframe": false,
+    "mode": "continuous",
+    "idle_frames": 0,
+    "armed": false
+   }
+  },
+  "other_modes_after": {
+   "camera-3/lens-1": "continuous",
+   "camera-3/lens-2": "continuous",
+   "camera-7/lens-1": "continuous",
+   "camera-9/lens-1": "continuous",
+   "camera-5/lens-1": "continuous"
+  },
+  "restored_stats_a": {
+   "count": 3095,
+   "bytes": 26262545122,
+   "oldest_ms": 1796577989444,
+   "newest_ms": 1797442010230
+  },
+  "restored_stats_b": {
+   "count": 3095,
+   "bytes": 26262545122,
+   "oldest_ms": 1796577989444,
+   "newest_ms": 1797442010230
+  },
+  "finished_utc": "2026-12-16T17:36:06Z",
+  "restore_verification": {
+   "raw_restored_flag": false,
+   "why_false": "script compared resolved configured mode (\"continuous\") with raw lens override (\"\")",
+   "state_after_restore": {
+    "configured": "continuous",
+    "effective": "continuous",
+    "fallback": false,
+    "ai_healthy": true,
+    "recorder_mode": "continuous",
+    "recorder_open": true,
+    "frames": 34,
+    "bytes": 37636
+   },
+   "follow_up_probe": {
+    "at_utc": "2026-12-16T17:43:51Z",
+    "probe_1": {
+     "mode": "continuous",
+     "configured": "continuous",
+     "effective": "continuous",
+     "open": true,
+     "frames": 329,
+     "bytes": 291341,
+     "last_write_ms": 1797442588450
+    },
+    "probe_2_5s_later": {
+     "mode": "continuous",
+     "configured": "continuous",
+     "effective": "continuous",
+     "open": true,
+     "frames": 380,
+     "bytes": 337459,
+     "last_write_ms": 1797442593548
+    },
+    "delta_frames": 51,
+    "delta_bytes": 46118
+   },
+   "conclusion": "RESTORE_VERIFIED: configured/effective continuous, recorder mode continuous, open=true, frames and bytes advancing over 5s; other lenses unchanged",
+   "triggered_in_window": false,
+   "events_in_window": {}
+  },
+  "timeline_summary": {
+   "samples": 68,
+   "duration_s": 540.7,
+   "states": {
+    "mode=ai_targets open=False armed=False kind=None": 68
+   }
+  }
+ },
+ "release": {
+  "release": {
+   "tagName": "v0.36.43",
+   "publishedAt": "2026-12-16T17:19:17Z",
+   "url": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.43",
+   "isDraft": false,
+   "isPrerelease": false
+  },
+  "assets": [
+   {
+    "name": "kanjia-image-v0.36.43.manifest.json",
+    "bytes": 620,
+    "digest": "sha256:564eef0a1d731258d022057ce78b9cacdff68b0de419374512abea9789aa295e"
+   },
+   {
+    "name": "kanjia-image-v0.36.43.tar",
+    "bytes": 216780800,
+    "digest": "sha256:3438c854c582e626fd066d4ce3f0b0151f8715baf139b1d5a5972034874f0ec6"
+   },
+   {
+    "name": "kanjia-image-v0.36.43.tar.sha256",
+    "bytes": 83,
+    "digest": "sha256:1840a0a3de24758a5d1a3f9c9a7c6673e03f6161393474811af90c6fce9b5591"
+   },
+   {
+    "name": "kanjiad-linux-amd64",
+    "bytes": 21159600,
+    "digest": "sha256:8b3f75933fb31b2cd7f016f91d73a0de400b09e513dd6d60bbc574c24ac2cfba"
+   },
+   {
+    "name": "kanjiad-linux-amd64.sha256",
+    "bytes": 86,
+    "digest": "sha256:110cfec72d43291e5ee1e41567b4f6af425030977ae354d9f37f00be6e730604"
+   }
+  ],
+  "image_id_prod": "sha256:bf0a3483a57fd2217523ce923e2534a0776232993aa429db303554cca42e3756",
+  "binary_sha256": "1b27543d25567a5ef2ea23ca9b2b2717f30bd276b1664fbbde69121cd0079ea3",
+  "tar_sha256": "3438c854c582e626fd066d4ce3f0b0151f8715baf139b1d5a5972034874f0ec6"
+ },
+ "privacy": {
+  "redaction": "real lens/camera ids and names replaced by aliases; host paths replaced by /DATA/...; no credentials; raw private logs kept in runs/r34 (gitignored, deleted at cleanup)"
+ },
+ "cleanup_manifest": {
+  "round": 34,
+  "generated_utc": "2026-12-16T17:43:00Z",
+  "scope": "Round 34 (v0.36.43) only; nothing belonging to other projects, real recordings, person DB, events, configs or backups was touched",
+  "local": {
+   "audit_previous_round": "docs/audits/round-33 removed (git rm -r + leftover dir) after owner had received it; history stays in git",
+   "runs_removed": [
+    "runs/r33",
+    "runs/r34/lab (1,432.6 MB)",
+    "runs/r34/release43 (226.9 MB)",
+    "runs/r34/shots-before",
+    "runs/r34/shots-after",
+    "runs/r34/lab-ui"
+   ],
+   "runs_size_before_mb": 1678.5,
+   "runs_size_after_mb": 0.4,
+   "docker_containers_removed": [
+    "kj-nvr",
+    "kj-pub1",
+    "kj-rtsp"
+   ],
+   "docker_images_removed": [
+    "kanjia:r34lab (93ceb5142f38, 810MB)"
+   ],
+   "docker_networks_removed": [
+    "kj-lab"
+   ],
+   "kept": [
+    "runs/r34 scripts, logs, JSON evidence and prod-ai-targets-cameras.png (gitignored)",
+    "docs/audits/round-34 (current round: 6 files)",
+    "local docs/audits/README.md and MEDIA-PIPELINE-BASELINE.md"
+   ]
+  },
+  "prod": {
+   "images_removed": [
+    "kanjia:v0.36.41 (b09f9ea4e892)"
+   ],
+   "images_kept": [
+    "kanjia:v0.36.43 (bf0a3483a57f, running healthy, restarts=0)",
+    "kanjia:v0.36.42 (52f9b50f695a, rollback)"
+   ],
+   "tmp_removed": [
+    "/tmp/kanjia-image-v0.36.43.tar (216,780,800 B)"
+   ],
+   "untouched": [
+    "12 DB backups",
+    "data dir /DATA/...",
+    "other projects' images and /tmp files",
+    "docker build cache"
+   ],
+   "verified_after": {
+    "container": "kanjia:v0.36.43",
+    "health": "healthy",
+    "restarts": 0,
+    "started_at": "2026-12-16T17:21:08.188423483Z"
+   }
+  },
+  "cloud": {
+   "artifacts_deleted": [
+    {
+     "id": 17009491543,
+     "run": 49814407339,
+     "name": "kanjiad-linux-amd64",
+     "bytes": 8641649
+    },
+    {
+     "id": 17008800816,
+     "run": 49814407339,
+     "name": "kanjia-image",
+     "bytes": 211603285
+    },
+    {
+     "id": 17009222271,
+     "run": 49816423921,
+     "name": "kanjia-image",
+     "bytes": 211616701
+    },
+    {
+     "id": 17008737327,
+     "run": 49816423921,
+     "name": "kanjiad-linux-amd64",
+     "bytes": 8641652
+    },
+    {
+     "id": 17008100436,
+     "run": 49813411830,
+     "name": "kanjiad-linux-amd64",
+     "bytes": 8641651
+    },
+    {
+     "id": 17005869930,
+     "run": 49813411830,
+     "name": "kanjia-image",
+     "bytes": 211615329
+    }
+   ],
+   "deleted_bytes": 660760267,
+   "artifacts_kept": "12 artifacts 1,330,176,192 B: new runs 49856958441 + 49856970061 (4) and protected runs 49805194114, 49805185360, 49791043312, 49791035629 (8)",
+   "release_assets_kept": "all GitHub Release assets untouched (v0.36.43 and earlier)",
+   "failures": 0
+  },
+  "notes": [
+   "Cloud cleanup deleted only the 6 artifacts of the three Round 33 docs CI runs (49813411830, 49814407339, 49816423921); none of them is a Release or protected evidence.",
+   "Prod image v0.36.42 kept as the single rollback; v0.36.41 tag removed after v0.36.43 was verified healthy."
+  ]
+ }
+}
