@@ -38,7 +38,7 @@
 - 浏览器 harness（`runs/r32/fe/fe_harness.py` 适配 R33，最终日志 `runs/r33/harness-r33.log`：`== RESULT: ALL PASS`）：desktop 1440×900 + m390 390×844 + m320 320×640。
   - 事件筛选/滚动/锚点恢复、浏览器返回、SSE 新事件 chip、深链无来源、gap/开放尾/过期/无录像/当天无段/加载失败分类、跨日时钟标题、来源参数校验、窄屏无横向溢出/时间轴不裁切/返回按钮与播放按钮在视口/「更多」面板在视口。
 - 真实媒体集成（`runs/r33/media_integration.py`，LAB 合成 HEVC/H264 + 音频，镜像 `kanjia:v0.36.42`）：**10/10 PASS** —— direct h264、HEVC→H264 转码、音频、浏览器首帧、target-first 无 strip 先于媒体、快速切换取消旧请求、新目标首帧、播放中离开取消、跨段连续、关闭后无孤儿 ffmpeg（baseline 4 → after close 4）。
-- 证据：`docs/audits/round-33/evidence/media-integration-round-33.json`、`playback-performance-round-33.json`、`event-playback-round-33.json`。
+- 证据：`docs/audits/round-33/playback-performance-round-33.json（lab_media_integration_evidence 节）`、`playback-performance-round-33.json`、`event-playback-round-33.json`。
 
 ---
 

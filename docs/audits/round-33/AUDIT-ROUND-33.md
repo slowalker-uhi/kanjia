@@ -18,7 +18,7 @@
 - 业务影响：冷启动时目标录像与首段/缩略图带争抢 ffmpeg/CPU，首帧变慢；状态提前报成功，失败/等待不可区分
 - 严重度：P1
 - 证据等级：生产确认（BEFORE）+ 复现确认（LAB）
-- 证据：`playback-performance-round-33.json`、`event-playback-round-33.json`；`KANJIA-UI-ROUND-33-v0.36.42.zip` 中 `playback-from-event-*`（BEFORE/AFTER）；`evidence/media-integration-round-33.json`
+- 证据：`playback-performance-round-33.json`、`event-playback-round-33.json`；`KANJIA-UI-ROUND-33-v0.36.42.zip` 中 `playback-from-event-*`（BEFORE/AFTER）；`playback-performance-round-33.json（lab_media_integration_evidence 节）`
 - 根因：`playback.js` 载入流程顺序（预载/缩略图带在定位之前）+ `startAt` 立即标记成功 + `DualVideo.play` 静默失败
 - 状态：**FIXED / LAB_VERIFIED / RELEASED / DEPLOYED / PROD_VERIFIED**（v0.36.41 `3dadfcf`；v0.36.42 延续）
 - 修复：target-first（有 `seekMS && source` 时 `loadDay` 不预载首段、不请求 strip，`stripAfterTarget` 600ms 延迟）；`targetReady()` 仅在当前 video `readyState≥2 && videoWidth>0` 时确认「已定位到事件时间」并触发 strip/下一段预载；12s 慢加载提示；`preloadNext` 仅在 `autoNext` 且目标就绪后；`media.go` 转码前 `os.Stat(seg.Path)` 缺失返回 404（`media_test.go` 覆盖）
@@ -48,7 +48,7 @@
 - 业务影响：快速操作后页面显示旧数据/旧错误/旧时钟，媒体请求与 ffmpeg 残留占用资源
 - 严重度：P1
 - 证据等级：LAB 复现（`media_integration.py` 修复后 10/10）+ 源码
-- 证据：`evidence/media-integration-round-33.json`（`fast_switch_cancelled_old`、`leave_cancelled_old`、`no_orphan_ffmpeg_after_close`：baseline 4 → after close 4）；`runs/r33/harness-r33.log`
+- 证据：`playback-performance-round-33.json（lab_media_integration_evidence 节）`（`fast_switch_cancelled_old`、`leave_cancelled_old`、`no_orphan_ffmpeg_after_close`：baseline 4 → after close 4）；`runs/r33/harness-r33.log`
 - 根因：缺少世代/取消令牌与所有权
 - 状态：**FIXED / LAB_VERIFIED / RELEASED / DEPLOYED**（v0.36.41 `3dadfcf`；v0.36.42 延续）
 - 修复：`router.js` 世代 + `AbortController`（旧 handler 返回后只调用自身 cleanup，不提交）；`playback.js` `gen`/`loadAbort`/`targetToken`/`targetTimer`/`stripTimer`/`stripAfterTarget`/`disposed`，`loadDay` 传 signal、await 后校验世代，`cancelPlayback()`，`releaseStrip()` 延迟且带世代校验，`cleanup()` 在 await 前注册并在 `routeSignal` abort 时执行；`DualVideo` epoch + `onPlayError` + `stop()` 清 `dataset.url/base`；`events.js` `loadSeq` 丢弃过期响应，`disposed` 守卫，清理 resize/pagehide/IO/SSE
@@ -109,7 +109,7 @@
 - 业务影响：用户在回放页切换镜头后点播放没反应，必须切日期/刷新
 - 严重度：P1（核心播放操作；v0.36.40/.41 均存在）
 - 证据等级：LAB 复现（`dbg_switch.py`：`pbB src=None` 但 `currentSrc` 残留 `from=3.00`）+ 修复后 LAB 10/10
-- 证据：`runs/r33/harness-r33.log`；`evidence/media-integration-round-33.json`；`docs/release-notes-v0.36.42.md`
+- 证据：`runs/r33/harness-r33.log`；`playback-performance-round-33.json（lab_media_integration_evidence 节）`；`docs/release-notes-v0.36.42.md`
 - 根因：用 `currentSrc` 判断元素是否有源
 - 状态：**FIXED / LAB_VERIFIED / RELEASED / DEPLOYED**（v0.36.42 `1a7a8a4`；生产已部署，该操作路径为 LAB 验证）
 - 修复：`pbPlay`/`seekBy`/`stepFrame` 改查 `v.getAttribute("src")`
@@ -185,7 +185,7 @@
 | KJ-R28-004 | faces_quarantined 语义 | **FIXED / PROD_VERIFIED** | 保持 |
 | KJ-AI-R27-002 | run.ais 重建映射 | **CODE_FIXED；回归 NOT_RUN** | 未做 |
 | KJ-R27-005 | integration ffmpeg 403 | **FIXED** | 保持 |
-| KJ-R21-003 | starved 重连发起方未知 | **OBSERVING** | 离线相机的重连/离线告警仍在（见 live-product-round-33.json） |
+| KJ-R21-003 | starved 重连发起方未知 | **OBSERVING** | 离线相机的重连/离线告警仍在（见 event-playback-round-33.json（live_product 节）） |
 | KJ-R14-003 | 导出混合音轨 | **OPEN（历史）** | 保持 |
 | KJ-R18-004 | 备份轮转误删 | **FIXED / 保护中** | 备份 12 份（本轮未删任何备份） |
 | KJ-R18-001 | （历史已验） | **LAB_VERIFIED + DEPLOYED** | 保持 |
@@ -198,5 +198,5 @@
 - 冷启动 HEVC seek 复测：NOT_RUN（KJ-UI-R33-009）。
 - 生产环境无录像/开放尾/过期/权限/加载失败分类：仅 LAB harness + 单测，生产未实测。
 - 隔离环境「离线→恢复」自动播放计时、双镜头一坏一好、冷源/过期有界探测：NOT_RUN（沿用 R31）。
-- `.39 + 104104` 隔离回滚验证：本轮已完成（`evidence/rollback39-evidence.json`）。
+- `.39 + 104104` 隔离回滚验证：本轮已完成（`playback-performance-round-33.json（rollback39_evidence 节）`）。
 - B 帧真实 RTSP 实验、AI 回归、WS 接入、200% 缩放/焦点/axe、云集成 workflow：NOT_RUN。

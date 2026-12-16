@@ -14,6 +14,7 @@
   - `KANJIA-UI-ROUND-NN-vX.Y.Z.zip`（该轮生产截图压缩包；`-CORRECTED` 为修正包）——**和报告放在同一个文件夹**。该 ZIP 含真实生产画面，被 `.gitignore` 的 `docs/audits/round-*/KANJIA-UI-*.zip` 忽略，不入库；同目录的报告与 `evidence/` 照常入库。
 - **只保留当前轮**：轮次结束后，上一轮的文件夹（报告 + `evidence/` + 截图 ZIP）**整体从本地清除**，`docs/audits/` 只留当前轮（外加 `MEDIA-PIPELINE-BASELINE.md` 这份滚动基线）。历史报告没有消失，它们在 git 历史里；截图 ZIP 不入库，本地删除后不可恢复——删除前确认所有者已经拿到。
 - 截图包的构建脚本 `OUT` 直接指到 `docs/audits/round-NN/KANJIA-UI-ROUND-NN-vX.Y.Z.zip`；包内 `README.md`、`screenshot-index.json`、`SHA256SUMS.txt` 是这一包的自我说明。
+- **文件数上限 10**（2026-12-16 所有者要求）：一轮的审计文件夹里文件总数控制在 **10 个以内**（含截图 ZIP、源码包、JSON 与子目录内文件）。超出时合并文件：把 CI/AI/清理等文档并入主报告附录，把多个证据 JSON 合并为一个文件（保留原有键名/字段不删必要证据），不要为凑数删掉必要证据。
 
 ## 取回历史轮次
 
