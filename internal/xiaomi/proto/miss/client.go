@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"kanjia/internal/xiaomi/proto/tutk"
 	"kanjia/internal/xiaomi/proto/crypto"
 	"kanjia/internal/xiaomi/proto/miss/cs2"
+	"kanjia/internal/xiaomi/proto/tutk"
 )
 
 const (
@@ -154,6 +154,13 @@ const (
 	ModelC200    = "chuangmi.camera.046c04"
 	ModelC300    = "chuangmi.camera.72ac1"
 	ModelC300v2  = "xiaomi.camera.c01a01"
+	// ModelChuangmi039a01 and ModelIsaHlmax were the production cameras whose
+	// recordings dropped from 2560x1440 to 864x480 / 640x360 when the MISS
+	// engine replaced the miotlib one: "hd" mapped them to videoquality 2,
+	// while videoquality 3 is what produced their native 2560x1440 stream
+	// (production recording history, 2026-12-07/08). KJ-R37-002.
+	ModelChuangmi039a01 = "chuangmi.camera.039a01"
+	ModelIsaHlmax       = "isa.camera.hlmax"
 	// ModelYunluP50 is a smart door with a peephole camera.
 	// It reports media timestamps in microseconds instead of milliseconds.
 	ModelYunluP50 = "yunlu.door.sd2106"
@@ -161,6 +168,40 @@ const (
 	// There is also an older model "isa.camera.isc5" that only works with the legacy protocol.
 	ModelXiaofang = "isa.camera.isc5c1"
 )
+
+// ModelMaxQuality describes the highest native video stream a model is known
+// to support, and how strong that knowledge is.
+type ModelMaxQuality struct {
+	// Quality is the videoquality value sent to the camera for its highest
+	// native stream ("3" highest on the main-channel protocol).
+	Quality string
+	// Verified is true when a real device of this model was observed
+	// delivering its highest native stream with that value.
+	Verified bool
+	// MaxWidth / MaxHeight are the observed native dimensions when known.
+	MaxWidth  int
+	MaxHeight int
+	// Note explains the evidence (shown to the operator when relevant).
+	Note string
+}
+
+// MaxQualityForModel reports the model's highest native quality. Unknown
+// models get the protocol's safe default ("2") and Verified=false: they are
+// never assumed to support the highest tier (KJ-R37-002).
+func MaxQualityForModel(model string) ModelMaxQuality {
+	switch model {
+	case ModelC200, ModelC300, ModelC300v2:
+		return ModelMaxQuality{Quality: "3", Verified: true,
+			Note: "该型号默认使用最高档位（videoquality 3）"}
+	case ModelChuangmi039a01, ModelIsaHlmax:
+		return ModelMaxQuality{Quality: "3", Verified: true,
+			MaxWidth: 2560, MaxHeight: 1440,
+			Note: "生产历史录像（2026-12-07/08）在 videoquality 3 下为 2560×1440"}
+	default:
+		return ModelMaxQuality{Quality: "2", Verified: false,
+			Note: "该型号最高档能力未验证，已请求默认档位（videoquality 2）"}
+	}
+}
 
 func (c *Client) StartMedia(channel, quality, audio string) error {
 	if audio == "" {
@@ -177,7 +218,7 @@ func (c *Client) StartMedia(channel, quality, audio string) error {
 	switch c.model {
 	case ModelDafang, ModelXiaofang:
 		var q, a byte
-		if quality == "sd" {
+		if quality == "sd" || quality == "1" {
 			q = 1 // 0 - hd, 1 - sd, default - hd
 		}
 		if audio != "0" {
@@ -299,8 +340,8 @@ func buildSDTimelineRequest(storageCh uint32, totalLen int) []byte {
 		totalLen = 24
 	}
 	req := make([]byte, totalLen)
-	binary.LittleEndian.PutUint32(req[0:4], 6)         // RDT_CMD_GET_TIMELINE = 6
-	binary.LittleEndian.PutUint32(req[4:8], 0)         // declared length word = 0 (official SDK form)
+	binary.LittleEndian.PutUint32(req[0:4], 6)           // RDT_CMD_GET_TIMELINE = 6
+	binary.LittleEndian.PutUint32(req[4:8], 0)           // declared length word = 0 (official SDK form)
 	binary.LittleEndian.PutUint32(req[16:20], storageCh) // storage channel at payload[8..11]
 	return req
 }

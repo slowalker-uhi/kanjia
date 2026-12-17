@@ -4,7 +4,7 @@ import { api, mediaURL } from "../api.js";
 import { S, loadCameras, rtspBase } from "../store.js";
 import { esc, fmtAgo, fmtB } from "../util.js";
 import { modal, toast, confirmDialog, copyText, empty, icon } from "../ui.js";
-import { healthById, lensState, mediaState, MEDIA_STATE, tally, aiReasonText, targetFailText } from "../lensstate.js";
+import { healthById, lensState, mediaState, MEDIA_STATE, tally, aiReasonText, targetFailText, recordQualityLabel } from "../lensstate.js";
 
 const QUALITY = [
   { v: 3, t: "主码流（最高）" },
@@ -26,6 +26,21 @@ export async function render(root) {
     <div id="camList"><div class="spin-row">加载中…</div></div>`;
 
   const listEl = root.querySelector("#camList");
+  // Delegated handlers survive the 5s poll re-rendering the policy/quality
+  // rows (outerHTML replacement drops per-node onclick listeners).
+  listEl.addEventListener("click", (ev) => {
+    const pbtn = ev.target.closest("[data-lens-policy-edit]");
+    if (pbtn) {
+      const l = S.cams.flatMap((c) => c.lenses || []).find((x) => x.id === pbtn.dataset.lensPolicyEdit);
+      if (l) openPolicyEditor(l);
+      return;
+    }
+    const qbtn = ev.target.closest("[data-lens-quality-edit]");
+    if (qbtn) {
+      const l = S.cams.flatMap((c) => c.lenses || []).find((x) => x.id === qbtn.dataset.lensQualityEdit);
+      if (l) openQualityInfo(l);
+    }
+  });
   let usage = new Map();
   let health = new Map();
   let healthLoaded = false;
@@ -35,6 +50,7 @@ export async function render(root) {
   let aiInfo = null;
   let defaultRecMode = "continuous";
   let policies = {};
+  let qualityStates = {};
   const openCams = new Set(); // which device details the operator expanded
 
   // The picker exists so adding a camera does not mean copying a did out of the
@@ -62,6 +78,7 @@ export async function render(root) {
     aiInfo = data.ai || null;
     defaultRecMode = data.default_record_mode || "continuous";
     policies = data.record_policies || {};
+    qualityStates = data.record_quality || {};
     if (!S.cams.length) {
       listEl.innerHTML = empty("还没有相机。点右上角「添加相机」。");
       return;
@@ -206,6 +223,64 @@ export async function render(root) {
 
   const TARGET_KIND = { person: "人", vehicle: "车辆", pet: "宠物" };
   const POLICY_CLASS = { person: "人", vehicle: "车辆", pet: "动物" };
+  function fmtKbps(k) {
+    if (!k) return "";
+    if (k >= 1000) return (k / 1000).toFixed(2) + " Mbps";
+    return Math.round(k) + " kbps";
+  }
+  function qualityMediaText(q) {
+    if (!q) return "";
+    const parts = [];
+    if (q.observed_width && q.observed_height) parts.push(`${q.observed_width}×${q.observed_height}`);
+    if (q.observed_codec) parts.push(String(q.observed_codec).toUpperCase());
+    if (q.observed_fps) parts.push(`${Math.round(q.observed_fps)} fps`);
+    if (q.observed_video_kbps) parts.push(fmtKbps(q.observed_video_kbps));
+    return parts.join(" · ");
+  }
+  function qualityLineHTML(l) {
+    const q = qualityStates[l.id];
+    if (!q) return "";
+    const label = recordQualityLabel(q.status);
+    const tone = q.status === "verified_max" ? "ok" : q.status === "not_max" ? "err" : (q.status === "native_unverified" || q.status === "starting") ? "warn" : "";
+    const text = qualityMediaText(q);
+    const title = [q.reason, q.requested_label ? "请求：" + q.requested_label : ""].filter(Boolean).join("；");
+    return `<div class="row tight" style="margin-top:6px" data-lens-quality-row="${esc(l.id)}">
+      <span class="badge ${tone}" title="${esc(title)}">${esc(label)}</span>
+      ${text ? `<span class="faint fs-11">${esc(text)}</span>` : ""}
+      <span class="grow"></span>
+      <button class="btn sm ghost" data-lens-quality-edit="${esc(l.id)}">画质说明</button>
+    </div>`;
+  }
+  function openQualityInfo(l) {
+    const q = qualityStates[l.id] || {};
+    const cam = S.cams.find((c) => (c.lenses || []).some((x) => x.id === l.id));
+    const status = recordQualityLabel(q.status);
+    const sourceLabel = q.source === "miss" ? "小米 MISS（设备协议）" : q.source === "miot" ? "小米 MIoT 库" : q.source === "rtsp" ? "手动 RTSP 地址" : "—";
+    const rows = [
+      ["录像画质状态", status],
+      ["请求档位", q.requested_label || "—"],
+      ["实际媒体", qualityMediaText(q) || "尚未观察到媒体"],
+      ["取流来源", sourceLabel],
+      ["最近观察", q.observed_at_ms ? fmtAgo(q.observed_at_ms) : "—"],
+    ];
+    let tip = "";
+    if (q.status === "verified_max") tip = "正在以设备最高原生画质录制：请求档位与实测分辨率一致，原始码流直接写入。";
+    else if (q.status === "not_max") tip = "实际收到的流低于设备最高档位。请确认摄像头在线、局域网可达，或稍等重连后刷新；持续未达最高会一直显示此状态。";
+    else if (q.status === "native_unverified" && q.source === "rtsp") tip = "当前使用手动 RTSP 地址，无法自动核验是否为设备最高档。要保证最高原生画质，请把相机地址改为摄像头的主码流地址（例如 1080p/2K 主码流），或在摄像头管理端确认已输出主码流。";
+    else if (q.status === "native_unverified") tip = "已请求最高档位，但该型号没有可核验的分辨率基准；可在摄像头管理端确认主码流输出。";
+    else if (q.status === "off") tip = "这个镜头没有开启录像；画质状态只在录像时统计。";
+    else if (q.status === "starting") tip = "还没有观察到录制媒体，稍后会自动刷新。";
+    const m = modal({
+      title: `录像画质 · ${l.name || "镜头 " + l.channel}`,
+      html: `<div class="kv">${rows.map(([k, v]) => `<div><span class="faint">${esc(k)}</span><span>${esc(v)}</span></div>`).join("")}</div>
+        <p class="msg" style="font-size:12px">${esc(tip)}</p>
+        <p class="faint fs-11">录像画质读取的是摄像头上游原始流，与实时预览的清晰度档位、AI 检测采样独立；开启录像的镜头会自动请求设备最高原生档位。</p>`,
+      footer: `<button class="btn" data-cancel>关闭</button>${cam && cam.source === "rtsp" ? '<button class="btn primary" id="qEditCam">编辑 RTSP 地址</button>' : ""}`,
+    });
+    m.foot.querySelector("[data-cancel]").onclick = m.close;
+    const ec = m.foot.querySelector("#qEditCam");
+    if (ec) ec.onclick = () => { m.close(); editCamera(cam); };
+  }
   function policySummary(p) {
     if (!p) return "";
     const classes = (p.classes || []).map((c) => POLICY_CLASS[c] || c).join("、") || "未选类别";
@@ -423,7 +498,7 @@ export async function render(root) {
         </select>
         <label class="sw"><input type="checkbox" data-lens-detect="${esc(l.id)}" ${l.detect ? "checked" : ""}><span>检测</span></label>
         <span class="grow"></span>
-        <select data-lens-quality="${esc(l.id)}" class="select-sm">
+        <select data-lens-quality="${esc(l.id)}" class="select-sm" title="预览清晰度档位；开启录像的镜头自动请求设备最高原生档位，不由此处降低">
           ${QUALITY.map((q) => `<option value="${q.v}" ${q.v === l.quality ? "selected" : ""}>${q.t}</option>`).join("")}
         </select>
       </div>
@@ -432,6 +507,7 @@ export async function render(root) {
         <button class="btn sm ghost" data-copy-rtsp="${esc(rtsp)}">复制</button>
       </div>
       <div class="row tight" style="margin-top:6px" data-lens-state="${esc(l.id)}">${lensStateHTML(l)}</div>
+      ${qualityLineHTML(l)}
       ${policyLineHTML(l)}
       ${(() => {
         const u = usage.get(l.id);
@@ -537,13 +613,8 @@ export async function render(root) {
         } catch (e) { toast(e.message, "err"); await load(); }
       };
     });
-    listEl.querySelectorAll("[data-lens-policy-edit]").forEach((n) => {
-      n.onclick = () => {
-        const id = n.dataset.lensPolicyEdit;
-        const l = S.cams.flatMap((c) => c.lenses || []).find((x) => x.id === id);
-        if (l) openPolicyEditor(l);
-      };
-    });
+    // Policy/quality edit buttons are re-rendered by the 5s poll, so they are
+    // handled by delegation on the stable list element (see below).
     listEl.querySelectorAll("[data-lens-detect]").forEach((n) => {
       n.onchange = async () => {
         try {
@@ -777,6 +848,7 @@ export async function render(root) {
       aiInfo = d.ai || aiInfo;
       defaultRecMode = d.default_record_mode || defaultRecMode;
       policies = d.record_policies || policies;
+      qualityStates = d.record_quality || qualityStates;
       if (h) {
         health = healthById(h);
         healthStorage = !h || !h.report || !h.report.storage || h.report.storage.ok !== false;
@@ -825,6 +897,15 @@ export async function render(root) {
           } else if (polHTML) {
             const stateBox = listEl.querySelector(`[data-lens-state="${cssEsc(l.id)}"]`);
             if (stateBox) stateBox.insertAdjacentHTML("afterend", polHTML);
+          }
+          const qEl = listEl.querySelector(`[data-lens-quality-row="${cssEsc(l.id)}"]`);
+          const qHTML = qualityLineHTML(l);
+          if (qEl) {
+            if (qHTML) qEl.outerHTML = qHTML;
+            else qEl.remove();
+          } else if (qHTML) {
+            const stateBox = listEl.querySelector(`[data-lens-state="${cssEsc(l.id)}"]`);
+            if (stateBox) stateBox.insertAdjacentHTML("afterend", qHTML);
           }
         }
       }

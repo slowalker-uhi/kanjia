@@ -509,6 +509,20 @@ type RecorderStats struct {
 	// expired) or "write_error" (opening or writing the file failed). It
 	// clears when a later target is recorded successfully (KJ-R36-002).
 	TargetFail string `json:"target_fail,omitempty"`
+	// Observed media of the open segment, or of the most recently closed
+	// segment when nothing is open. Codec / Width / Height come from the
+	// segment's own SPS/PPS; VideoBytes is the compressed payload written
+	// (no container overhead) and MediaMS is the video timeline span, so
+	// VideoKbps and FPS are measured from what was actually written
+	// (KJ-R37-003).
+	Codec      string  `json:"codec,omitempty"`
+	Width      int     `json:"width,omitempty"`
+	Height     int     `json:"height,omitempty"`
+	VideoBytes int64   `json:"video_bytes,omitempty"`
+	AudioBytes int64   `json:"audio_bytes,omitempty"`
+	MediaMS    int64   `json:"media_ms,omitempty"`
+	FPS        float64 `json:"fps,omitempty"`
+	VideoKbps  int64   `json:"video_kbps,omitempty"`
 }
 
 // Recorder writes the segments of a single lens.
@@ -537,6 +551,15 @@ type Recorder struct {
 	dropped     int64
 	lastErr     error
 	lastPTS     int64
+	// last-closed segment media summary, kept so the quality state still
+	// reports the last real recording while no segment is open.
+	lastCodec      string
+	lastWidth      int
+	lastHeight     int
+	lastFrames     int64
+	lastVideoBytes int64
+	lastAudioBytes int64
+	lastMediaMS    int64
 
 	// audio packets that arrived while no segment was open, or with sound
 	// switched off; reported so a silent recording is explainable
@@ -1236,6 +1259,15 @@ func (r *Recorder) resetStateLocked() {
 	r.targetFail = ""
 	r.idle = 0
 	r.lastPTS = 0
+	// Observed media belongs to the generation that just ended; the quality
+	// state must not present it as current after a reconnect (KJ-R37-001).
+	r.lastCodec = ""
+	r.lastWidth = 0
+	r.lastHeight = 0
+	r.lastFrames = 0
+	r.lastVideoBytes = 0
+	r.lastAudioBytes = 0
+	r.lastMediaMS = 0
 }
 
 // closeLocked finalises the segment. The caller holds r.mu.
@@ -1257,6 +1289,15 @@ func (r *Recorder) closeLocked(reason string) {
 	r.segments++
 	if info.EndMS > 0 {
 		r.lastEndMS = info.EndMS
+	}
+	r.lastCodec = info.Codec
+	r.lastWidth = info.Width
+	r.lastHeight = info.Height
+	r.lastFrames = int64(info.Frames)
+	r.lastVideoBytes = info.DataBytes
+	r.lastAudioBytes = info.AudioBytes
+	if info.EndMS > info.StartMS {
+		r.lastMediaMS = info.EndMS - info.StartMS
 	}
 	if info.Error != "" {
 		r.segErrs++
@@ -1332,6 +1373,29 @@ func (r *Recorder) Stats() RecorderStats {
 		st.StartMS = r.seg.startMS
 		st.Frames = r.seg.frames
 		st.Bytes = r.seg.offset
+		st.Codec = r.seg.codec.String()
+		st.Width = r.seg.width
+		st.Height = r.seg.height
+		st.VideoBytes = r.seg.data
+		st.AudioBytes = r.seg.aBytes
+		if ms := (r.seg.lastPTS - r.seg.startUS) / 1000; ms > 0 {
+			st.MediaMS = ms
+		}
+		if st.MediaMS > 0 && st.Frames > 0 {
+			st.FPS = float64(st.Frames) * 1000 / float64(st.MediaMS)
+			st.VideoKbps = st.VideoBytes * 8 / st.MediaMS
+		}
+	} else {
+		st.Codec = r.lastCodec
+		st.Width = r.lastWidth
+		st.Height = r.lastHeight
+		st.VideoBytes = r.lastVideoBytes
+		st.AudioBytes = r.lastAudioBytes
+		st.MediaMS = r.lastMediaMS
+		if st.MediaMS > 0 && r.lastFrames > 0 {
+			st.FPS = float64(r.lastFrames) * 1000 / float64(st.MediaMS)
+			st.VideoKbps = r.lastVideoBytes * 8 / st.MediaMS
+		}
 	}
 	if r.lastErr != nil {
 		st.LastError = r.lastErr.Error()

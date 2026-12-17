@@ -5,7 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"time"
+
+	"kanjia/internal/recorder"
+	"kanjia/internal/runtime"
 )
 
 // storageTarget is one directory the UI cares about: where recordings go, where
@@ -90,11 +95,14 @@ type storageSummary struct {
 	PerDay     int64         `json:"bytes_per_day"`
 	DaysLeft   float64       `json:"days_left"`
 	// Bytes24h and Count24h come from the segments actually retained in the
-	// last 24 hours. The AI target recording estimate uses this real sample
-	// instead of a theoretical hit rate.
-	Bytes24h int64          `json:"bytes_24h"`
-	Count24h int64          `json:"count_24h"`
-	Lenses   []lensUsageRow `json:"lenses"`
+	// last 24 hours: the full file size of every segment that intersects the
+	// window. Bytes24hEst apportions boundary-crossing segments to the part of
+	// the window they actually cover and is labelled as an estimate (KJ-R37-004).
+	Bytes24h    int64          `json:"bytes_24h"`
+	Count24h    int64          `json:"count_24h"`
+	Bytes24hEst int64          `json:"bytes_24h_estimate"`
+	StatsError  string         `json:"stats_error,omitempty"`
+	Lenses      []lensUsageRow `json:"lenses"`
 }
 
 type lensUsageRow struct {
@@ -105,6 +113,101 @@ type lensUsageRow struct {
 	NewestMS int64  `json:"newest_ms"`
 	Bytes24h int64  `json:"bytes_24h"`
 	Count24h int64  `json:"count_24h"`
+	// Coverage24hMS is the union of playable index intervals clipped to the
+	// 24h window: overlaps are counted once and gaps are not hidden.
+	Coverage24hMS int64 `json:"coverage_ms_24h"`
+	Gap24hMS      int64 `json:"gap_ms_24h"`
+	// BitrateKbps is derived from the 24h saved bytes and real coverage, not
+	// from a container header or a nominal quality tier.
+	BitrateKbps int64  `json:"bitrate_kbps"`
+	Mode        string `json:"mode,omitempty"`
+	Recording   bool   `json:"recording"`
+	Unknown     bool   `json:"unknown,omitempty"`
+	// Open is the recorder's current (not yet indexed) segment. It is reported
+	// separately and never added to the closed 24h totals.
+	Open *openSegmentRow `json:"open,omitempty"`
+	// Quality is the same per-lens recording quality state the cameras page
+	// shows; Distribution is the real mix of media found in the 24h window.
+	Quality      *runtime.RecordQualityState `json:"quality,omitempty"`
+	Distribution []qualityBucket             `json:"distribution,omitempty"`
+}
+
+type openSegmentRow struct {
+	Path        string  `json:"path"`
+	StartMS     int64   `json:"start_ms"`
+	Bytes       int64   `json:"bytes"`
+	Frames      int     `json:"frames"`
+	LastWriteMS int64   `json:"last_write_ms"`
+	LastVideoMS int64   `json:"last_video_ms"`
+	VideoKbps   int64   `json:"video_kbps,omitempty"`
+	FPS         float64 `json:"fps,omitempty"`
+	Codec       string  `json:"codec,omitempty"`
+	Width       int     `json:"width,omitempty"`
+	Height      int     `json:"height,omitempty"`
+}
+
+type qualityBucket struct {
+	Codec      string `json:"codec"`
+	Width      int    `json:"width"`
+	Height     int    `json:"height"`
+	Count      int64  `json:"count"`
+	Bytes      int64  `json:"bytes"`
+	CoverageMS int64  `json:"coverage_ms"`
+}
+
+type interval struct{ from, to int64 }
+
+// unionIntervals merges overlapping or adjacent intervals and returns the
+// merged list in ascending order.
+func unionIntervals(iv []interval) []interval {
+	if len(iv) == 0 {
+		return nil
+	}
+	sort.Slice(iv, func(i, j int) bool {
+		if iv[i].from != iv[j].from {
+			return iv[i].from < iv[j].from
+		}
+		return iv[i].to < iv[j].to
+	})
+	out := make([]interval, 0, len(iv))
+	cur := iv[0]
+	for _, x := range iv[1:] {
+		if x.from <= cur.to {
+			if x.to > cur.to {
+				cur.to = x.to
+			}
+			continue
+		}
+		out = append(out, cur)
+		cur = x
+	}
+	out = append(out, cur)
+	return out
+}
+
+// unionMS returns the total covered milliseconds of merged intervals.
+func unionMS(iv []interval) int64 {
+	var total int64
+	for _, x := range unionIntervals(iv) {
+		if x.to > x.from {
+			total += x.to - x.from
+		}
+	}
+	return total
+}
+
+func min64(a, b int64) int64 {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func max64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 // buildStorageSummary fills the numbers the dashboard and settings page show.
@@ -131,32 +234,125 @@ func (s *Server) buildStorageSummary(ctx context.Context) storageSummary {
 	if out.PerDay > 0 && out.Recordings.FreeByte > 0 {
 		out.DaysLeft = float64(out.Recordings.FreeByte) / float64(out.PerDay)
 	}
+
 	nowMS := time.Now().UnixMilli()
+	const windowMS = int64(24 * time.Hour / time.Millisecond)
+	fromMS := nowMS - windowMS
+
 	recentBytes := map[string]int64{}
 	recentCount := map[string]int64{}
-	if segs, err := s.d.Store.SegmentsBetween(ctx, nowMS-int64(24*time.Hour/time.Millisecond), nowMS); err == nil {
+	lensIntervals := map[string][]interval{}
+	bucketIntervals := map[string]map[string][]interval{}
+	buckets := map[string]map[string]*qualityBucket{}
+	segErr := ""
+	if segs, err := s.d.Store.SegmentsBetween(ctx, fromMS, nowMS); err == nil {
 		for _, seg := range segs {
 			recentBytes[seg.LensID] += seg.Bytes
 			recentCount[seg.LensID]++
 			out.Bytes24h += seg.Bytes
 			out.Count24h++
+			// Apportion boundary-crossing segments to the window (estimate).
+			if seg.EndMS > seg.StartMS {
+				ov := min64(seg.EndMS, nowMS) - max64(seg.StartMS, fromMS)
+				if ov > 0 {
+					out.Bytes24hEst += seg.Bytes * ov / (seg.EndMS - seg.StartMS)
+				}
+			}
+			// Real coverage: clip to the window, merge overlaps per lens.
+			f, t := max64(seg.StartMS, fromMS), min64(seg.EndMS, nowMS)
+			if t > f {
+				lensIntervals[seg.LensID] = append(lensIntervals[seg.LensID], interval{f, t})
+				key := seg.Codec + "|" + strconv.Itoa(seg.Width) + "x" + strconv.Itoa(seg.Height)
+				if buckets[seg.LensID] == nil {
+					buckets[seg.LensID] = map[string]*qualityBucket{}
+					bucketIntervals[seg.LensID] = map[string][]interval{}
+				}
+				b := buckets[seg.LensID][key]
+				if b == nil {
+					b = &qualityBucket{Codec: seg.Codec, Width: seg.Width, Height: seg.Height}
+					buckets[seg.LensID][key] = b
+				}
+				b.Count++
+				b.Bytes += seg.Bytes
+				bucketIntervals[seg.LensID][key] = append(bucketIntervals[seg.LensID][key], interval{f, t})
+			}
 		}
+	} else {
+		segErr = err.Error()
+		out.StatsError = segErr
 	}
+
+	var recStats map[string]recorder.RecorderStats
+	var qualityStates map[string]runtime.RecordQualityState
+	var modeStates map[string]runtime.RecordModeState
+	if s.d.Live != nil {
+		recStats = make(map[string]recorder.RecorderStats)
+		for _, st := range s.d.Live.RecorderStats() {
+			recStats[st.Lens] = st
+		}
+		qualityStates = s.d.Live.RecordQualityStates()
+		modeStates = s.d.Live.RecordModeStates()
+	}
+
 	if lenses, err := s.d.Store.ListLenses(ctx, ""); err == nil {
 		for _, l := range lenses {
-			u, err := s.d.Store.SegmentUsage(ctx, l.ID)
-			if err != nil {
-				continue
+			u, uerr := s.d.Store.SegmentUsage(ctx, l.ID)
+			row := lensUsageRow{
+				Lens:          l.ID,
+				Count:         u.Count,
+				Bytes:         u.Bytes,
+				OldestMS:      u.Oldest,
+				NewestMS:      u.Newest,
+				Bytes24h:      recentBytes[l.ID],
+				Count24h:      recentCount[l.ID],
+				Recording:     l.Record && l.Enabled,
+				Coverage24hMS: unionMS(lensIntervals[l.ID]),
+				Unknown:       uerr != nil || segErr != "",
 			}
-			out.Lenses = append(out.Lenses, lensUsageRow{
-				Lens:     l.ID,
-				Count:    u.Count,
-				Bytes:    u.Bytes,
-				OldestMS: u.Oldest,
-				NewestMS: u.Newest,
-				Bytes24h: recentBytes[l.ID],
-				Count24h: recentCount[l.ID],
+			if row.Unknown {
+				row.Unknown = true
+			}
+			if uerr != nil {
+				out.StatsError = uerr.Error()
+			}
+			if ms, ok := modeStates[l.ID]; ok {
+				row.Mode = ms.Effective
+			}
+			row.Gap24hMS = windowMS - row.Coverage24hMS
+			if row.Coverage24hMS > 0 {
+				row.BitrateKbps = row.Bytes24h * 8 / row.Coverage24hMS
+			}
+			if st, ok := recStats[l.ID]; ok {
+				row.Open = &openSegmentRow{
+					Path:        st.Path,
+					StartMS:     st.StartMS,
+					Bytes:       st.Bytes,
+					Frames:      st.Frames,
+					LastWriteMS: st.LastWriteMS,
+					LastVideoMS: st.LastVideoMS,
+					VideoKbps:   st.VideoKbps,
+					FPS:         st.FPS,
+					Codec:       st.Codec,
+					Width:       st.Width,
+					Height:      st.Height,
+				}
+			}
+			if q, ok := qualityStates[l.ID]; ok {
+				qq := q
+				row.Quality = &qq
+			}
+			for key, b := range buckets[l.ID] {
+				cp := *b
+				cp.CoverageMS = unionMS(bucketIntervals[l.ID][key])
+				row.Distribution = append(row.Distribution, cp)
+			}
+			sort.Slice(row.Distribution, func(i, j int) bool {
+				if row.Distribution[i].Width != row.Distribution[j].Width {
+					return row.Distribution[i].Width > row.Distribution[j].Width
+				}
+				return row.Distribution[i].Height > row.Distribution[j].Height
 			})
+			out.Lenses = append(out.Lenses, row)
 		}
 	}
 	return out

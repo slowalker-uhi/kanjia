@@ -8,8 +8,9 @@
 
 import { api, mediaURL, download, token } from "../api.js";
 import { S, loadCameras, lensName } from "../store.js";
-import { esc, fmtAgo, fmtB, fmtDate } from "../util.js";
+import { esc, fmtAgo, fmtB, fmtDate, fmtDur } from "../util.js";
 import { toast, confirmDialog, modal, icon, copyText } from "../ui.js";
+import { recordQualityLabel } from "../lensstate.js";
 
 const COCO = {
   0: "人", 1: "自行车", 2: "汽车", 3: "摩托车", 4: "飞机", 5: "公交车", 6: "火车",
@@ -159,6 +160,54 @@ export async function render(root) {
     return esc(parts.join("；"));
   }
 
+  // 录像画质与存储解释（KJ-R37-004）：画质状态词表与「相机」页共用，
+  // 这里只做展示，不重新计算任何判定。
+  const MODE_LABEL = { continuous: "连续录像", motion: "有动静时", ai_targets: "AI 目标录像" };
+  function fmtKbps(k) {
+    if (!k) return "—";
+    if (k >= 1000) return (k / 1000).toFixed(2) + " Mbps";
+    return Math.round(k) + " kbps";
+  }
+  function qualityMediaText(q) {
+    if (!q) return "";
+    const parts = [];
+    if (q.observed_width && q.observed_height) parts.push(`${q.observed_width}×${q.observed_height}`);
+    if (q.observed_codec) parts.push(String(q.observed_codec).toUpperCase());
+    if (q.observed_fps) parts.push(`${Math.round(q.observed_fps)} fps`);
+    if (q.observed_video_kbps) parts.push(fmtKbps(q.observed_video_kbps));
+    return parts.join(" · ");
+  }
+  function qualityBadge(q) {
+    if (!q) return '<span class="badge">画质未知</span>';
+    const tone = q.status === "verified_max" ? "ok" : q.status === "not_max" ? "err" : (q.status === "native_unverified" || q.status === "starting") ? "warn" : "";
+    return `<span class="badge ${tone}" title="${esc(q.reason || "")}">${esc(recordQualityLabel(q.status))}</span>`;
+  }
+  function storageLensCard(l) {
+    const q = l.quality;
+    const media = qualityMediaText(q);
+    const bytesText = l.unknown ? "未知" : (l.count_24h ? `${fmtB(l.bytes_24h)}（${l.count_24h} 段）` : (l.recording ? "无录像" : "未录像"));
+    const covText = l.coverage_ms_24h > 0 ? fmtDur(l.coverage_ms_24h) : "0 分钟";
+    const gapNote = l.coverage_ms_24h > 0 && l.gap_ms_24h > 0 ? ` · 缺口 ${fmtDur(l.gap_ms_24h)}` : "";
+    const openText = l.open
+      ? `正在写入：${fmtB(l.open.bytes || 0)} · ${l.open.frames || 0} 帧 · 最近视频 ${l.open.last_video_ms ? fmtAgo(l.open.last_video_ms) : "—"}（未计入上面的 24 小时闭合统计）`
+      : (l.recording ? "当前没有在写段" : "未开启录像");
+    const dist = (l.distribution || []).map((d) => `${d.width}×${d.height} ${String(d.codec || "").toUpperCase()} · ${d.count} 段 · ${fmtB(d.bytes)} · 覆盖 ${fmtDur(d.coverage_ms)}`).join("；");
+    return `<div class="card" style="margin:0;padding:12px" data-store-lens="${esc(l.lens)}">
+      <div class="row tight" style="flex-wrap:wrap">
+        <b>${esc(lensName(l.lens))}</b>
+        <span class="badge">${esc(MODE_LABEL[l.mode] || l.mode || "—")}</span>
+        ${qualityBadge(q)}
+        ${media ? `<span class="faint fs-11">${esc(media)}</span>` : ""}
+        <span class="grow"></span>
+        <a class="fs-12" href="#/cameras" title="到相机页查看或调整这个镜头">到相机页</a>
+      </div>
+      ${q && q.reason ? `<div class="faint fs-11" style="margin-top:4px">${esc(q.reason)}</div>` : ""}
+      <div class="fs-12" style="margin-top:6px">24 小时已闭合：${esc(bytesText)} · 有效覆盖 ${esc(covText)}${esc(gapNote)} · 平均码率 ${esc(fmtKbps(l.bitrate_kbps))}</div>
+      <div class="faint fs-11">${esc(openText)}</div>
+      ${dist ? `<div class="faint fs-11" style="margin-top:4px">窗口内画质分布：${esc(dist)}</div>` : ""}
+    </div>`;
+  }
+
   // ---------------- 1. recordings & storage ----------------
   function renderRec() {
     const rec = (store && store.recordings) || {};
@@ -283,9 +332,10 @@ export async function render(root) {
             <div class="dim fs-12">${(store && store.segments) || 0} 段 · 最旧 ${store && store.oldest_ms ? fmtAgo(store.oldest_ms) : "—"}</div>
           </div>
           <div class="disk-card">
-            <div class="dim fs-12">过去 24 小时实际录像</div>
-            <div class="big">${store && store.count_24h ? fmtB(store.bytes_24h || 0) : "数据不足"}</div>
-            <div class="dim fs-12">${store && store.count_24h ? `${store.count_24h} 段 · 按保留分段实际字节` : "还没有可用的 24 小时样本"}</div>
+            <div class="dim fs-12">过去 24 小时已闭合录像</div>
+            <div class="big">${store && store.stats_error ? "统计失败" : (store && store.count_24h ? fmtB(store.bytes_24h || 0) : "数据不足")}</div>
+            <div class="dim fs-12">${store && store.stats_error ? esc(store.stats_error) : (store && store.count_24h ? `${store.count_24h} 段 · 与 24 小时窗口相交的闭合分段整文件字节（含跨窗口段，不含正在写的段）` : "还没有可用的 24 小时样本")}</div>
+            ${store && store.bytes_24h_estimate ? `<div class="dim fs-12">窗口内估计 ${fmtB(store.bytes_24h_estimate)}（跨窗口段按时长分摊）</div>` : ""}
           </div>
           <div class="disk-card">
             <div class="dim fs-12">写入速度 / 可录天数</div>
@@ -293,10 +343,8 @@ export async function render(root) {
             <div class="dim fs-12">按当前码率约还能录 ${store && store.days_left ? Math.floor(store.days_left) : "—"} 天</div>
           </div>
         </div>
-        ${store && store.lenses && store.lenses.length ? `<div class="tbl-wrap"><table class="tbl tight">
-          <thead><tr><th>镜头</th><th>占用</th><th>段</th><th>24 小时</th><th>最新</th></tr></thead><tbody>
-          ${store.lenses.map((l) => `<tr><td>${esc(lensName(l.lens))}</td><td>${fmtB(l.bytes)}</td><td>${l.count}</td><td>${l.count_24h ? fmtB(l.bytes_24h) : "—"}</td><td>${l.newest_ms ? fmtAgo(l.newest_ms) : "—"}</td></tr>`).join("")}
-          </tbody></table>` : ""}
+        ${store && store.lenses && store.lenses.length ? `<div class="set-grid" style="margin-top:12px">${store.lenses.map(storageLensCard).join("")}</div>
+        <div class="faint fs-11" style="margin-top:8px">“24 小时已闭合”只统计已闭合且仍在保留中的分段；正在写入的段单独列出，不计入该数字。“有效覆盖”是索引中可播放区间在窗口内的并集（重叠只算一次，不掩盖缺口）；非连续录像模式没有触发时不录像，属正常策略。</div>` : ""}
         ${rec.writable === false ? `<div class="msg err">目录当前不可写：${esc(rec.message || "")}</div>` : ""}
       </div>
 

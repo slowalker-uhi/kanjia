@@ -14,8 +14,11 @@ import (
 	"kanjia/internal/xiaomi/proto"
 )
 
-// miotSource builds the library-backed upstream for one camera.
-func (r *Runtime) miotSource(c store.Camera, channels int, quality uint8, audio bool) hub.Upstream {
+// miotSource builds the library-backed upstream for one camera. qualities, when
+// non-empty, sets the video_qualities value per channel so a recording channel
+// can request its highest native tier while a preview-only channel keeps its
+// own preference (KJ-R37-001).
+func (r *Runtime) miotSource(c store.Camera, channels int, quality uint8, qualities []uint8, audio bool) hub.Upstream {
 	return miotsource.New(miotsource.Config{
 		Lib:        r.lib,
 		DID:        c.DID,
@@ -23,6 +26,7 @@ func (r *Runtime) miotSource(c store.Camera, channels int, quality uint8, audio 
 		IP:         c.Host,
 		Channels:   channels,
 		Quality:    quality,
+		Qualities:  qualities,
 		Audio:      audio,
 		LensPrefix: c.ID,
 		OnStatus:   r.setCameraStatus(c.ID),

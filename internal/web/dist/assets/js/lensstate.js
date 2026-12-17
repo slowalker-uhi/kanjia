@@ -15,6 +15,20 @@
 
 export const WRITING_WINDOW_MS = 45e3;
 
+// Recording quality state vocabulary shared by the cameras page and the
+// storage summary (KJ-R37-003): what the recorder is actually saving.
+export const RECORD_QUALITY_LABEL = {
+  verified_max: "录像：最高原始已验证",
+  native_unverified: "录像：原始源（最高未验证）",
+  not_max: "录像：未达最高",
+  starting: "录像：等待媒体",
+  off: "未录制",
+};
+
+export function recordQualityLabel(status) {
+  return RECORD_QUALITY_LABEL[status] || "画质状态未知";
+}
+
 export const LENS_STATE = {
   DISABLED: "disabled",
   OFF: "off",

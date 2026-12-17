@@ -64,6 +64,11 @@ type Runtime struct {
 	// the rule last applied to the recorder (KJ-R36).
 	policyMu     sync.Mutex
 	lensPolicies map[string]lensPolicyState
+	// qualityMu guards the per-camera source quality plan and per-lens switch
+	// state used to report recording quality (KJ-R37).
+	qualityMu   sync.Mutex
+	sourcePlans map[string]sourceQualityPlan
+	lensQuality map[string]lensQualityInfo
 
 	mu    sync.Mutex
 	cams  map[string]*cameraRun
@@ -612,6 +617,7 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 	}
 
 	quality := uint8(3)
+	recording := false
 	audio := r.cfg.Storage.Audio
 	var lensIDs []string
 	detect := make(map[string]bool, len(lenses))
@@ -621,9 +627,22 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 	camDet := ParseCameraDetection(c.Settings)
 	for _, l := range lenses {
 		lensIDs = append(lensIDs, l.ID)
-		if l.Quality > 0 && uint8(l.Quality) < quality {
+		if l.Record && l.Enabled {
+			recording = true
+		}
+		// Preview-only lenses no longer drag the camera's requested quality
+		// down: only a lens that records needs the highest tier, and the
+		// per-channel plan below gives it its own slot (KJ-R37-001).
+		if !(l.Record && l.Enabled) && l.Quality > 0 && uint8(l.Quality) < quality {
 			quality = uint8(l.Quality)
 		}
+		r.setLensQuality(l.ID, lensQualityInfo{
+			cameraID: c.ID,
+			lensID:   l.ID,
+			record:   l.Record,
+			enabled:  l.Enabled,
+			quality:  l.Quality,
+		})
 		// Apply the persisted switches in both directions. The recorder treats
 		// every lens as enabled by default, so a lens stored with record=false
 		// has to be disabled here or it silently resumes recording after a
@@ -663,6 +682,12 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 	if channels < len(lenses) {
 		channels = len(lenses)
 	}
+	addressless := strings.TrimSpace(c.Host) == ""
+	plan := cameraQualityPlan(c, c.Model, recording, quality, addressless, r.missCloud() != nil)
+	r.setSourcePlan(c.ID, plan)
+	r.log.Info("record quality plan", "camera", c.ID, "source", plan.Source,
+		"requested", plan.Requested, "capability_known", plan.CapabilityKnown,
+		"max", fmt.Sprintf("%dx%d", plan.MaxWidth, plan.MaxHeight), "recording", recording)
 
 	// Every reconnect must build a fresh session: the hub closes the upstream it
 	// got, and a Source that has been closed cannot be reused.
@@ -685,22 +710,12 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 		// cloud knows it is on another network. The library cannot dial that, but
 		// the MISS client can go out through the relay, so "auto" means MISS when
 		// there is no address to try.
-		addressless := strings.TrimSpace(c.Host) == ""
-		if c.Source == store.CameraSourceMiss || (c.Source == store.CameraSourceAuto && addressless) {
+		if plan.Source == "miss" {
 			if cloud := r.missCloud(); cloud != nil {
 				if addressless && c.Source != store.CameraSourceMiss {
 					r.log.Info("miss: camera has no lan address, using the cloud path", "camera", c.ID)
 				}
-				missQuality := "hd"
-				if quality <= 1 {
-					missQuality = "sd"
-				}
-				// A thin link cannot carry the full frame at all, so ask the
-				// camera itself for its small profile: less relay traffic, and
-				// the picture arrives instead of piling up.
-				if c.LowBandwidth || addressless {
-					missQuality = "sd"
-				}
+				missQuality := plan.Requested
 				// The MISS client is the only one that can move the motor, and
 				// the only one that works without a LAN address. For a camera we
 				// can reach on the LAN it is still the newer path, so a session
@@ -724,11 +739,11 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 					// client's own backoff loop for a terminal "no local ip".
 					return miss
 				}
-				return newEngineFallback(miss, r.miotSource(c, channels, quality, audio), r.log, c.ID)
+				return newEngineFallback(miss, r.miotSource(c, channels, quality, miotChannelQualities(lenses, channels), audio), r.log, c.ID)
 			}
 			r.log.Warn("miss: no account session, using the miot library", "camera", c.ID)
 		}
-		return r.miotSource(c, channels, quality, audio)
+		return r.miotSource(c, channels, quality, miotChannelQualities(lenses, channels), audio)
 	}
 
 	id := c.ID

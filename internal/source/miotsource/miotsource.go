@@ -34,8 +34,13 @@ type Config struct {
 	IP       string
 	Channels int   // lenses carried by this body, at least 1
 	Quality  uint8 // video_qualities value; 3 is what both reference builds use
-	Audio    bool  // request the audio track
-	Queue    int   // internal frame buffer, 0 picks a default
+	// Qualities, when non-empty, overrides Quality per channel: index i is the
+	// video_qualities value for channel i (0-based, UI lens i+1). A recording
+	// channel can ask for its highest native tier while a preview-only channel
+	// keeps a lower one (KJ-R37-001).
+	Qualities []uint8
+	Audio     bool // request the audio track
+	Queue     int  // internal frame buffer, 0 picks a default
 	// LensPrefix is the camera id used in frame lens names ("<prefix>#<ch>").
 	// Empty falls back to DID.
 	LensPrefix string
@@ -144,7 +149,11 @@ func (s *Source) Run(ctx context.Context, emit func(media.Frame)) error {
 	// the terminator; a shorter slice makes it read out of bounds.
 	qualities := make([]uint8, s.cfg.Channels+1)
 	for i := 0; i < s.cfg.Channels; i++ {
-		qualities[i] = s.cfg.Quality
+		if i < len(s.cfg.Qualities) && s.cfg.Qualities[i] > 0 {
+			qualities[i] = s.cfg.Qualities[i]
+		} else {
+			qualities[i] = s.cfg.Quality
+		}
 	}
 	if err := cam.Start(qualities, s.cfg.Audio); err != nil {
 		return fmt.Errorf("miotsource: start: %w", err)
