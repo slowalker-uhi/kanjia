@@ -255,6 +255,9 @@ label.inline{display:inline-flex;align-items:center;gap:var(--sp-2);color:var(--
 .face-item.on{border-color:var(--info);box-shadow:0 0 0 2px var(--info-chip)}
 .face-item.on span{color:var(--info-soft)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
+/* KJ-R39-004: a select sizes itself to its longest option; inside a narrow
+   phone card that pushed the face settings page 39px past a 320px viewport. */
+.chips select{min-width:0;max-width:100%}
 .chip-btn{background:var(--surface-2);border:1px solid var(--line);color:var(--dim);border-radius:var(--r-pill);
   padding:4px var(--sp-3);font-size:var(--fs-md);cursor:pointer;
   transition:background var(--dur-1),border-color var(--dur-1),color var(--dur-1)}
