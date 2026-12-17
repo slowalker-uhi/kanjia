@@ -192,10 +192,10 @@ func (e *Engine) Dim() int { return e.rec.dim }
 // used to fail the enrollment (KJ-R38-001). The vector is still produced by
 // the recogniser loaded right now, so its provenance stays honest.
 func (e *Engine) EmbedAligned(aligned []byte) ([]float32, error) {
-	if len(aligned) < AlignSize*AlignSize*3 {
-		return nil, fmt.Errorf("face: 对齐图太小：%d", len(aligned))
+	if len(aligned) != AlignSize*AlignSize*3 {
+		return nil, fmt.Errorf("face: 对齐图尺寸不符：%d（需要 %d×%d×3=%d）", len(aligned), AlignSize, AlignSize, AlignSize*AlignSize*3)
 	}
-	return e.rec.Embed(aligned[:AlignSize*AlignSize*3])
+	return e.rec.Embed(aligned)
 }
 
 // ModelName identifies the embedding model. It is stored next to every vector,

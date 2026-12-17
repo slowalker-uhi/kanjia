@@ -57,39 +57,52 @@ func (r *Runtime) EnrollFromCandidate(ctx context.Context, candidateID, personID
 	if rerr != nil {
 		return store.FaceRecord{}, rerr
 	}
-	vec, rerr := enrollVectorFromCrop(eng, rgb, w, h)
+	vec, rerr := enrollVectorForCandidate(eng, thumb, rgb, w, h)
 	if rerr != nil {
 		return store.FaceRecord{}, rerr
 	}
-	rec, err := r.st.AddFace(ctx, personID, vec, thumb, fmt.Sprintf("candidate:%d", candidateID))
+	// One transaction: the face row, the candidate link and the event label
+	// move together (KJ-R38-006). A retry of the same enrollment returns the
+	// existing face instead of adding a duplicate, and a candidate that was
+	// replaced or enrolled to somebody else after the operator picked it is
+	// rejected instead of silently attaching a different face.
+	rec, err := r.st.EnrollCandidateFace(ctx, c, personID, c.VecHash, vec, thumb, fmt.Sprintf("candidate:%d", candidateID), person.Name)
 	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrFaceCandidateChanged):
+			return store.FaceRecord{}, errors.New("这张候选刚被更新过，请重新选择这张人脸")
+		case errors.Is(err, store.ErrFaceCandidateEnrolled):
+			return store.FaceRecord{}, errors.New("这张候选已经录入给其他人物了，请重新选择")
+		case errors.Is(err, store.ErrNotFound):
+			return store.FaceRecord{}, errors.New("这张候选或人物已经不存在了")
+		}
 		return store.FaceRecord{}, err
 	}
-	if err := r.st.MarkFaceCandidatePerson(ctx, candidateID, personID, person.Name); err == nil {
-		r.log.Info("face: enrolled from candidate", "candidate", candidateID, "person", person.Name)
-	}
-	// The event that produced this crop should carry the name right away: the
-	// operator named a face he can see on that card, and waiting for a rescan
-	// (or for the same person to walk past again) makes the feature look broken.
-	if c.EventID > 0 {
-		if err := r.st.SetEventFacePerson(ctx, c.EventID, personID, person.Name, c.Score); err != nil {
-			r.log.Debug("face: label event failed", "event", c.EventID, "err", err)
-		}
-	}
+	r.log.Info("face: enrolled from candidate", "candidate", candidateID, "person", person.Name)
 	return rec, nil
 }
 
-// enrollVectorFromCrop turns one stored face crop into an embedding.
+// enrollVectorForCandidate turns one stored candidate crop into an embedding.
+// Only a crop whose file name says it was saved aligned (-a.jpg, written by
+// saveFaceThumbGen after face.Align succeeded) may skip detection: its pixels
+// are the exact 112×112 template the recogniser was fed. Legacy files carry no
+// marker and always go through detection — being 112×112 by itself proves
+// nothing (a raw box fallback can be that size too, and its vector would then
+// describe pixels that were never aligned).
+func enrollVectorForCandidate(eng *face.Engine, thumbPath string, rgb []byte, w, h int) ([]float32, error) {
+	if cropKindOf(thumbPath) == "aligned" && w == face.AlignSize && h == face.AlignSize {
+		return eng.EmbedAligned(rgb)
+	}
+	return enrollVectorFromCrop(eng, rgb, w, h)
+}
+
+// enrollVectorFromCrop turns one stored face crop into an embedding through
+// detection.
 //
-// The picker saves its candidate crops already aligned to the recogniser's
-// 112×112 template — they are the exact pixels the recogniser was fed
-// (saveFaceThumbGen). Asking SCRFD to find the face again inside that tight
-// crop regularly fails: the head touches all four borders, and no amount of
-// padding or upscaling brings it back (KJ-R38-001). When detection finds
-// nothing on an aligned-size crop, embed the pixels directly with the current
-// recogniser instead of failing the enrollment. Crops of any other size still
-// have to contain a detectable face, since only those carry landmarks to align
-// with.
+// Crops without trusted alignment provenance must contain a detectable face:
+// only the detector supplies the landmarks needed to align them. A tight
+// aligned crop (the head touches all four borders) regularly yields no face
+// from SCRFD — those are handled by enrollVectorForCandidate above.
 func enrollVectorFromCrop(eng *face.Engine, rgb []byte, w, h int) ([]float32, error) {
 	cands, _, _, _, err := detectInCropCanvas(eng, rgb, w, h)
 	if err != nil {
@@ -103,9 +116,6 @@ func enrollVectorFromCrop(eng *face.Engine, rgb []byte, w, h int) ([]float32, er
 			}
 		}
 		return best.Vec, nil
-	}
-	if w == face.AlignSize && h == face.AlignSize {
-		return eng.EmbedAligned(rgb)
 	}
 	return nil, errors.New("这张图里再没找到人脸，换一张吧")
 }

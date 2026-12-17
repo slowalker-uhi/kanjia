@@ -138,6 +138,9 @@ type Live interface {
 	AckAlert(ctx context.Context, id int64) error
 	PatrolStorage(ctx context.Context, days int) (runtime.PatrolReport, error)
 	FaceStatus(ctx context.Context) runtime.FaceStatus
+	// FaceConsistency re-checks stored face vectors against their thumbnails,
+	// read-only; the settings page shows it as "历史资料需复核" (KJ-R39-004).
+	FaceConsistency(ctx context.Context) runtime.FaceConsistencyReport
 	MediaHealth(ctx context.Context) runtime.MediaHealthReport
 	ResetFaceEngine()
 	// RefreshPlans re-evaluates the weekly schedules after a CRUD so the new

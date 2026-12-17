@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"kanjia/internal/ai"
@@ -897,9 +898,15 @@ func (r *Runtime) saveFaceThumbGen(eventID int64, idx int, gen string, f decode.
 	// the recogniser was fed. A box that is half hair reads as a stranger to a
 	// human too, which is how good samples used to get skipped.
 	crop, err := face.Align(f.RGB, f.W, f.H, fc)
-	w, h := 112, 112
+	w, h := face.AlignSize, face.AlignSize
+	// The file name records how the crop was made (KJ-R38-006): only "-a"
+	// crops are guaranteed to be the aligned 112×112 pixels the recogniser was
+	// fed, so only those may skip detection when re-enrolled. Old files have
+	// no marker and stay "unknown": they keep the detection path.
+	kind := "-a"
 	if err != nil || crop == nil {
 		crop, w, h = face.CropRGB(f.RGB, f.W, f.H, fc.Box)
+		kind = "-c"
 	}
 	if crop == nil {
 		return ""
@@ -909,9 +916,9 @@ func (r *Runtime) saveFaceThumbGen(eventID int64, idx int, gen string, f decode.
 		return ""
 	}
 	img := face.ToRGBA(crop, w, h)
-	name := fmt.Sprintf("e%d-%d.jpg", eventID, idx)
+	name := fmt.Sprintf("e%d-%d%s.jpg", eventID, idx, kind)
 	if gen != "" {
-		name = fmt.Sprintf("e%d-%d-%s.jpg", eventID, idx, gen)
+		name = fmt.Sprintf("e%d-%d-%s%s.jpg", eventID, idx, gen, kind)
 	}
 	path := filepath.Join(dir, name)
 	// Write through a temporary file and rename: the database row is inserted
@@ -937,6 +944,20 @@ func (r *Runtime) saveFaceThumbGen(eventID int64, idx int, gen string, f decode.
 		return ""
 	}
 	return path
+}
+
+// cropKindOf reports how a stored face crop was made, from the marker in its
+// file name: "aligned" for the 112×112 template crop the recogniser was fed,
+// "crop" for the raw-box fallback, "" for legacy files with no marker.
+func cropKindOf(path string) string {
+	base := filepath.Base(path)
+	switch {
+	case strings.HasSuffix(base, "-a.jpg"):
+		return "aligned"
+	case strings.HasSuffix(base, "-c.jpg"):
+		return "crop"
+	}
+	return ""
 }
 
 // EnrollFace adds one face from a still image (JPEG/PNG) to a person.

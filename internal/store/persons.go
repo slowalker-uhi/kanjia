@@ -27,6 +27,7 @@ type FaceRecord struct {
 	ThumbPath string    `json:"thumb_path,omitempty"`
 	Source    string    `json:"source"`
 	Model     string    `json:"model,omitempty"`
+	ModelFP   string    `json:"model_fp,omitempty"`
 	CreatedAt int64     `json:"created_at"`
 	Vec       []float32 `json:"-"`
 }
@@ -183,7 +184,7 @@ func (s *Store) UpdateFaceVec(ctx context.Context, faceID int64, vec []float32) 
 // ListFaces returns the enrolled faces of one person, newest first.
 func (s *Store) ListFaces(ctx context.Context, personID int64) ([]FaceRecord, error) {
 	rows, err := s.query(ctx,
-		`SELECT id, person_id, thumb_path, source, model, created_at, vec FROM faces WHERE person_id = ? ORDER BY id DESC`, personID)
+		`SELECT id, person_id, thumb_path, source, model, model_fp, created_at, vec FROM faces WHERE person_id = ? ORDER BY id DESC`, personID)
 	if err != nil {
 		return nil, fmt.Errorf("store: list faces: %w", err)
 	}
@@ -192,7 +193,7 @@ func (s *Store) ListFaces(ctx context.Context, personID int64) ([]FaceRecord, er
 	for rows.Next() {
 		var f FaceRecord
 		var blob []byte
-		if err := rows.Scan(&f.ID, &f.PersonID, &f.ThumbPath, &f.Source, &f.Model, &f.CreatedAt, &blob); err != nil {
+		if err := rows.Scan(&f.ID, &f.PersonID, &f.ThumbPath, &f.Source, &f.Model, &f.ModelFP, &f.CreatedAt, &blob); err != nil {
 			return nil, err
 		}
 		f.Vec = face.DecodeVec(blob)
@@ -206,8 +207,8 @@ func (s *Store) GetFace(ctx context.Context, personID, faceID int64) (FaceRecord
 	var f FaceRecord
 	var blob []byte
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, person_id, thumb_path, source, model, created_at, vec FROM faces WHERE id = ? AND person_id = ?`,
-		faceID, personID).Scan(&f.ID, &f.PersonID, &f.ThumbPath, &f.Source, &f.Model, &f.CreatedAt, &blob)
+		`SELECT id, person_id, thumb_path, source, model, model_fp, created_at, vec FROM faces WHERE id = ? AND person_id = ?`,
+		faceID, personID).Scan(&f.ID, &f.PersonID, &f.ThumbPath, &f.Source, &f.Model, &f.ModelFP, &f.CreatedAt, &blob)
 	if errors.Is(err, sql.ErrNoRows) {
 		return FaceRecord{}, ErrNotFound
 	}

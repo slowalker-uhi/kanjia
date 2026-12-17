@@ -62,6 +62,14 @@ export async function render(root) {
     history.replaceState(null, "", location.hash.replace(/[?&]pick=1/, ""));
     openPicker();
   }
+  // 「设置 → 录像与存储」的存储卡片可以带 ?lens=<id> 跳到具体镜头：
+  // 展开它所在的相机并滚到该镜头卡片，而不是让用户在折叠列表里自己找。
+  let focusLens = "";
+  const lensParam = /[?&]lens=([^&]+)/.exec(location.hash);
+  if (lensParam) {
+    try { focusLens = decodeURIComponent(lensParam[1]); } catch { focusLens = lensParam[1]; }
+    history.replaceState(null, "", location.hash.replace(/[?&]lens=[^&]+/, ""));
+  }
 
   async function load() {
     let data;
@@ -112,6 +120,20 @@ export async function render(root) {
     } catch { /* health is decoration; the list still renders */ }
     listEl.innerHTML = S.cams.map((c) => camRow(c, live.get(c.id))).join("");
     bind();
+    if (focusLens) {
+      const cam = S.cams.find((c) => (c.lenses || []).some((l) => l.id === focusLens));
+      if (cam) {
+        openCams.add(cam.id);
+        const row = listEl.querySelector(`[data-cam="${cssEsc(cam.id)}"]`);
+        if (row) {
+          const toggle = row.querySelector("[data-cam-toggle]");
+          if (toggle && row.querySelector(".cam-detail").hasAttribute("hidden")) toggle.click();
+          const tile = [...row.querySelectorAll(".lens-card")].find((n) => n.querySelector(`[data-lens-record="${cssEsc(focusLens)}"]`));
+          (tile || row).scrollIntoView({ block: "start", behavior: "smooth" });
+        }
+      }
+      focusLens = "";
+    }
   }
 
 
@@ -237,16 +259,27 @@ export async function render(root) {
     if (q.observed_video_kbps) parts.push(fmtKbps(q.observed_video_kbps));
     return parts.join(" · ");
   }
+  function savedMediaText(q) {
+    if (!q) return "";
+    const parts = [];
+    if (q.saved_width && q.saved_height) parts.push(`${q.saved_width}×${q.saved_height}`);
+    if (q.saved_codec) parts.push(String(q.saved_codec).toUpperCase());
+    if (q.saved_fps) parts.push(`${Math.round(q.saved_fps)} fps`);
+    if (q.saved_video_kbps) parts.push(fmtKbps(q.saved_video_kbps));
+    return parts.join(" · ");
+  }
   function qualityLineHTML(l) {
     const q = qualityStates[l.id];
     if (!q) return "";
     const label = recordQualityLabel(q.status);
     const tone = q.status === "verified_max" ? "ok" : q.status === "not_max" ? "err" : (q.status === "native_unverified" || q.status === "starting") ? "warn" : "";
     const text = qualityMediaText(q);
+    const saved = savedMediaText(q);
     const title = [q.reason, q.requested_label ? "请求：" + q.requested_label : ""].filter(Boolean).join("；");
     return `<div class="row tight" style="margin-top:6px" data-lens-quality-row="${esc(l.id)}">
       <span class="badge ${tone}" title="${esc(title)}">${esc(label)}</span>
-      ${text ? `<span class="faint fs-11">${esc(text)}</span>` : ""}
+      ${text ? `<span class="faint fs-11" title="当前从摄像头上游实际收到的原生媒体">当前原生源 ${esc(text)}</span>` : ""}
+      ${saved ? `<span class="faint fs-11" title="最近一次实际写入录像文件的媒体">最近实际录像 ${esc(saved)}</span>` : '<span class="faint fs-11">尚无本次会话实际录像</span>'}
       <span class="grow"></span>
       <button class="btn sm ghost" data-lens-quality-edit="${esc(l.id)}">画质说明</button>
     </div>`;
@@ -259,17 +292,18 @@ export async function render(root) {
     const rows = [
       ["录像画质状态", status],
       ["请求档位", q.requested_label || "—"],
-      ["实际媒体", qualityMediaText(q) || "尚未观察到媒体"],
+      ["当前原生源", qualityMediaText(q) || "尚未观察到原生视频帧"],
+      ["最近实际录像", savedMediaText(q) ? `${savedMediaText(q)}${q.saved_media_ms ? " · 时长 " + (q.saved_media_ms / 1000).toFixed(1) + " 秒" : ""}${q.saved_at_ms ? " · " + fmtAgo(q.saved_at_ms) : ""}` : "尚无本次会话实际录像"],
       ["取流来源", sourceLabel],
       ["最近观察", q.observed_at_ms ? fmtAgo(q.observed_at_ms) : "—"],
     ];
     let tip = "";
-    if (q.status === "verified_max") tip = "正在以设备最高原生画质录制：请求档位与实测分辨率一致，原始码流直接写入。";
-    else if (q.status === "not_max") tip = "实际收到的流低于设备最高档位。请确认摄像头在线、局域网可达，或稍等重连后刷新；持续未达最高会一直显示此状态。";
+    if (q.status === "verified_max") tip = "当前原生源已达到设备最高档位（请求档位与实测分辨率一致），原始码流直接写入。";
+    else if (q.status === "not_max") tip = "当前收到的原生流低于设备最高档位。请确认摄像头在线、局域网可达，或稍等重连后刷新；持续未达最高会一直显示此状态。";
     else if (q.status === "native_unverified" && q.source === "rtsp") tip = "当前使用手动 RTSP 地址，无法自动核验是否为设备最高档。要保证最高原生画质，请把相机地址改为摄像头的主码流地址（例如 1080p/2K 主码流），或在摄像头管理端确认已输出主码流。";
     else if (q.status === "native_unverified") tip = "已请求最高档位，但该型号没有可核验的分辨率基准；可在摄像头管理端确认主码流输出。";
     else if (q.status === "off") tip = "这个镜头没有开启录像；画质状态只在录像时统计。";
-    else if (q.status === "starting") tip = "还没有观察到录制媒体，稍后会自动刷新。";
+    else if (q.status === "starting") tip = "还没有观察到原生视频帧，稍后会自动刷新。";
     const m = modal({
       title: `录像画质 · ${l.name || "镜头 " + l.channel}`,
       html: `<div class="kv">${rows.map(([k, v]) => `<div><span class="faint">${esc(k)}</span><span>${esc(v)}</span></div>`).join("")}</div>

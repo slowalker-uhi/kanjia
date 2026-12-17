@@ -64,7 +64,7 @@ func (r *Runtime) RebuildFaces(ctx context.Context) (RebuildReport, error) {
 			rep.Failed++
 			continue
 		}
-		vec, err := enrollVectorFromCrop(eng, rgb, w, h)
+		vec, err := enrollVectorForCandidate(eng, f.ThumbPath, rgb, w, h)
 		if err != nil {
 			rep.Failed++
 			continue

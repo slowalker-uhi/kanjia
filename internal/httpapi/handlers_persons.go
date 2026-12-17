@@ -336,6 +336,13 @@ func (s *Server) handleFaceStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.d.Live.FaceStatus(r.Context()))
 }
 
+// handleFaceConsistency reports the read-only consistency survey of the
+// stored face library ("历史资料需复核"): counts only, no names or vectors, and
+// nothing is modified (KJ-R39-004).
+func (s *Server) handleFaceConsistency(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.d.Live.FaceConsistency(r.Context()))
+}
+
 // readFaceImage pulls bytes from a multipart upload or an event thumbnail.
 func (s *Server) readFaceImage(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	ct := r.Header.Get("Content-Type")

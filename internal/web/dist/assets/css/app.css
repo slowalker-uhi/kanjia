@@ -356,17 +356,17 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .toast .ic{margin-top:1px;flex:0 0 auto}
 @keyframes tin{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
 
-.modal{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:var(--sp-5);
+.modal{position:fixed;inset:0;z-index:70;display:grid;place-items:center;padding:min(var(--sp-5),3vw);
   background:var(--scrim);backdrop-filter:blur(2px);animation:fade var(--dur-2) var(--ease)}
 .modal-card{background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-lg);
-  box-shadow:var(--e3);width:min(880px,96vw);max-height:90vh;display:flex;flex-direction:column;
-  overflow:hidden;animation:pop var(--dur-2) var(--ease)}
-.modal-card.wide{width:min(1200px,96vw)}
+  box-shadow:var(--e3);width:min(880px,100%);max-width:100%;min-width:0;max-height:min(90vh,calc(100dvh - 2*min(var(--sp-5),3vw)));
+  display:flex;flex-direction:column;overflow:hidden;animation:pop var(--dur-2) var(--ease)}
+.modal-card.wide{width:min(1200px,100%)}
 .modal-head{display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);
   border-bottom:1px solid var(--line)}
 .modal-head b{font-size:var(--fs-base);font-weight:600}
 .modal-head .btn.icon{margin-left:auto}
-.modal-body{padding:var(--sp-4);overflow:auto}
+.modal-body{padding:var(--sp-4);overflow:auto;min-width:0;overflow-wrap:anywhere}
 .modal-foot{padding:var(--sp-3) var(--sp-4);border-top:1px solid var(--line);
   display:flex;gap:var(--sp-2);justify-content:flex-end;flex-wrap:wrap;background:var(--surface-2)}
 .modal-foot:empty{display:none}
@@ -1138,4 +1138,13 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
   .pb-source { margin-bottom: var(--sp-2); padding: 6px 10px; }
   .pb-source #pbJumpState { font-size: var(--fs-xs, 12px); }
   .pb-side { padding: 8px var(--sp-2); }
+}
+@media (max-width: 420px) {
+  .modal { padding: 6px; }
+  .modal-card { max-height: calc(100dvh - 12px); border-radius: var(--r-md); }
+  .modal-head { padding: 8px 10px; }
+  .modal-body { padding: 10px; }
+  .modal-foot { padding: 8px 10px; }
+  .face-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .face-pick .face-item { min-width: 0; }
 }

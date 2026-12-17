@@ -130,6 +130,13 @@ CREATE TABLE IF NOT EXISTS events (
     detections  TEXT NOT NULL DEFAULT '',         -- JSON
     face_status TEXT NOT NULL DEFAULT '',         -- named | unknown | small | night | no_face | rejected:<why>
     face_scan_ms INTEGER NOT NULL DEFAULT 0,      -- last native backfill pass, 0 = never
+    first_seen_ms INTEGER NOT NULL DEFAULT 0,     -- media time the target was first seen (AI target events)
+    confirm_ms INTEGER NOT NULL DEFAULT 0,        -- media time of the confirming frame
+    last_confirm_ms INTEGER NOT NULL DEFAULT 0,   -- media time of the last confirmed detection
+    policy_pre_ms INTEGER NOT NULL DEFAULT 0,     -- applied pre-roll of the rule that created the event
+    policy_post_ms INTEGER NOT NULL DEFAULT 0,    -- applied post-roll of the rule that created the event
+    policy_mode TEXT NOT NULL DEFAULT '',         -- record mode applied when the event was created
+    policy_rev INTEGER NOT NULL DEFAULT 0,        -- applied policy revision
     handled     INTEGER NOT NULL DEFAULT 0,
     handled_at  INTEGER NOT NULL DEFAULT 0,
     created_at  INTEGER NOT NULL

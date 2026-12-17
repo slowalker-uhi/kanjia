@@ -54,9 +54,11 @@ export function modal({ title = "", html = "", footer = "", wide = false, onClos
   host.appendChild(wrap);
 
   let closed = false;
+  let onKey = null;
   const close = () => {
     if (closed) return;
     closed = true;
+    if (onKey) document.removeEventListener("keydown", onKey, true);
     wrap.remove();
     if (restore && restore.focus) restore.focus();
     if (onClose) onClose();
@@ -65,7 +67,7 @@ export function modal({ title = "", html = "", footer = "", wide = false, onClos
   wrap.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
 
   // Escape closes; Tab stays inside the dialog while it is open.
-  const onKey = (e) => {
+  onKey = (e) => {
     if (e.key === "Escape") { e.stopPropagation(); close(); return; }
     if (e.key !== "Tab") return;
     const items = wrap.querySelectorAll(
@@ -77,7 +79,6 @@ export function modal({ title = "", html = "", footer = "", wide = false, onClos
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
   document.addEventListener("keydown", onKey, true);
-  const wrappedClose = () => { document.removeEventListener("keydown", onKey, true); close(); };
 
   // Focus the first control so keyboard users land inside the dialog.
   const first = wrap.querySelector(
@@ -89,7 +90,7 @@ export function modal({ title = "", html = "", footer = "", wide = false, onClos
     root: wrap,
     body: wrap.querySelector(".modal-body"),
     foot: wrap.querySelector(".modal-foot"),
-    close: wrappedClose,
+    close,
     setTitle(t) {
       wrap.querySelector(".modal-head b").textContent = t;
       wrap.querySelector(".modal-card").setAttribute("aria-label", t);

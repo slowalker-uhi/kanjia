@@ -109,6 +109,113 @@ func TestFaceCandidateLifecycle(t *testing.T) {
 	}
 }
 
+// Enrolling a candidate is one transaction: a changed candidate, another
+// person's candidate or a missing person must not leave a half-written face
+// (KJ-R38-006).
+func TestEnrollCandidateFaceAtomic(t *testing.T) {
+	st := openTemp(t)
+	ctx := context.Background()
+	p1, err := st.CreatePerson(ctx, "甲", "")
+	if err != nil {
+		t.Fatalf("person 1: %v", err)
+	}
+	p2, err := st.CreatePerson(ctx, "乙", "")
+	if err != nil {
+		t.Fatalf("person 2: %v", err)
+	}
+	id, err := st.InsertFaceCandidate(ctx, FaceCandidate{
+		EventID: 11, LensID: "cam#1", ThumbPath: "/tmp/e11-0-a.jpg",
+		Vec: candidateVec(0.5), Score: 0.9,
+	})
+	if err != nil {
+		t.Fatalf("insert candidate: %v", err)
+	}
+	cand, err := st.GetFaceCandidate(ctx, id)
+	if err != nil {
+		t.Fatalf("get candidate: %v", err)
+	}
+	vec := []float32(make([]float32, 128))
+	for i := range vec {
+		vec[i] = 0.25
+	}
+	faceCount := func(personID int64) int {
+		t.Helper()
+		var n int
+		if err := st.db.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM faces WHERE person_id = ?`, personID).Scan(&n); err != nil {
+			t.Fatalf("count faces: %v", err)
+		}
+		return n
+	}
+
+	// The candidate changed between the read and the enroll: nothing lands.
+	if _, err := st.EnrollCandidateFace(ctx, cand, p1.ID, "stale-hash", vec,
+		cand.ThumbPath, "candidate:1", p1.Name); !errors.Is(err, ErrFaceCandidateChanged) {
+		t.Fatalf("stale hash error = %v, want ErrFaceCandidateChanged", err)
+	}
+	if n := faceCount(p1.ID); n != 0 {
+		t.Fatalf("stale enroll left %d face(s)", n)
+	}
+
+	rec, err := st.EnrollCandidateFace(ctx, cand, p1.ID, cand.VecHash, vec,
+		cand.ThumbPath, "candidate:1", p1.Name)
+	if err != nil {
+		t.Fatalf("enroll: %v", err)
+	}
+	if rec.ID == 0 || rec.PersonID != p1.ID || faceCount(p1.ID) != 1 {
+		t.Fatalf("enroll result: %+v faces=%d", rec, faceCount(p1.ID))
+	}
+	after, _ := st.GetFaceCandidate(ctx, id)
+	if after.PersonID != p1.ID || after.Name != p1.Name {
+		t.Fatalf("candidate not linked: %+v", after)
+	}
+	var labels int
+	if err := st.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM event_faces WHERE event_id = 11 AND person_id = ?`, p1.ID).Scan(&labels); err != nil {
+		t.Fatalf("count event_faces: %v", err)
+	}
+	if labels != 1 {
+		t.Fatalf("event label rows = %d, want 1", labels)
+	}
+
+	// Same candidate, same person again: idempotent, still one face.
+	again, err := st.EnrollCandidateFace(ctx, cand, p1.ID, cand.VecHash, vec,
+		cand.ThumbPath, "candidate:1", p1.Name)
+	if err != nil {
+		t.Fatalf("repeat enroll: %v", err)
+	}
+	if again.ID != rec.ID || faceCount(p1.ID) != 1 {
+		t.Fatalf("repeat enroll created a second face: %+v vs %+v, faces=%d", again, rec, faceCount(p1.ID))
+	}
+
+	// Another person's candidate is refused and untouched.
+	if _, err := st.EnrollCandidateFace(ctx, cand, p2.ID, cand.VecHash, vec,
+		cand.ThumbPath, "candidate:1", p2.Name); !errors.Is(err, ErrFaceCandidateEnrolled) {
+		t.Fatalf("other person error = %v, want ErrFaceCandidateEnrolled", err)
+	}
+	if faceCount(p2.ID) != 0 {
+		t.Fatalf("other-person enroll left %d face(s)", faceCount(p2.ID))
+	}
+
+	// Missing person: ErrNotFound, no face row.
+	id2, err := st.InsertFaceCandidate(ctx, FaceCandidate{
+		EventID: 12, LensID: "cam#1", ThumbPath: "/tmp/e12-0-a.jpg",
+		Vec: candidateVec(0.7), Score: 0.8,
+	})
+	if err != nil {
+		t.Fatalf("insert candidate 2: %v", err)
+	}
+	cand2, _ := st.GetFaceCandidate(ctx, id2)
+	if _, err := st.EnrollCandidateFace(ctx, cand2, 99999, cand2.VecHash, vec,
+		cand2.ThumbPath, "candidate:2", "nobody"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing person error = %v, want ErrNotFound", err)
+	}
+	after2, _ := st.GetFaceCandidate(ctx, id2)
+	if after2.PersonID != 0 {
+		t.Fatalf("missing-person enroll linked the candidate: %+v", after2)
+	}
+}
+
 func TestPruneFaceCandidatesKeepsNewest(t *testing.T) {
 	st := openTemp(t)
 	ctx := context.Background()

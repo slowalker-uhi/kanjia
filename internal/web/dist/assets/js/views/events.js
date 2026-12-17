@@ -397,6 +397,38 @@ export function render(root, query = {}, opts = {}) {
     return "无事件切片";
   }
 
+  // 今天的事件只显示时分秒；跨天的显示完整日期时间，避免 00:10 被误读。
+  const fmtClockLabel = (ms) => (dayKey(ms) === dayKey(Date.now()) ? fmtHM(ms) : fmtT(ms));
+
+  // 本次录像范围：策略要求的窗口（首次发现前 pre 秒 ~ 最后确认后 post 秒）与
+  // 索引里实际可读区间的对照。历史事件没有锚点/策略时如实说明未知（KJ-R38-006）。
+  function coverageLabel(c) {
+    if (c.status === "full") return "完整";
+    if (c.status === "partial") return "部分覆盖";
+    if (c.status === "none") return "没有可用录像";
+    if (c.status === "pending") return "写入中，尚待索引闭合";
+    return "未知";
+  }
+
+  function coverageBlock(e) {
+    const c = e.coverage;
+    if (!c) return "";
+    if (c.historical) {
+      return `<div class="ev-cover"><div class="section-title">本次录像范围</div>
+        <div class="hint">历史策略窗口未知：这条事件记录时还没有保存策略窗口与目标锚点，仅能显示上方「原始录像」状态。</div></div>`;
+    }
+    const missing = (c.missing || []).map(([a, b]) => `${fmtClockLabel(a)}–${fmtClockLabel(b)}`).join("、");
+    return `<div class="ev-cover"><div class="section-title">本次录像范围</div>
+      <dl class="kv">
+        <dt>要求窗口</dt><dd>${fmtT(c.required_from_ms)} – ${fmtClockLabel(c.required_to_ms)}（前录 ${Math.round((c.policy_pre_ms || 0) / 1000)} 秒 + 目标 + 收尾 ${Math.round((c.policy_post_ms || 0) / 1000)} 秒）</dd>
+        <dt>实际覆盖</dt><dd>${esc(coverageLabel(c))}${c.required_ms ? `，约 ${fmtDur(c.covered_ms)} / ${fmtDur(c.required_ms)}` : ""}${c.segments ? `（${c.segments} 个录像段，重叠不重复计）` : ""}</dd>
+        <dt>首次发现</dt><dd>${e.first_seen_ms ? fmtT(e.first_seen_ms) : "—"}</dd>
+        <dt>最后确认</dt><dd>${e.last_confirm_ms ? fmtT(e.last_confirm_ms) : "—"}</dd>
+        ${missing ? `<dt>缺失区间</dt><dd>${esc(missing)}</dd>` : ""}
+        ${c.reason ? `<dt>说明</dt><dd>${esc(c.reason)}</dd>` : ""}
+      </dl></div>`;
+  }
+
   // Always renders the whole list from state.items. Re-rendering everything is
   // the only way group() can merge a run that straddles a page boundary, and
   // it also guarantees the skeleton placeholders are replaced on the first page
@@ -488,6 +520,11 @@ export function render(root, query = {}, opts = {}) {
       const who = [...new Set((e.faces || []).filter((f) => f.name).map((f) => f.name))];
       if (who.length) m.setTitle(`${who.join("、")} 出现在 ${lensName(e.lens_id)}`);
       const clipReady = e.clip_state === "ready";
+      // 已保存的前录起点：缺失区间从要求窗口起点开始的话，从缺失结束处起算。
+      const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
+      let preStart = cov && cov.required_from_ms ? cov.required_from_ms : 0;
+      if (cov && (cov.missing || []).length && cov.missing[0][0] <= preStart) preStart = cov.missing[0][1];
+      const hasPre = preStart > 0 && preStart < e.start_ms - 500;
       const media = clipReady
         ? `<video id="evClip" controls autoplay playsinline src="${mediaURL(`/api/events/${id}/clip`)}"></video>`
         : `<div class="ev-shot big"><img src="${mediaURL(`/api/events/${id}/thumb`)}" alt="事件快照"
@@ -511,6 +548,7 @@ export function render(root, query = {}, opts = {}) {
               <dt>原始录像</dt><dd>${esc(rawLabel(e))}${e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : ""}</dd>
               <dt>事件切片</dt><dd>${esc(clipLabel(e))}</dd>
             </dl>
+            ${coverageBlock(e)}
             ${(e.faces || []).length ? `<div><div class="section-title">识别到的人</div><div class="chips">${
               (e.faces || []).map((f) => f.name
                 ? `<span class="badge ok">${icon("user")}${esc(f.name)} <span class="num">${(f.score || 0).toFixed(2)}</span></span>`
@@ -526,6 +564,7 @@ export function render(root, query = {}, opts = {}) {
       m.foot.innerHTML = `
         <button class="btn" data-act="handled">${e.handled ? "标记未处理" : "标记已处理"}</button>
         <button class="btn" data-act="jump">跳转回放</button>
+        ${hasPre ? `<button class="btn" data-act="jump-pre">从已保存的前录开始</button>` : ""}
         ${clipReady ? `<button class="btn" data-act="dl">下载切片</button>` : ""}
         <button class="btn danger" data-act="del">删除</button>`;
       m.foot.querySelector('[data-act="handled"]').onclick = async () => {
@@ -545,6 +584,13 @@ export function render(root, query = {}, opts = {}) {
         // yield "2026-12-1 " which the playback date input rejects. Jump at the
         // event's own start instead of five seconds early.
         navigate("/playback", { lens: e.lens_id, day: dayKey(e.start_ms), t: String(e.start_ms) });
+      };
+      const jp = m.foot.querySelector('[data-act="jump-pre"]');
+      if (jp) jp.onclick = () => {
+        m.close();
+        saveEventSource({ id: e.id, type: e.type, lens: e.lens_id, start: e.start_ms, end: e.end_ms, clip: clipReady }, S.user);
+        persist();
+        navigate("/playback", { lens: e.lens_id, day: dayKey(preStart), t: String(preStart) });
       };
       const dl = m.foot.querySelector('[data-act="dl"]');
       if (dl) dl.onclick = () => download(`/api/events/${id}/clip`, `kanjia-event-${id}.mp4`).catch((err) => toast(err.message, "err"));

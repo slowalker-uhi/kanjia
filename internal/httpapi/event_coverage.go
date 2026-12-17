@@ -93,20 +93,32 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		return
 	}
 	// One bounded query per lens over that lens' own event range, never the
-	// global min..max across all lenses.
+	// global min..max across all lenses. The policy-required window (first
+	// seen minus pre-roll .. last confirm plus post-roll) can extend beyond
+	// the event row's own start/end, so the query range includes it.
 	type lensRange struct{ from, to int64 }
 	ranges := map[string]lensRange{}
 	for _, e := range events {
+		from, to := e.StartMS, e.EndMS
+		if e.FirstSeenMS > 0 && e.PolicyMode != "" {
+			reqFrom, reqTo := policyWindow(e)
+			if reqFrom > 0 && reqFrom < from {
+				from = reqFrom
+			}
+			if reqTo > to {
+				to = reqTo
+			}
+		}
 		r, ok := ranges[e.LensID]
 		if !ok {
-			ranges[e.LensID] = lensRange{e.StartMS, e.EndMS}
+			ranges[e.LensID] = lensRange{from, to}
 			continue
 		}
-		if e.StartMS < r.from {
-			r.from = e.StartMS
+		if from < r.from {
+			r.from = from
 		}
-		if e.EndMS > r.to {
-			r.to = e.EndMS
+		if to > r.to {
+			r.to = to
 		}
 		ranges[e.LensID] = r
 	}
@@ -148,13 +160,27 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		if span <= 0 {
 			span = 1
 		}
+		// The policy-required window: first-seen minus the applied pre-roll
+		// through the last confirmed detection plus the applied post-roll.
+		// Only events recorded with these anchors carry it; historical rows
+		// keep their raw status and say the policy window is unknown.
+		reqFrom, reqTo := policyWindow(*e)
+		hasPolicy := e.PolicyMode != "" && e.FirstSeenMS > 0 && e.LastConfirmMS > 0 && reqTo > reqFrom
+		var mergedReq [][2]int64
+		var segCount int
+		var reqCovered int64
 		if queryErr != nil {
 			e.RawStatus = "unknown"
 		} else {
 			iv := make([][2]int64, 0, 4)
+			reqIV := make([][2]int64, 0, 4)
 			for _, sg := range byLens[e.LensID] {
 				if segReadable(sg.Path) {
 					iv = append(iv, [2]int64{sg.StartMS, sg.EndMS})
+					if hasPolicy && sg.EndMS > reqFrom && sg.StartMS < reqTo {
+						reqIV = append(reqIV, [2]int64{sg.StartMS, sg.EndMS})
+						segCount++
+					}
 				}
 			}
 			merged := mergeIntervals(iv, e.StartMS, e.EndMS)
@@ -177,6 +203,46 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 			default:
 				e.RawStatus = "partial"
 			}
+			if hasPolicy {
+				mergedReq = mergeIntervals(reqIV, reqFrom, reqTo)
+				reqCovered = intervalCoverage(mergedReq)
+				reqSpan := reqTo - reqFrom
+				st := "partial"
+				switch {
+				case reqCovered >= reqSpan:
+					st = "full"
+				case pending:
+					st = "pending"
+				case reqCovered <= 0:
+					st = "none"
+				}
+				cov := &store.EventCoverage{
+					Status:         st,
+					RequiredFromMS: reqFrom,
+					RequiredToMS:   reqTo,
+					CoveredMS:      reqCovered,
+					RequiredMS:     reqSpan,
+					Segments:       segCount,
+					PreMS:          e.PolicyPreMS,
+					PostMS:         e.PolicyPostMS,
+					Missing:        missingIntervals(mergedReq, reqFrom, reqTo),
+				}
+				e.Coverage = cov
+			}
+		}
+		if hasPolicy && queryErr != nil {
+			e.Coverage = &store.EventCoverage{
+				Status:         "unknown",
+				RequiredFromMS: reqFrom,
+				RequiredToMS:   reqTo,
+				RequiredMS:     reqTo - reqFrom,
+				PreMS:          e.PolicyPreMS,
+				PostMS:         e.PolicyPostMS,
+				Reason:         "查询录像索引失败",
+			}
+		}
+		if e.Coverage == nil && e.PolicyMode == "" && (e.Type == "person" || e.Type == "vehicle" || e.Type == "pet") {
+			e.Coverage = &store.EventCoverage{Status: "unknown", Historical: true, Reason: "历史策略窗口未知"}
 		}
 		switch {
 		case e.ClipPath == "":
@@ -187,4 +253,37 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 			e.ClipState = "missing"
 		}
 	}
+}
+
+// policyWindow returns the media window the applied rule required for an AI
+// target event: first-seen minus pre-roll through last-confirm plus post-roll.
+func policyWindow(e store.Event) (from, to int64) {
+	from = e.FirstSeenMS - e.PolicyPreMS
+	if from < 0 {
+		from = 0
+	}
+	to = e.LastConfirmMS + e.PolicyPostMS
+	return from, to
+}
+
+// missingIntervals returns the gaps inside [from,to] not covered by merged
+// (sorted, non-overlapping) intervals, bounded to the first 8 gaps.
+func missingIntervals(merged [][2]int64, from, to int64) [][2]int64 {
+	out := make([][2]int64, 0, 4)
+	cur := from
+	for _, x := range merged {
+		if x[0] > cur {
+			out = append(out, [2]int64{cur, x[0]})
+			if len(out) >= 8 {
+				return out
+			}
+		}
+		if x[1] > cur {
+			cur = x[1]
+		}
+	}
+	if cur < to {
+		out = append(out, [2]int64{cur, to})
+	}
+	return out
 }

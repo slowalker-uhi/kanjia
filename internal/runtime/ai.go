@@ -1041,9 +1041,12 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	r.NoteMotion(a.lens, f.At)
 	// AI target recording only arms on confirmed detections of the enabled
 	// classes; pixel motion alone must never open a segment in that mode.
-	if kind := r.targetKindOf(a.lens, dets); kind != "" {
+	targetKind := r.targetKindOf(a.lens, dets)
+	var targetFirst time.Time
+	if targetKind != "" {
 		a.lastTargetMS.Store(now)
-		r.NoteTarget(a.lens, f.At, r.targetFirstSeen(a.lens, dets, now, f.At), kind)
+		targetFirst = r.targetFirstSeen(a.lens, dets, now, f.At)
+		r.NoteTarget(a.lens, f.At, targetFirst, targetKind)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -1084,7 +1087,7 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		openTracks, _ := a.eventTracks.Load().(idSet)
 		a.eventTracks.Store(openTracks.with(cur))
 		a.lastFire.Store(now)
-		if err := r.st.ExtendEvent(ctx, openID, now+8000); err != nil {
+		if err := r.st.ExtendEventConfirm(ctx, openID, now+8000, f.At.UnixMilli()); err != nil {
 			r.log.Warn("ai: event extend failed", "lens", a.lens, "err", err)
 		}
 		if r.cfg.Face.Enabled && hasPerson && now-a.lastFaceMS.Load() >= faceExtendEveryMS {
@@ -1106,6 +1109,20 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		HasPerson:  hasPerson,
 		Detections: string(payload),
 		ThumbPath:  thumb,
+	}
+	if targetKind != "" {
+		pol := r.RecordPolicy(a.lens)
+		mode := r.RecordModeState(a.lens).Effective
+		if mode == "" {
+			mode = recorder.ModeAITargets
+		}
+		ev.FirstSeenMS = targetFirst.UnixMilli()
+		ev.ConfirmMS = f.At.UnixMilli()
+		ev.LastConfirmMS = f.At.UnixMilli()
+		ev.PolicyPreMS = int64(pol.Applied.PreSec) * 1000
+		ev.PolicyPostMS = int64(pol.Applied.PostSec) * 1000
+		ev.PolicyMode = mode
+		ev.PolicyRev = pol.AppliedRevision
 	}
 	id, err := r.st.InsertEvent(ctx, ev)
 	if err != nil {

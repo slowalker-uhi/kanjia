@@ -9,6 +9,17 @@ import (
 	"kanjia/internal/face"
 )
 
+// Errors returned by EnrollCandidateFace when the candidate can no longer be
+// enrolled the way the operator saw it.
+var (
+	// ErrFaceCandidateChanged means the candidate's vector was replaced after
+	// the caller read it (a clearer frame of the same sighting merged in).
+	ErrFaceCandidateChanged = errors.New("store: face candidate changed")
+	// ErrFaceCandidateEnrolled means the candidate already belongs to a
+	// different person.
+	ErrFaceCandidateEnrolled = errors.New("store: face candidate enrolled to another person")
+)
+
 // FaceCandidate is one face the detector saw in an event frame. It is kept
 // after recognition so the UI can offer "pick a face you have already seen"
 // instead of asking the operator to dig up a photo.
@@ -287,23 +298,31 @@ func (s *Store) RecentFaceCandidates(ctx context.Context, lensID string, fromMS,
 // BumpFaceCandidate records another sighting on an existing row: the count
 // grows, the score and quality keep the best of the two, and the thumbnail is
 // replaced only when the new frame is clearer than the stored one. When the
-// thumbnail is replaced its vector is replaced with it: a row whose vector
-// belongs to an older crop no longer describes the picture the operator picks.
+// thumbnail is replaced its vector and hash are replaced with it in the same
+// statement: a row whose vector belongs to an older crop no longer describes
+// the picture the operator picks (KJ-R38-006). A vector without a thumbnail
+// (or the reverse) leaves all three untouched rather than creating a pair
+// that never came from the same crop.
 func (s *Store) BumpFaceCandidate(ctx context.Context, id int64, seen int, score, quality float64,
 	state string, personID int64, name, thumb string, vec []byte, lastSeenMS int64) error {
-	vh := ""
-	if len(vec) > 0 {
-		vh = VecHash(vec)
+	var res sql.Result
+	var err error
+	if thumb != "" && len(vec) > 0 {
+		vh := VecHash(vec)
+		res, err = s.exec(ctx, `
+			UPDATE face_candidates
+			SET seen = ?, score = ?, quality = ?, state = ?, person_id = ?, name = ?,
+			    thumb_path = ?, vec = ?, vec_hash = ?, last_seen_at = ?
+			WHERE id = ?`,
+			seen, score, quality, state, personID, name, thumb, vec, vh, lastSeenMS, id)
+	} else {
+		res, err = s.exec(ctx, `
+			UPDATE face_candidates
+			SET seen = ?, score = ?, quality = ?, state = ?, person_id = ?, name = ?,
+			    last_seen_at = ?
+			WHERE id = ?`,
+			seen, score, quality, state, personID, name, lastSeenMS, id)
 	}
-	res, err := s.exec(ctx, `
-		UPDATE face_candidates
-		SET seen = ?, score = ?, quality = ?, state = ?, person_id = ?, name = ?,
-		    thumb_path = CASE WHEN ? <> '' THEN ? ELSE thumb_path END,
-		    vec = CASE WHEN ? <> '' THEN ? ELSE vec END,
-		    vec_hash = CASE WHEN ? <> '' THEN ? ELSE vec_hash END,
-		    last_seen_at = ?
-		WHERE id = ?`,
-		seen, score, quality, state, personID, name, thumb, thumb, vec, vec, vh, vh, lastSeenMS, id)
 	if err != nil {
 		return fmt.Errorf("store: bump face candidate: %w", err)
 	}
@@ -311,6 +330,118 @@ func (s *Store) BumpFaceCandidate(ctx context.Context, id int64, seen int, score
 		return ErrNotFound
 	}
 	return nil
+}
+
+// EnrollCandidateFace adds one face vector to personID and marks the candidate
+// as enrolled in one transaction: the face row, the candidate link and the
+// event label either all land or none do (KJ-R38-006).
+//
+// expectHash is the candidate's vec_hash as the caller read it before
+// computing the embedding. If the candidate was replaced in between (a clearer
+// frame merged in), the call fails with ErrFaceCandidateChanged instead of
+// attaching a vector for a crop the operator never saw. Enrolling the same
+// candidate to the same person again returns the existing face record; a
+// candidate that already belongs to another person fails with
+// ErrFaceCandidateEnrolled and is left untouched.
+func (s *Store) EnrollCandidateFace(ctx context.Context, cand FaceCandidate, personID int64,
+	expectHash string, vec []float32, thumbPath, source, personName string) (FaceRecord, error) {
+	model := ModelForDim(len(vec))
+	if model == "" {
+		return FaceRecord{}, fmt.Errorf("store: face vector must be 128 or 512-d, got %d", len(vec))
+	}
+	fp := s.FaceModelFingerprint(model)
+	var rec FaceRecord
+	err := s.writeTx(ctx, "enroll candidate face", func(tx *sql.Tx) error {
+		var curHash string
+		var curPerson int64
+		err := tx.QueryRowContext(ctx,
+			`SELECT vec_hash, person_id FROM face_candidates WHERE id = ?`, cand.ID).Scan(&curHash, &curPerson)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if expectHash != "" && curHash != expectHash {
+			return ErrFaceCandidateChanged
+		}
+		if curPerson != 0 && curPerson != personID {
+			return ErrFaceCandidateEnrolled
+		}
+		var person string
+		err = tx.QueryRowContext(ctx, `SELECT name FROM persons WHERE id = ?`, personID).Scan(&person)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if curPerson == personID {
+			var id, createdAt int64
+			err := tx.QueryRowContext(ctx,
+				`SELECT id, created_at FROM faces WHERE person_id = ? AND source = ? ORDER BY id DESC LIMIT 1`,
+				personID, source).Scan(&id, &createdAt)
+			if err == nil {
+				rec = FaceRecord{ID: id, PersonID: personID, ThumbPath: thumbPath, Source: source, Model: model, CreatedAt: createdAt, Vec: vec}
+				return nil
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
+		ts := nowMS()
+		res, err := tx.ExecContext(ctx,
+			`INSERT INTO faces(person_id, vec, thumb_path, source, model, model_fp, created_at) VALUES(?,?,?,?,?,?,?)`,
+			personID, face.EncodeVec(vec), thumbPath, source, model, fp, ts)
+		if err != nil {
+			return fmt.Errorf("store: add face: %w", err)
+		}
+		id, _ := res.LastInsertId()
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE face_candidates SET person_id = ?, name = ? WHERE id = ?`, personID, person, cand.ID); err != nil {
+			return err
+		}
+		if cand.EventID > 0 {
+			if err := labelEventFaceTx(ctx, tx, cand.EventID, personID, person, cand.Score); err != nil {
+				return err
+			}
+		}
+		rec = FaceRecord{ID: id, PersonID: personID, ThumbPath: thumbPath, Source: source, Model: model, CreatedAt: ts, Vec: vec}
+		return nil
+	})
+	if err != nil {
+		return FaceRecord{}, err
+	}
+	return rec, nil
+}
+
+// labelEventFaceTx is SetEventFacePerson's body on a caller-owned transaction.
+func labelEventFaceTx(ctx context.Context, tx *sql.Tx, eventID, personID int64, name string, score float64) error {
+	var have int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM event_faces WHERE event_id = ? AND person_id = ?`,
+		eventID, personID).Scan(&have); err != nil {
+		return err
+	}
+	if have > 0 {
+		_, err := tx.ExecContext(ctx,
+			`UPDATE event_faces SET name = ?, score = MAX(score, ?) WHERE event_id = ? AND person_id = ?`,
+			name, score, eventID, personID)
+		return err
+	}
+	res, err := tx.ExecContext(ctx,
+		`UPDATE event_faces SET person_id = ?, name = ?, score = ? WHERE event_id = ? AND person_id = 0`,
+		personID, name, score, eventID)
+	if err != nil {
+		return fmt.Errorf("store: label event face: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		return nil
+	}
+	_, err = tx.ExecContext(ctx,
+		`INSERT INTO event_faces(event_id, person_id, name, score, created_at) VALUES(?,?,?,?,?)`,
+		eventID, personID, name, score, nowMS())
+	return err
 }
 
 // PruneFaceCandidates keeps the newest keep rows and deletes the rest.

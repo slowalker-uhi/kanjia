@@ -159,6 +159,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("DELETE /api/persons/{id}/faces/{fid}", s.requireAuth(s.handleDeletePersonFace))
 	mux.HandleFunc("POST /api/faces/test", s.requireAuth(s.handleFaceTest))
 	mux.HandleFunc("GET /api/faces/status", s.requireAuth(s.handleFaceStatus))
+	mux.HandleFunc("GET /api/faces/consistency", s.requireAuth(s.handleFaceConsistency))
 	// Recent detections the operator can name instead of uploading a photo.
 	mux.HandleFunc("GET /api/faces/candidates", s.requireAuth(s.handleListFaceCandidates))
 	mux.HandleFunc("GET /api/faces/candidates/{id}/thumb", s.requireAuth(s.handleFaceCandidateThumb))

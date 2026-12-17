@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -523,6 +524,16 @@ type RecorderStats struct {
 	MediaMS    int64   `json:"media_ms,omitempty"`
 	FPS        float64 `json:"fps,omitempty"`
 	VideoKbps  int64   `json:"video_kbps,omitempty"`
+
+	// Current native source observation (KJ-R39-001): what the upstream is
+	// sending right now, independent of whether a segment is being written.
+	SrcCodec     string  `json:"src_codec,omitempty"`
+	SrcWidth     int     `json:"src_width,omitempty"`
+	SrcHeight    int     `json:"src_height,omitempty"`
+	SrcFPS       float64 `json:"src_fps,omitempty"`
+	SrcVideoKbps int64   `json:"src_video_kbps,omitempty"`
+	SrcLastMS    int64   `json:"src_last_ms,omitempty"`
+	SrcKeyMS     int64   `json:"src_key_ms,omitempty"`
 }
 
 // Recorder writes the segments of a single lens.
@@ -560,6 +571,21 @@ type Recorder struct {
 	lastVideoBytes int64
 	lastAudioBytes int64
 	lastMediaMS    int64
+
+	// Current native source observation (KJ-R39-001): the codec and SPS
+	// dimensions of the frames arriving right now, plus fps/kbps over a short
+	// sliding window. It comes from the same frames the recorder consumes, so
+	// it needs no extra connection, no transcode and no ffprobe.
+	srcCodec    string
+	srcWidth    int
+	srcHeight   int
+	srcLastMS   int64
+	srcKeyMS    int64
+	srcWinStart int64
+	srcWinFrames int64
+	srcWinBytes int64
+	srcFPS      float64
+	srcKbps     int64
 
 	// audio packets that arrived while no segment was open, or with sound
 	// switched off; reported so a silent recording is explainable
@@ -669,6 +695,7 @@ func (r *Recorder) Write(f media.Frame) error {
 	if f.Audio {
 		return r.writeAudio(f)
 	}
+	r.observeSource(f)
 	if r.seg != nil {
 		if gap := f.PTS - r.lastPTS; gap > r.opt.GapLimit.Microseconds() {
 			r.closeLocked("gap")
@@ -744,10 +771,51 @@ func (r *Recorder) Write(f media.Frame) error {
 		r.targetFail = ""
 		return r.afterWrite(f.PTS)
 	}
+	// KJ-R38-006: while an AI target segment is open, keep feeding the ring
+	// with the newest GOPs. A normal close (post-roll expired, rotate, cap)
+	// keeps the ring so the next target can still get its full pre-roll from
+	// the tail of the previous segment instead of starting from the confirm.
+	if r.seg != nil && r.mode == ModeAITargets {
+		r.buffer(f)
+	}
 	if err := r.writeFrame(f); err != nil {
 		return err
 	}
 	return r.afterWrite(f.PTS)
+}
+
+// observeSource records what the native source is sending right now
+// (KJ-R39-001). It runs for every video frame, before any mode branch, so an
+// idle AI target lens still reports its real source codec/dimensions instead
+// of looking like "no media".
+func (r *Recorder) observeSource(f media.Frame) {
+	now := time.Now().UnixMilli()
+	r.srcLastMS = now
+	if f.Codec != 0 {
+		r.srcCodec = f.Codec.String()
+	}
+	if f.Keyframe {
+		r.srcKeyMS = now
+		if params := media.ParamSets(f.Codec, f.Data); len(params) > 0 {
+			if w, h, _, ok := buildConfig(f.Codec, params); ok {
+				r.srcWidth, r.srcHeight = w, h
+			}
+		}
+	}
+	if r.srcWinStart == 0 || f.PTS < r.srcWinStart {
+		r.srcWinStart = f.PTS
+		r.srcWinFrames = 0
+		r.srcWinBytes = 0
+	}
+	r.srcWinFrames++
+	r.srcWinBytes += int64(len(f.Data))
+	if span := f.PTS - r.srcWinStart; span >= 5_000_000 {
+		r.srcFPS = float64(r.srcWinFrames) * 1e6 / float64(span)
+		r.srcKbps = r.srcWinBytes * 8 / (span / 1000)
+		r.srcWinStart = f.PTS
+		r.srcWinFrames = 0
+		r.srcWinBytes = 0
+	}
 }
 
 // afterWrite applies the active mode's closing rule to the frame that was just
@@ -784,9 +852,13 @@ func (r *Recorder) audioWanted() bool {
 // are kept in a bounded hold so the pre-roll has sound when the segment opens
 // in the past; in the other modes they are dropped as before.
 func (r *Recorder) writeAudio(f media.Frame) error {
+	if r.mode == ModeAITargets && r.audioWanted() {
+		// KJ-R38-006: keep a bounded audio tail while a segment is open too,
+		// so the next target's pre-roll has sound when it starts in the past.
+		r.holdAudio(f)
+	}
 	if r.seg == nil {
 		if r.mode == ModeAITargets && r.audioWanted() {
-			r.holdAudio(f)
 			return nil
 		}
 		r.audioDropped++
@@ -1268,6 +1340,18 @@ func (r *Recorder) resetStateLocked() {
 	r.lastVideoBytes = 0
 	r.lastAudioBytes = 0
 	r.lastMediaMS = 0
+	// Source observation belongs to the media generation as well: a stale
+	// width/fps from before a reconnect must not read as the current source.
+	r.srcCodec = ""
+	r.srcWidth = 0
+	r.srcHeight = 0
+	r.srcLastMS = 0
+	r.srcKeyMS = 0
+	r.srcWinStart = 0
+	r.srcWinFrames = 0
+	r.srcWinBytes = 0
+	r.srcFPS = 0
+	r.srcKbps = 0
 }
 
 // closeLocked finalises the segment. The caller holds r.mu.
@@ -1283,8 +1367,14 @@ func (r *Recorder) closeLocked(reason string) {
 	seg := r.seg
 	r.seg = nil
 	// Buffered frames and audio belong to the segment that is ending; a new
-	// segment must never mix them in.
-	r.clearBuffer()
+	// segment must never mix them in. In AI target mode the normal closes
+	// (post-roll expired, rotate, cap) keep the ring: the next target starts
+	// with the tail of the previous segment as its pre-roll (KJ-R38-006).
+	// A gap, a mode/policy change or a reset still discards it.
+	keepRing := r.mode == ModeAITargets && (reason == "idle" || reason == "rotate" || reason == "cap")
+	if !keepRing {
+		r.clearBuffer()
+	}
 	info := seg.finish(r.lens, reason)
 	r.segments++
 	if info.EndMS > 0 {
@@ -1343,10 +1433,17 @@ func (r *Recorder) Stats() RecorderStats {
 		// triggered wait, not the normal idle state (KJ-R35-005).
 		WaitingKey: r.seg == nil && NormalizeMode(r.mode) == ModeContinuous,
 		Mode:       NormalizeMode(r.mode),
-		Idle:       r.idle,
-		Armed:      r.armed,
-		TargetMS:   r.targetUS / 1000,
-		TargetKind: r.targetKind,
+		Idle:         r.idle,
+		Armed:        r.armed,
+		TargetMS:     r.targetUS / 1000,
+		TargetKind:   r.targetKind,
+		SrcCodec:     r.srcCodec,
+		SrcWidth:     r.srcWidth,
+		SrcHeight:    r.srcHeight,
+		SrcFPS:       math.Round(r.srcFPS*100) / 100,
+		SrcVideoKbps: r.srcKbps,
+		SrcLastMS:    r.srcLastMS,
+		SrcKeyMS:     r.srcKeyMS,
 	}
 	if st.Mode == ModeAITargets {
 		st.Armed = r.targetArmed

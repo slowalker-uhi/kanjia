@@ -42,6 +42,41 @@ type Event struct {
 	RawStatus     string `json:"raw_status,omitempty"`
 	RawCoverageMS int64  `json:"raw_coverage_ms,omitempty"`
 	ClipState     string `json:"clip_state,omitempty"`
+	// FirstSeenMS / ConfirmMS / LastConfirmMS are the media timeline anchors
+	// of an AI target event: when the tracker first saw the object, when the
+	// confirming frame was decoded and when the last confirmed detection was
+	// seen. Zero on motion/rule events and on events recorded before these
+	// columns existed (KJ-R38-006).
+	FirstSeenMS   int64 `json:"first_seen_ms,omitempty"`
+	ConfirmMS     int64 `json:"confirm_ms,omitempty"`
+	LastConfirmMS int64 `json:"last_confirm_ms,omitempty"`
+	// PolicyPreMS / PolicyPostMS / PolicyMode / PolicyRev record the rule that
+	// was actually applied when the event was created, so a later change of
+	// the lens rule cannot rewrite the history of this event.
+	PolicyPreMS  int64  `json:"policy_pre_ms,omitempty"`
+	PolicyPostMS int64  `json:"policy_post_ms,omitempty"`
+	PolicyMode   string `json:"policy_mode,omitempty"`
+	PolicyRev    int64  `json:"policy_rev,omitempty"`
+	// Coverage is filled by the HTTP layer (not a column): how much of the
+	// policy-required pre + target + post window the readable index really
+	// covers (KJ-R38-006).
+	Coverage *EventCoverage `json:"coverage,omitempty"`
+}
+
+// EventCoverage describes the policy window required for an AI target event
+// and how much of it is actually present in readable recording segments.
+type EventCoverage struct {
+	Status         string     `json:"status"` // full, partial, none, pending, unknown
+	RequiredFromMS int64      `json:"required_from_ms,omitempty"`
+	RequiredToMS   int64      `json:"required_to_ms,omitempty"`
+	CoveredMS      int64      `json:"covered_ms"`
+	RequiredMS     int64      `json:"required_ms"`
+	Missing        [][2]int64 `json:"missing,omitempty"`
+	Segments       int        `json:"segments,omitempty"`
+	PreMS          int64      `json:"policy_pre_ms,omitempty"`
+	PostMS         int64      `json:"policy_post_ms,omitempty"`
+	Historical     bool       `json:"historical,omitempty"`
+	Reason         string     `json:"reason,omitempty"`
 }
 
 // EventFilter narrows ListEvents.
@@ -78,11 +113,13 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 	res, err := s.exec(ctx, `
 		INSERT INTO events (lens_id, type, level, start_ms, end_ms, score, has_person,
 		                    zones, clip_path, thumb_path, detections, handled, handled_at, created_at, face_status,
-		                    face_scan_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		                    face_scan_ms, first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms,
+		                    policy_mode, policy_rev)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.LensID, e.Type, e.Level, e.StartMS, e.EndMS, e.Score, boolInt(e.HasPerson),
 		e.Zones, e.ClipPath, e.ThumbPath, e.Detections, boolInt(e.Handled), e.HandledAt, e.CreatedAt, e.FaceStatus,
-		e.FaceScanMS)
+		e.FaceScanMS, e.FirstSeenMS, e.ConfirmMS, e.LastConfirmMS, e.PolicyPreMS, e.PolicyPostMS,
+		e.PolicyMode, e.PolicyRev)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert event: %w", err)
 	}
@@ -286,6 +323,17 @@ func (s *Store) ExtendEvent(ctx context.Context, id, endMS int64) error {
 	return nil
 }
 
+// ExtendEventConfirm pushes the end of an open AI target event forward and
+// records the media time of its last confirmed detection (KJ-R38-006).
+func (s *Store) ExtendEventConfirm(ctx context.Context, id, endMS, lastConfirmMS int64) error {
+	if _, err := s.exec(ctx, `UPDATE events SET end_ms = CASE WHEN end_ms < ? THEN ? ELSE end_ms END,
+		last_confirm_ms = CASE WHEN last_confirm_ms < ? THEN ? ELSE last_confirm_ms END WHERE id = ?`,
+		endMS, endMS, lastConfirmMS, lastConfirmMS, id); err != nil {
+		return fmt.Errorf("store: extend event confirm: %w", err)
+	}
+	return nil
+}
+
 // UpdateEventClip records the extracted clip path.
 func (s *Store) UpdateEventClip(ctx context.Context, id int64, path string) error {
 	if _, err := s.exec(ctx, `UPDATE events SET clip_path = ? WHERE id = ?`, path, id); err != nil {
@@ -448,7 +496,8 @@ func (s *Store) EventUsage(ctx context.Context) (EventStats, error) {
 }
 
 const eventColumns = `SELECT id, lens_id, type, level, start_ms, end_ms, score, has_person,
-	zones, clip_path, thumb_path, detections, handled, handled_at, created_at, face_status, face_scan_ms FROM events`
+	zones, clip_path, thumb_path, detections, handled, handled_at, created_at, face_status, face_scan_ms,
+	first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms, policy_mode, policy_rev FROM events`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -459,7 +508,8 @@ func scanEvent(row rowScanner) (Event, error) {
 	var hasPerson, handled int
 	err := row.Scan(&e.ID, &e.LensID, &e.Type, &e.Level, &e.StartMS, &e.EndMS, &e.Score, &hasPerson,
 		&e.Zones, &e.ClipPath, &e.ThumbPath, &e.Detections, &handled, &e.HandledAt, &e.CreatedAt, &e.FaceStatus,
-		&e.FaceScanMS)
+		&e.FaceScanMS, &e.FirstSeenMS, &e.ConfirmMS, &e.LastConfirmMS, &e.PolicyPreMS, &e.PolicyPostMS,
+		&e.PolicyMode, &e.PolicyRev)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Event{}, ErrNotFound
 	}

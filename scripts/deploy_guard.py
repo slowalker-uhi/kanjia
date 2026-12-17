@@ -12,6 +12,15 @@ Usage (credentials come from KANJIA_HOST / KANJIA_USER / KANJIA_SSH_PASS):
     python3 scripts/deploy_guard.py pre  --config /vol5/1000/kanjia/config.yaml
     python3 scripts/deploy_guard.py post --expect-version v0.36.3 --baseline /tmp/baseline.json
 
+`post` is recording-mode aware. A lens in continuous mode must have a fresh
+closed segment; a lens in motion / ai_targets mode is *supposed* to be idle when
+nothing happens, so "no segment for 15 minutes" is not a failure by itself.
+Runtime state (effective mode, AI health, recorder state, open alerts) is read
+through the authenticated API when `KANJIA_API_BASE` and `KANJIA_API_TOKEN` are
+set (the token is uploaded over SFTP into a 0600 curl config, never passed in
+argv). Without it those checks print UNKNOWN instead of a fake PASS or a false
+FAIL.
+
 `pre` writes a baseline JSON that `post` compares against. Every check prints
 PASS / FAIL / WARN with the value it saw; the exit code is 1 if anything FAILed,
 so a deploy script can stop instead of discovering the problem a day later.
@@ -63,8 +72,17 @@ try:
                 "SELECT lens_id, MAX(end_ms) FROM segments GROUP BY lens_id")}
     if "lenses" in tables:
         out["should_record"] = [
-            {"lens": r[0], "camera": r[1], "record": r[2], "enabled": r[3]}
-            for r in c.execute("SELECT id, camera_id, record, enabled FROM lenses")]
+            {"lens": r[0], "camera": r[1], "record": r[2], "enabled": r[3], "detect": r[4],
+             "record_mode": r[5] or "", "settings": r[6] or ""}
+            for r in c.execute(
+                "SELECT id, camera_id, record, enabled, detect, record_mode, settings_json FROM lenses")]
+    if "events" in tables:
+        cols = {r[1] for r in c.execute("PRAGMA table_info(events)")}
+        if "policy_mode" in cols:
+            out["last_target_confirm_ms"] = {
+                r[0]: r[1] for r in c.execute(
+                    "SELECT lens_id, MAX(COALESCE(NULLIF(last_confirm_ms, 0), end_ms)) FROM events "
+                    "WHERE policy_mode <> '' AND type IN ('person','vehicle','pet') GROUP BY lens_id")}
 except Exception as exc:  # a probe must never mask the real state
     out["error"] = "%s: %s" % (type(exc).__name__, exc)
 print(json.dumps(out))
@@ -79,13 +97,17 @@ class Guard:
         self.config = config
         self.ssh = connect(host, user, password)
         self.failures: list[str] = []
+        self.api_base = os.environ.get("KANJIA_API_BASE", "").strip().rstrip("/")
+        self.api_token = os.environ.get("KANJIA_API_TOKEN", "").strip()
+        self.api_cfg = "/tmp/kj_guard_curl.cfg"
+        self.api_ready = False
 
     def sh(self, cmd: str, timeout: int = 120) -> tuple[int, str]:
         # _ssh.exec_sudo gives us streams, not an exit status; ask for it
         # explicitly so a failed check cannot look like an empty result.
         out, err = exec_sudo(self.ssh, self.password, cmd + '; echo "RC=$?"', timeout=timeout)
         text = (out or b"").decode("utf-8", "replace") + (err or b"").decode("utf-8", "replace")
-        rc = 0
+        rc = None
         lines = text.strip().splitlines()
         for i, line in enumerate(lines):
             if line.startswith("RC="):
@@ -95,10 +117,55 @@ class Guard:
                     rc = 1
                 del lines[i]
                 break
+        if rc is None:
+            # No RC marker means the command did not finish normally. Treating
+            # that as success is how a dead check looks green (KJ-R39-003).
+            rc = 1
         return rc, "\n".join(lines).strip()
 
     def docker(self, cmd: str) -> tuple[int, str]:
         return self.sh("docker " + cmd)
+
+    def api_install(self) -> None:
+        """Upload the bearer token as a 0600 curl config on the host.
+
+        The token is never part of a command line: curl reads the config file,
+        and the file is removed by api_cleanup() when the run ends.
+        """
+        if not (self.api_base and self.api_token):
+            return
+        try:
+            sftp = self.ssh.open_sftp()
+            try:
+                with sftp.open(self.api_cfg, "w") as fh:
+                    fh.write('header = "Authorization: Bearer %s"\n' % self.api_token)
+                sftp.chmod(self.api_cfg, 0o600)
+            finally:
+                sftp.close()
+            self.api_ready = True
+        except Exception as exc:  # noqa: BLE001 - report, do not fake a result
+            print("WARN runtime API token upload failed: %s: %s" % (type(exc).__name__, exc))
+
+    def api_cleanup(self) -> None:
+        if self.api_ready:
+            self.sh("rm -f %s" % self.api_cfg)
+            self.api_ready = False
+
+    def api_get(self, path: str) -> tuple[dict | None, str]:
+        if not self.api_ready:
+            return None, "runtime API not configured (KANJIA_API_BASE / KANJIA_API_TOKEN)"
+        code, out = self.sh(
+            "curl -fsS --max-time 15 --config %s %s%s"
+            % (self.api_cfg, self.api_base, path), timeout=30)
+        if code != 0 or not out.strip():
+            return None, "curl failed (rc=%d)" % code
+        try:
+            data = json.loads(out)
+        except Exception as exc:  # noqa: BLE001
+            return None, "bad JSON: %s" % exc
+        if not isinstance(data, dict):
+            return None, "unexpected API payload"
+        return data, ""
 
     def json_probe(self, db: str) -> dict:
         blob = base64.b64encode(DB_PROBE.encode()).decode()
@@ -159,6 +226,148 @@ def check_stray_instances(guard: Guard, managed: str) -> None:
         guard.check("stopped kanjia containers", True, ",".join(stopped), warn=True)
 
 
+def config_record_mode(guard: Guard) -> str:
+    """The global storage.record_mode from config.yaml (default continuous)."""
+    code, out = guard.sh(
+        "grep -E '^[[:space:]]+record_mode:' %s | head -1 | cut -d: -f2- | tr -d '\" ' "
+        % guard.config)
+    mode = out.strip()
+    return mode if mode in ("continuous", "motion", "ai_targets") else "continuous"
+
+
+def recording_verdicts(probe: dict, modes: dict, recorders: dict, alerts: list,
+                       global_mode: str, now_ms: float,
+                       runtime_ok: bool) -> list[tuple[str, bool, str, bool]]:
+    """Pure decision table for recording health: (name, ok, value, warn).
+
+    continuous: a fresh closed segment is expected.
+    motion / ai_targets: idle without a file is normal; the failure is a target
+    that should have been recorded and was not, a dead detection pipeline, a
+    stalled open segment or a recorder error. When runtime_ok is False the idle
+    checks report UNKNOWN (WARN) instead of failing or pretending to pass.
+    """
+    out: list[tuple[str, bool, str, bool]] = []
+    per_lens_end = probe.get("lens_last_end_ms") or {}
+    last_target = probe.get("last_target_confirm_ms") or {}
+    continuous_lenses = 0
+
+    for lens in probe.get("should_record") or []:
+        lid = lens.get("lens")
+        if not lens.get("record") or not lens.get("enabled"):
+            continue
+        name = "lens %s is recording" % lid
+        configured = lens.get("record_mode") or global_mode
+        rm = modes.get(lid) or {}
+        if rm.get("schedule_paused"):
+            out.append((name, True, "NOT_APPLICABLE schedule paused", False))
+            continue
+        if runtime_ok and not rm:
+            out.append((name, True, "UNKNOWN: no runtime mode state for lens", True))
+            continue
+        eff = (rm.get("effective") or configured) if runtime_ok else configured
+        rs = recorders.get(lid) or {}
+
+        if eff == "continuous":
+            continuous_lenses += 1
+            end = per_lens_end.get(lid) or 0
+            gap_min = (now_ms - end) / 60000 if end else 999
+            out.append((name, gap_min < 15,
+                        "last segment %.1f min ago (continuous)" % gap_min, False))
+            continue
+
+        # Event-driven: motion / ai_targets / motion fallback.
+        if rs.get("open"):
+            last_video = rs.get("last_video_ms") or 0
+            age_s = (now_ms - last_video) / 1000 if last_video else 999
+            out.append((name, age_s < 90,
+                        "open segment, last video %.0fs ago (%s)" % (age_s, eff), False))
+            continue
+        tf = rs.get("target_fail") or ""
+        if tf:
+            out.append((name, False, "target_fail=%s" % tf, False))
+            continue
+        tc = last_target.get(lid) or 0
+        end = per_lens_end.get(lid) or 0
+        if tc and (now_ms - tc) < 15 * 60_000 and end < tc:
+            out.append((name, False,
+                        "target confirmed %.1f min ago, no segment covers it (last end %.1f min ago)"
+                        % ((now_ms - tc) / 60000, ((now_ms - end) / 60000 if end else 999)), False))
+            continue
+        if not runtime_ok:
+            out.append((name, True,
+                        "UNKNOWN: idle %s mode, runtime state unavailable" % configured, True))
+            continue
+        if rm.get("fallback"):
+            out.append((name, True,
+                        "FALLBACK: AI unavailable (%s), motion fallback active"
+                        % (rm.get("ai_reason") or "?"), True))
+            continue
+        if eff == "ai_targets":
+            if not rm.get("ai_healthy"):
+                out.append((name, False,
+                            "AI target detection unhealthy: %s" % (rm.get("ai_reason") or "unknown"),
+                            False))
+                continue
+            buf_ms = rs.get("buf_ms") or 0
+            if buf_ms <= 0:
+                out.append((name, False,
+                            "AI target ready but pre-buffer empty (no decodable frames)", False))
+                continue
+            out.append((name, True, "PASS_IDLE: AI target idle, pre-buffer %.1fs" % (buf_ms / 1000),
+                        False))
+            continue
+        # motion mode
+        if rm.get("motion_ready") is False:
+            out.append((name, False, "motion detection unavailable", False))
+            continue
+        out.append((name, True, "PASS_IDLE: motion mode idle", False))
+
+    if continuous_lenses == 0:
+        out.append(("recording is advancing", True,
+                    "PASS_IDLE: no continuous lens; event-driven lenses checked individually", False))
+
+    if runtime_ok:
+        bad = [a for a in alerts if isinstance(a, dict) and (a.get("kind") or "") in
+               ("record_gap", "target_fail", "disk_low", "disk_failing")]
+        out.append(("no open recording alerts", not bad,
+                    ", ".join("%s:%s" % (a.get("kind"), a.get("subject")) for a in bad[:4])
+                    if bad else "none", False))
+    return out
+
+
+def check_recording(guard: Guard, probe: dict) -> None:
+    """Fetch runtime state (when configured) and print the mode-aware checks."""
+    now_ms = time.time() * 1000
+    global_mode = config_record_mode(guard)
+
+    runtime, runtime_err = None, ""
+    if guard.api_ready:
+        data, err = guard.api_get("/api/cameras")
+        if data is None:
+            runtime_err = err
+        else:
+            runtime = data
+    else:
+        runtime_err = "runtime API not configured (KANJIA_API_BASE / KANJIA_API_TOKEN)"
+
+    modes = (runtime or {}).get("record_modes") or {}
+    recorders = {r.get("lens"): r for r in ((runtime or {}).get("recorders") or [])
+                 if isinstance(r, dict)}
+    alerts: list = []
+    if runtime is not None:
+        adata, aerr = guard.api_get("/api/alerts?open=1")
+        if adata is None:
+            runtime_err = runtime_err or ("alerts: " + aerr)
+        else:
+            alerts = adata.get("alerts") or []
+    if runtime is None:
+        guard.check("runtime state", True, "UNKNOWN: " + runtime_err, warn=True)
+
+    for name, ok, value, warn in recording_verdicts(
+            probe, modes, recorders, alerts, global_mode, now_ms, runtime is not None):
+        guard.check(name, ok, value, warn=warn)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["pre", "post"])
@@ -179,6 +388,7 @@ def main() -> int:
         return 2
 
     g = Guard(args.host, args.user, args.password, args.config)
+    g.api_install()
     data_dir = config_data_dir(g)
     if not data_dir:
         print("FAIL cannot read data_dir from %s" % args.config)
@@ -288,21 +498,7 @@ def main() -> int:
                         "%s -> %s" % (before[k], counts.get(k)))
         g.check("segments still indexed", (counts.get("segments") or 0) > 0, str(counts.get("segments")))
 
-        last = probe.get("last_segment_end_ms") or 0
-        age_min = (time.time() * 1000 - last) / 60000 if last else 999
-        g.check("recording is advancing", age_min < 15, "last segment %.1f min ago" % age_min)
-
-        # The site-wide maximum hides a single silent lens; check every lens that
-        # is configured to record.
-        per_lens = probe.get("lens_last_end_ms") or {}
-        now_ms = time.time() * 1000
-        for lens in probe.get("should_record") or []:
-            if not lens.get("record") or not lens.get("enabled"):
-                continue
-            end = per_lens.get(lens["lens"]) or 0
-            gap_min = (now_ms - end) / 60000 if end else 999
-            g.check("lens %s is recording" % lens["lens"], gap_min < 15,
-                    "last segment %.1f min ago" % gap_min)
+        check_recording(g, probe)
 
         if args.expect_binary_sha:
             code, sha = g.docker("exec %s sha256sum /opt/kanjia/kanjiad" % args.container)
@@ -315,6 +511,7 @@ def main() -> int:
         g.check("no new ERROR lines", (errs.strip() or "0") == "0", "count=%s" % (errs.strip() or "0"),
                 warn=errs.strip() not in ("0", ""))
 
+    g.api_cleanup()
     print("== %s: %d failure(s) ==" % (args.mode, len(g.failures)))
     for f in g.failures:
         print("  failed:", f)

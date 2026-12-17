@@ -1,9 +1,11 @@
 package runtime
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"kanjia/internal/recorder"
 	"kanjia/internal/store"
@@ -57,8 +59,18 @@ type RecordQualityState struct {
 	ObservedFPS       float64 `json:"observed_fps,omitempty"`
 	ObservedVideoKbps int64   `json:"observed_video_kbps,omitempty"`
 	ObservedAtMS      int64   `json:"observed_at_ms,omitempty"`
-	Status            string  `json:"status"`
-	Reason            string  `json:"reason,omitempty"`
+	// The last segment that actually reached disk (open or closed): kept
+	// separate from the current source observation so "AI 目标待命" can show
+	// what the source is now and what was last really recorded (KJ-R39-001).
+	SavedCodec     string  `json:"saved_codec,omitempty"`
+	SavedWidth     int     `json:"saved_width,omitempty"`
+	SavedHeight    int     `json:"saved_height,omitempty"`
+	SavedFPS       float64 `json:"saved_fps,omitempty"`
+	SavedVideoKbps int64   `json:"saved_video_kbps,omitempty"`
+	SavedMediaMS   int64   `json:"saved_media_ms,omitempty"`
+	SavedAtMS      int64   `json:"saved_at_ms,omitempty"`
+	Status         string  `json:"status"`
+	Reason         string  `json:"reason,omitempty"`
 }
 
 func qualityRequestedLabel(plan sourceQualityPlan) string {
@@ -107,20 +119,36 @@ func evaluateRecordQuality(info lensQualityInfo, plan sourceQualityPlan, st reco
 		out.Status = "off"
 		return out
 	}
-	if !hasStats || (st.Codec == "" && st.Width == 0) {
+	// What was actually written (open segment or last closed one).
+	if hasStats && st.Codec != "" && st.Width > 0 {
+		out.SavedCodec = st.Codec
+		out.SavedWidth = st.Width
+		out.SavedHeight = st.Height
+		out.SavedFPS = math.Round(st.FPS*100) / 100
+		out.SavedVideoKbps = st.VideoKbps
+		out.SavedMediaMS = st.MediaMS
+		out.SavedAtMS = st.LastVideoMS
+		if out.SavedAtMS == 0 {
+			out.SavedAtMS = st.LastWriteMS
+		}
+	}
+	// What the native source is sending right now (KJ-R39-001): observed from
+	// the recorder's own frame pipeline, not from an open file. An idle AI
+	// target lens still knows its source codec and dimensions.
+	cur := hasStats && (st.SrcCodec != "" || st.SrcWidth > 0)
+	if !cur {
 		out.Status = "starting"
-		out.Reason = "尚未观察到录制媒体"
+		out.Reason = "尚未观察到原生视频帧"
 		return out
 	}
-	out.ObservedCodec = st.Codec
-	out.ObservedWidth = st.Width
-	out.ObservedHeight = st.Height
-	out.ObservedFPS = math.Round(st.FPS*100) / 100
-	out.ObservedVideoKbps = st.VideoKbps
-	out.ObservedAtMS = st.LastVideoMS
-	if out.ObservedAtMS == 0 {
-		out.ObservedAtMS = st.LastWriteMS
-	}
+	out.ObservedCodec = st.SrcCodec
+	out.ObservedWidth = st.SrcWidth
+	out.ObservedHeight = st.SrcHeight
+	out.ObservedFPS = math.Round(st.SrcFPS*100) / 100
+	out.ObservedVideoKbps = st.SrcVideoKbps
+	out.ObservedAtMS = st.SrcLastMS
+	// The status judges the source against the requested tier. Saved media is
+	// reported separately: a lens that never triggered has no SavedCodec.
 	if plan.Source == "rtsp" {
 		out.Status = "native_unverified"
 		out.Reason = "手工 RTSP 地址：已录原始源，是否设备最高档未验证"
@@ -135,13 +163,13 @@ func evaluateRecordQuality(info lensQualityInfo, plan sourceQualityPlan, st reco
 		return out
 	}
 	if plan.MaxWidth > 0 && plan.MaxHeight > 0 {
-		if st.Width >= plan.MaxWidth && st.Height >= plan.MaxHeight {
+		if st.SrcWidth >= plan.MaxWidth && st.SrcHeight >= plan.MaxHeight {
 			out.Status = "verified_max"
 			return out
 		}
 		out.Status = "not_max"
-		out.Reason = fmt.Sprintf("实际 %d×%d 低于设备最高 %d×%d（请求档位 %s）",
-			st.Width, st.Height, plan.MaxWidth, plan.MaxHeight, plan.Requested)
+		out.Reason = fmt.Sprintf("当前原生源 %d×%d 低于设备最高 %d×%d（请求档位 %s）",
+			st.SrcWidth, st.SrcHeight, plan.MaxWidth, plan.MaxHeight, plan.Requested)
 		return out
 	}
 	out.Status = "native_unverified"
@@ -266,6 +294,59 @@ func (r *Runtime) RecordQualityStates() map[string]RecordQualityState {
 		out[lensID] = evaluateRecordQuality(info, plans[info.cameraID], st, ok)
 	}
 	return out
+}
+
+// refreshLensQualityPlan re-evaluates the camera's source quality plan after
+// the recording switch of one lens changed (KJ-R39-001). A preview-only lens
+// that is switched to recording must move the camera to its native high tier;
+// when the plan changes the camera session is rebuilt (clean daemon restart).
+func (r *Runtime) refreshLensQualityPlan(lensID string, on bool) {
+	r.qualityMu.Lock()
+	info, ok := r.lensQuality[lensID]
+	if ok {
+		info.record = on
+		r.lensQuality[lensID] = info
+	}
+	r.qualityMu.Unlock()
+	if !ok || r.st == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := r.st.GetCamera(ctx, info.cameraID)
+	if err != nil {
+		return
+	}
+	lenses, err := r.st.ListLenses(ctx, info.cameraID)
+	if err != nil {
+		return
+	}
+	recording := false
+	quality := uint8(3)
+	for _, l := range lenses {
+		if l.Record && l.Enabled {
+			recording = true
+		}
+		if !(l.Record && l.Enabled) && l.Quality > 0 && uint8(l.Quality) < quality {
+			quality = uint8(l.Quality)
+		}
+	}
+	addressless := strings.TrimSpace(c.Host) == ""
+	plan := cameraQualityPlan(c, c.Model, recording, quality, addressless, r.missCloud() != nil)
+	r.qualityMu.Lock()
+	old, hasOld := r.sourcePlans[info.cameraID]
+	r.qualityMu.Unlock()
+	if hasOld && old == plan {
+		return
+	}
+	r.setSourcePlan(info.cameraID, plan)
+	r.log.Info("record quality plan changed", "camera", info.cameraID, "source", plan.Source,
+		"requested", plan.Requested, "recording", recording)
+	if r.cams != nil {
+		if _, running := r.cams[info.cameraID]; running {
+			r.RestartCamera(ctx, info.cameraID)
+		}
+	}
 }
 
 // qualitySummaryText is a short human-readable label for logs and reports.

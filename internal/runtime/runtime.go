@@ -929,11 +929,14 @@ func (r *Runtime) RecorderStats() []recorder.RecorderStats {
 	return r.rec.Stats()
 }
 
-// SetLensRecording flips the recording switch at runtime.
+// SetLensRecording flips the recording switch at runtime. Switching a
+// preview-only lens to recording may need a different upstream tier, so the
+// camera's quality plan is re-evaluated (KJ-R39-001).
 func (r *Runtime) SetLensRecording(lensID string, on bool) {
 	if r.rec != nil {
 		r.rec.SetLens(lensID, on)
 	}
+	r.refreshLensQualityPlan(lensID, on)
 }
 
 // SetLensRecordMode switches one lens between continuous, motion and AI target

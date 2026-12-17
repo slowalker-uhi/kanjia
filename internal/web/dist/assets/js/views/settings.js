@@ -133,6 +133,21 @@ export async function render(root) {
     return n;
   }
 
+  // 配置为 AI 目标录像的镜头里，真正开启（启用且开启录像）的与未开启的。
+  function aiTargetEnabledCounts() {
+    const rm = (cams && cams.record_modes) || {};
+    const byId = {};
+    for (const c of (cams && cams.cameras) || []) for (const l of c.lenses || []) byId[l.id] = l;
+    let enabled = 0, disabled = 0;
+    for (const id of Object.keys(rm)) {
+      const s = rm[id] || {};
+      if (s.configured !== "ai_targets" && s.effective !== "ai_targets") continue;
+      const l = byId[id];
+      if (l && l.enabled && l.record) enabled++; else disabled++;
+    }
+    return { enabled, disabled };
+  }
+
   // 正在使用 AI 目标录像的镜头里，多少用公共规则、多少是自定义规则。
   function aiTargetPolicyCounts() {
     const rm = (cams && cams.record_modes) || {};
@@ -153,8 +168,12 @@ export async function render(root) {
     else parts.push("AI 检测状态未知");
     const rm = (cams && cams.record_modes) || {};
     const fb = Object.values(rm).filter((s) => s && s.fallback).length;
-    const using = aiTargetAffectedCount();
-    parts.push(using ? `当前有 ${using} 路镜头配置为 AI 目标录像` : "当前没有镜头配置为 AI 目标录像");
+    const cnt = aiTargetEnabledCounts();
+    if (cnt.enabled || cnt.disabled) {
+      parts.push(`当前 ${cnt.enabled} 路已开启 AI 目标录像` + (cnt.disabled ? `，另有 ${cnt.disabled} 路已配置但未开启录像或已停用` : ""));
+    } else {
+      parts.push("当前没有镜头配置为 AI 目标录像");
+    }
     if (fb) parts.push(`当前有 ${fb} 路正在回退到移动录像`);
     else parts.push("当前没有镜头处于回退状态");
     return esc(parts.join("；"));
@@ -168,13 +187,14 @@ export async function render(root) {
     if (k >= 1000) return (k / 1000).toFixed(2) + " Mbps";
     return Math.round(k) + " kbps";
   }
-  function qualityMediaText(q) {
+  function qualityMediaText(q, prefix = "observed") {
     if (!q) return "";
     const parts = [];
-    if (q.observed_width && q.observed_height) parts.push(`${q.observed_width}×${q.observed_height}`);
-    if (q.observed_codec) parts.push(String(q.observed_codec).toUpperCase());
-    if (q.observed_fps) parts.push(`${Math.round(q.observed_fps)} fps`);
-    if (q.observed_video_kbps) parts.push(fmtKbps(q.observed_video_kbps));
+    const w = q[prefix + "_width"], h = q[prefix + "_height"];
+    if (w && h) parts.push(`${w}×${h}`);
+    if (q[prefix + "_codec"]) parts.push(String(q[prefix + "_codec"]).toUpperCase());
+    if (q[prefix + "_fps"]) parts.push(`${Math.round(q[prefix + "_fps"])} fps`);
+    if (q[prefix + "_video_kbps"]) parts.push(fmtKbps(q[prefix + "_video_kbps"]));
     return parts.join(" · ");
   }
   function qualityBadge(q) {
@@ -184,25 +204,31 @@ export async function render(root) {
   }
   function storageLensCard(l) {
     const q = l.quality;
-    const media = qualityMediaText(q);
+    const srcMedia = qualityMediaText(q, "observed");
+    const savedMedia = qualityMediaText(q, "saved");
+    const savedLine = savedMedia
+      ? `最近实际录像 ${q.saved_media_ms ? fmtDur(q.saved_media_ms) : "—"} · ${savedMedia}${q.saved_at_ms ? " · " + fmtAgo(q.saved_at_ms) : ""}`
+      : "尚无本次会话实际录像";
     const bytesText = l.unknown ? "未知" : (l.count_24h ? `${fmtB(l.bytes_24h)}（${l.count_24h} 段）` : (l.recording ? "无录像" : "未录像"));
     const covText = l.coverage_ms_24h > 0 ? fmtDur(l.coverage_ms_24h) : "0 分钟";
-    const gapNote = l.coverage_ms_24h > 0 && l.gap_ms_24h > 0 ? ` · 缺口 ${fmtDur(l.gap_ms_24h)}` : "";
+    const gapNote = l.coverage_ms_24h > 0 && l.gap_ms_24h > 0 ? ` · 无保存 ${fmtDur(l.gap_ms_24h)}` : "";
+    const idleMode = l.mode === "ai_targets" || l.mode === "motion";
     const openText = l.open
       ? `正在写入：${fmtB(l.open.bytes || 0)} · ${l.open.frames || 0} 帧 · 最近视频 ${l.open.last_video_ms ? fmtAgo(l.open.last_video_ms) : "—"}（未计入上面的 24 小时闭合统计）`
-      : (l.recording ? "当前没有在写段" : "未开启录像");
+      : (!l.recording ? "未开启录像" : (idleMode ? "正常待命，暂无写入（等待目标或动静）" : "当前没有在写段"));
     const dist = (l.distribution || []).map((d) => `${d.width}×${d.height} ${String(d.codec || "").toUpperCase()} · ${d.count} 段 · ${fmtB(d.bytes)} · 覆盖 ${fmtDur(d.coverage_ms)}`).join("；");
     return `<div class="card" style="margin:0;padding:12px" data-store-lens="${esc(l.lens)}">
       <div class="row tight" style="flex-wrap:wrap">
         <b>${esc(lensName(l.lens))}</b>
         <span class="badge">${esc(MODE_LABEL[l.mode] || l.mode || "—")}</span>
         ${qualityBadge(q)}
-        ${media ? `<span class="faint fs-11">${esc(media)}</span>` : ""}
+        ${srcMedia ? `<span class="faint fs-11">当前原生源 ${esc(srcMedia)}</span>` : ""}
         <span class="grow"></span>
-        <a class="fs-12" href="#/cameras" title="到相机页查看或调整这个镜头">到相机页</a>
+        <a class="fs-12" href="#/cameras?lens=${encodeURIComponent(l.lens)}" title="到相机页查看或调整这个镜头">到相机页</a>
       </div>
+      <div class="faint fs-11" style="margin-top:4px">${esc(savedLine)}</div>
       ${q && q.reason ? `<div class="faint fs-11" style="margin-top:4px">${esc(q.reason)}</div>` : ""}
-      <div class="fs-12" style="margin-top:6px">24 小时已闭合：${esc(bytesText)} · 有效覆盖 ${esc(covText)}${esc(gapNote)} · 平均码率 ${esc(fmtKbps(l.bitrate_kbps))}</div>
+      <div class="fs-12" style="margin-top:6px">24 小时已闭合：${esc(bytesText)} · 索引覆盖 ${esc(covText)}${esc(gapNote)} · 平均码率 ${esc(fmtKbps(l.bitrate_kbps))}</div>
       <div class="faint fs-11">${esc(openText)}</div>
       ${dist ? `<div class="faint fs-11" style="margin-top:4px">窗口内画质分布：${esc(dist)}</div>` : ""}
     </div>`;
@@ -252,7 +278,7 @@ export async function render(root) {
           </div>
         </div>
         <details id="sAITargetBox" class="card" style="margin-top:12px" ${(cfg.record_mode === "ai_targets" || aiTargetAffectedCount() > 0) ? "open" : ""}>
-        <summary><b>公共 AI 目标录像规则</b> <span class="faint fs-12">（当前 AI 目标镜头 ${aiTargetAffectedCount()} 路：公共规则 ${aiTargetPolicyCounts().shared} 路，自定义 ${aiTargetPolicyCounts().custom} 路；按镜头调整或恢复公共规则请到「相机」页）</span></summary>
+        <summary><b>公共 AI 目标录像规则</b> <span class="faint fs-12">（配置为 AI 目标录像 ${aiTargetAffectedCount()} 路：公共规则 ${aiTargetPolicyCounts().shared} 路，自定义 ${aiTargetPolicyCounts().custom} 路；按镜头调整或恢复公共规则请到「相机」页）</span></summary>
         <div class="set-grid" style="margin-top:10px">
           <div class="set-field">
             <span>目标类别（AI 目标录像只保存这些类别）</span>
@@ -344,7 +370,7 @@ export async function render(root) {
           </div>
         </div>
         ${store && store.lenses && store.lenses.length ? `<div class="set-grid" style="margin-top:12px">${store.lenses.map(storageLensCard).join("")}</div>
-        <div class="faint fs-11" style="margin-top:8px">“24 小时已闭合”只统计已闭合且仍在保留中的分段；正在写入的段单独列出，不计入该数字。“有效覆盖”是索引中可播放区间在窗口内的并集（重叠只算一次，不掩盖缺口）；非连续录像模式没有触发时不录像，属正常策略。</div>` : ""}
+        <div class="faint fs-11" style="margin-top:8px">“24 小时已闭合”只统计已闭合且仍在保留中的分段；正在写入的段单独列出，不计入该数字。“索引覆盖”是录像索引中的区间在窗口内的并集（重叠只算一次，未逐文件校验可读性）；“无保存”里可能包含目标模式待命、计划暂停或历史模式未知，不一定是故障。非连续录像模式没有触发时不录像，属正常策略。</div>` : ""}
         ${rec.writable === false ? `<div class="msg err">目录当前不可写：${esc(rec.message || "")}</div>` : ""}
       </div>
 
@@ -2280,6 +2306,21 @@ function counterText(st) {
   return `${model}已看 ${c.events} 个有人事件 · 原生帧 ${c.native_ok || 0} 张 · 检出 ${c.detections || 0} 张脸 · 存下 ${c.candidates || 0} 张${rej ? ` · 丢掉：${rej}` : ""}`;
 }
 
+// Read-only face library consistency survey (KJ-R39-004): counts only. A
+// suspicious row is reported for the owner to review; nothing is changed.
+function consistencyText(fc) {
+  if (!fc) return "历史资料一致性：暂无结果";
+  if (!fc.checked) return `历史资料一致性：${fc.note || "暂无可检查的人脸"}`;
+  const extra = [];
+  if (fc.suspect) extra.push(`不一致 ${fc.suspect}`);
+  if (fc.missing) extra.push(`图片缺失/不可读 ${fc.missing}`);
+  if (fc.unsupported) extra.push(`无法重算 ${fc.unsupported}`);
+  if (fc.unknown_model) extra.push(`来源/模型未确认 ${fc.unknown_model}`);
+  if (fc.other_model) extra.push(`其他模型 ${fc.other_model}`);
+  const tail = extra.length ? `（${extra.join("，")}）` : "";
+  return `历史资料一致性：已检查 ${fc.checked} 条，一致 ${fc.consistent} 条，需复核 ${fc.needs_review} 条${tail}${fc.needs_review ? " · 仅报告，不自动修改" : ""}`;
+}
+
 // Enrolling one crop at a time is why the library stays thin: five samples in
 // one dialog is the difference between "it knows dad" and "it knows one photo
 // of dad". The server ranks the queue, the yes still comes from here.
@@ -2433,6 +2474,7 @@ async function renderFace() {
           </div>
           <p class="field-help mt-2" id="fModel">${modelText(st)}</p>
           <p class="field-help mt-2" id="fQueue">${queueText(st)}</p>
+          <p class="field-help mt-2" id="fConsist">历史资料一致性：检查中…</p>
         </div>
       </div>
 
@@ -2482,6 +2524,14 @@ async function renderFace() {
       if (!res.ok) throw new Error(j.message || `HTTP ${res.status}`);
       return j;
     };
+
+    api("/api/faces/consistency").then((fc) => {
+      const el = body.querySelector("#fConsist");
+      if (el) el.textContent = consistencyText(fc);
+    }).catch(() => {
+      const el = body.querySelector("#fConsist");
+      if (el) el.textContent = "历史资料一致性：检查失败（不影响已有资料）";
+    });
 
     saveBtn("#fSave", async (e) => {
       e.currentTarget.disabled = true;
@@ -2670,6 +2720,7 @@ async function renderFace() {
                 <button class="btn sm" id="fpUp">上传并录入</button></div>
             </details>`,
           footer: `<button class="btn" data-close>取消</button><button class="btn primary" id="fpGo" disabled>录入所选</button>`,
+          onClose: () => { closed = true; if (abort) abort.abort(); release(); },
         });
         const grid = m.body.querySelector("#fpGrid");
         const info = m.body.querySelector("#fpInfo");
@@ -2678,25 +2729,37 @@ async function renderFace() {
         const go = m.foot.querySelector("#fpGo");
         const urls = [];
         let picked = 0;
+        let closed = false;
+        let gen = 0;
+        let abort = null;
+        let submitting = false;
+        let listIds = new Set();
         const release = () => { urls.forEach((u) => URL.revokeObjectURL(u)); urls.length = 0; };
 
         const load = async (scope, sort) => {
+          const my = ++gen;
+          if (abort) abort.abort();
+          abort = new AbortController();
           release();
           picked = 0;
+          listIds = new Set();
           go.disabled = true;
           grid.innerHTML = `<div class="msg">加载中…</div>`;
           info.textContent = "";
           let list = [];
           try {
-            list = (await api(`/api/faces/candidates?limit=24&scope=${scope}&sort=${sort || "recent"}`)).candidates || [];
+            list = (await api(`/api/faces/candidates?limit=24&scope=${scope}&sort=${sort || "recent"}`, { signal: abort.signal })).candidates || [];
           } catch (err) {
+            if (closed || my !== gen) return;
             grid.innerHTML = `<div class="empty">${icon("alert")}<b>读取失败</b>${esc(err.message)}</div>`;
             return;
           }
+          if (closed || my !== gen) return;
           if (!list.length) {
             grid.innerHTML = `<div class="empty">${icon("user")}<b>还没有可挑选的人脸</b>只收正对镜头、看得清的脸（检测分 ≥ 0.62、脸宽 ≥ 24 像素、脸必须落在人身上、不能太暗、清晰度和朝向要过质量门限）。电视里的人、墙上挂钟这类固定画面会被丢掉。让人站到镜头前正对镜头，再点「扫描最近事件」；也可以先在下面「用当前画面试一次」看看现在能不能认出来。</div>`;
             return;
           }
+          listIds = new Set(list.map((c) => c.id));
           grid.innerHTML = list.map((c) => {
             const state = c.state === "suspect" ? " · 拿不准" : (c.name ? ` · ${esc(c.name)}` : "");
             const q = c.quality ? ` · 质量 ${c.quality}` : "";
@@ -2707,23 +2770,27 @@ async function renderFace() {
           }).join("");
           await Promise.all(list.map(async (c) => {
             try {
-              const res = await fetch(c.thumb, { headers: { Authorization: `Bearer ${token()}` } });
+              const res = await fetch(c.thumb, { headers: { Authorization: `Bearer ${token()}` }, signal: abort.signal });
               if (!res.ok) return;
               const url = URL.createObjectURL(await res.blob());
+              if (closed || my !== gen) { URL.revokeObjectURL(url); return; }
               urls.push(url);
               const img = grid.querySelector(`img[data-cid="${c.id}"]`);
               if (img) img.src = url;
             } catch { /* 单张失败不影响其它 */ }
           }));
+          if (closed || my !== gen) return;
           if (scope === "unknown") info.textContent = "只显示还没命名的人脸。";
         };
 
         grid.onclick = (e) => {
           const item = e.target.closest(".face-item");
-          if (!item) return;
+          if (!item || submitting) return;
+          const cid = Number(item.dataset.cid) || 0;
+          if (!listIds.has(cid)) return;
           grid.querySelectorAll(".face-item.on").forEach((el) => el.classList.remove("on"));
           item.classList.add("on");
-          picked = Number(item.dataset.cid) || 0;
+          picked = cid;
           go.disabled = !picked;
         };
         m.body.querySelector("#fpScope").onclick = (e) => {
@@ -2735,23 +2802,27 @@ async function renderFace() {
 
         const scan = m.body.querySelector("#fpScan");
         scan.onclick = async () => {
+          if (scan.disabled || closed) return;
           const label = scan.innerHTML;
           scan.disabled = true;
           scan.innerHTML = "扫描中…";
           try {
             const j = await api("/api/faces/candidates/scan", { method: "POST", body: {} });
+            if (closed) return;
             if (j.stored > 0) toast(`找到 ${j.stored} 张人脸`, "ok");
             else toast(j.message || "最近的事件里没有可用的人脸", "warn", 4500);
             const cur = m.body.querySelector("#fpScope .chip-btn.on");
             await load(cur ? cur.dataset.scope : "unknown", curSort());
           } catch (err) {
-            toast(err.message, "err", 4500);
+            if (!closed) toast(err.message, "err", 4500);
           }
-          scan.disabled = false;
-          scan.innerHTML = label;
+          if (!closed) { scan.disabled = false; scan.innerHTML = label; }
         };
 
         const finish = (msg) => {
+          if (closed) return;
+          closed = true;
+          if (abort) abort.abort();
           toast(msg, "ok");
           release();
           m.close();
@@ -2759,28 +2830,37 @@ async function renderFace() {
         };
 
         go.onclick = async () => {
-          if (!picked) return;
+          if (!picked || submitting || closed || !listIds.has(picked)) return;
+          submitting = true;
           go.disabled = true;
           try {
             await api(`/api/persons/${id}/faces`, { method: "POST", body: { candidate_id: picked } });
             finish("已录入这张人脸");
           } catch (err) {
-            toast(err.message, "err", 4500);
-            go.disabled = false;
+            if (!closed) {
+              toast(err.message, "err", 4500);
+              submitting = false;
+              go.disabled = !picked;
+            }
           }
         };
 
         m.body.querySelector("#fpUp").onclick = async (e) => {
           const file = m.body.querySelector("#fpFile").files[0];
           if (!file) return toast("先选一张照片", "err");
+          if (submitting || closed) return;
           const btn = e.currentTarget;
+          submitting = true;
           btn.disabled = true;
           try {
             await upload(`/api/persons/${id}/faces`, file);
             finish("已从照片录入");
           } catch (err) {
-            toast(err.message, "err", 4500);
-            btn.disabled = false;
+            if (!closed) {
+              toast(err.message, "err", 4500);
+              submitting = false;
+              btn.disabled = false;
+            }
           }
         };
 

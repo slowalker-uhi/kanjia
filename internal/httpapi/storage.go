@@ -322,7 +322,12 @@ func (s *Server) buildStorageSummary(ctx context.Context) storageSummary {
 			if row.Coverage24hMS > 0 {
 				row.BitrateKbps = row.Bytes24h * 8 / row.Coverage24hMS
 			}
-			if st, ok := recStats[l.ID]; ok {
+			// KJ-R39-002: a recorder exists for every lens in the manager, and
+			// its stats carry the last closed segment even while no file is
+			// open. Open means a segment is being written right now, nothing
+			// else: a truthy pointer here made an idle AI-target lens show
+			// "正在写入 0 B · 0 帧 · 最近视频 —".
+			if st, ok := recStats[l.ID]; ok && st.Open {
 				row.Open = &openSegmentRow{
 					Path:        st.Path,
 					StartMS:     st.StartMS,

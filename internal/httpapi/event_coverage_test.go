@@ -101,3 +101,135 @@ func TestEventMediaCoverage(t *testing.T) {
 		t.Fatalf("detail media fields disagree: %v", detail)
 	}
 }
+
+// A target event carries the media window its applied policy required:
+// first-seen minus pre-roll through last-confirm plus post-roll. Coverage is
+// judged against that window, and the gaps are reported (KJ-R38-006).
+func TestEventPolicyWindowCoverage(t *testing.T) {
+	h := newHarness(t)
+	seedLens(t, h)
+	token := h.login(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+
+	writeFile := func(name string, size int) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, make([]byte, size), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	segA := writeFile("seg-a.mp4", 100)
+	segB := writeFile("seg-b.mp4", 100)
+	base := time.Now().UnixMilli() - 60_000
+	for _, s := range []struct {
+		path     string
+		from, to int64
+	}{
+		{segA, base, base + 10_000},
+		{segB, base + 12_000, base + 20_000},
+	} {
+		if _, err := h.st.InsertSegment(ctx, store.Segment{
+			LensID: "cam1#1", Path: s.path, StartMS: s.from, EndMS: s.to,
+			Bytes: 1 << 20, Codec: "h264", Width: 1280, Height: 720, Closed: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Required window: firstSeen-5s = base-2s .. lastConfirm+10s = base+18s.
+	// Segments cover base..base+10s and base+12s..base+20s: one 2s gap.
+	gapID, err := h.st.InsertEvent(ctx, store.Event{
+		LensID: "cam1#1", Type: "person",
+		StartMS: base - 2_000, EndMS: base + 16_000,
+		FirstSeenMS: base + 3_000, ConfirmMS: base + 4_000, LastConfirmMS: base + 8_000,
+		PolicyPreMS: 5_000, PolicyPostMS: 10_000, PolicyMode: "ai_targets", PolicyRev: 1,
+		Detections: "[]",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Required window base+1s..base+9s sits fully inside segment A.
+	fullID, err := h.st.InsertEvent(ctx, store.Event{
+		LensID: "cam1#1", Type: "vehicle",
+		StartMS: base + 2_000, EndMS: base + 8_000,
+		FirstSeenMS: base + 6_000, ConfirmMS: base + 6_500, LastConfirmMS: base + 7_000,
+		PolicyPreMS: 5_000, PolicyPostMS: 2_000, PolicyMode: "ai_targets", PolicyRev: 1,
+		Detections: "[]",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Historical AI event: no policy metadata → unknown window, not a guess.
+	histID, err := h.st.InsertEvent(ctx, store.Event{
+		LensID: "cam1#1", Type: "person",
+		StartMS: base + 5_000, EndMS: base + 9_000, Detections: "[]",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, body := h.do(t, http.MethodGet,
+		fmt.Sprintf("/api/events?from=%d&to=%d&limit=50", base-10_000, base+60_000), token, nil)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("list events: %d %v", res.StatusCode, body)
+	}
+	got := map[string]map[string]any{}
+	for _, raw := range body["events"].([]any) {
+		ev := raw.(map[string]any)
+		got[fmt.Sprintf("%.0f", ev["id"].(float64))] = ev
+	}
+
+	gap := got[fmt.Sprintf("%d", gapID)]
+	cov, _ := gap["coverage"].(map[string]any)
+	if cov == nil {
+		t.Fatalf("gap event has no coverage: %v", gap)
+	}
+	if cov["status"] != "partial" {
+		t.Fatalf("gap coverage status = %v, want partial", cov["status"])
+	}
+	if cov["required_from_ms"].(float64) != float64(base-2_000) ||
+		cov["required_to_ms"].(float64) != float64(base+18_000) {
+		t.Fatalf("required window = %v..%v", cov["required_from_ms"], cov["required_to_ms"])
+	}
+	if cov["covered_ms"].(float64) != 16_000 || cov["required_ms"].(float64) != 20_000 {
+		t.Fatalf("covered/required = %v/%v, want 16000/20000", cov["covered_ms"], cov["required_ms"])
+	}
+	if cov["policy_pre_ms"].(float64) != 5_000 || cov["policy_post_ms"].(float64) != 10_000 {
+		t.Fatalf("policy pre/post = %v/%v", cov["policy_pre_ms"], cov["policy_post_ms"])
+	}
+	if cov["segments"].(float64) != 2 {
+		t.Fatalf("segments = %v, want 2", cov["segments"])
+	}
+	missing, _ := cov["missing"].([]any)
+	// Two gaps: the head before segment A starts and the hole between A and B.
+	if len(missing) != 2 {
+		t.Fatalf("missing = %v, want two gaps", cov["missing"])
+	}
+	g0 := missing[0].([]any)
+	if g0[0].(float64) != float64(base-2_000) || g0[1].(float64) != float64(base) {
+		t.Fatalf("head gap = %v..%v, want base-2s..base", g0[0], g0[1])
+	}
+	g1 := missing[1].([]any)
+	if g1[0].(float64) != float64(base+10_000) || g1[1].(float64) != float64(base+12_000) {
+		t.Fatalf("gap = %v..%v, want base+10s..base+12s", g1[0], g1[1])
+	}
+
+	full := got[fmt.Sprintf("%d", fullID)]
+	fcov, _ := full["coverage"].(map[string]any)
+	if fcov == nil || fcov["status"] != "full" {
+		t.Fatalf("full coverage = %v", full["coverage"])
+	}
+	if ms, _ := fcov["missing"].([]any); len(ms) != 0 {
+		t.Fatalf("full event has gaps: %v", ms)
+	}
+	if fcov["covered_ms"].(float64) != fcov["required_ms"].(float64) {
+		t.Fatalf("full coverage numbers disagree: %v", fcov)
+	}
+
+	hist := got[fmt.Sprintf("%d", histID)]
+	hcov, _ := hist["coverage"].(map[string]any)
+	if hcov == nil || hcov["status"] != "unknown" || hcov["historical"] != true {
+		t.Fatalf("historical coverage = %v", hist["coverage"])
+	}
+}

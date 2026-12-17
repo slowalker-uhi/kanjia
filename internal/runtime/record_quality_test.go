@@ -11,40 +11,53 @@ func TestEvaluateRecordQualityStates(t *testing.T) {
 	info := lensQualityInfo{lensID: "lens1", record: true, enabled: true, quality: 3}
 
 	// Off: recording switch off.
-	off := evaluateRecordQuality(lensQualityInfo{lensID: "lens1", record: false, enabled: true}, sourceQualityPlan{Source: "miss", Requested: "3", CapabilityKnown: true, MaxWidth: 2560, MaxHeight: 1440}, recorder.RecorderStats{Codec: "h265", Width: 2560, Height: 1440}, true)
+	off := evaluateRecordQuality(lensQualityInfo{lensID: "lens1", record: false, enabled: true}, sourceQualityPlan{Source: "miss", Requested: "3", CapabilityKnown: true, MaxWidth: 2560, MaxHeight: 1440}, recorder.RecorderStats{SrcCodec: "h265", SrcWidth: 2560, SrcHeight: 1440}, true)
 	if off.Status != "off" {
 		t.Fatalf("off status = %q", off.Status)
 	}
 
-	// Starting: no media observed yet.
+	// Starting: no source frames observed yet.
 	st := evaluateRecordQuality(info, sourceQualityPlan{Source: "miss", Requested: "3", CapabilityKnown: true, MaxWidth: 2560, MaxHeight: 1440}, recorder.RecorderStats{}, false)
 	if st.Status != "starting" {
 		t.Fatalf("starting status = %q", st.Status)
 	}
 
-	// Verified max: observed matches the verified native dimensions.
-	max := evaluateRecordQuality(info, sourceQualityPlan{Source: "miss", Requested: "3", CapabilityKnown: true, MaxWidth: 2560, MaxHeight: 1440}, recorder.RecorderStats{Codec: "h265", Width: 2560, Height: 1440, FPS: 15, VideoKbps: 1100, LastVideoMS: 1000}, true)
+	// Verified max: current source observation matches the verified native
+	// dimensions, even though no segment has been saved yet (idle AI target).
+	max := evaluateRecordQuality(info, sourceQualityPlan{Source: "miss", Requested: "3", CapabilityKnown: true, MaxWidth: 2560, MaxHeight: 1440}, recorder.RecorderStats{SrcCodec: "h265", SrcWidth: 2560, SrcHeight: 1440, SrcFPS: 15, SrcVideoKbps: 1100, SrcLastMS: 1000}, true)
 	if max.Status != "verified_max" {
 		t.Fatalf("max status = %q reason=%q", max.Status, max.Reason)
 	}
 	if max.ObservedWidth != 2560 || max.ObservedHeight != 1440 || max.ObservedCodec != "h265" {
 		t.Fatalf("observed = %+v", max)
 	}
+	if max.SavedCodec != "" || max.SavedWidth != 0 {
+		t.Fatalf("idle lens must not report saved media: %+v", max)
+	}
 
-	// Not max: observed below the verified native tier.
-	low := evaluateRecordQuality(info, sourceQualityPlan{Source: "miss", Requested: "3", CapabilityKnown: true, MaxWidth: 2560, MaxHeight: 1440}, recorder.RecorderStats{Codec: "h265", Width: 640, Height: 360}, true)
+	// Saved media is reported separately from the current source.
+	saved := evaluateRecordQuality(info, sourceQualityPlan{Source: "miss", Requested: "3", CapabilityKnown: true, MaxWidth: 2560, MaxHeight: 1440}, recorder.RecorderStats{
+		SrcCodec: "h265", SrcWidth: 2560, SrcHeight: 1440, SrcLastMS: 2000,
+		Codec: "h265", Width: 2560, Height: 1440, FPS: 20, VideoKbps: 690, MediaMS: 20000, LastVideoMS: 1500,
+	}, true)
+	if saved.SavedCodec != "h265" || saved.SavedWidth != 2560 || saved.SavedMediaMS != 20000 {
+		t.Fatalf("saved = %+v", saved)
+	}
+
+	// Not max: current source is below the verified native tier.
+	low := evaluateRecordQuality(info, sourceQualityPlan{Source: "miss", Requested: "3", CapabilityKnown: true, MaxWidth: 2560, MaxHeight: 1440}, recorder.RecorderStats{SrcCodec: "h265", SrcWidth: 640, SrcHeight: 360}, true)
 	if low.Status != "not_max" || low.Reason == "" {
 		t.Fatalf("low = %+v", low)
 	}
 
 	// Native unverified: plain RTSP URL.
-	rtsp := evaluateRecordQuality(info, sourceQualityPlan{Source: "rtsp"}, recorder.RecorderStats{Codec: "h264", Width: 1920, Height: 1080}, true)
+	rtsp := evaluateRecordQuality(info, sourceQualityPlan{Source: "rtsp"}, recorder.RecorderStats{SrcCodec: "h264", SrcWidth: 1920, SrcHeight: 1080}, true)
 	if rtsp.Status != "native_unverified" || rtsp.Reason == "" {
 		t.Fatalf("rtsp = %+v", rtsp)
 	}
 
 	// Native unverified: requested highest tier but no dimension baseline.
-	unk := evaluateRecordQuality(info, sourceQualityPlan{Source: "miot", Requested: "3", CapabilityKnown: true}, recorder.RecorderStats{Codec: "h265", Width: 1920, Height: 1080}, true)
+	unk := evaluateRecordQuality(info, sourceQualityPlan{Source: "miot", Requested: "3", CapabilityKnown: true}, recorder.RecorderStats{SrcCodec: "h265", SrcWidth: 1920, SrcHeight: 1080}, true)
 	if unk.Status != "native_unverified" {
 		t.Fatalf("unknown baseline = %+v", unk)
 	}
