@@ -1,0 +1,2710 @@
+{
+ "round": 36,
+ "title": "Per-lens recording policy (classes / pre / post / fallback) — Round 36 evidence pack",
+ "generated_utc": "2026-12-17T06:20:49Z",
+ "timezone": "UTC (Asia/Shanghai = UTC+8)",
+ "repo": "slowalker-uhi/kanjia",
+ "version": "v0.36.45",
+ "commit": "4ec6b600d5c65ae0470fa32f18245a8b29a182a3",
+ "tag": "v0.36.45",
+ "delivery_status": {
+  "code": "CODE_FIXED (KJ-R36-001..006; KJ-R36-007 OBSERVING)",
+  "lab": "LAB_VERIFIED: unit tests + race; UI harness 84/84 (real frontend + mock API); real ONNX model two-lens lab 47/47 (kanjia:r36lab with prod yolo11n.onnx + libonnxruntime.so; scenes: motion-only, person, pet, vehicle, disabled class, public default, restore)",
+  "release": "RELEASED v0.36.45 (release run 49988645344, published 2026-12-17T06:05:33Z, 5 assets)",
+  "ci": "success (ci run 49988638783)",
+  "deploy": "DEPLOYED (prod image sha256:688fb93206cc15d86616544870701a00712a50249f9cd8d1f9ff543f4a4f18bb, container healthy restarts=0, started 2026-12-17T06:08:26Z; in-image binary sha256 64149381cb62bf0c4bc1029d17984bac6359106f821921d1a832201bec8038db matches release manifest)",
+  "prod_verified": "PROD_VERIFIED (read-only): v0.36.45 running healthy; /api/cameras returns record_policies for 6 lenses (all policy_source global, revision 1, applied_revision 1); settings unchanged (continuous, segment_sec 300, retain 10/30, AI target defaults 5/10/fallback true); 3 recording lenses configured/effective/applied continuous, ai_healthy true, motion_ready true; 3 non-recording detect_off; /api/alerts open 0; BEFORE/AFTER 51+51 prod screenshots + 3 flows each. Per-lens rule editing on prod was NOT exercised (no lens switched to ai_targets; no authorization this round) → PROD positive target trigger and prod custom-rule save NOT_RUN.",
+  "gates": "PRE_DEPLOY passed (backup kanjia-20261217-140714.db, integrity ok); POST_DEPLOY guard post 0 failures; BEFORE/AFTER screenshots 51+51, flows 3+3; LAB evidence labelled LAB"
+ },
+ "local_checks": {
+  "js_syntax": "py -3 scripts/check_js_syntax.py: 23 files, 0 problems",
+  "encoding": "py -3 scripts/check_encoding.py: 861 files, 0 problems",
+  "secrets": "scripts/check_secrets.py --staged: no findings",
+  "go_full": "Docker golang:1.26-bookworm: go build ./... && go vet ./... && go test -p 2 -count=1 ./... → all packages ok (runs/r36/go-full.log)",
+  "go_race": "race: recorder 1.471s, runtime 32.208s, httpapi 90.781s, config 1.052s, store 155.263s, ai 1.216s; no DATA RACE (runs/r36/go-race.log)"
+ },
+ "unit_tests": {
+  "recorder": "internal/recorder: policy.go validation/parse/with-preserve; policy_window_test.go (TestManagerTargetWindowDrivesPreAndPost, TestTargetWindowChangeClosesOpenSegmentAndClearsTrigger, TestTargetExpiresWithoutStartFrameReportsFail, TestResetClearsIdleState, TestCloseClearsIdleStateAndRejectsWrites); existing multi-GOP/pre-roll/audio tests still pass",
+  "runtime": "internal/runtime/record_policy_test.go (TestLensRecordPolicyIsolationAndInheritance, TestLensPolicyFallbackFlag, TestRecordModeStateDoesNotMutateFallback, TestAIHealthStartingState, TestAIHealthScheduleIndependence); alerts_live_test.go (TestTargetConfirmedButNotRecordedPages, TestSchedulePausedLensIsNotPaged)",
+  "httpapi": "internal/httpapi/record_policy_test.go TestLensRecordPolicyAPI (inherit/global, custom canonical classes, preserves exclude/motion/ai + unknown keys, re-put settings keeps record_policy, invalid rules rejected unchanged, second lens inherits, clear restores public); event_coverage_test.go TestEventMediaCoverage"
+ },
+ "lab_ui": {
+  "ok": true,
+  "total": 84,
+  "failed": [],
+  "checks": [
+   {
+    "check": "settings: global mode defaults to continuous",
+    "ok": true,
+    "detail": "continuous"
+   },
+   {
+    "check": "settings: no auto-save on load",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "settings: AI rules box present under global continuous",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: public AI rules summary names affected lens count",
+    "ok": true,
+    "detail": "公共 AI 目标录像规则 （当前 AI 目标镜头 7 路：公共规则 5 路，自定义 2 路；按镜头调整或恢复公共规则请到「相机」页）"
+   },
+   {
+    "check": "settings: summary splits shared vs custom rule lenses",
+    "ok": true,
+    "detail": "公共 AI 目标录像规则 （当前 AI 目标镜头 7 路：公共规则 5 路，自定义 2 路；按镜头调整或恢复公共规则请到「相机」页）"
+   },
+   {
+    "check": "settings: AI rules box visible (details open for affected lenses)",
+    "ok": true,
+    "detail": "公共 AI 目标录像规则 （当前 AI 目标镜头 7 路：公共规则 5 路，自定义 2 路；按镜头调整或恢复公共规则请到「相机」页）"
+   },
+   {
+    "check": "settings: class defaults all checked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: pre=5 post=10 fallback checked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: status names affected count and fallback",
+    "ok": true,
+    "detail": "AI 检测可用；当前有 7 路镜头配置为 AI 目标录像；当前有 1 路正在回退到移动录像"
+   },
+   {
+    "check": "settings: save sends global continuous + AI target fields",
+    "ok": true,
+    "detail": "{\"recordings_dir\": \"/DATA/recordings\", \"cache_dir\": \"/DATA/cache\", \"cache_limit_gb\": 20, \"record_mode\": \"continuous\", \"ai_target_classes\": [\"person\", \"vehicle\"], \"ai_target_pre_sec\": 7, \"ai_target_post_sec\": 15, \"ai_target_fallback\": false, \"audio\": true, \"archive_dir\": \"\", \"archive_after_days\": 0, \"archive_move\": false, \"segment_sec\": 300, \"retain_days\": 10, \"event_retain_days\": 30, \"water_percent\": 90, \"min_free_gb\": 10}"
+   },
+   {
+    "check": "settings: collapsing hides fields",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: edits survive collapse/expand",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "settings: 24h sample shows real bytes",
+    "ok": true,
+    "detail": "磁盘状态 /DATA/recordings\n已用 / 总量\n186.3 GB / 931.3 GB\n20.0% 已用 · 剩余 745.1 GB\n录像占用\n4.66 GB\n120 段 · 最旧 10 天前\n过去 24 小时实际录像\n1.15 GB\n14 段 · 按保留分段实际字节\n写入速度 / 可录天数\n476.8 MB/天\n按当前码率约还能录 30 天\n镜头\t占用\t段\t24 小时\t最新\n连续镜头\t2.79 GB\t60\t381.5 MB\t1 分钟前\nAI 触发中镜头\t1.86 GB\t60\t381.5 MB\t1 分钟前\n转码缓存 /DATA/cache\n已用 / 上限\n—\n上限 20 GB，超出"
+   },
+   {
+    "check": "cameras: every lens select has all four modes",
+    "ok": true,
+    "detail": "[['', 'continuous', 'motion', 'ai_targets']]"
+   },
+   {
+    "check": "cameras: state 预缓冲",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 目标触发录制",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 收尾中",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 等待起始帧",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 故障回退·等待动静",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 检测不可用",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 按计划暂停",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 未录像",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 连续录像中",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: recent confirm shows person",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: recent confirm shows vehicle",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: pre-buffer coverage seconds shown",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: idle AI lens is pre-buffer, not waiting keyframe",
+    "ok": true,
+    "detail": "预缓冲\n预缓冲可用 4.2 秒\n尚无目标确认"
+   },
+   {
+    "check": "cameras: unavailable AI lens names cause",
+    "ok": true,
+    "detail": "检测不可用\n尚无目标确认"
+   },
+   {
+    "check": "cameras: fallback lens names motion fallback",
+    "ok": true,
+    "detail": "故障回退·等待动静\n尚无目标确认"
+   },
+   {
+    "check": "cameras: 5s refresh updates state without reload",
+    "ok": true,
+    "detail": "目标触发录制\n最近确认：宠物 · 刚刚"
+   },
+   {
+    "check": "cameras: refresh shows new confirm kind",
+    "ok": true,
+    "detail": "目标触发录制\n最近确认：宠物 · 刚刚"
+   },
+   {
+    "check": "cameras: refresh keeps form state",
+    "ok": true,
+    "detail": "ai_targets"
+   },
+   {
+    "check": "cameras: PATCH record_mode sent",
+    "ok": true,
+    "detail": "{'path': '/api/lenses/l-follow', 'body': {'record_mode': 'motion'}}"
+   },
+   {
+    "check": "cameras: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "policy: custom lens line shows 自定义 + resolved summary",
+    "ok": true,
+    "detail": "AI 规则：自定义 · 人 · 前 8 秒 / 后 15 秒 · 回退开\n调整规则"
+   },
+   {
+    "check": "policy: shared lens line shows 公共规则 + public summary",
+    "ok": true,
+    "detail": "AI 规则：公共规则 · 人、车辆、动物 · 前 5 秒 / 后 10 秒 · 回退开\n调整规则"
+   },
+   {
+    "check": "policy: non-AI lens has no rule line",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: editor opens with saved custom rule",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: cancel writes nothing",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "policy: empty classes rejected client-side",
+    "ok": true,
+    "detail": "至少选择一种目标类别"
+   },
+   {
+    "check": "policy: pre 31 rejected client-side",
+    "ok": true,
+    "detail": "前录秒数必须是 0 到 30 之间的整数"
+   },
+   {
+    "check": "policy: post 4 rejected client-side",
+    "ok": true,
+    "detail": "后录秒数必须是 5 到 60 之间的整数"
+   },
+   {
+    "check": "policy: invalid input never sent",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "policy: save sends PUT record-policy for the right lens",
+    "ok": true,
+    "detail": "{\"lens\": \"l-ai-idle\", \"body\": {\"policy\": {\"classes\": [\"person\"], \"pre_sec\": 8, \"post_sec\": 18, \"fallback\": false}}}"
+   },
+   {
+    "check": "policy: editor closes and line reflects saved rule",
+    "ok": true,
+    "detail": "AI 规则：自定义 · 人 · 前 8 秒 / 后 18 秒 · 回退关\n调整规则"
+   },
+   {
+    "check": "policy: custom lens offers restore public rule",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: restore sends policy=null",
+    "ok": true,
+    "detail": "{'lens': 'l-ai-tail', 'body': {'policy': None}}"
+   },
+   {
+    "check": "policy: restored lens line shows 公共规则",
+    "ok": true,
+    "detail": "AI 规则：公共规则 · 人、车辆、动物 · 前 5 秒 / 后 10 秒 · 回退开\n调整规则"
+   },
+   {
+    "check": "policy: shared lens editor hides custom fields",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: choosing custom reveals class/pre/post fields",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: shared->custom saves full rule",
+    "ok": true,
+    "detail": "{'lens': 'l-ai-active', 'body': {'policy': {'classes': ['person', 'vehicle'], 'pre_sec': 6, 'post_sec': 12, 'fallback': True}}}"
+   },
+   {
+    "check": "policy: converted lens line now says 自定义",
+    "ok": true,
+    "detail": "AI 规则：自定义 · 人、车辆 · 前 6 秒 / 后 12 秒 · 回退开\n调整规则"
+   },
+   {
+    "check": "policy: server error shown, editor stays open",
+    "ok": true,
+    "detail": "保存失败（模拟）"
+   },
+   {
+    "check": "policy: 5s refresh updates the rule summary",
+    "ok": true,
+    "detail": "AI 规则：自定义 · 人、车辆 · 前 10 秒 / 后 20 秒 · 回退开\n调整规则"
+   },
+   {
+    "check": "policy: refresh keeps select value",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overview: idle AI lens says 预缓冲",
+    "ok": true,
+    "detail": "kanjia\nv0.36.44-lab\n概览\n实时\n回放\n多镜头\n事件\n相机\n运维\n设置\n●\nadmin\n退出\n概览\n\n今天的健康状态、存储余量和最近的动静。点卡片、镜头或事件进到对应页面。\n\n全部事件\n看实时\n录像健康\n每一路现在到底有没有在写画面\n镜头\t连接\t录像\t近 24h 事件\n连续镜头\n前院 · 通道 1\n\t状态未知\t正在录像\t4\nAI 预缓冲镜头\n前院 · 通道 2\n\t状态未知\t目标录制中\t4\nAI 触发中镜头\n后院 · 通道 1\n\t状态未知\t目标录制中\t4\nAI 收尾中镜头\n后院 · 通道 2\n\t状态未知\t收尾中\t4\nAI 回退镜头\n车库 · 通道 1\n\t状态未知\t故障回退·等待"
+   },
+   {
+    "check": "overview: active AI lens says 目标录制中",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "overview: fallback lens says 等待动静",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "overview: does not mislabel AI idle as waiting keyframe",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: raw playable + clip ready",
+    "ok": true,
+    "detail": "今天\n无快照\n人\n· AI 触发中镜头\n12:47\n分数 0.91\n时长 0:10\n原始录像可用 · 事件切片可回放\n无快照\n车\n· AI 收尾中镜头\n12:45\n分数 0.85\n时长 0:12\n当前无对应录像 · 无事件切片\n无快照\n宠物\n· AI 触发中镜头\n12:43\n分数 0.77\n时长 0:10\n原始录像部分覆盖 · 事件切片文件缺失 · 已处理\n无快照\n人\n· AI 触发中镜头\n12:41\n分数 0.80\n时长 0:10\n原始录像写入中 · 无事件切片"
+   },
+   {
+    "check": "events: raw none shown honestly",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: partial raw coverage shown",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: stale clip pointer says missing",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: pending raw write shown",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: old clip wording gone",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overflow m390 settings-rec",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m390 cameras",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m390 events",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m390 overview",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "mobile m390 no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overflow m320 settings-rec",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m320 cameras",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m320 events",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m320 overview",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "mobile m320 no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overflow m390 policy-editor",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "mobile m390 policy-editor save button reachable",
+    "ok": true,
+    "detail": "True"
+   },
+   {
+    "check": "mobile m390 policy editor no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overflow m320 policy-editor",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "mobile m320 policy-editor save button reachable",
+    "ok": true,
+    "detail": "True"
+   },
+   {
+    "check": "mobile m320 policy editor no page errors",
+    "ok": true,
+    "detail": "[]"
+   }
+  ],
+  "screenshots": [
+   "cameras-desktop.png",
+   "cameras-m320.png",
+   "cameras-m390.png",
+   "cameras-policy-lines-desktop.png",
+   "events-desktop.png",
+   "events-m320.png",
+   "events-m390.png",
+   "overview-desktop.png",
+   "overview-m320.png",
+   "overview-m390.png",
+   "policy-editor-desktop.png",
+   "policy-editor-m320.png",
+   "policy-editor-m390.png",
+   "settings-rec-continuous-desktop.png",
+   "settings-rec-m320.png",
+   "settings-rec-m390.png"
+  ],
+  "note": "real frontend bundle + mock APIs (no real data); per-lens policy line + editor (public/custom, classes, pre/post, fallback, restore), settings public rules summary counts (7 AI lenses: 5 shared + 2 custom), 5s refresh updates policy line, overview unified states, events raw vs clip, overflow 0 at 1440/390/320"
+ },
+ "lab_real_model": {
+  "note": "LAB only: prod yolo11n.onnx + libonnxruntime.so copied read-only from production into isolated lab data dir; public sample images (zidane/bus/cats, derived vehicle-only image) as controlled scenes; no prod faces/DB/home footage",
+  "model_sha256": {
+   "yolo11n.onnx": "634279b40c07c6391472c51ad45b81ebc48706a9a1fe72dd3396322acd0c053b",
+   "libonnxruntime.so": "6c1585d1bbf45b0712ea4a21b705c5fcb4ba04ff2e30f1fbf81a49faf658638f"
+  },
+  "image": {
+   "lab_image_sha256": "add4580e4df8d4cde9590cd7a3899cb99af5ca05ead999bc6bcbcc06a004ede4",
+   "commit": "4ec6b60"
+  },
+  "summary": {
+   "total": 47,
+   "passed": 47,
+   "failed": [],
+   "checks": [
+    {
+     "name": "AI ready with real model",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "PATCH A ai_targets 200",
+     "ok": true,
+     "detail": [
+      200,
+      {
+       "id": "lab-r36-A/lens-1",
+       "camera_id": "lab-r36-A",
+       "channel": 1,
+       "role": "main",
+       "name": "lab-r36-A 闀滃ご1",
+       "quality": 3,
+       "record": true,
+       "record_mode": "ai_targets",
+       "detect": true,
+       "enabled": true,
+       "settings": "{}"
+      }
+     ]
+    },
+    {
+     "name": "PATCH B ai_targets 200",
+     "ok": true,
+     "detail": [
+      200,
+      {
+       "id": "lab-r36-B/lens-1",
+       "camera_id": "lab-r36-B",
+       "channel": 1,
+       "role": "main",
+       "name": "lab-r36-B 闀滃ご1",
+       "quality": 3,
+       "record": true,
+       "record_mode": "ai_targets",
+       "detect": true,
+       "enabled": true,
+       "settings": "{}"
+      }
+     ]
+    },
+    {
+     "name": "PUT B lens settings motion off / AI on",
+     "ok": true,
+     "detail": [
+      200,
+      {
+       "ok": true,
+       "settings": {
+        "exclude": [],
+        "motion": {
+         "enabled": false
+        },
+        "ai": {
+         "enabled": true
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "both AI pipelines receive live frames",
+     "ok": true,
+     "detail": {
+      "lab-r36-A/lens-1": 13,
+      "lab-r36-B/lens-1": 2
+     }
+    },
+    {
+     "name": "public settings default untouched",
+     "ok": true,
+     "detail": {
+      "record_mode": "continuous",
+      "ai_target_classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "ai_target_pre_sec": 5,
+      "ai_target_post_sec": 10,
+      "ai_target_fallback": true
+     }
+    },
+    {
+     "name": "PUT A policy person 8/15 accepted",
+     "ok": true,
+     "detail": [
+      200,
+      {
+       "lens_id": "lab-r36-A/lens-1",
+       "mode": {
+        "configured": "ai_targets",
+        "effective": "ai_targets",
+        "applied": "ai_targets",
+        "fallback": false,
+        "ai_healthy": true,
+        "motion_ready": true,
+        "policy_source": "lens",
+        "policy_revision": 2,
+        "applied_policy_revision": 2,
+        "applied_policy_at_ms": 1797485327171
+       },
+       "ok": true,
+       "policy": {
+        "lens_id": "lab-r36-A/lens-1",
+        "source": "lens",
+        "raw": {
+         "classes": [
+          "person"
+         ],
+         "pre_sec": 8,
+         "post_sec": 15,
+         "fallback": true
+        },
+        "resolved": {
+         "classes": [
+          "person"
+         ],
+         "pre_sec": 8,
+         "post_sec": 15,
+         "fallback": true
+        },
+        "applied": {
+         "classes": [
+          "person"
+         ],
+         "pre_sec": 8,
+         "post_sec": 15,
+         "fallback": true
+        },
+        "revision": 2,
+        "applied_revision": 2,
+        "applied_at_ms": 1797485327171,
+        "global": {
+         "classes": [
+          "person",
+          "vehicle",
+          "pet"
+         ],
+         "pre_sec": 5,
+         "post_sec": 10,
+         "fallback": true
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "PUT B policy vehicle+pet 6/20 accepted",
+     "ok": true,
+     "detail": [
+      200,
+      {
+       "lens_id": "lab-r36-B/lens-1",
+       "mode": {
+        "configured": "ai_targets",
+        "effective": "ai_targets",
+        "applied": "ai_targets",
+        "fallback": false,
+        "ai_healthy": true,
+        "motion_ready": false,
+        "policy_source": "lens",
+        "policy_revision": 2,
+        "applied_policy_revision": 2,
+        "applied_policy_at_ms": 1797485327190
+       },
+       "ok": true,
+       "policy": {
+        "lens_id": "lab-r36-B/lens-1",
+        "source": "lens",
+        "raw": {
+         "classes": [
+          "vehicle",
+          "pet"
+         ],
+         "pre_sec": 6,
+         "post_sec": 20,
+         "fallback": false
+        },
+        "resolved": {
+         "classes": [
+          "vehicle",
+          "pet"
+         ],
+         "pre_sec": 6,
+         "post_sec": 20,
+         "fallback": false
+        },
+        "applied": {
+         "classes": [
+          "vehicle",
+          "pet"
+         ],
+         "pre_sec": 6,
+         "post_sec": 20,
+         "fallback": false
+        },
+        "revision": 2,
+        "applied_revision": 2,
+        "applied_at_ms": 1797485327190,
+        "global": {
+         "classes": [
+          "person",
+          "vehicle",
+          "pet"
+         ],
+         "pre_sec": 5,
+         "post_sec": 10,
+         "fallback": true
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "empty classes rejected 400",
+     "ok": true,
+     "detail": [
+      400,
+      {
+       "error": "至少选择一种目标类别：person、vehicle、pet",
+       "code": "invalid_setting"
+      }
+     ]
+    },
+    {
+     "name": "pre 31 rejected 400",
+     "ok": true,
+     "detail": [
+      400,
+      {
+       "error": "前录秒数必须在 0 到 30 之间",
+       "code": "invalid_setting"
+      }
+     ]
+    },
+    {
+     "name": "unknown class rejected 400",
+     "ok": true,
+     "detail": [
+      400,
+      {
+       "error": "只支持 person、vehicle、pet：alien",
+       "code": "invalid_setting"
+      }
+     ]
+    },
+    {
+     "name": "A policy resolved person 8/15 custom",
+     "ok": true,
+     "detail": {
+      "lens_id": "lab-r36-A/lens-1",
+      "source": "lens",
+      "raw": {
+       "classes": [
+        "person"
+       ],
+       "pre_sec": 8,
+       "post_sec": 15,
+       "fallback": true
+      },
+      "resolved": {
+       "classes": [
+        "person"
+       ],
+       "pre_sec": 8,
+       "post_sec": 15,
+       "fallback": true
+      },
+      "applied": {
+       "classes": [
+        "person"
+       ],
+       "pre_sec": 8,
+       "post_sec": 15,
+       "fallback": true
+      },
+      "revision": 2,
+      "applied_revision": 2,
+      "applied_at_ms": 1797485327171,
+      "global": {
+       "classes": [
+        "person",
+        "vehicle",
+        "pet"
+       ],
+       "pre_sec": 5,
+       "post_sec": 10,
+       "fallback": true
+      }
+     }
+    },
+    {
+     "name": "B policy resolved vehicle,pet 6/20 custom",
+     "ok": true,
+     "detail": {
+      "lens_id": "lab-r36-B/lens-1",
+      "source": "lens",
+      "raw": {
+       "classes": [
+        "vehicle",
+        "pet"
+       ],
+       "pre_sec": 6,
+       "post_sec": 20,
+       "fallback": false
+      },
+      "resolved": {
+       "classes": [
+        "vehicle",
+        "pet"
+       ],
+       "pre_sec": 6,
+       "post_sec": 20,
+       "fallback": false
+      },
+      "applied": {
+       "classes": [
+        "vehicle",
+        "pet"
+       ],
+       "pre_sec": 6,
+       "post_sec": 20,
+       "fallback": false
+      },
+      "revision": 2,
+      "applied_revision": 2,
+      "applied_at_ms": 1797485327190,
+      "global": {
+       "classes": [
+        "person",
+        "vehicle",
+        "pet"
+       ],
+       "pre_sec": 5,
+       "post_sec": 10,
+       "fallback": true
+      }
+     }
+    },
+    {
+     "name": "policies applied at saved revision",
+     "ok": true,
+     "detail": [
+      {
+       "lens_id": "lab-r36-A/lens-1",
+       "source": "lens",
+       "raw": {
+        "classes": [
+         "person"
+        ],
+        "pre_sec": 8,
+        "post_sec": 15,
+        "fallback": true
+       },
+       "resolved": {
+        "classes": [
+         "person"
+        ],
+        "pre_sec": 8,
+        "post_sec": 15,
+        "fallback": true
+       },
+       "applied": {
+        "classes": [
+         "person"
+        ],
+        "pre_sec": 8,
+        "post_sec": 15,
+        "fallback": true
+       },
+       "revision": 2,
+       "applied_revision": 2,
+       "applied_at_ms": 1797485327171,
+       "global": {
+        "classes": [
+         "person",
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 5,
+        "post_sec": 10,
+        "fallback": true
+       }
+      },
+      {
+       "lens_id": "lab-r36-B/lens-1",
+       "source": "lens",
+       "raw": {
+        "classes": [
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 6,
+        "post_sec": 20,
+        "fallback": false
+       },
+       "resolved": {
+        "classes": [
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 6,
+        "post_sec": 20,
+        "fallback": false
+       },
+       "applied": {
+        "classes": [
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 6,
+        "post_sec": 20,
+        "fallback": false
+       },
+       "revision": 2,
+       "applied_revision": 2,
+       "applied_at_ms": 1797485327190,
+       "global": {
+        "classes": [
+         "person",
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 5,
+        "post_sec": 10,
+        "fallback": true
+       }
+      }
+     ]
+    },
+    {
+     "name": "A/B effective ai_targets",
+     "ok": true,
+     "detail": [
+      {
+       "configured": "ai_targets",
+       "effective": "ai_targets",
+       "applied": "ai_targets",
+       "fallback": false,
+       "ai_healthy": true,
+       "motion_ready": true,
+       "policy_source": "lens",
+       "policy_revision": 2,
+       "applied_policy_revision": 2,
+       "applied_policy_at_ms": 1797485327171
+      },
+      {
+       "configured": "ai_targets",
+       "effective": "ai_targets",
+       "applied": "ai_targets",
+       "fallback": false,
+       "ai_healthy": true,
+       "motion_ready": false,
+       "policy_source": "lens",
+       "policy_revision": 2,
+       "applied_policy_revision": 2,
+       "applied_policy_at_ms": 1797485327190
+      }
+     ]
+    },
+    {
+     "name": "A policy persisted across restart",
+     "ok": true,
+     "detail": [
+      {
+       "lens_id": "lab-r36-A/lens-1",
+       "source": "lens",
+       "raw": {
+        "classes": [
+         "person"
+        ],
+        "pre_sec": 8,
+        "post_sec": 15,
+        "fallback": true
+       },
+       "resolved": {
+        "classes": [
+         "person"
+        ],
+        "pre_sec": 8,
+        "post_sec": 15,
+        "fallback": true
+       },
+       "applied": {
+        "classes": [
+         "person"
+        ],
+        "pre_sec": 8,
+        "post_sec": 15,
+        "fallback": true
+       },
+       "revision": 1,
+       "applied_revision": 1,
+       "applied_at_ms": 1797485331585,
+       "global": {
+        "classes": [
+         "person",
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 5,
+        "post_sec": 10,
+        "fallback": true
+       }
+      },
+      {
+       "configured": "ai_targets",
+       "effective": "ai_targets",
+       "applied": "ai_targets",
+       "fallback": false,
+       "ai_healthy": false,
+       "ai_reason": "starting",
+       "motion_ready": false,
+       "policy_source": "lens",
+       "policy_revision": 1,
+       "applied_policy_revision": 1,
+       "applied_policy_at_ms": 1797485331585
+      }
+     ]
+    },
+    {
+     "name": "B policy persisted across restart",
+     "ok": true,
+     "detail": [
+      {
+       "lens_id": "lab-r36-B/lens-1",
+       "source": "lens",
+       "raw": {
+        "classes": [
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 6,
+        "post_sec": 20,
+        "fallback": false
+       },
+       "resolved": {
+        "classes": [
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 6,
+        "post_sec": 20,
+        "fallback": false
+       },
+       "applied": {
+        "classes": [
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 6,
+        "post_sec": 20,
+        "fallback": false
+       },
+       "revision": 1,
+       "applied_revision": 1,
+       "applied_at_ms": 1797485331592,
+       "global": {
+        "classes": [
+         "person",
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 5,
+        "post_sec": 10,
+        "fallback": true
+       }
+      },
+      {
+       "configured": "ai_targets",
+       "effective": "ai_targets",
+       "applied": "ai_targets",
+       "fallback": false,
+       "ai_healthy": false,
+       "ai_reason": "starting",
+       "motion_ready": false,
+       "policy_source": "lens",
+       "policy_revision": 1,
+       "applied_policy_revision": 1,
+       "applied_policy_at_ms": 1797485331592
+      }
+     ]
+    },
+    {
+     "name": "A continuous mode keeps saved custom policy",
+     "ok": true,
+     "detail": [
+      {
+       "lens_id": "lab-r36-A/lens-1",
+       "source": "lens",
+       "raw": {
+        "classes": [
+         "person"
+        ],
+        "pre_sec": 8,
+        "post_sec": 15,
+        "fallback": true
+       },
+       "resolved": {
+        "classes": [
+         "person"
+        ],
+        "pre_sec": 8,
+        "post_sec": 15,
+        "fallback": true
+       },
+       "applied": {
+        "classes": [
+         "person"
+        ],
+        "pre_sec": 8,
+        "post_sec": 15,
+        "fallback": true
+       },
+       "revision": 1,
+       "applied_revision": 1,
+       "applied_at_ms": 1797485331585,
+       "global": {
+        "classes": [
+         "person",
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 5,
+        "post_sec": 10,
+        "fallback": true
+       }
+      },
+      {
+       "configured": "continuous",
+       "effective": "continuous",
+       "applied": "continuous",
+       "fallback": false,
+       "ai_healthy": false,
+       "ai_reason": "starting",
+       "motion_ready": false,
+       "policy_source": "lens",
+       "policy_revision": 1,
+       "applied_policy_revision": 1,
+       "applied_policy_at_ms": 1797485331585
+      }
+     ]
+    },
+    {
+     "name": "A back to ai_targets 200",
+     "ok": true,
+     "detail": 200
+    },
+    {
+     "name": "A1 motion-only: real motion events fired",
+     "ok": true,
+     "detail": [
+      {
+       "id": 1,
+       "type": "motion",
+       "start_ms": 1797485353589,
+       "end_ms": 1797485363589,
+       "score": 0.10546875
+      }
+     ]
+    },
+    {
+     "name": "A1 motion-only: AI inference ran through motion gate",
+     "ok": true,
+     "detail": 33
+    },
+    {
+     "name": "A1 motion-only: no target events",
+     "ok": true,
+     "detail": []
+    },
+    {
+     "name": "A1 motion-only: recorder never armed/opened, no segment",
+     "ok": true,
+     "detail": {
+      "open": false,
+      "armed": false,
+      "segments": 0
+     }
+    },
+    {
+     "name": "A2 person: person event confirmed",
+     "ok": true,
+     "detail": [
+      {
+       "id": 3,
+       "type": "person",
+       "start_ms": 1797485410779,
+       "end_ms": 1797485425881,
+       "score": 0.7862066626548767
+      },
+      {
+       "id": 2,
+       "type": "motion",
+       "start_ms": 1797485410167,
+       "end_ms": 1797485420167,
+       "score": 0.03125
+      }
+     ]
+    },
+    {
+     "name": "A2 person: one segment written",
+     "ok": true,
+     "detail": 1
+    },
+    {
+     "name": "A2 pre-roll covers >=8s before appearance",
+     "ok": true,
+     "detail": 8950.47
+    },
+    {
+     "name": "A2 post-roll ~15s after last confirm (13.5..17.5s)",
+     "ok": true,
+     "detail": 14828
+    },
+    {
+     "name": "A2 segment decodes cleanly video+audio",
+     "ok": true,
+     "detail": {
+      "streams": [
+       "video",
+       "audio"
+      ],
+      "duration": "32.406416",
+      "packets": "468",
+      "video_rc": 0,
+      "video_err": "",
+      "audio_rc": 0,
+      "audio_err": ""
+     }
+    },
+    {
+     "name": "A2 event carries raw coverage",
+     "ok": true,
+     "detail": "full"
+    },
+    {
+     "name": "B1 pet: pet event confirmed",
+     "ok": true,
+     "detail": [
+      {
+       "id": 4,
+       "type": "pet",
+       "start_ms": 1797485482384,
+       "end_ms": 1797485497384,
+       "score": 0.8921033143997192
+      }
+     ]
+    },
+    {
+     "name": "B1 pet: one segment written",
+     "ok": true,
+     "detail": 1
+    },
+    {
+     "name": "B1 pre-roll covers >=6s before appearance",
+     "ok": true,
+     "detail": 6941.11
+    },
+    {
+     "name": "B1 post-roll ~20s after last confirm (18.5..22.5s)",
+     "ok": true,
+     "detail": 19963
+    },
+    {
+     "name": "B2 vehicle: vehicle event confirmed",
+     "ok": true,
+     "detail": [
+      {
+       "id": 5,
+       "type": "vehicle",
+       "start_ms": 1797485554599,
+       "end_ms": 1797485569677,
+       "score": 0.8741704225540161
+      }
+     ]
+    },
+    {
+     "name": "B2 vehicle: one segment written",
+     "ok": true,
+     "detail": 1
+    },
+    {
+     "name": "B2 pre-roll covers >=6s before appearance",
+     "ok": true,
+     "detail": 6940.299999999999
+    },
+    {
+     "name": "B2 post-roll ~20s after last confirm (18.5..22.5s)",
+     "ok": true,
+     "detail": 19958
+    },
+    {
+     "name": "B3 disabled class: person event still detected",
+     "ok": true,
+     "detail": [
+      {
+       "id": 6,
+       "type": "person",
+       "start_ms": 1797485628278,
+       "end_ms": 1797485643281,
+       "score": 0.8425862193107605
+      }
+     ]
+    },
+    {
+     "name": "B3 disabled class: recorder never opened, no segment",
+     "ok": true,
+     "detail": {
+      "open": false,
+      "segments": 0
+     }
+    },
+    {
+     "name": "A restore public rule",
+     "ok": true,
+     "detail": [
+      200,
+      {
+       "lens_id": "lab-r36-A/lens-1",
+       "source": "global",
+       "raw": null,
+       "resolved": {
+        "classes": [
+         "person",
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 5,
+        "post_sec": 10,
+        "fallback": true
+       },
+       "applied": {
+        "classes": [
+         "person",
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 5,
+        "post_sec": 10,
+        "fallback": true
+       },
+       "revision": 2,
+       "applied_revision": 2,
+       "applied_at_ms": 1797485663504,
+       "global": {
+        "classes": [
+         "person",
+         "vehicle",
+         "pet"
+        ],
+        "pre_sec": 5,
+        "post_sec": 10,
+        "fallback": true
+       }
+      }
+     ]
+    },
+    {
+     "name": "A3 default pre-roll covers >=5s before appearance",
+     "ok": true,
+     "detail": 5935.07
+    },
+    {
+     "name": "A3 default post-roll ~10s after last confirm (8.5..12.5s)",
+     "ok": true,
+     "detail": 9938
+    },
+    {
+     "name": "B restore public rule 200",
+     "ok": true,
+     "detail": 200
+    },
+    {
+     "name": "PATCH A record_mode '' 200",
+     "ok": true,
+     "detail": 200
+    },
+    {
+     "name": "PATCH B record_mode '' 200",
+     "ok": true,
+     "detail": 200
+    },
+    {
+     "name": "both lenses restored to continuous and writing",
+     "ok": true,
+     "detail": {
+      "A": {
+       "mode": {
+        "configured": "continuous",
+        "effective": "continuous",
+        "applied": "continuous",
+        "fallback": false,
+        "ai_healthy": true,
+        "motion_ready": true,
+        "policy_source": "global",
+        "policy_revision": 2,
+        "applied_policy_revision": 2,
+        "applied_policy_at_ms": 1797485663504
+       },
+       "rec": {
+        "mode": "continuous",
+        "open": true,
+        "frames": 78,
+        "bytes": 39601
+       }
+      },
+      "B": {
+       "mode": {
+        "configured": "continuous",
+        "effective": "continuous",
+        "applied": "continuous",
+        "fallback": false,
+        "ai_healthy": true,
+        "motion_ready": false,
+        "policy_source": "global",
+        "policy_revision": 2,
+        "applied_policy_revision": 2,
+        "applied_policy_at_ms": 1797485733417
+       },
+       "rec": {
+        "mode": "continuous",
+        "open": true,
+        "frames": 88,
+        "bytes": 46217
+       }
+      }
+     }
+    },
+    {
+     "name": "public settings unchanged after trial",
+     "ok": true,
+     "detail": [
+      {
+       "record_mode": "continuous",
+       "ai_target_classes": [
+        "person",
+        "vehicle",
+        "pet"
+       ],
+       "ai_target_pre_sec": 5,
+       "ai_target_post_sec": 10,
+       "ai_target_fallback": true
+      },
+      {
+       "record_mode": "continuous",
+       "ai_target_classes": [
+        "person",
+        "vehicle",
+        "pet"
+       ],
+       "ai_target_pre_sec": 5,
+       "ai_target_post_sec": 10,
+       "ai_target_fallback": true
+      }
+     ]
+    }
+   ]
+  },
+  "scenes": [
+   "scene_motion.mp4",
+   "scene_person.mp4",
+   "scene_pet.mp4",
+   "scene_vehicle.mp4",
+   "scene_person_b.mp4"
+  ],
+  "phases": {
+   "policy_initial": {
+    "A": {
+     "lens_id": "lab-r36-A/lens-1",
+     "source": "lens",
+     "raw": {
+      "classes": [
+       "person"
+      ],
+      "pre_sec": 8,
+      "post_sec": 15,
+      "fallback": true
+     },
+     "resolved": {
+      "classes": [
+       "person"
+      ],
+      "pre_sec": 8,
+      "post_sec": 15,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person"
+      ],
+      "pre_sec": 8,
+      "post_sec": 15,
+      "fallback": true
+     },
+     "revision": 2,
+     "applied_revision": 2,
+     "applied_at_ms": 1797485327171,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "B": {
+     "lens_id": "lab-r36-B/lens-1",
+     "source": "lens",
+     "raw": {
+      "classes": [
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 6,
+      "post_sec": 20,
+      "fallback": false
+     },
+     "resolved": {
+      "classes": [
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 6,
+      "post_sec": 20,
+      "fallback": false
+     },
+     "applied": {
+      "classes": [
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 6,
+      "post_sec": 20,
+      "fallback": false
+     },
+     "revision": 2,
+     "applied_revision": 2,
+     "applied_at_ms": 1797485327190,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    }
+   },
+   "A1_motion_only": {
+    "t0": 1797485332910,
+    "t1": 1797485388707,
+    "events": [
+     {
+      "id": 1,
+      "type": "motion",
+      "start_ms": 1797485353589,
+      "end_ms": 1797485363589,
+      "score": 0.10546875
+     }
+    ],
+    "segments": [],
+    "ai_counters": {
+     "first": {
+      "frames": 0,
+      "offers": 0,
+      "infer_start": 0,
+      "infer_ok": 0,
+      "infer_fail": 0,
+      "skipped_still": 0,
+      "presence_runs": 0
+     },
+     "last": {
+      "frames": 174,
+      "offers": 174,
+      "infer_start": 33,
+      "infer_ok": 33,
+      "infer_fail": 0,
+      "skipped_still": 141,
+      "presence_runs": 0
+     }
+    }
+   },
+   "A2_person": {
+    "t0": 1797485389521,
+    "t1": 1797485445388,
+    "events": [
+     {
+      "id": 3,
+      "type": "person",
+      "start_ms": 1797485410779,
+      "end_ms": 1797485425881,
+      "score": 0.7862066626548767
+     },
+     {
+      "id": 2,
+      "type": "motion",
+      "start_ms": 1797485410167,
+      "end_ms": 1797485420167,
+      "score": 0.03125
+     }
+    ],
+    "segments": [
+     {
+      "id": 1,
+      "start_ms": 1797485401553,
+      "end_ms": 1797485432709,
+      "bytes": 467363,
+      "path": "/DATA/.../recordings/lab-r36-A/1/20261217/133001.mp4",
+      "codec": "h264"
+     }
+    ],
+    "measure": {
+     "seg_start_ms": 1797485401553,
+     "seg_end_ms": 1797485432709,
+     "seg_duration_ms": 31156,
+     "host_exists": true,
+     "first_confirm_ms": 1797485412279,
+     "last_confirm_ms": 1797485417881,
+     "post_from_confirm_ms": 14828,
+     "black_events": [
+      [
+       "black_start",
+       0.0
+      ],
+      [
+       "black_end",
+       8.95047
+      ],
+      [
+       "black_start",
+       14.9549
+      ],
+      [
+       "black_end",
+       31.0765
+      ]
+     ],
+     "appear_in_segment_ms": 8950.47,
+     "probe": {
+      "streams": [
+       "video",
+       "audio"
+      ],
+      "duration": "32.406416",
+      "packets": "468",
+      "video_rc": 0,
+      "video_err": "",
+      "audio_rc": 0,
+      "audio_err": ""
+     }
+    },
+    "event_detail": {
+     "id": 3,
+     "type": "person",
+     "raw_status": "full",
+     "raw_coverage_ms": 15102,
+     "clip_state": "ready"
+    },
+    "ai_counters": {
+     "first": {
+      "frames": 182,
+      "offers": 182,
+      "infer_start": 33,
+      "infer_ok": 33,
+      "infer_fail": 0,
+      "skipped_still": 149,
+      "presence_runs": 0
+     },
+     "last": {
+      "frames": 377,
+      "offers": 377,
+      "infer_start": 64,
+      "infer_ok": 64,
+      "infer_fail": 0,
+      "skipped_still": 313,
+      "presence_runs": 6
+     }
+    }
+   },
+   "B1_pet": {
+    "t0": 1797485461116,
+    "t1": 1797485517817,
+    "events": [
+     {
+      "id": 4,
+      "type": "pet",
+      "start_ms": 1797485482384,
+      "end_ms": 1797485497384,
+      "score": 0.8921033143997192
+     }
+    ],
+    "segments": [
+     {
+      "id": 2,
+      "start_ms": 1797485475138,
+      "end_ms": 1797485509347,
+      "bytes": 626153,
+      "path": "/DATA/.../recordings/lab-r36-B/1/20261217/133115.mp4",
+      "codec": "h264"
+     }
+    ],
+    "measure": {
+     "seg_start_ms": 1797485475138,
+     "seg_end_ms": 1797485509347,
+     "seg_duration_ms": 34209,
+     "host_exists": true,
+     "first_confirm_ms": 1797485483884,
+     "last_confirm_ms": 1797485489384,
+     "post_from_confirm_ms": 19963,
+     "black_events": [
+      [
+       "black_start",
+       0.0
+      ],
+      [
+       "black_end",
+       6.94111
+      ],
+      [
+       "black_start",
+       12.9429
+      ],
+      [
+       "black_end",
+       34.1253
+      ]
+     ],
+     "appear_in_segment_ms": 6941.11,
+     "probe": {
+      "streams": [
+       "video",
+       "audio"
+      ],
+      "duration": "34.689626",
+      "packets": "514",
+      "video_rc": 0,
+      "video_err": "",
+      "audio_rc": 0,
+      "audio_err": ""
+     }
+    },
+    "ai_counters": {
+     "first": {
+      "frames": 447,
+      "offers": 447,
+      "infer_start": 447,
+      "infer_ok": 447,
+      "infer_fail": 0,
+      "skipped_still": 0,
+      "presence_runs": 0
+     },
+     "last": {
+      "frames": 647,
+      "offers": 647,
+      "infer_start": 647,
+      "infer_ok": 646,
+      "infer_fail": 0,
+      "skipped_still": 0,
+      "presence_runs": 0
+     }
+    }
+   },
+   "B2_vehicle": {
+    "t0": 1797485533457,
+    "t1": 1797485590088,
+    "events": [
+     {
+      "id": 5,
+      "type": "vehicle",
+      "start_ms": 1797485554599,
+      "end_ms": 1797485569677,
+      "score": 0.8741704225540161
+     }
+    ],
+    "segments": [
+     {
+      "id": 3,
+      "start_ms": 1797485547422,
+      "end_ms": 1797485581635,
+      "bytes": 406043,
+      "path": "/DATA/.../recordings/lab-r36-B/1/20261217/133227.mp4",
+      "codec": "h264"
+     }
+    ],
+    "measure": {
+     "seg_start_ms": 1797485547422,
+     "seg_end_ms": 1797485581635,
+     "seg_duration_ms": 34213,
+     "host_exists": true,
+     "first_confirm_ms": 1797485556099,
+     "last_confirm_ms": 1797485561677,
+     "post_from_confirm_ms": 19958,
+     "black_events": [
+      [
+       "black_start",
+       0.0
+      ],
+      [
+       "black_end",
+       6.9403
+      ],
+      [
+       "black_start",
+       12.9476
+      ],
+      [
+       "black_end",
+       34.1291
+      ]
+     ],
+     "appear_in_segment_ms": 6940.299999999999,
+     "probe": {
+      "streams": [
+       "video",
+       "audio"
+      ],
+      "duration": "34.690916",
+      "packets": "514",
+      "video_rc": 0,
+      "video_err": "",
+      "audio_rc": 0,
+      "audio_err": ""
+     }
+    },
+    "ai_counters": {
+     "first": {
+      "frames": 714,
+      "offers": 714,
+      "infer_start": 714,
+      "infer_ok": 714,
+      "infer_fail": 0,
+      "skipped_still": 0,
+      "presence_runs": 0
+     },
+     "last": {
+      "frames": 913,
+      "offers": 913,
+      "infer_start": 913,
+      "infer_ok": 913,
+      "infer_fail": 0,
+      "skipped_still": 0,
+      "presence_runs": 0
+     }
+    }
+   },
+   "B3_disabled_class": {
+    "t0": 1797485606832,
+    "t1": 1797485663478,
+    "events": [
+     {
+      "id": 6,
+      "type": "person",
+      "start_ms": 1797485628278,
+      "end_ms": 1797485643281,
+      "score": 0.8425862193107605
+     }
+    ],
+    "segments": [],
+    "ai_counters": {
+     "first": {
+      "frames": 984,
+      "offers": 984,
+      "infer_start": 984,
+      "infer_ok": 984,
+      "infer_fail": 0,
+      "skipped_still": 0,
+      "presence_runs": 0
+     },
+     "last": {
+      "frames": 1183,
+      "offers": 1183,
+      "infer_start": 1183,
+      "infer_ok": 1182,
+      "infer_fail": 0,
+      "skipped_still": 0,
+      "presence_runs": 0
+     }
+    }
+   },
+   "A3_public_default": {
+    "t0": 1797485664321,
+    "t1": 1797485720973,
+    "events": [
+     {
+      "id": 8,
+      "type": "person",
+      "start_ms": 1797485685581,
+      "end_ms": 1797485700598,
+      "score": 0.7862066626548767
+     },
+     {
+      "id": 7,
+      "type": "motion",
+      "start_ms": 1797485685002,
+      "end_ms": 1797485695002,
+      "score": 0.03125
+     }
+    ],
+    "segments": [
+     {
+      "id": 4,
+      "start_ms": 1797485679334,
+      "end_ms": 1797485702536,
+      "bytes": 406692,
+      "path": "/DATA/.../recordings/lab-r36-A/1/20261217/133439.mp4",
+      "codec": "h264"
+     }
+    ],
+    "measure": {
+     "seg_start_ms": 1797485679334,
+     "seg_end_ms": 1797485702536,
+     "seg_duration_ms": 23202,
+     "host_exists": true,
+     "first_confirm_ms": 1797485687081,
+     "last_confirm_ms": 1797485692598,
+     "post_from_confirm_ms": 9938,
+     "black_events": [
+      [
+       "black_start",
+       0.0
+      ],
+      [
+       "black_end",
+       5.93507
+      ],
+      [
+       "black_start",
+       11.9408
+      ],
+      [
+       "black_end",
+       23.1378
+      ]
+     ],
+     "appear_in_segment_ms": 5935.07,
+     "probe": {
+      "streams": [
+       "video",
+       "audio"
+      ],
+      "duration": "25.417334",
+      "packets": "349",
+      "video_rc": 0,
+      "video_err": "",
+      "audio_rc": 0,
+      "audio_err": ""
+     }
+    },
+    "ai_counters": {
+     "first": {
+      "frames": 1186,
+      "offers": 1186,
+      "infer_start": 70,
+      "infer_ok": 70,
+      "infer_fail": 0,
+      "skipped_still": 1116,
+      "presence_runs": 12
+     },
+     "last": {
+      "frames": 1385,
+      "offers": 1385,
+      "infer_start": 101,
+      "infer_ok": 101,
+      "infer_fail": 0,
+      "skipped_still": 1284,
+      "presence_runs": 18
+     }
+    }
+   },
+   "restore": {
+    "A": {
+     "mode": {
+      "configured": "continuous",
+      "effective": "continuous",
+      "applied": "continuous",
+      "fallback": false,
+      "ai_healthy": true,
+      "motion_ready": true,
+      "policy_source": "global",
+      "policy_revision": 2,
+      "applied_policy_revision": 2,
+      "applied_policy_at_ms": 1797485663504
+     },
+     "rec": {
+      "mode": "continuous",
+      "open": true,
+      "frames": 78,
+      "bytes": 39601
+     }
+    },
+    "B": {
+     "mode": {
+      "configured": "continuous",
+      "effective": "continuous",
+      "applied": "continuous",
+      "fallback": false,
+      "ai_healthy": true,
+      "motion_ready": false,
+      "policy_source": "global",
+      "policy_revision": 2,
+      "applied_policy_revision": 2,
+      "applied_policy_at_ms": 1797485733417
+     },
+     "rec": {
+      "mode": "continuous",
+      "open": true,
+      "frames": 88,
+      "bytes": 46217
+     }
+    }
+   }
+  }
+ },
+ "prod_before": {
+  "tag": "v0.36.44",
+  "image": "sha256:2600ec51b62a7ec84ffbac7d106e8f1ced3434bea1b35325043a42b2abec9c87",
+  "binary_sha256": "d79e54c4a5de15a5e84818b19b63853fa2d527aa76d12d45d365b7bd00927b60",
+  "counts": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 9126,
+   "events": 17274,
+   "persons": 3,
+   "faces": 16,
+   "labels": 3
+  },
+  "screenshots": {
+   "count": 51,
+   "version": "v0.36.44",
+   "commit": "d183cb3"
+  },
+  "probe_version": {
+   "version": "v0.36.44",
+   "commit": "d183cb3",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "settings": {
+   "record_mode": "continuous",
+   "segment_sec": 300,
+   "retain_days": 10,
+   "event_retain_days": 30,
+   "ai_target_classes": [
+    "person",
+    "vehicle",
+    "pet"
+   ],
+   "ai_target_pre_sec": 5,
+   "ai_target_post_sec": 10,
+   "ai_target_fallback": true,
+   "ai_enabled": true,
+   "min_score": null,
+   "ai_fps": 2,
+   "event_gap_sec": null,
+   "ai_provider": "cpu",
+   "ai_threads": 2,
+   "data_dir": "/DATA/...",
+   "recordings_dir": "/DATA/..."
+  }
+ },
+ "prod_after": {
+  "version": {
+   "version": "v0.36.45",
+   "commit": "4ec6b60",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "settings": {
+   "record_mode": "continuous",
+   "segment_sec": 300,
+   "retain_days": 10,
+   "event_retain_days": 30,
+   "ai_target_classes": [
+    "person",
+    "vehicle",
+    "pet"
+   ],
+   "ai_target_pre_sec": 5,
+   "ai_target_post_sec": 10,
+   "ai_target_fallback": true,
+   "ai_enabled": true,
+   "ai_fps": 2,
+   "min_score": null
+  },
+  "ai": {
+   "enabled": true,
+   "ready": true,
+   "error": null
+  },
+  "record_policies_present": true,
+  "record_policies_count": 6,
+  "alerts_open": {
+   "alerts": [],
+   "count": 0,
+   "labels": {
+    "camera_offline": "相机离线",
+    "disk_low": "磁盘空间不足",
+    "record_gap": "录像中断",
+    "target_fail": "目标录像未录成"
+   },
+   "ok": true,
+   "open": 0
+  },
+  "docker": {
+   "rc": 0,
+   "out": "kanjia|kanjia:v0.36.45|Up About a minute (healthy)\nsha256:688fb93206cc15d86616544870701a00712a50249f9cd8d1f9ff543f4a4f18bb|healthy|0|2026-12-17T06:08:26.475096056Z\nkanjia:v0.36.45|688fb93206cc|572MB\nkanjia:v0.36.44|2600ec51b62a|572MB\nkanjia:v0.36.43|bf0a3483a57f|572MB\n-               932G  101G  828G  11% /DATA/...",
+   "err": ""
+  },
+  "lenses": [
+   {
+    "lens": "prod-camera-1/lens-1",
+    "enabled": true,
+    "record": true,
+    "detect": true,
+    "record_mode": "",
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707191
+    },
+    "policy": {
+     "lens_id": "prod-camera-1/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707191,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "recorder": {
+     "lens": "prod-camera-1/lens-1",
+     "path": "/DATA/...",
+     "open": true,
+     "start_ms": 1797487708060,
+     "frames": 1262,
+     "bytes": 1261219,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 1797487771066,
+     "last_video_ms": 1797487771066,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "continuous",
+     "idle_frames": 0,
+     "armed": false
+    }
+   },
+   {
+    "lens": "prod-camera-2/lens-1",
+    "enabled": true,
+    "record": true,
+    "detect": true,
+    "record_mode": "",
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707189
+    },
+    "policy": {
+     "lens_id": "prod-camera-2/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707189,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "recorder": {
+     "lens": "prod-camera-2/lens-1",
+     "path": "/DATA/...",
+     "open": true,
+     "start_ms": 1797487711178,
+     "frames": 900,
+     "bytes": 1151044,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 1797487771084,
+     "last_video_ms": 1797487771084,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "continuous",
+     "idle_frames": 0,
+     "armed": false
+    }
+   },
+   {
+    "lens": "prod-camera-2/lens-2",
+    "enabled": true,
+    "record": true,
+    "detect": true,
+    "record_mode": "",
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707189
+    },
+    "policy": {
+     "lens_id": "prod-camera-2/lens-2",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707189,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "recorder": {
+     "lens": "prod-camera-2/lens-2",
+     "path": "/DATA/...",
+     "open": true,
+     "start_ms": 1797487708206,
+     "frames": 944,
+     "bytes": 1219139,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 1797487771052,
+     "last_video_ms": 1797487771052,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "continuous",
+     "idle_frames": 0,
+     "armed": false
+    }
+   },
+   {
+    "lens": "prod-camera-3/lens-1",
+    "enabled": true,
+    "record": false,
+    "detect": false,
+    "record_mode": "",
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707189
+    },
+    "policy": {
+     "lens_id": "prod-camera-3/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707189,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "recorder": null
+   },
+   {
+    "lens": "prod-camera-4/lens-1",
+    "enabled": true,
+    "record": false,
+    "detect": false,
+    "record_mode": "",
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707190
+    },
+    "policy": {
+     "lens_id": "prod-camera-4/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707190,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "recorder": null
+   },
+   {
+    "lens": "prod-camera-5/lens-1",
+    "enabled": true,
+    "record": false,
+    "detect": false,
+    "record_mode": "",
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707191
+    },
+    "policy": {
+     "lens_id": "prod-camera-5/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707191,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "recorder": null
+   }
+  ],
+  "screenshots": {
+   "count": 51,
+   "version": "v0.36.45",
+   "commit": "4ec6b60"
+  }
+ },
+ "release": {
+  "release": {
+   "tagName": "v0.36.45",
+   "publishedAt": "2026-12-17T06:05:33Z",
+   "url": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.45",
+   "isDraft": false,
+   "isPrerelease": false
+  },
+  "assets": [
+   {
+    "name": "kanjia-image-v0.36.45.manifest.json",
+    "bytes": 620,
+    "digest": "sha256:c98ea7b4a6b35e2f86229f23a8d57b7cf4f81f1a830c677dc2ed1150fd9073e4"
+   },
+   {
+    "name": "kanjia-image-v0.36.45.tar",
+    "bytes": 216819712,
+    "digest": "sha256:b3097a0ed144a164c2e787caca032199e3bc6ffad0c8a9ccf62f9e925ff0fba7"
+   },
+   {
+    "name": "kanjia-image-v0.36.45.tar.sha256",
+    "bytes": 83,
+    "digest": "sha256:28b250e5610296f0614dcd5670982a26b1663987154894f846f6529a7b2b940d"
+   },
+   {
+    "name": "kanjiad-linux-amd64",
+    "bytes": 21262096,
+    "digest": "sha256:c27ccfbe1555dc142b79bb9b06cc7aed324dc8c05170c3f67aea07f647cdaee7"
+   },
+   {
+    "name": "kanjiad-linux-amd64.sha256",
+    "bytes": 86,
+    "digest": "sha256:8a894ee33d4b4ffe6cb4ba4c43bef48655df444502f381703cd5c47460760455"
+   }
+  ],
+  "manifest": {
+   "tag": "v0.36.45",
+   "commit": "4ec6b600d5c65ae0470fa32f18245a8b29a182a3",
+   "run": "slowalker-uhi/kanjia/49988645344",
+   "assets": {
+    "binary": "kanjiad-linux-amd64",
+    "image": "kanjia-image-v0.36.45.tar"
+   },
+   "identity": {
+    "runner_image_id": "sha256:dae95a9ba51c77f2194a1dc27aabaada4c6d79d074f173ab23b6e731613291e4",
+    "version": "kanjia v0.36.45 (4ec6b60) linux/amd64 go1.26.12",
+    "in_image_binary": "64149381cb62bf0c4bc1029d17984bac6359106f821921d1a832201bec8038db",
+    "export": "export_seconds=50"
+   },
+   "smoke": "page smoke ran against this image's container (page-smoke.json in the run)"
+  },
+  "image_id_prod": "sha256:688fb93206cc15d86616544870701a00712a50249f9cd8d1f9ff543f4a4f18bb",
+  "binary_sha256": "c27ccfbe1555dc142b79bb9b06cc7aed324dc8c05170c3f67aea07f647cdaee7",
+  "in_image_binary": "64149381cb62bf0c4bc1029d17984bac6359106f821921d1a832201bec8038db",
+  "tar_sha256": "b3097a0ed144a164c2e787caca032199e3bc6ffad0c8a9ccf62f9e925ff0fba7",
+  "runs": {
+   "ci": 49988638783,
+   "release": 49988645344
+  }
+ },
+ "ui_screenshots": {
+  "before": 51,
+  "after": 51,
+  "lab": 16,
+  "flows": {
+   "before": 3,
+   "after": 3
+  }
+ },
+ "privacy": {
+  "redaction": "real lens/camera ids and names replaced by aliases; host paths replaced; IPs replaced; no credentials; raw private logs kept in runs/r36 (gitignored, deleted at cleanup)"
+ },
+ "cleanup_manifest": {
+  "round": 36,
+  "generated_utc": "2026-12-17T06:35:00Z",
+  "local": {
+   "removed_containers": [
+    "kj-pub1",
+    "kj-pub2",
+    "kj-nvr",
+    "kj-rtsp"
+   ],
+   "removed_network": "kj-lab",
+   "removed_image": {
+    "tag": "kanjia:r36lab",
+    "id": "sha256:add4580e4df8d4cde9590cd7a3899cb99af5ca05ead999bc6bcbcc06a004ede4",
+    "size_mb": 810
+   },
+   "kept_images": [
+    "bluenviron/mediamtx:1.11.3 (shared lab base image, reused across rounds)"
+   ],
+   "removed_dirs": [
+    "runs/r36/lab (72.6MB)",
+    "runs/r36/model (45.8MB)",
+    "runs/r36/media (41.5MB)",
+    "runs/r36/release45 (238.1MB)",
+    "runs/r36/shots-before (4.4MB)",
+    "runs/r36/shots-after (4.4MB)",
+    "runs/r36/lab-ui (3.2MB)",
+    "runs/r35 (0.8MB, previous round scripts)"
+   ],
+   "removed_prev_round_docs": "docs/audits/round-35 (git rm; reports in git history, ZIPs gitignored deleted after owner received R35 delivery)",
+   "runs_mb_before": 410.4,
+   "runs_mb_after": 0.61,
+   "kept_evidence": "docs/audits/round-36/ (4 MD + recording-policy-round-36.json + KANJIA-UI-ROUND-36-v0.36.45.zip + CODE-REVIEW-PACK-ROUND-36.zip); runs/r36 logs/JSON/scripts (gitignored)"
+  },
+  "prod": {
+   "removed_images": [
+    {
+     "tag": "kanjia:v0.36.43",
+     "id": "sha256:bf0a3483a57fd2217523ce923e2534a0776232993aa429db303554cca42e3756"
+    }
+   ],
+   "removed_temp": [
+    "/tmp/kanjia-image-v0.36.45.tar (216,819,712 B)"
+   ],
+   "kept_running": {
+    "tag": "kanjia:v0.36.45",
+    "id": "sha256:688fb93206cc15d86616544870701a00712a50249f9cd8d1f9ff543f4a4f18bb",
+    "status": "Up healthy, restarts=0, started 2026-12-17T06:08:26Z"
+   },
+   "kept_rollback": {
+    "tag": "kanjia:v0.36.44",
+    "id": "sha256:2600ec51b62a7ec84ffbac7d106e8f1ced3434bea1b35325043a42b2abec9c87"
+   },
+   "db_backups": {
+    "count": 26,
+    "note": "root-owned automatic backups untouched; pre-deploy backup kanjia-20261217-140714.db 13,893,632 B, integrity ok, segments 9126, cameras 5"
+   },
+   "disk_free": "828GB (11% used)",
+   "real_data": "untouched: recordings, events, persons, faces, labels, config, backups"
+  },
+  "cloud": {
+   "deleted_artifacts": [
+    {
+     "id": 17077427968,
+     "run": 49968592168,
+     "name": "kanjia-image",
+     "bytes": 211636469
+    },
+    {
+     "id": 17077421548,
+     "run": 49968592168,
+     "name": "kanjiad-linux-amd64",
+     "bytes": 8669750
+    },
+    {
+     "id": 17076297206,
+     "run": 49965398864,
+     "name": "release-image",
+     "bytes": 214524995
+    },
+    {
+     "id": 17075943236,
+     "run": 49965398864,
+     "name": "release-binary",
+     "bytes": 8667594
+    },
+    {
+     "id": 17075589865,
+     "run": 49965392452,
+     "name": "kanjia-image",
+     "bytes": 211641451
+    },
+    {
+     "id": 17075512454,
+     "run": 49965392452,
+     "name": "kanjiad-linux-amd64",
+     "bytes": 8669743
+    }
+   ],
+   "deleted_bytes": 663810002,
+   "remaining": {
+    "count": 12,
+    "bytes": 1330338365,
+    "note": "4 artifacts of R36 runs (ci 49988638783, release 49988645344) + 8 protected artifacts (runs 49805194114, 49805185360, 49791043312, 49791035629)"
+   },
+   "release_assets": "untouched (v0.36.45 5 assets)"
+  },
+  "protected": [
+   "docs/audits/round-36/* (deliverables, ZIPs untracked kept until owner confirms)",
+   "prod kanjia:v0.36.45 (running) + kanjia:v0.36.44 (rollback)",
+   "26 DB backups, real recordings/events/persons/faces/labels/config",
+   "protected cloud artifacts (runs 49805194114, 49805185360, 49791043312, 49791035629)",
+   "official Release v0.36.45 assets"
+  ]
+ }
+}
