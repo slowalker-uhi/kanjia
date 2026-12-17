@@ -1,0 +1,1984 @@
+{
+ "round": 38,
+ "title": "Face enrollment fix (aligned crop embedding, human error message, candidate vector/thumbnail sync) and production ai_targets mode verification — Round 38 evidence pack",
+ "generated_utc": "2026-12-17T13:53:53Z",
+ "timezone": "UTC (Asia/Shanghai = UTC+8)",
+ "repo": "slowalker-uhi/kanjia",
+ "version": "v0.36.47",
+ "commit": "3b466d15b16df612f68552d999650a6fb9acfd24",
+ "tag": "v0.36.47",
+ "delivery_status": {
+  "code": "CODE_FIXED (KJ-R38-001, KJ-R38-002, KJ-R38-003); KJ-R38-004 OPEN/DEFERRED (pre-existing 320px modal overflow); KJ-R38-005 OPEN/DEFERRED (deploy_guard post not mode-aware)",
+  "root_cause": "ROOT_CAUSE_CONFIRMED: face candidates are saved as aligned 112x112 crops (saveFaceThumbGen, internal/runtime/face.go:894); EnrollFromCandidate (internal/runtime/face_calib.go) re-ran SCRFD via detectInCropCanvas on the tight crop; SCRFD returned 0 faces for 7 of 16 prod candidates → 400 {\"error\":\"enroll_failed\",\"message\":\"这张图里再没找到人脸，换一张吧\"}. Frontend api.js:107 preferred data.error (machine code \"enroll_failed\") over data.message → toast showed \"enroll_failed\".",
+  "fix": "Engine.EmbedAligned (internal/face/engine.go) embeds the 112x112 aligned crop directly; enrollVectorFromCrop (internal/runtime/face_calib.go) tries detectInCropCanvas first, falls back to EmbedAligned when w==h==face.AlignSize, else keeps the original error; RebuildFaces uses the same helper; api.js prefers data.message; BumpFaceCandidate (internal/store/face_candidates.go) and storeCandidateID (internal/runtime/face_store.go) now update vec/vec_hash when a higher-quality thumbnail replaces the old one.",
+  "release": "RELEASED v0.36.47 (release run 50060265902, published 2026-12-17T13:11:04Z, 5 assets)",
+  "ci": "success (ci run 50060258717)",
+  "deploy": "DEPLOYED (prod image sha256:0fb9bf23867864f7536a3e3e3f39cf4703699703ef665eb7098532c351564741, container healthy restarts=0, started 2026-12-17T13:16:56Z; in-image binary sha256 86a027741f8d45181b66f6d76a767250a676c9beb9ff285e41e1080f396bc7ce matches release manifest)",
+  "prod_verified": "PROD_VERIFIED: face enrollment error-shape check POST /api/persons/28/faces {\"candidate_id\":999999999} → 400 {\"error\":\"enroll_failed\",\"message\":\"这张候选已经过期了\"} (human message); deployed /assets/js/api.js contains message-first logic; real-model regression (3 prod crops that detect 0 faces) PASS with 512-dim vector; ai_targets mode: all 6 lenses effective ai_targets, 3 recording lenses ai_healthy true motion_ready true, pre-buffer 10.4–12.4s, 8 AI events (6 person + 2 pet) recorded in 7 target segments (6 before deploy + 1 after), ffprobe/decode OK, alerts open 0, no ERROR logs.",
+  "gates": "PRE_DEPLOY passed (backup kanjia-20261217-211546.db, integrity ok); POST_DEPLOY guard post 4 false FAILs (deploy_guard not mode-aware, KJ-R38-005); BEFORE/AFTER screenshots 67+67, flows 3+3; LAB evidence labelled LAB"
+ },
+ "local_checks": {
+  "js_syntax": "py -3 scripts/check_js_syntax.py: 23 files, 0 problems",
+  "encoding": "py -3 scripts/check_encoding.py: 869 files, 0 problems",
+  "js_imports": "py -3 scripts/check_js_imports.py: 22 files, 86 exports, 0 problems",
+  "secrets": "scripts/check_secrets.py --staged: 894 items, no findings",
+  "go_full": "Docker golang:1.26-bookworm: go build ./... && go vet ./... && go test -p 2 -count=1 ./... → all packages ok (runs/r38/gate.log)",
+  "go_race": "race: face 1.088s, store 109.566s, runtime 26.930s, httpapi 65.328s, hub 10.893s; no DATA RACE (runs/r38/gate.log)",
+  "gofmt": "gofmt -l lists only pre-existing unformatted files (none of the Round 38 edited files)"
+ },
+ "unit_tests": {
+  "face": "internal/face/engine_test.go TestEmbedAlignedRejectsShortCrop (nil and 112*112*3-1 bytes → error)",
+  "store": "internal/store/face_candidates_test.go TestBumpFaceCandidateReplacesVectorWithThumb (new quality replaces vec/vec_hash + thumb; empty/nil keeps both)",
+  "runtime": "internal/runtime/face_store_test.go TestStoreCandidateReplacesCropWithItsVector (quality bump replaces thumb and vec); internal/runtime/face_enroll_real_test.go TestRealAlignedCropEnroll (build-tag linux, gated on KJ_FACE_LIB/KJ_FACE_DET/KJ_FACE_REC/KJ_FACE_CROP)"
+ },
+ "face_enrollment": {
+  "prod_diagnosis": {
+   "window": "candidates id >= 205 (16 candidates; ids 205–220)",
+   "plain_detect_and_embed_faces_0": 16,
+   "crop_detect_pad035_faces_1": [
+    205,
+    206,
+    207,
+    208,
+    209,
+    211,
+    213,
+    214,
+    216
+   ],
+   "crop_detect_none": [
+    210,
+    212,
+    215,
+    217,
+    218,
+    219,
+    220
+   ],
+   "aligned_vec_dim": 512,
+   "cosine_aligned_vs_stored": {
+    "205": 0.978,
+    "206": 0.991,
+    "207": 0.991,
+    "208": 0.992,
+    "209": 0.852,
+    "210": 0.99,
+    "211": 0.988,
+    "212": 0.134,
+    "213": 0.395,
+    "214": 0.926,
+    "215": 0.066,
+    "216": 0.916,
+    "217": 0.057,
+    "218": 0.138,
+    "219": 0.411,
+    "220": 0.99
+   },
+   "note": "16/16 aligned 112x112 crops yield 0 faces from SCRFD DetectAndEmbed (plain); pad 0.35 rescues 9/16; 7/16 stay undetectable. Stored vec differs from its own thumb embedding for 212/213/215/217/218/219 (0.06–0.41) — the vec/thumb mismatch fixed by KJ-R38-003.",
+   "prod_failed_requests": "5× POST /api/persons/28/faces 400 bytes=84 (json.Encoder of {\"error\":\"enroll_failed\",\"message\":\"这张图里再没找到人脸，换一张吧\"}) and 3× 200 (candidates 211/213/216 → person 29) around 11:47–11:48Z"
+  },
+  "real_model_regression": {
+   "crops": [
+    "c217",
+    "c215",
+    "c219"
+   ],
+   "detect_on_aligned_crop_faces": 0,
+   "enroll_vector_dim": 512,
+   "result": "PASS (TestRealAlignedCropEnroll, 2.65s/2.61s/2.43s)",
+   "models": "scrfd det_10g.onnx size=640 min_score=0.6; arcface-r50 w600k_r50.onnx dim=512 sha256 4c06341c33c2… bytes=174383860"
+  },
+  "prod_verification": {
+   "error_shape_check": {
+    "request": "POST /api/persons/28/faces {\"candidate_id\":999999999}",
+    "status": 400,
+    "body": {
+     "error": "enroll_failed",
+     "message": "这张候选已经过期了"
+    }
+   },
+   "deployed_api_js_message_first": true,
+   "logs": "since deploy only WARN (decode concealment, live ffmpeg client-killed POC lines from screenshots) + INFO face models loaded 21:20:36 + one 400 for the expired-candidate test; no ERROR/panic"
+  }
+ },
+ "ai_targets": {
+  "owner_switch_audit": {
+   "id": 2819,
+   "ts_ms": 1797508127709,
+   "changed": {
+    "record_mode": [
+     "continuous",
+     "ai_targets"
+    ]
+   },
+   "actor": "账号"
+  },
+  "settings": {
+   "record_mode": "ai_targets",
+   "segment_sec": 300,
+   "ai_target_classes": [
+    "person",
+    "vehicle",
+    "pet"
+   ],
+   "ai_target_pre_sec": 5,
+   "ai_target_post_sec": 10,
+   "ai_target_fallback": true,
+   "ai_enabled": true,
+   "ai_fps": 2,
+   "min_score": null
+  },
+  "prod_before": {
+   "at_utc": "2026-12-17T12:00:07Z",
+   "version": {
+    "version": "v0.36.46",
+    "commit": "fe14c8e",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "settings": {
+    "record_mode": "ai_targets",
+    "segment_sec": 300,
+    "retain_days": 10,
+    "event_retain_days": 30,
+    "ai_target_classes": [
+     "person",
+     "vehicle",
+     "pet"
+    ],
+    "ai_target_pre_sec": 5,
+    "ai_target_post_sec": 10,
+    "ai_target_fallback": true,
+    "ai_enabled": true,
+    "min_score": null,
+    "ai_fps": 2,
+    "event_gap_sec": null,
+    "data_dir": "/DATA/...",
+    "recordings_dir": "/DATA/...",
+    "water_percent": 85,
+    "min_free_gb": 20,
+    "face_enabled": true
+   },
+   "record_modes": {
+    "prod-camera-2/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797508132086
+    },
+    "prod-camera-2/lens-2": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797508132086
+    },
+    "prod-camera-4/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797508132088
+    },
+    "prod-camera-5/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797508132088
+    },
+    "prod-camera-1/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797508131759
+    },
+    "prod-camera-3/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797508132087
+    }
+   },
+   "ai_lenses": [
+    {
+     "lens": "prod-camera-1/lens-1",
+     "frames": 1334,
+     "events": 0,
+     "last_score": 0,
+     "last_ms": 0,
+     "latency_ms": 0,
+     "dropped_still": 0,
+     "dropped_static": 0,
+     "skipped_still": 1334,
+     "dropped_transient": 0,
+     "dropped_outside": 0,
+     "offers": 1334,
+     "replaced": 0,
+     "pending": 0,
+     "infer_start": 0,
+     "infer_ok": 0,
+     "infer_fail": 0,
+     "supplement_sec": 0,
+     "floor_runs": 0,
+     "floor_busy": 0,
+     "floor_new": 0,
+     "floor_confirmed": 0,
+     "floor_events": 0,
+     "presence_runs": 0,
+     "processing": 0,
+     "in_flight": 0
+    },
+    {
+     "lens": "prod-camera-2/lens-1",
+     "frames": 985,
+     "events": 0,
+     "last_score": 0,
+     "last_ms": 0,
+     "latency_ms": 46,
+     "dropped_still": 0,
+     "dropped_static": 0,
+     "skipped_still": 973,
+     "dropped_transient": 0,
+     "dropped_outside": 0,
+     "offers": 985,
+     "replaced": 0,
+     "pending": 0,
+     "infer_start": 12,
+     "infer_ok": 12,
+     "infer_fail": 0,
+     "supplement_sec": 0,
+     "floor_runs": 0,
+     "floor_busy": 0,
+     "floor_new": 0,
+     "floor_confirmed": 0,
+     "floor_events": 0,
+     "presence_runs": 0,
+     "processing": 0,
+     "in_flight": 0
+    },
+    {
+     "lens": "prod-camera-2/lens-2",
+     "frames": 999,
+     "events": 0,
+     "last_score": 0,
+     "last_ms": 0,
+     "latency_ms": 57,
+     "dropped_still": 0,
+     "dropped_static": 0,
+     "skipped_still": 983,
+     "dropped_transient": 0,
+     "dropped_outside": 0,
+     "offers": 999,
+     "replaced": 0,
+     "pending": 0,
+     "infer_start": 16,
+     "infer_ok": 16,
+     "infer_fail": 0,
+     "supplement_sec": 0,
+     "floor_runs": 0,
+     "floor_busy": 0,
+     "floor_new": 0,
+     "floor_confirmed": 0,
+     "floor_events": 0,
+     "presence_runs": 0,
+     "processing": 0,
+     "in_flight": 0
+    }
+   ],
+   "recorders": [
+    {
+     "lens": "prod-camera-2/lens-2",
+     "open": false,
+     "start_ms": 0,
+     "frames": 0,
+     "bytes": 0,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "ai_targets",
+     "idle_frames": 10132,
+     "armed": false,
+     "buf_ms": 10367
+    },
+    {
+     "lens": "prod-camera-1/lens-1",
+     "open": false,
+     "start_ms": 0,
+     "frames": 0,
+     "bytes": 0,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "ai_targets",
+     "idle_frames": 13483,
+     "armed": false,
+     "buf_ms": 11662
+    },
+    {
+     "lens": "prod-camera-2/lens-1",
+     "open": false,
+     "start_ms": 0,
+     "frames": 0,
+     "bytes": 0,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "ai_targets",
+     "idle_frames": 9998,
+     "armed": false,
+     "buf_ms": 10374
+    }
+   ],
+   "storage": {
+    "count": null,
+    "bytes": 68233703006,
+    "oldest_ms": 1796644471104,
+    "newest_ms": 1797508128991,
+    "bytes_per_day": 6826073180,
+    "days_left": 130.6489993697958,
+    "bytes_24h": 6771130047,
+    "count_24h": 863,
+    "bytes_24h_estimate": 6763839446,
+    "stats_error": null,
+    "recordings": {
+     "path": "/DATA/...",
+     "exists": true,
+     "writable": true,
+     "total_bytes": 1000047902720,
+     "free_bytes": 891819630592,
+     "used_bytes": 108228272128
+    },
+    "cache": {
+     "path": "/DATA/...",
+     "exists": true,
+     "writable": true,
+     "total_bytes": 1000047902720,
+     "free_bytes": 891819630592,
+     "used_bytes": 108228272128
+    }
+   },
+   "alerts_open": 0,
+   "face_status": {
+    "enabled": true,
+    "ready": true,
+    "det_model": true,
+    "rec_model": true,
+    "persons": 3,
+    "faces": 19,
+    "match_threshold": 0.42,
+    "match_margin": 0.06,
+    "verdicts_24h": {
+     "cooldown": 5,
+     "named": 2,
+     "no_face": 33,
+     "rejected:low_quality": 1,
+     "rejected:too_small": 6,
+     "unknown": 1
+    },
+    "detector": "scrfd",
+    "model": "arcface-r50",
+    "dim": 512,
+    "faces_stale": 14,
+    "queue": {
+     "pending": 0,
+     "running": 0,
+     "done": 0,
+     "failed": 0,
+     "due": 0,
+     "waiting": 0,
+     "blocked": 0,
+     "next_due_ms": 0,
+     "last_done_ms": 0
+    },
+    "worker": {
+     "loop": true,
+     "running": false,
+     "paused": false,
+     "last_run_ms": 1797508734279,
+     "last_tasks": 0,
+     "processed": 0,
+     "deferred_live": 0,
+     "deferring": false
+    },
+    "model_fp": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+    "model_fp_short": "4c06341c33c2",
+    "model_fp_state": "legacy",
+    "faces_quarantined": 14,
+    "faces_usable": 19,
+    "faces_legacy": 14,
+    "model_action": "confirm_identity",
+    "detector_fp": "5838f7fe0536",
+    "faces_eligibility": {
+     "total": 19,
+     "usable": 19,
+     "legacy": 14,
+     "incompatible": 0,
+     "excluded": 0,
+     "legacy_usable": true
+    }
+   }
+  },
+  "prod_after": {
+   "at_utc": "2026-12-17T13:18:44Z",
+   "version": {
+    "version": "v0.36.47",
+    "commit": "3b466d1",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "record_modes": {
+    "prod-camera-2/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417404
+    },
+    "prod-camera-2/lens-2": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417404
+    },
+    "prod-camera-4/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417053
+    },
+    "prod-camera-5/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417402
+    },
+    "prod-camera-1/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417403
+    },
+    "prod-camera-3/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417410
+    }
+   },
+   "record_policies": {
+    "prod-camera-2/lens-1": {
+     "lens_id": "prod-camera-2/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797513417404,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "prod-camera-2/lens-2": {
+     "lens_id": "prod-camera-2/lens-2",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797513417404,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "prod-camera-4/lens-1": {
+     "lens_id": "prod-camera-4/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797513417053,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "prod-camera-5/lens-1": {
+     "lens_id": "prod-camera-5/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797513417402,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "prod-camera-1/lens-1": {
+     "lens_id": "prod-camera-1/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797513417403,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "prod-camera-3/lens-1": {
+     "lens_id": "prod-camera-3/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797513417410,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    }
+   },
+   "record_quality": {
+    "prod-camera-2/lens-1": {
+     "lens": "prod-camera-2/lens-1",
+     "source": "miss",
+     "requested": "3",
+     "requested_label": "最高原生档位（videoquality 3）",
+     "capability_known": true,
+     "status": "starting",
+     "reason": "尚未观察到录制媒体"
+    },
+    "prod-camera-2/lens-2": {
+     "lens": "prod-camera-2/lens-2",
+     "source": "miss",
+     "requested": "3",
+     "requested_label": "最高原生档位（videoquality 3）",
+     "capability_known": true,
+     "status": "starting",
+     "reason": "尚未观察到录制媒体"
+    },
+    "prod-camera-4/lens-1": {
+     "lens": "prod-camera-4/lens-1",
+     "source": "miss",
+     "requested": "sd",
+     "requested_label": "低档位（SD）",
+     "capability_known": false,
+     "status": "off"
+    },
+    "prod-camera-5/lens-1": {
+     "lens": "prod-camera-5/lens-1",
+     "source": "miss",
+     "requested": "sd",
+     "requested_label": "低档位（SD）",
+     "capability_known": false,
+     "status": "off"
+    },
+    "prod-camera-1/lens-1": {
+     "lens": "prod-camera-1/lens-1",
+     "source": "miss",
+     "requested": "3",
+     "requested_label": "最高原生档位（videoquality 3）",
+     "capability_known": true,
+     "status": "starting",
+     "reason": "尚未观察到录制媒体"
+    },
+    "prod-camera-3/lens-1": {
+     "lens": "prod-camera-3/lens-1",
+     "source": "miss",
+     "requested": "sd",
+     "requested_label": "低档位（SD）",
+     "capability_known": false,
+     "status": "off"
+    }
+   },
+   "ai_lenses": [
+    {
+     "lens": "prod-camera-2/lens-2",
+     "frames": 143,
+     "events": 0,
+     "last_score": 0,
+     "last_ms": 0,
+     "latency_ms": 37,
+     "dropped_still": 6,
+     "dropped_static": 0,
+     "skipped_still": 130,
+     "dropped_transient": 0,
+     "dropped_outside": 0,
+     "offers": 143,
+     "replaced": 0,
+     "pending": 0,
+     "infer_start": 13,
+     "infer_ok": 13,
+     "infer_fail": 0,
+     "supplement_sec": 0,
+     "floor_runs": 0,
+     "floor_busy": 0,
+     "floor_new": 0,
+     "floor_confirmed": 0,
+     "floor_events": 0,
+     "presence_runs": 0,
+     "processing": 0,
+     "in_flight": 0
+    },
+    {
+     "lens": "prod-camera-2/lens-1",
+     "frames": 143,
+     "events": 0,
+     "last_score": 0,
+     "last_ms": 0,
+     "latency_ms": 38,
+     "dropped_still": 0,
+     "dropped_static": 0,
+     "skipped_still": 137,
+     "dropped_transient": 0,
+     "dropped_outside": 0,
+     "offers": 143,
+     "replaced": 0,
+     "pending": 0,
+     "infer_start": 6,
+     "infer_ok": 6,
+     "infer_fail": 0,
+     "supplement_sec": 0,
+     "floor_runs": 0,
+     "floor_busy": 0,
+     "floor_new": 0,
+     "floor_confirmed": 0,
+     "floor_events": 0,
+     "presence_runs": 0,
+     "processing": 0,
+     "in_flight": 0
+    },
+    {
+     "lens": "prod-camera-1/lens-1",
+     "frames": 198,
+     "events": 0,
+     "last_score": 0,
+     "last_ms": 0,
+     "latency_ms": 0,
+     "dropped_still": 0,
+     "dropped_static": 0,
+     "skipped_still": 198,
+     "dropped_transient": 0,
+     "dropped_outside": 0,
+     "offers": 198,
+     "replaced": 0,
+     "pending": 0,
+     "infer_start": 0,
+     "infer_ok": 0,
+     "infer_fail": 0,
+     "supplement_sec": 0,
+     "floor_runs": 0,
+     "floor_busy": 0,
+     "floor_new": 0,
+     "floor_confirmed": 0,
+     "floor_events": 0,
+     "presence_runs": 0,
+     "processing": 0,
+     "in_flight": 0
+    }
+   ],
+   "recorders": [
+    {
+     "lens": "prod-camera-2/lens-2",
+     "open": false,
+     "start_ms": 0,
+     "frames": 0,
+     "bytes": 0,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "ai_targets",
+     "idle_frames": 1574,
+     "armed": false,
+     "buf_ms": 10469
+    },
+    {
+     "lens": "prod-camera-1/lens-1",
+     "open": false,
+     "start_ms": 0,
+     "frames": 0,
+     "bytes": 0,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "ai_targets",
+     "idle_frames": 2131,
+     "armed": false,
+     "buf_ms": 10446
+    },
+    {
+     "lens": "prod-camera-2/lens-1",
+     "open": false,
+     "start_ms": 0,
+     "frames": 0,
+     "bytes": 0,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "ai_targets",
+     "idle_frames": 1577,
+     "armed": false,
+     "buf_ms": 12412
+    }
+   ],
+   "events_since_switch": 56,
+   "events_since_switch_by_type": {
+    "person": 6,
+    "vehicle": 0,
+    "pet": 1,
+    "object": 0,
+    "motion": 49
+   },
+   "ai_events_since_switch": [
+    {
+     "id": 17567,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "pet",
+     "start_ms": 1797509423644,
+     "end_ms": 1797509433144,
+     "score": 0.5615743398666382,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17566,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509410141,
+     "end_ms": 1797509419641,
+     "score": 0.616811990737915,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17564,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509399594,
+     "end_ms": 1797509416129,
+     "score": 0.7679116725921631,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17563,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509389086,
+     "end_ms": 1797509400670,
+     "score": 0.4911022186279297,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17562,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509371561,
+     "end_ms": 1797509381061,
+     "score": 0.755539059638977,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17561,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509344509,
+     "end_ms": 1797509354009,
+     "score": 0.6321367025375366,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17559,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509241829,
+     "end_ms": 1797509251813,
+     "score": 0.7798694372177124,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    }
+   ],
+   "segments_since_switch": {
+    "prod-camera-1/lens-1": [
+     {
+      "id": 16612,
+      "start_ms": 1797509422648,
+      "end_ms": 1797509435160,
+      "bytes": 1425657,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     },
+     {
+      "id": 16611,
+      "start_ms": 1797509383507,
+      "end_ms": 1797509421600,
+      "bytes": 3589202,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     },
+     {
+      "id": 16610,
+      "start_ms": 1797509362493,
+      "end_ms": 1797509383014,
+      "bytes": 1740287,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     },
+     {
+      "id": 16609,
+      "start_ms": 1797509335483,
+      "end_ms": 1797509355989,
+      "bytes": 1621188,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     },
+     {
+      "id": 16608,
+      "start_ms": 1797509233273,
+      "end_ms": 1797509253780,
+      "bytes": 1578860,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     },
+     {
+      "id": 16607,
+      "start_ms": 1797508049000,
+      "end_ms": 1797508128991,
+      "bytes": 5011781,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     }
+    ],
+    "prod-camera-2/lens-1": [
+     {
+      "id": 16605,
+      "start_ms": 1797508107000,
+      "end_ms": 1797508128698,
+      "bytes": 2230284,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     }
+    ],
+    "prod-camera-2/lens-2": [
+     {
+      "id": 16606,
+      "start_ms": 1797508103000,
+      "end_ms": 1797508128771,
+      "bytes": 2818674,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     }
+    ],
+    "prod-camera-3/lens-1": [],
+    "prod-camera-4/lens-1": [],
+    "prod-camera-5/lens-1": []
+   },
+   "storage": {
+    "count": null,
+    "bytes": 66520398177,
+    "oldest_ms": 1796649026121,
+    "newest_ms": 1797509435160,
+    "bytes_24h": 6551539842,
+    "count_24h": 817,
+    "stats_error": null
+   },
+   "alerts_open": 0
+  },
+  "prod_verified": {
+   "at_utc": "2026-12-17T13:32:16Z",
+   "version": {
+    "version": "v0.36.47",
+    "commit": "3b466d1",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "record_modes": {
+    "prod-camera-2/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417404
+    },
+    "prod-camera-2/lens-2": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417404
+    },
+    "prod-camera-4/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417053
+    },
+    "prod-camera-5/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417402
+    },
+    "prod-camera-1/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417403
+    },
+    "prod-camera-3/lens-1": {
+     "configured": "ai_targets",
+     "effective": "ai_targets",
+     "applied": "ai_targets",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797513417410
+    }
+   },
+   "ai_lenses": [
+    {
+     "lens": "prod-camera-1/lens-1",
+     "frames": 1818,
+     "events": 1,
+     "last_score": 0.6702329516410828,
+     "last_ms": 1797513812882,
+     "latency_ms": 46,
+     "dropped_still": 0,
+     "dropped_static": 2,
+     "skipped_still": 1775,
+     "dropped_transient": 5,
+     "dropped_outside": 0,
+     "offers": 1818,
+     "replaced": 0,
+     "pending": 0,
+     "infer_start": 43,
+     "infer_ok": 43,
+     "infer_fail": 0,
+     "supplement_sec": 0,
+     "floor_runs": 0,
+     "floor_busy": 0,
+     "floor_new": 0,
+     "floor_confirmed": 0,
+     "floor_events": 0,
+     "presence_runs": 10,
+     "processing": 0,
+     "in_flight": 0
+    },
+    {
+     "lens": "prod-camera-2/lens-2",
+     "frames": 1360,
+     "events": 0,
+     "last_score": 0,
+     "last_ms": 0,
+     "latency_ms": 65,
+     "dropped_still": 33,
+     "dropped_static": 0,
+     "skipped_still": 1319,
+     "dropped_transient": 0,
+     "dropped_outside": 0,
+     "offers": 1360,
+     "replaced": 0,
+     "pending": 0,
+     "infer_start": 41,
+     "infer_ok": 41,
+     "infer_fail": 0,
+     "supplement_sec": 0,
+     "floor_runs": 0,
+     "floor_busy": 0,
+     "floor_new": 0,
+     "floor_confirmed": 0,
+     "floor_events": 0,
+     "presence_runs": 0,
+     "processing": 0,
+     "in_flight": 0
+    },
+    {
+     "lens": "prod-camera-2/lens-1",
+     "frames": 1358,
+     "events": 0,
+     "last_score": 0,
+     "last_ms": 0,
+     "latency_ms": 37,
+     "dropped_still": 0,
+     "dropped_static": 0,
+     "skipped_still": 1344,
+     "dropped_transient": 0,
+     "dropped_outside": 0,
+     "offers": 1358,
+     "replaced": 0,
+     "pending": 0,
+     "infer_start": 14,
+     "infer_ok": 14,
+     "infer_fail": 0,
+     "supplement_sec": 0,
+     "floor_runs": 0,
+     "floor_busy": 0,
+     "floor_new": 0,
+     "floor_confirmed": 0,
+     "floor_events": 0,
+     "presence_runs": 0,
+     "processing": 0,
+     "in_flight": 0
+    }
+   ],
+   "recorders": [
+    {
+     "lens": "prod-camera-2/lens-2",
+     "open": false,
+     "start_ms": 0,
+     "frames": 0,
+     "bytes": 0,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "ai_targets",
+     "idle_frames": 13743,
+     "armed": false,
+     "buf_ms": 10952
+    },
+    {
+     "lens": "prod-camera-1/lens-1",
+     "open": false,
+     "start_ms": 0,
+     "frames": 0,
+     "bytes": 0,
+     "segments": 1,
+     "segment_errors": 0,
+     "last_end_ms": 1797513822876,
+     "last_write_ms": 1797513822876,
+     "last_video_ms": 1797513822876,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "ai_targets",
+     "idle_frames": 18130,
+     "armed": false,
+     "target_ms": 1797513812838,
+     "target_kind": "pet",
+     "buf_ms": 10413,
+     "pre_ms": 7570,
+     "codec": "hevc",
+     "width": 2560,
+     "height": 1440,
+     "video_bytes": 1639187,
+     "audio_bytes": 25952,
+     "media_ms": 20087,
+     "fps": 20.062727136954248,
+     "video_kbps": 652
+    },
+    {
+     "lens": "prod-camera-2/lens-1",
+     "open": false,
+     "start_ms": 0,
+     "frames": 0,
+     "bytes": 0,
+     "segments": 0,
+     "segment_errors": 0,
+     "last_end_ms": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0,
+     "dropped": 0,
+     "waiting_keyframe": false,
+     "mode": "ai_targets",
+     "idle_frames": 13729,
+     "armed": false,
+     "buf_ms": 11059
+    }
+   ],
+   "events_since_switch_by_type": {
+    "person": 6,
+    "vehicle": 0,
+    "pet": 2,
+    "object": 0,
+    "motion": 56
+   },
+   "ai_events_since_switch": [
+    {
+     "id": 17607,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "pet",
+     "start_ms": 1797513811382,
+     "end_ms": 1797513820882,
+     "score": 0.6702329516410828,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17567,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "pet",
+     "start_ms": 1797509423644,
+     "end_ms": 1797509433144,
+     "score": 0.5615743398666382,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17566,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509410141,
+     "end_ms": 1797509419641,
+     "score": 0.616811990737915,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17564,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509399594,
+     "end_ms": 1797509416129,
+     "score": 0.7679116725921631,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17563,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509389086,
+     "end_ms": 1797509400670,
+     "score": 0.4911022186279297,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17562,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509371561,
+     "end_ms": 1797509381061,
+     "score": 0.755539059638977,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17561,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509344509,
+     "end_ms": 1797509354009,
+     "score": 0.6321367025375366,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    },
+    {
+     "id": 17559,
+     "lens_id": "prod-camera-1/lens-1",
+     "type": "person",
+     "start_ms": 1797509241829,
+     "end_ms": 1797509251813,
+     "score": 0.7798694372177124,
+     "clip_path": "/DATA/...",
+     "raw_status": "full",
+     "clip_state": "ready"
+    }
+   ],
+   "segments_since_switch": {
+    "prod-camera-1/lens-1": [
+     {
+      "id": 16613,
+      "start_ms": 1797513802789,
+      "end_ms": 1797513822876,
+      "bytes": 1762969,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     },
+     {
+      "id": 16612,
+      "start_ms": 1797509422648,
+      "end_ms": 1797509435160,
+      "bytes": 1425657,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     },
+     {
+      "id": 16611,
+      "start_ms": 1797509383507,
+      "end_ms": 1797509421600,
+      "bytes": 3589202,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     },
+     {
+      "id": 16610,
+      "start_ms": 1797509362493,
+      "end_ms": 1797509383014,
+      "bytes": 1740287,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     },
+     {
+      "id": 16609,
+      "start_ms": 1797509335483,
+      "end_ms": 1797509355989,
+      "bytes": 1621188,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     },
+     {
+      "id": 16608,
+      "start_ms": 1797509233273,
+      "end_ms": 1797509253780,
+      "bytes": 1578860,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     },
+     {
+      "id": 16607,
+      "start_ms": 1797508049000,
+      "end_ms": 1797508128991,
+      "bytes": 5011781,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     }
+    ],
+    "prod-camera-2/lens-1": [
+     {
+      "id": 16605,
+      "start_ms": 1797508107000,
+      "end_ms": 1797508128698,
+      "bytes": 2230284,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     }
+    ],
+    "prod-camera-2/lens-2": [
+     {
+      "id": 16606,
+      "start_ms": 1797508103000,
+      "end_ms": 1797508128771,
+      "bytes": 2818674,
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440
+     }
+    ],
+    "prod-camera-3/lens-1": [],
+    "prod-camera-4/lens-1": [],
+    "prod-camera-5/lens-1": []
+   },
+   "coverage": [
+    {
+     "event_id": 17559,
+     "type": "person",
+     "start_ms": 1797509241829,
+     "end_ms": 1797509251813,
+     "segment_id": 16608,
+     "segment_start_ms": 1797509233273,
+     "segment_end_ms": 1797509253780,
+     "segment_bytes": 1578860,
+     "segment_sec": 20.51,
+     "pre_roll_ms": 8556,
+     "post_roll_ms": 1967
+    },
+    {
+     "event_id": 17561,
+     "type": "person",
+     "start_ms": 1797509344509,
+     "end_ms": 1797509354009,
+     "segment_id": 16609,
+     "segment_start_ms": 1797509335483,
+     "segment_end_ms": 1797509355989,
+     "segment_bytes": 1621188,
+     "segment_sec": 20.51,
+     "pre_roll_ms": 9026,
+     "post_roll_ms": 1980
+    },
+    {
+     "event_id": 17562,
+     "type": "person",
+     "start_ms": 1797509371561,
+     "end_ms": 1797509381061,
+     "segment_id": 16610,
+     "segment_start_ms": 1797509362493,
+     "segment_end_ms": 1797509383014,
+     "segment_bytes": 1740287,
+     "segment_sec": 20.52,
+     "pre_roll_ms": 9068,
+     "post_roll_ms": 1953
+    },
+    {
+     "event_id": 17563,
+     "type": "person",
+     "start_ms": 1797509389086,
+     "end_ms": 1797509400670,
+     "segment_id": 16611,
+     "segment_start_ms": 1797509383507,
+     "segment_end_ms": 1797509421600,
+     "segment_bytes": 3589202,
+     "segment_sec": 38.09,
+     "pre_roll_ms": 5579,
+     "post_roll_ms": 20930
+    },
+    {
+     "event_id": 17564,
+     "type": "person",
+     "start_ms": 1797509399594,
+     "end_ms": 1797509416129,
+     "segment_id": 16611,
+     "segment_start_ms": 1797509383507,
+     "segment_end_ms": 1797509421600,
+     "segment_bytes": 3589202,
+     "segment_sec": 38.09,
+     "pre_roll_ms": 16087,
+     "post_roll_ms": 5471
+    },
+    {
+     "event_id": 17566,
+     "type": "person",
+     "start_ms": 1797509410141,
+     "end_ms": 1797509419641,
+     "segment_id": 16611,
+     "segment_start_ms": 1797509383507,
+     "segment_end_ms": 1797509421600,
+     "segment_bytes": 3589202,
+     "segment_sec": 38.09,
+     "pre_roll_ms": 26634,
+     "post_roll_ms": 1959
+    },
+    {
+     "event_id": 17567,
+     "type": "pet",
+     "start_ms": 1797509423644,
+     "end_ms": 1797509433144,
+     "segment_id": 16612,
+     "segment_start_ms": 1797509422648,
+     "segment_end_ms": 1797509435160,
+     "segment_bytes": 1425657,
+     "segment_sec": 12.51,
+     "pre_roll_ms": 996,
+     "post_roll_ms": 2016
+    },
+    {
+     "event_id": 17607,
+     "type": "pet",
+     "start_ms": 1797513811382,
+     "end_ms": 1797513820882,
+     "segment_id": 16613,
+     "segment_start_ms": 1797513802789,
+     "segment_end_ms": 1797513822876,
+     "segment_bytes": 1762969,
+     "segment_sec": 20.09,
+     "pre_roll_ms": 8593,
+     "post_roll_ms": 1994
+    }
+   ],
+   "alerts_open": 0,
+   "storage": {
+    "count": null,
+    "bytes": 66072080228,
+    "oldest_ms": 1796650231052,
+    "newest_ms": 1797513822876,
+    "bytes_24h": 6516438861,
+    "count_24h": 809,
+    "stats_error": null
+   },
+   "post_deploy_trigger": {
+    "event_id": 17607,
+    "type": "pet",
+    "segment_id": 16613,
+    "segment_sec": 20.09,
+    "bytes": 1762969,
+    "pre_roll_ms": 8593,
+    "post_roll_ms": 1994
+   }
+  },
+  "ffprobe": [
+   {
+    "segment": 16608,
+    "file": "200713.mp4",
+    "bytes": 1578860,
+    "duration_s": 20.792375,
+    "video": "hevc 2560x1440",
+    "audio": "opus 48000 mono"
+   },
+   {
+    "segment": 16609,
+    "file": "200855.mp4",
+    "bytes": 1621188,
+    "duration_s": 21.187625,
+    "video": "hevc 2560x1440",
+    "audio": "opus 48000 mono"
+   },
+   {
+    "segment": 16610,
+    "file": "200922.mp4",
+    "bytes": 1740287,
+    "duration_s": 21.25725,
+    "video": "hevc 2560x1440",
+    "audio": "opus 48000 mono"
+   },
+   {
+    "segment": 16611,
+    "file": "200943.mp4",
+    "bytes": 3589202,
+    "duration_s": 38.526708,
+    "video": "hevc 2560x1440",
+    "audio": "opus 48000 mono"
+   },
+   {
+    "segment": 16612,
+    "file": "201022.mp4",
+    "bytes": 1425657,
+    "duration_s": 12.651105,
+    "video": "hevc 2560x1440",
+    "audio": "opus 48000 mono"
+   },
+   {
+    "segment": 16613,
+    "file": "212322.mp4",
+    "bytes": 1762969,
+    "duration_s": 20.408521,
+    "video": "hevc 2560x1440",
+    "audio": "opus 48000 mono",
+    "decode_rc": 0,
+    "bit_rate": 691071
+   }
+  ],
+  "findings": [
+   "All 6 lenses configured/effective/applied ai_targets (owner changed global record_mode at 11:48:47Z; applied 11:48:52Z); policy_source global revision 1 resolved {person,vehicle,pet}/5/10/true.",
+   "3 recording lenses ai_healthy true motion_ready true; 3 non-recording lenses detect_off (expected: detect/record off).",
+   "Recorders in ai_targets: open=false armed=false frames=0 when idle, pre-buffer buf_ms 10.4–12.4s — idle scenes write nothing (as designed).",
+   "AI events after switch: 8 (6 person + 2 pet), all on prod-camera-1/lens-1; 7 target segments (6 before deploy, 1 after deploy); 14e5 lenses had 49+ motion events but no AI targets → no segments (ordinary motion does not trigger ai_targets).",
+   "Coverage: pre-roll 8.6–9.1s before event start for fresh segments (5s setting + confirm grace + event StartMS = first confirm − 1.5s); post-roll ≈ 10s after last confirm (segment ends ~2s after event EndMS = last confirm + 8s). One pet event had only 996ms pre-roll because the segment started ~1s after the previous segment closed (buffer cleared on close).",
+   "ffprobe: all 6 checked segments hevc 2560x1440 + opus 48k mono, durations 20.79/21.19/21.26/38.53/12.65/20.41s, sizes match DB; ffmpeg -f null decode rc=0 (non-monotonic DTS warnings are the known -f null false alarm); -c copy check rc=0.",
+   "alerts open 0; no ERROR/panic in prod logs since switch; uptime 918s at probe5."
+  ]
+ },
+ "release": {
+  "release": {
+   "tagName": "v0.36.47",
+   "publishedAt": "2026-12-17T13:11:04Z",
+   "url": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.47",
+   "isDraft": false,
+   "isPrerelease": false
+  },
+  "assets": [
+   {
+    "name": "kanjia-image-v0.36.47.manifest.json",
+    "bytes": 620,
+    "digest": "sha256:3ee15270a187b0b718822e54aa9dd4fb7efc2caa908b242c6a0d6a2757650654"
+   },
+   {
+    "name": "kanjia-image-v0.36.47.tar",
+    "bytes": 216837632,
+    "digest": "sha256:b9e9c657ef1d94b218beee718d9a7cb7dceaf98754646b6e6e3bff7c604431d2"
+   },
+   {
+    "name": "kanjia-image-v0.36.47.tar.sha256",
+    "bytes": 83,
+    "digest": "sha256:ac9709320ecbe138376a748d41c7afbc72b19566793b0df0e9850767f7da21ca"
+   },
+   {
+    "name": "kanjiad-linux-amd64",
+    "bytes": 21311248,
+    "digest": "sha256:35ee48dc9274c547b25b63e663199e5bde368abfffe2abb8c84034837c9ab6f1"
+   },
+   {
+    "name": "kanjiad-linux-amd64.sha256",
+    "bytes": 86,
+    "digest": "sha256:469f7352121434ceab407fb89760a01b110e7ea0f57e052306f57da8effd741b"
+   }
+  ],
+  "manifest": {
+   "tag": "v0.36.47",
+   "commit": "3b466d15b16df612f68552d999650a6fb9acfd24",
+   "run": "slowalker-uhi/kanjia/50060265902",
+   "assets": {
+    "binary": "kanjiad-linux-amd64",
+    "image": "kanjia-image-v0.36.47.tar"
+   },
+   "identity": {
+    "runner_image_id": "sha256:107b92d28ac1e735fdc3290d2eb046bcb63d3fab4ccbcac9860ab42de35f2193",
+    "version": "kanjia v0.36.47 (3b466d1) linux/amd64 go1.26.12",
+    "in_image_binary": "86a027741f8d45181b66f6d76a767250a676c9beb9ff285e41e1080f396bc7ce",
+    "export": "export_seconds=56"
+   },
+   "smoke": "page smoke ran against this image's container (page-smoke.json in the run)"
+  },
+  "image_id_prod": "sha256:0fb9bf23867864f7536a3e3e3f39cf4703699703ef665eb7098532c351564741",
+  "binary_sha256": "35ee48dc9274c547b25b63e663199e5bde368abfffe2abb8c84034837c9ab6f1",
+  "in_image_binary": "86a027741f8d45181b66f6d76a767250a676c9beb9ff285e41e1080f396bc7ce",
+  "tar_sha256": "b9e9c657ef1d94b218beee718d9a7cb7dceaf98754646b6e6e3bff7c604431d2",
+  "runs": {
+   "ci": 50060258717,
+   "release": 50060265902
+  },
+  "rollback": {
+   "version": "v0.36.46",
+   "image": "sha256:9c44c12ee11c39cb4aefd263811deaf6a6751d0ea9f216ce8ef35ae1e9f46587",
+   "tag_commit": "fe14c8e6aa175ebc5ec8761bcab503d72302bc95"
+  },
+  "backup": "kanjia-20261217-211546.db digest 761e3e5955e12a54 (guard pre)"
+ },
+ "ui_screenshots": {
+  "before": 67,
+  "after": 67,
+  "lab": 0,
+  "flows": {
+   "before": 3,
+   "after": 3
+  },
+  "overflow": "all 0 except face-picker-m320 39px in both BEFORE and AFTER (pre-existing, KJ-R38-004)"
+ },
+ "privacy": {
+  "redaction": "real lens/camera ids and names replaced by aliases; host paths replaced; IPs replaced; no credentials; raw private logs kept in runs/r38 (gitignored, deleted at cleanup)"
+ },
+ "cleanup_manifest": {
+  "round": 38,
+  "generated_utc": "2026-12-17T13:48:28Z",
+  "local": {
+   "deleted": [
+    {
+     "path": "runs/r37",
+     "bytes": 424511,
+     "files": 50
+    },
+    {
+     "path": "runs/r38/release47",
+     "bytes": 238149669,
+     "files": 5
+    },
+    {
+     "path": "runs/r38/shots-before",
+     "bytes": 5947419,
+     "files": 68
+    },
+    {
+     "path": "runs/r38/shots-after",
+     "bytes": 5926135,
+     "files": 68
+    },
+    {
+     "path": "runs/r38/facediag",
+     "bytes": 4205776,
+     "files": 1
+    },
+    {
+     "path": "runs/r38/review",
+     "bytes": 21581,
+     "files": 1
+    },
+    {
+     "path": "runs/r38/face_real.test",
+     "bytes": 18968944,
+     "files": 1
+    },
+    {
+     "path": "docs/audits/round-37",
+     "bytes": 23694058,
+     "files": 3,
+     "git_rm_rc": 0,
+     "tracked_removed": [
+      "docs/audits/round-37/AUDIT-ROUND-37.md",
+      "docs/audits/round-37/GITHUB-REVIEW-ROUND-37.md",
+      "docs/audits/round-37/ROUND-37-REPORT.md",
+      "docs/audits/round-37/UI-UX-ROUND-37.md",
+      "docs/audits/round-37/recording-quality-round-37.json"
+     ]
+    }
+   ],
+   "runs_bytes_before": 274052161,
+   "runs_bytes_after": 408126,
+   "runs_bytes_removed": 273644035,
+   "kept": "runs/r38 scripts, logs, probe JSONs (small); docs/audits/round-38 deliverables; docs/audits/round-37 removed via git rm (tracked in git history) and ignored ZIPs deleted from disk"
+  },
+  "prod": {
+   "removed": [
+    {
+     "what": "/tmp/kanjia-image-v0.36.47.tar",
+     "bytes": 216837632
+    },
+    {
+     "what": "docker image kanjia:v0.36.45",
+     "image_id": "sha256:688fb93206cc15d86616544870701a00712a50249f9cd8d1f9ff543f4a4f18bb",
+     "size": "572MB"
+    }
+   ],
+   "kept": [
+    "kanjia:v0.36.47 0fb9bf238678 (running, healthy, restarts=0)",
+    "kanjia:v0.36.46 9c44c12ee11c (rollback)"
+   ],
+   "container": "kanjia Up healthy, started 2026-12-17T13:16:56Z",
+   "disk": "data-volume 1000047902720 total, 102059831296 used (11%), 894295248896 avail",
+   "untouched": "unrelated containers/images (frigate, go2rtc, mosquitto, miloco, easytier, chromium, debian:12-slim) and all real recordings/DB/faces/events/config; no docker prune"
+  },
+  "cloud": {
+   "deleted_artifacts": [
+    {
+     "id": 17095223529,
+     "bytes": 214560433
+    },
+    {
+     "id": 17096846196,
+     "bytes": 8706471
+    },
+    {
+     "id": 17095783611,
+     "bytes": 8708824
+    },
+    {
+     "id": 17096870937,
+     "bytes": 211678688
+    },
+    {
+     "id": 17101858895,
+     "bytes": 8708826
+    },
+    {
+     "id": 17102358448,
+     "bytes": 211675273
+    }
+   ],
+   "deleted_artifact_bytes": 664038515,
+   "deleted_artifact_runs": [
+    50012620425,
+    50012613415,
+    50026009084
+   ],
+   "before": {
+    "total_count": 18,
+    "bytes": 1994444005
+   },
+   "after": {
+    "total_count": 12,
+    "bytes": 1330405490
+   },
+   "kept": "Round 38 artifacts (runs 50060258717, 50060265902) + 8 protected historical artifacts (runs 49791035629, 49791043312, 49805194114, 49805185360)",
+   "release_assets": "untouched (v0.36.47 5 assets; historical releases untouched)"
+  },
+  "deliverables": "docs/audits/round-38/ (ROUND-38-REPORT.md, AUDIT-ROUND-38.md, UI-UX-ROUND-38.md, GITHUB-REVIEW-ROUND-38.md, face-enrollment-round-38.json, KANJIA-UI-ROUND-38-v0.36.47.zip, CODE-REVIEW-PACK-ROUND-38.zip)",
+  "reconcile_note": "before/after measured with the same walker (bytes/files) at the same scope; ignored ZIPs counted in docs/audits/round-37 bytes; runs bytes measured recursively before/after; cloud counts from GitHub API before/after; prod verified by docker images/ps/ls/df."
+ }
+}
