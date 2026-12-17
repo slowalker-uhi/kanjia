@@ -115,16 +115,17 @@ func (s *stillTracker) confirm(dets []ai.Detection, now, spanMS int64) (confirme
 // supplement did what they claim. They are monotonic for the life of the
 // process and are read without locking.
 type supplementCounters struct {
-	offers      atomic.Int64
-	replaced    atomic.Int64
-	inferStart  atomic.Int64
-	inferOK     atomic.Int64
-	inferFail   atomic.Int64
-	floorRuns   atomic.Int64
-	floorBusy   atomic.Int64
-	floorNew    atomic.Int64
-	floorLost   atomic.Int64
-	floorEvents atomic.Int64
+	offers       atomic.Int64
+	replaced     atomic.Int64
+	inferStart   atomic.Int64
+	inferOK      atomic.Int64
+	inferFail    atomic.Int64
+	floorRuns    atomic.Int64
+	floorBusy    atomic.Int64
+	floorNew     atomic.Int64
+	floorLost    atomic.Int64
+	floorEvents  atomic.Int64
+	presenceRuns atomic.Int64
 }
 
 // floorDue reports whether the supplement should look at this frame. It never

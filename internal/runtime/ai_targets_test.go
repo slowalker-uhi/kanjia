@@ -8,6 +8,7 @@ import (
 
 	"kanjia/internal/ai"
 	"kanjia/internal/config"
+	"kanjia/internal/decode"
 	"kanjia/internal/recorder"
 )
 
@@ -49,7 +50,14 @@ func newAITargetRuntime(t *testing.T) (*Runtime, *lensMotion, *lensAI) {
 	cfg.Storage.AITargetFallback = true
 	m := &lensMotion{lens: "lens1"}
 	m.motionOn.Store(true)
+	m.planMotion.Store(-1)
+	m.planAI.Store(-1)
+	now := time.Now().UnixMilli()
+	m.lastFrameMS.Store(now)
 	a := &lensAI{lens: "lens1"}
+	a.lastOfferMS.Store(now)
+	a.lastStartMS.Store(now)
+	a.lastOKMS.Store(now)
 	rec := recorder.NewManager(recorder.Options{Root: t.TempDir()})
 	rec.SetLens("lens1", true)
 	r := &Runtime{
@@ -91,6 +99,11 @@ func TestRecordModeStateFallsBackAndRecovers(t *testing.T) {
 	}
 
 	a.failStreak.Store(0)
+	// Recovery is held for at least fallbackMinHold after entering fallback;
+	// simulate that hold having elapsed with a healthy pipeline.
+	r.fallbackMu.Lock()
+	r.fallbackSince["lens1"] = time.Now().Add(-fallbackMinHold - time.Second)
+	r.fallbackMu.Unlock()
 	st = r.RecordModeState("lens1")
 	if st.Fallback || st.Effective != recorder.ModeAITargets || !st.AIHealthy {
 		t.Fatalf("recovered state = %+v, want ai_targets", st)
@@ -134,12 +147,96 @@ func TestRecordModeStateFallsBackAndRecovers(t *testing.T) {
 	}
 }
 
+// Health is judged from real pipeline progress, not from event counts: a
+// quiet scene is healthy, a stalled decoder, a paused schedule, a stuck
+// inference or a missing detector are each reported with their own reason
+// (KJ-R35-003).
+func TestAIHealthReasons(t *testing.T) {
+	r, m, a := newAITargetRuntime(t)
+	if ok, reason := r.aiTargetsHealth("lens1"); !ok || reason != "" {
+		t.Fatalf("healthy state = %v %q", ok, reason)
+	}
+
+	// Quiet scene: offers keep coming, no inference has run for a long time
+	// because nothing moved. That is healthy-silent, not a fault.
+	now := time.Now().UnixMilli()
+	a.lastOfferMS.Store(now)
+	a.lastStartMS.Store(now - 10*60_000)
+	a.lastOKMS.Store(now - 10*60_000)
+	if ok, reason := r.aiTargetsHealth("lens1"); !ok || reason != "" {
+		t.Fatalf("healthy-silent state = %v %q", ok, reason)
+	}
+
+	// Frames stop arriving: the decoder/input is stalled.
+	m.lastFrameMS.Store(now - 60_000)
+	if ok, reason := r.aiTargetsHealth("lens1"); ok || reason != "no_frames" {
+		t.Fatalf("stalled frames = %v %q, want no_frames", ok, reason)
+	}
+	m.lastFrameMS.Store(now)
+
+	// The detection schedule pauses this lens.
+	m.planAI.Store(0)
+	if ok, reason := r.aiTargetsHealth("lens1"); ok || reason != "schedule_paused" {
+		t.Fatalf("paused schedule = %v %q, want schedule_paused", ok, reason)
+	}
+	m.planAI.Store(-1)
+
+	// No offers reach the loop even though frames arrive (loop dead/blocked).
+	a.lastOfferMS.Store(now - 60_000)
+	if ok, reason := r.aiTargetsHealth("lens1"); ok || reason != "no_frames" {
+		t.Fatalf("no offers = %v %q, want no_frames", ok, reason)
+	}
+	a.lastOfferMS.Store(now)
+
+	// An inference started and never finished past the grace window.
+	a.lastOKMS.Store(now - 5*60_000)
+	a.lastStartMS.Store(now - 60_000)
+	if ok, reason := r.aiTargetsHealth("lens1"); ok || reason != "inference_stuck" {
+		t.Fatalf("stuck inference = %v %q, want inference_stuck", ok, reason)
+	}
+	a.lastStartMS.Store(now - 60_000)
+	a.lastOKMS.Store(now - 60_000)
+
+	// Repeated inference failures.
+	a.failStreak.Store(aiUnhealthyFailStreak)
+	if ok, reason := r.aiTargetsHealth("lens1"); ok || reason != "inference_error" {
+		t.Fatalf("inference error = %v %q, want inference_error", ok, reason)
+	}
+	a.failStreak.Store(0)
+
+	// Global AI switch off.
+	r.mu.Lock()
+	r.cfg.AI.Enabled = false
+	r.mu.Unlock()
+	if ok, reason := r.aiTargetsHealth("lens1"); ok || reason != "ai_disabled" {
+		t.Fatalf("ai disabled = %v %q, want ai_disabled", ok, reason)
+	}
+	r.mu.Lock()
+	r.cfg.AI.Enabled = true
+	r.mu.Unlock()
+
+	// A schedule pause must not be sold as a motion fallback.
+	m.planAI.Store(0)
+	if st := r.RecordModeState("lens1"); st.Fallback || !st.SchedulePaused || st.Effective != recorder.ModeAITargets {
+		t.Fatalf("schedule-paused state = %+v", st)
+	}
+	m.planAI.Store(-1)
+
+	// A dead decoder disables the motion fallback too; with both pipelines
+	// unusable the state must not claim a fallback.
+	m.lastFrameMS.Store(now - 60_000)
+	st := r.RecordModeState("lens1")
+	if st.Fallback || st.MotionReady || st.Effective != recorder.ModeAITargets || st.AIReason != "no_frames" {
+		t.Fatalf("stalled-decoder state = %+v", st)
+	}
+}
+
 // NoteTarget is forwarded to the recorder and shows up in the recorder stats.
 func TestRuntimeNoteTargetReachesRecorder(t *testing.T) {
 	r, _, _ := newAITargetRuntime(t)
 	r.reconcileLensMode("lens1")
 	at := time.Now()
-	r.NoteTarget("lens1", at, "person")
+	r.NoteTarget("lens1", at, time.Time{}, "person")
 	rows := r.rec.Stats()
 	if len(rows) != 1 {
 		t.Fatalf("recorder stats rows = %d, want 1", len(rows))
@@ -147,5 +244,70 @@ func TestRuntimeNoteTargetReachesRecorder(t *testing.T) {
 	st := rows[0]
 	if st.Mode != recorder.ModeAITargets || !st.Armed || st.TargetKind != "person" || st.TargetMS != at.UnixMilli() {
 		t.Fatalf("recorder stats = %+v", st)
+	}
+}
+
+// targetFirstSeen maps the tracker's wall-clock first hit back onto the frame
+// timeline so the pre-roll anchor starts at first-seen, not at confirmation.
+func TestTargetFirstSeenMapsTrackLag(t *testing.T) {
+	cfg := config.Default()
+	r := &Runtime{cfg: cfg, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	at := time.UnixMicro(1_000_000_000)
+	nowMS := at.Add(2500 * time.Millisecond).UnixMilli()
+	det := []ai.Detection{{Class: 0, TrackFirstMS: nowMS - 1500}}
+	if got, want := r.targetFirstSeen(det, nowMS, at), at.Add(-1500*time.Millisecond); !got.Equal(want) {
+		t.Fatalf("first-seen anchor = %v, want %v", got, want)
+	}
+	// Untracked detections and classes outside the enabled set leave the anchor
+	// at the confirming frame.
+	if got := r.targetFirstSeen([]ai.Detection{{Class: 0}}, nowMS, at); !got.Equal(at) {
+		t.Fatalf("untracked anchor = %v, want %v", got, at)
+	}
+	cfg2 := config.Default()
+	cfg2.Storage.AITargetClasses = []string{"pet"}
+	r2 := &Runtime{cfg: cfg2, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if got := r2.targetFirstSeen([]ai.Detection{{Class: 0, TrackFirstMS: nowMS - 1500}}, nowMS, at); !got.Equal(at) {
+		t.Fatalf("disabled-class anchor = %v, want %v", got, at)
+	}
+}
+
+// A motion-gated AI target lens re-confirms a standing target on still frames
+// at a bounded cadence, and only while real motion was seen recently
+// (KJ-R35-004). The hold cap is anchored to the last real motion, never to the
+// presence passes themselves, so a parked car cannot hold a recording forever.
+func TestPresenceReconfirmIsBounded(t *testing.T) {
+	r, _, a := newAITargetRuntime(t)
+	a.r = r
+	f := &aiFrame{f: decode.Frame{At: time.Now()}}
+	now := time.Now()
+	a.lastMoveMS.Store(now.UnixMilli())
+	a.lastTargetMS.Store(now.UnixMilli())
+
+	if !a.presenceDue(now, f) {
+		t.Fatalf("first still frame with a recent target and motion should be re-confirmed")
+	}
+	if a.presenceDue(now, f) {
+		t.Fatalf("the same frame must not be re-confirmed twice")
+	}
+	f2 := &aiFrame{f: decode.Frame{At: time.Now()}}
+	if a.presenceDue(now.Add(2*time.Second), f2) {
+		t.Fatalf("a pass 2s after the previous one is too early")
+	}
+	if !a.presenceDue(now.Add(presenceEvery), f2) {
+		t.Fatalf("a pass %v after the previous one should run", presenceEvery)
+	}
+	f3 := &aiFrame{f: decode.Frame{At: time.Now()}}
+	if a.presenceDue(now.Add(presenceHoldMax+time.Second), f3) {
+		t.Fatalf("presence re-confirm must stop %v after the last real motion", presenceHoldMax)
+	}
+
+	// A lens not configured for AI target recording never runs presence passes.
+	r.lensModeMu.Lock()
+	r.lensModes["lens1"] = recorder.ModeMotion
+	r.lensModeMu.Unlock()
+	a.presenceAt = time.Time{}
+	a.lastPresence = nil
+	if a.presenceDue(now, &aiFrame{f: decode.Frame{At: time.Now()}}) {
+		t.Fatalf("a motion-mode lens must not run presence re-confirm")
 	}
 }

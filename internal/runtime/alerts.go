@@ -256,17 +256,49 @@ func (r *Runtime) checkAlerts(ctx context.Context, now time.Time) error {
 			}
 			writing := hasRec && rec.Open && lastVideo > 0 &&
 				nowMS-lastVideo <= alertVideoGrace.Milliseconds()
-			bad := online && !writing && end > 0 && nowMS-end > alertGapGrace.Milliseconds()
+			// Whether this lens should be writing right now depends on its
+			// effective mode. A quiet motion or AI target lens that is neither
+			// writing nor waiting on a confirmed trigger is idle by policy and
+			// must not page "no recording" (KJ-R35-005); a paused schedule is
+			// not a fault either.
+			mode := rec.Mode
+			if mode == "" {
+				mode = recorder.ModeContinuous
+			}
+			expect := true
+			if mode == recorder.ModeMotion || mode == recorder.ModeAITargets {
+				expect = hasRec && (rec.Open || rec.Armed)
+			}
+			if r.RecordModeState(l.ID).SchedulePaused {
+				expect = false
+			}
+			bad := online && expect && !writing && end > 0 && nowMS-end > alertGapGrace.Milliseconds()
 			// The index gate above answers "was a segment closed recently", so
 			// it necessarily lags by a whole segment and cannot see a stop
 			// shorter than alertGapGrace. When the recorder is running on a
 			// continuous lens and simply is not writing, its own state answers
 			// the question now, so the tight bound applies instead.
 			var stopRef int64
-			if online && !writing && hasRec && (rec.Mode == "" || rec.Mode == "continuous") {
+			if online && expect && !writing && hasRec && mode == recorder.ModeContinuous {
 				ref := lastVideo
 				if ref == 0 {
 					ref = rec.LastEndMS
+				}
+				if ref == 0 {
+					ref = end
+				}
+				if ref > 0 && nowMS-ref > alertVideoGrace.Milliseconds() {
+					bad = true
+					stopRef = ref
+				}
+			}
+			// An open segment that stopped receiving video on a motion or AI
+			// target lens is a real stall too: the recorder had opened a file
+			// and expected to keep writing to it.
+			if online && expect && !writing && hasRec && mode != recorder.ModeContinuous && rec.Open {
+				ref := lastVideo
+				if ref == 0 {
+					ref = rec.LastWriteMS
 				}
 				if ref == 0 {
 					ref = end

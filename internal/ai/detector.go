@@ -33,6 +33,10 @@ type Detection struct {
 	// TrackID is filled in by the runtime's tracker, not by the detector. It is
 	// the identity of this object across frames; 0 means "not tracked".
 	TrackID int64 `json:"track_id,omitempty"`
+	// TrackFirstMS is when the tracker first matched this object, in unix
+	// milliseconds. It is runtime bookkeeping for pre-roll anchoring and is
+	// not part of the persisted detection payload.
+	TrackFirstMS int64 `json:"-"`
 }
 
 // Options configures a Detector.

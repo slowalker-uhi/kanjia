@@ -95,6 +95,7 @@ func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	s.annotateEventMedia(r.Context(), events)
 	// Echo back how the phrase was understood so the UI can show the chips and
 	// nobody has to guess why a word narrowed the list.
 	types := parsed.Types

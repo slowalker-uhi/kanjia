@@ -60,49 +60,56 @@ func TestMotionModeWaitsForMotion(t *testing.T) {
 	if r.idle != 5 {
 		t.Fatalf("idle frames = %d, want 5", r.idle)
 	}
-	if len(r.hold) != 5 {
-		t.Fatalf("held frames = %d, want 5", len(r.hold))
+	held := r.flattenGOPs(0)
+	if len(held) != 5 {
+		t.Fatalf("held frames = %d, want 5", len(held))
 	}
-	if !r.hold[0].Keyframe {
+	if !held[0].Keyframe {
 		t.Fatal("the buffer must start on a keyframe so a segment opens decodable")
 	}
 }
 
-// A new keyframe replaces the buffer: the pre-roll never spans a stale GOP.
+// A new keyframe starts a new GOP and the old one stays buffered until the
+// pre-roll window no longer needs it: multi-GOP pre-roll needs whole chains.
 func TestBufferRestartsOnKeyframe(t *testing.T) {
 	r := motionRecorder(t)
 	base := time.Now().UnixMicro()
 	_ = r.Write(frame(base, true, 1000))
 	_ = r.Write(frame(base+100_000, false, 1000))
 	_ = r.Write(frame(base+200_000, true, 2000))
-	if len(r.hold) != 1 || r.hold[0].PTS != base+200_000 {
-		t.Fatalf("hold = %d frames, first pts %d", len(r.hold), r.hold[0].PTS)
+	if len(r.gops) != 2 {
+		t.Fatalf("gops = %d, want 2 (old GOP kept for pre-roll)", len(r.gops))
 	}
-	if r.holdBytes != 2000 {
-		t.Fatalf("holdBytes = %d, want 2000", r.holdBytes)
+	if r.holdFrames != 3 || r.holdBytes != 4000 {
+		t.Fatalf("held %d frames / %d bytes, want 3 / 4000", r.holdFrames, r.holdBytes)
+	}
+	if r.gops[1].startPTS != base+200_000 || !r.gops[1].frames[0].Keyframe {
+		t.Fatalf("new GOP starts at %d keyframe=%v, want %d keyframe", r.gops[1].startPTS, r.gops[1].frames[0].Keyframe, base+200_000)
 	}
 }
 
-// Trimming drops old frames but never the keyframe that starts the buffer, so
-// a long keyframe interval can push the pre-roll past the cap. A fresh keyframe
-// re-anchors it.
+// Trimming evicts whole oldest GOPs, never frames inside one: every kept GOP
+// still starts on its keyframe and decodes on its own.
 func TestBufferTrimsOldFrames(t *testing.T) {
 	r := motionRecorder(t)
 	r.opt.Preroll = time.Second
 	base := time.Now().UnixMicro()
-	for i := int64(0); i < 20; i++ {
-		_ = r.Write(frame(base+i*100_000, i == 0, 500))
-	}
-	if !r.hold[0].Keyframe {
-		t.Fatal("trimming must keep the leading keyframe")
-	}
-	if len(r.hold) > 3 {
-		t.Fatalf("held %d frames, trimming should have dropped the middle", len(r.hold))
-	}
-	// A new keyframe re-anchors the buffer at that instant.
+	_ = r.Write(frame(base, true, 500))
+	_ = r.Write(frame(base+100_000, false, 500))
+	_ = r.Write(frame(base+1_000_000, true, 500))
+	_ = r.Write(frame(base+1_100_000, false, 500))
 	_ = r.Write(frame(base+2_000_000, true, 500))
-	if len(r.hold) != 1 || r.hold[0].PTS != base+2_000_000 {
-		t.Fatalf("hold = %d frames after re-anchor", len(r.hold))
+	if len(r.gops) != 2 || r.gops[0].startPTS != base+1_000_000 {
+		t.Fatalf("gops = %d, first start = %d, want 2 GOPs starting at %d",
+			len(r.gops), r.gops[0].startPTS, base+1_000_000)
+	}
+	if r.holdFrames != 3 {
+		t.Fatalf("held frames = %d, want 3 (GOP1 keyframe+inter, GOP2 keyframe)", r.holdFrames)
+	}
+	for i, g := range r.gops {
+		if !g.frames[0].Keyframe {
+			t.Fatalf("GOP %d does not start on a keyframe", i)
+		}
 	}
 }
 
@@ -120,7 +127,7 @@ func TestMotionArmsAndTakesTheBuffer(t *testing.T) {
 	if len(held) != 2 {
 		t.Fatalf("took %d frames, want 2", len(held))
 	}
-	if r.armed || r.hold != nil || r.holdBytes != 0 {
+	if r.armed || r.gops != nil || r.holdBytes != 0 {
 		t.Fatal("taking the pre-roll must disarm and empty the buffer")
 	}
 }
@@ -143,8 +150,8 @@ func TestSetModeClearsTheBuffer(t *testing.T) {
 	base := time.Now().UnixMicro()
 	_ = r.Write(frame(base, true, 700))
 	r.SetMode(ModeContinuous)
-	if r.hold != nil || r.holdBytes != 0 || r.mode != ModeContinuous {
-		t.Fatalf("mode %q hold %d bytes %d", r.mode, len(r.hold), r.holdBytes)
+	if r.gops != nil || r.holdBytes != 0 || r.mode != ModeContinuous {
+		t.Fatalf("mode %q gops %d bytes %d", r.mode, len(r.gops), r.holdBytes)
 	}
 	r.SetMode(ModeMotion)
 	if r.mode != ModeMotion {

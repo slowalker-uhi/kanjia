@@ -203,23 +203,55 @@ export async function render(root) {
   }
 
   const TARGET_KIND = { person: "人", vehicle: "车辆", pet: "宠物" };
+  function aiReasonText(reason) {
+    if (reason === "ai_disabled") return "AI 检测在设置里已关闭";
+    if (reason === "ai_unavailable") return (aiInfo && aiInfo.error) || "AI 模型或运行时不可用";
+    if (reason === "detect_off") return "该镜头没有开启检测";
+    if (reason === "schedule_paused") return "当前不在录像计划内";
+    if (reason === "no_frames") return "没有收到可解码的画面";
+    if (reason === "inference_error") return "AI 推理连续失败";
+    if (reason === "inference_stuck") return "AI 推理长时间没有结果";
+    return (aiInfo && aiInfo.error) || "AI 目标检测不可用";
+  }
 
   // lensRecState turns the runtime's configured/effective mode and the
-  // recorder snapshot into the short state shown on each lens card.
+  // recorder snapshot into the short state shown on each lens card. The runtime
+  // reports why AI is unhealthy (ai_reason) so the card can name the actual
+  // cause instead of a generic 「AI 不可用」 (KJ-R35-003/005).
   function lensRecState(l) {
     const ms = recModes[l.id] || {};
     const rs = recorders.get(l.id) || {};
     const eff = ms.effective || l.record_mode || defaultRecMode;
     if (!l.enabled || !l.record) return { text: "未录像", tone: "", title: "镜头已停用或录像开关关闭" };
     if (!recModes[l.id]) return { text: "未启动", tone: "", title: "相机会话未运行，暂无录像状态" };
-    if (ms.fallback) return { text: "故障回退", tone: "warn", title: "AI 检测不可用，已回退到「有动静时」录像" };
-    if (eff === "ai_targets") {
+    if (ms.schedule_paused) return { text: "按计划暂停", tone: "", title: "当前时段不在录像计划内" };
+    if (ms.fallback) {
+      const why = aiReasonText(ms.ai_reason);
+      return rs.open
+        ? { text: "故障回退·移动录像中", tone: "warn", title: `${why}；已回退到「有动静时」录像` }
+        : { text: "故障回退·等待动静", tone: "warn", title: `${why}；已回退到「有动静时」录像，等待画面变化` };
+    }
+    if (ms.configured === "ai_targets" || ms.effective === "ai_targets") {
       if (ms.ai_healthy === false) {
-        const why = aiInfo && aiInfo.error ? aiInfo.error : "该镜头没有运行 AI 检测（检查「检测」开关与 AI 设置）";
-        return { text: "AI 不可用", tone: "warn", title: why + "，目标录像无法触发" };
+        const why = aiReasonText(ms.ai_reason);
+        const noFallback = ms.ai_reason === "no_frames" || ms.ai_reason === "detect_off" || ms.ai_reason === "ai_disabled";
+        return {
+          text: noFallback ? "检测不可用" : "AI 不可用",
+          tone: "warn",
+          title: `${why}，目标录像无法触发` + (noFallback ? "；当前也无法回退到移动录像，可先切换为连续录像或修复检测" : ""),
+        };
       }
-      if (rs.open) return rs.target_active ? { text: "目标触发录制", tone: "ok" } : { text: "收尾中", tone: "" };
-      return { text: "预缓冲", tone: "" };
+      if (rs.open) {
+        if (rs.target_active) {
+          const pre = rs.pre_ms ? `，实际前摇 ${(rs.pre_ms / 1000).toFixed(1)} 秒` : "";
+          return { text: "目标触发录制", tone: "ok", title: `目标仍在确认中${pre}` };
+        }
+        const remain = rs.post_remain_ms ? `，约 ${Math.ceil(rs.post_remain_ms / 1000)} 秒后收尾` : "";
+        return { text: "收尾中", tone: "", title: `最后一次确认目标后继续保留${remain}` };
+      }
+      if (rs.waiting_start) return { text: "等待起始帧", tone: "", title: "目标已确认，等待下一个可解码关键帧开始写盘" };
+      if (rs.buf_ms > 0) return { text: "预缓冲", tone: "", title: `预缓冲已覆盖 ${(rs.buf_ms / 1000).toFixed(1)} 秒，等待目标` };
+      return { text: "预缓冲", tone: "", title: "缓冲尚未建立，等待可解码关键帧" };
     }
     if (eff === "motion") return rs.open ? { text: "有动静时录像中", tone: "ok" } : { text: "等待动静", tone: "" };
     return rs.open ? { text: "连续录像中", tone: "ok" } : { text: "准备中", tone: "" };
@@ -326,24 +358,30 @@ export async function render(root) {
         <input value="${esc(rtsp)}" readonly class="mono" style="font-size:11px;flex:1" data-rtsp>
         <button class="btn sm ghost" data-copy-rtsp="${esc(rtsp)}">复制</button>
       </div>
-      ${(() => {
-        const st = lensRecState(l);
-        const rs = recorders.get(l.id) || {};
-        const bits = [`<span class="badge ${st.tone}" title="${esc(st.title || "")}">${esc(st.text)}</span>`];
-        const configured = (recModes[l.id] && recModes[l.id].configured) || l.record_mode || defaultRecMode;
-        if (configured === "ai_targets") {
-          bits.push(rs.target_kind && rs.target_ms
-            ? `<span class="faint fs-11">最近触发：${esc(TARGET_KIND[rs.target_kind] || rs.target_kind)} · ${esc(fmtAgo(rs.target_ms))}</span>`
-            : `<span class="faint fs-11">尚无目标触发</span>`);
-        }
-        return `<div class="row tight" style="margin-top:6px">${bits.join("")}</div>`;
-      })()}
+      <div class="row tight" style="margin-top:6px" data-lens-state="${esc(l.id)}">${lensStateHTML(l)}</div>
       ${(() => {
         const u = usage.get(l.id);
         if (!u || !u.count) return `<div class="faint fs-11 mt-1">还没有录像</div>`;
         return `<div class="faint fs-11 mt-1" title="最旧一段：${esc(fmtAgo(u.oldest_ms))}">占用 ${fmtB(u.bytes)} · ${u.count} 段 · 最旧 ${esc(fmtAgo(u.oldest_ms))}</div>`;
       })()}
     </div>`;
+  }
+
+  function lensStateHTML(l) {
+    const st = lensRecState(l);
+    const rs = recorders.get(l.id) || {};
+    const ms = recModes[l.id] || {};
+    const bits = [`<span class="badge ${st.tone}" title="${esc(st.title || "")}">${esc(st.text)}</span>`];
+    const configured = ms.configured || l.record_mode || defaultRecMode;
+    if (configured === "ai_targets") {
+      if (rs.buf_ms > 0 && !rs.open && ms.ai_healthy !== false) {
+        bits.push(`<span class="faint fs-11">预缓冲可用 ${(rs.buf_ms / 1000).toFixed(1)} 秒</span>`);
+      }
+      bits.push(rs.target_kind && rs.target_ms
+        ? `<span class="faint fs-11">最近确认：${esc(TARGET_KIND[rs.target_kind] || rs.target_kind)} · ${esc(fmtAgo(rs.target_ms))}</span>`
+        : `<span class="faint fs-11">尚无目标确认</span>`);
+    }
+    return bits.join("");
   }
 
   function bind() {
@@ -638,18 +676,34 @@ export async function render(root) {
 
   await load();
 
-  // refresh live counters every 5s without rebuilding the whole DOM
+  // Refresh live counters, recorder state and AI health every 5s without
+  // rebuilding the DOM, so open selects/focus and unsaved edits survive
+  // (KJ-R35-006). A generation counter drops stale responses when a slower
+  // request resolves after a newer one.
+  let pollGen = 0;
   const timer = setInterval(async () => {
     if (document.hidden) return;
+    const gen = ++pollGen;
     try {
       const d = await api("/api/cameras");
+      if (gen !== pollGen) return;
       S.cams = d.cameras || [];
+      recModes = d.record_modes || recModes;
+      recorders = new Map((d.recorders || []).map((r) => [r.lens, r]));
+      aiInfo = d.ai || aiInfo;
+      defaultRecMode = d.default_record_mode || defaultRecMode;
       const live = new Map((d.live || []).map((l) => [l.id, l]));
       for (const [id, st] of live) {
         const node = listEl.querySelector(`[data-cam="${cssEsc(id)}"]`);
         if (!node) continue;
         const badge = node.querySelector(".showcase") || node.querySelector(".badge");
         if (badge && st.running) { badge.className = "badge ok dot"; badge.textContent = st.subs ? "在线" : "已连接·无人看"; }
+      }
+      for (const c of S.cams) {
+        for (const l of c.lenses || []) {
+          const box = listEl.querySelector(`[data-lens-state="${cssEsc(l.id)}"]`);
+          if (box) box.innerHTML = lensStateHTML(l);
+        }
       }
     } catch {}
   }, 5000);

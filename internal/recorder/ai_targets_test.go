@@ -84,7 +84,7 @@ func TestAITargetsPreRollAndPostRoll(t *testing.T) {
 	if r.seg != nil {
 		t.Fatal("no target was seen yet, the segment must not be open")
 	}
-	r.NoteTarget(time.UnixMicro(base+2_000_000), "person")
+	r.NoteTarget(time.UnixMicro(base+2_000_000), time.Time{}, "person")
 	if err := r.Write(interFrame(base + 3_000_000)); err != nil {
 		t.Fatalf("write trigger frame: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestAITargetsNewTargetResetsPostRoll(t *testing.T) {
 	if err := r.Write(keyframeWithParams(base)); err != nil {
 		t.Fatalf("write keyframe: %v", err)
 	}
-	r.NoteTarget(time.UnixMicro(base), "person")
+	r.NoteTarget(time.UnixMicro(base), time.Time{}, "person")
 	if err := r.Write(interFrame(base + 100_000)); err != nil {
 		t.Fatalf("open segment: %v", err)
 	}
@@ -151,7 +151,7 @@ func TestAITargetsNewTargetResetsPostRoll(t *testing.T) {
 	if r.seg == nil || len(*closed) != 0 {
 		t.Fatal("segment must still be open before the original post-roll ends")
 	}
-	r.NoteTarget(time.UnixMicro(base+9_000_000), "vehicle")
+	r.NoteTarget(time.UnixMicro(base+9_000_000), time.Time{}, "vehicle")
 	for i := int64(10); i <= 15; i++ {
 		if err := r.Write(interFrame(base + i*1_000_000)); err != nil {
 			t.Fatalf("write frame %d: %v", i, err)
@@ -185,12 +185,12 @@ func TestAITargetsRotationKeepsRecording(t *testing.T) {
 	if err := r.Write(keyframeWithParams(base)); err != nil {
 		t.Fatalf("write keyframe: %v", err)
 	}
-	r.NoteTarget(time.UnixMicro(base), "person")
+	r.NoteTarget(time.UnixMicro(base), time.Time{}, "person")
 	if err := r.Write(interFrame(base + 1_000_000)); err != nil {
 		t.Fatalf("open segment: %v", err)
 	}
 	for i := int64(2); i <= 5; i++ {
-		r.NoteTarget(time.UnixMicro(base+i*1_000_000), "person")
+		r.NoteTarget(time.UnixMicro(base+i*1_000_000), time.Time{}, "person")
 		if err := r.Write(interFrame(base + i*1_000_000)); err != nil {
 			t.Fatalf("write frame %d: %v", i, err)
 		}
@@ -198,7 +198,7 @@ func TestAITargetsRotationKeepsRecording(t *testing.T) {
 	if r.seg == nil || len(*closed) != 0 {
 		t.Fatal("the segment must still be open before the 5 s rotation point")
 	}
-	r.NoteTarget(time.UnixMicro(base+6_000_000), "person")
+	r.NoteTarget(time.UnixMicro(base+6_000_000), time.Time{}, "person")
 	if err := r.Write(keyframeWithParams(base + 6_000_000)); err != nil {
 		t.Fatalf("write rotating keyframe: %v", err)
 	}
@@ -211,7 +211,7 @@ func TestAITargetsRotationKeepsRecording(t *testing.T) {
 	if r.seg.startMS != (base+6_000_000)/1000 {
 		t.Fatalf("new segment start = %d, want %d", r.seg.startMS, (base+6_000_000)/1000)
 	}
-	r.NoteTarget(time.UnixMicro(base+7_000_000), "person")
+	r.NoteTarget(time.UnixMicro(base+7_000_000), time.Time{}, "person")
 	if err := r.Write(interFrame(base + 7_000_000)); err != nil {
 		t.Fatalf("write next segment frame: %v", err)
 	}
@@ -229,8 +229,9 @@ func TestAITargetsRotationKeepsRecording(t *testing.T) {
 	}
 }
 
-// Zero pre-roll is a real value: only the leading keyframe and the newest
-// frame are kept, never the default 5 seconds.
+// Zero pre-roll is a real value: the segment starts at the newest keyframe and
+// carries every frame since it (a GOP cannot be cut without breaking its
+// references), never the default 5 seconds of window.
 func TestAITargetsZeroPreRollKeepsKeyframe(t *testing.T) {
 	r, _ := aiTargetsRecorder(t, 0, 10*time.Second, 10*time.Minute)
 	base := time.Now().UnixMicro()
@@ -242,14 +243,21 @@ func TestAITargetsZeroPreRollKeepsKeyframe(t *testing.T) {
 			t.Fatalf("write frame %d: %v", i, err)
 		}
 	}
-	if len(r.hold) != 2 {
-		t.Fatalf("zero pre-roll held %d frames, want keyframe + newest", len(r.hold))
+	if len(r.gops) != 1 || len(r.gops[0].frames) != 6 {
+		t.Fatalf("zero pre-roll ring = %d GOPs, first has %d frames, want 1 GOP of 6", len(r.gops), len(r.gops[0].frames))
 	}
-	if !r.hold[0].Keyframe {
+	if !r.gops[0].frames[0].Keyframe {
 		t.Fatal("the pre-roll buffer must start on the keyframe")
 	}
-	if r.hold[1].PTS != base+5_000_000 {
-		t.Fatalf("newest held frame = %d, want %d", r.hold[1].PTS, base+5_000_000)
+	r.NoteTarget(time.UnixMicro(base+5_000_000), time.Time{}, "person")
+	if err := r.Write(interFrame(base + 6_000_000)); err != nil {
+		t.Fatalf("write trigger frame: %v", err)
+	}
+	if r.seg == nil || r.seg.startMS != base/1000 {
+		t.Fatalf("segment must open at the buffered keyframe %d, got %+v", base/1000, r.seg)
+	}
+	if r.seg.frames != 7 {
+		t.Fatalf("segment frames = %d, want 6 buffered + trigger", r.seg.frames)
 	}
 }
 
@@ -269,7 +277,7 @@ func TestManagerRoutesAITargets(t *testing.T) {
 		t.Fatal("pixel motion must not create a recorder for an AI target lens")
 	}
 	at := time.Now()
-	m.NoteTarget("cam#1", at, "pet")
+	m.NoteTarget("cam#1", at, time.Time{}, "pet")
 	m.mu.Lock()
 	r := m.recs["cam#1"]
 	m.mu.Unlock()

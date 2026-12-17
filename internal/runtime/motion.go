@@ -43,6 +43,8 @@ type lensMotion struct {
 	lastScore   atomic.Uint64 // math.Float64bits
 	lastChanged atomic.Int64  // popcount of the last moved mask
 	lastFrame   atomic.Pointer[frameSnap]
+	lastFrameMS atomic.Int64 // wall clock of the last decoded frame (KJ-R35-003)
+	startedMS   int64        // when this decode pipeline was created (startup grace)
 	closed      atomic.Bool
 }
 
@@ -210,9 +212,10 @@ func (r *Runtime) decodeOptions() decode.Options {
 // returned value and must stop it through stopMotion.
 func (r *Runtime) startMotion(lens string, withAI, enableMotion bool, mask uint64, ov LensOverrides, settings string) *lensMotion {
 	m := &lensMotion{
-		lens: lens,
-		ext:  decode.New(r.decodeOptions()),
-		det:  motion.New(r.motionConfigFor(ov)),
+		lens:      lens,
+		ext:       decode.New(r.decodeOptions()),
+		det:       motion.New(r.motionConfigFor(ov)),
+		startedMS: time.Now().UnixMilli(),
 	}
 	m.motionOn.Store(enableMotion)
 	m.aiOn.Store(withAI)
@@ -432,6 +435,7 @@ func (r *Runtime) EffectiveLens(settings string) (threshold float64, cooldownSec
 func (r *Runtime) motionLoop(m *lensMotion) {
 	for f := range m.ext.Frames() {
 		m.frames.Add(1)
+		m.lastFrameMS.Store(time.Now().UnixMilli())
 		m.lastFrame.Store(&frameSnap{RGB: f.RGB, W: f.W, H: f.H, At: f.At})
 
 		// Compute the motion grid first: the AI path needs the moved cells to

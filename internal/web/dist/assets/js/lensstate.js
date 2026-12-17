@@ -73,6 +73,45 @@ export function lensState(lens, health, ctx) {
   if (!health) {
     return { key: LENS_STATE.UNKNOWN, text: "状态未知", tone: "", detail: "这一路没有出现在健康报告里" };
   }
+  // AI target mode: an idle pre-buffer is healthy, not "waiting for a keyframe"
+  // (KJ-R35-005). The recorder only reports waiting_keyframe while an armed
+  // segment has no decodable start yet, and waiting_start while a confirmed
+  // target waits for the next decodable keyframe.
+  if (health.mode === "ai_targets") {
+    if (health.open) {
+      const stamp = Number(health.last_video_ms || health.last_write_ms || 0);
+      if (stamp && now - stamp > WRITING_WINDOW_MS) {
+        return { key: LENS_STATE.STALLED, text: "停写 " + agoText(now - stamp), tone: "err",
+          detail: "目标录像段已打开，但画面已经 " + agoText(now - stamp) + "没写进来" };
+      }
+      if (health.target_active) {
+        return { key: LENS_STATE.RECORDING, text: "目标录制中", tone: "ok",
+          detail: "目标仍在确认中" + (health.pre_ms > 0 ? "，实际前摇 " + (health.pre_ms / 1000).toFixed(1) + " 秒" : "") };
+      }
+      return { key: LENS_STATE.RECORDING, text: "收尾中", tone: "ok",
+        detail: "最后一次确认目标后继续保留" };
+    }
+    if (health.waiting_start) {
+      return { key: LENS_STATE.WAITING, text: "等待起始帧", tone: "", detail: "目标已确认，等待下一个可解码关键帧开始写盘" };
+    }
+    const covered = health.buf_ms > 0 ? "，预缓冲已覆盖 " + (health.buf_ms / 1000).toFixed(1) + " 秒" : "，缓冲尚未建立";
+    return { key: LENS_STATE.WAITING, text: "预缓冲", tone: "", detail: "AI 目标录像：等待确认的目标" + covered };
+  }
+  if (health.mode === "motion") {
+    if (!health.open) {
+      return { key: LENS_STATE.EVENT, text: "等待动静", tone: "", detail: "运动录像：触发后才写" };
+    }
+    const stamp = Number(health.last_video_ms || health.last_write_ms || 0);
+    if (!stamp) {
+      return { key: LENS_STATE.WAITING, text: "等待有效视频", tone: "warn", detail: "这一路还没有写出过视频" };
+    }
+    const age = now - stamp;
+    if (age <= WRITING_WINDOW_MS) {
+      return { key: LENS_STATE.RECORDING, text: "有动静时录像中", tone: "ok", detail: "最后一帧视频 " + agoText(age) };
+    }
+    return { key: LENS_STATE.STALLED, text: "停写 " + agoText(age), tone: "err",
+      detail: "录像段还开着，但画面已经 " + agoText(age) + "没写进来" };
+  }
   if (health.waiting_keyframe) {
     return { key: LENS_STATE.KEYFRAME, text: "等待关键帧", tone: "warn", detail: "已经连上，等关键帧才能开始写" };
   }

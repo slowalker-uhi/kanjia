@@ -54,6 +54,12 @@ type Runtime struct {
 	// mode, which may be motion while AI target recording falls back.
 	lensModeMu sync.Mutex
 	lensModes  map[string]string
+	// fallbackMu guards fallbackSince: when a lens entered motion fallback.
+	// A fallback is held for fallbackMinHold before recovering, so a pipeline
+	// that flaps between one good and one bad sample cannot switch the
+	// recorder's mode every tick.
+	fallbackMu    sync.Mutex
+	fallbackSince map[string]time.Time
 
 	mu    sync.Mutex
 	cams  map[string]*cameraRun
@@ -934,13 +940,32 @@ func (r *Runtime) reconcileLensMode(lensID string) {
 
 // RecordModeState describes the configured and effective recording mode of
 // one lens, and whether AI target recording is currently falling back to
-// motion recording.
+// motion recording. AIReason is empty when the AI pipeline is healthy and
+// otherwise says why it is not: ai_disabled, ai_unavailable, detect_off,
+// schedule_paused, no_frames, inference_error or inference_stuck.
+// SchedulePaused and MotionReady let pages and alerts tell a policy pause or
+// an unusable fallback apart from a recording fault (KJ-R35-003/005).
 type RecordModeState struct {
-	Configured string `json:"configured"`
-	Effective  string `json:"effective"`
-	Fallback   bool   `json:"fallback"`
-	AIHealthy  bool   `json:"ai_healthy"`
+	Configured     string `json:"configured"`
+	Effective      string `json:"effective"`
+	Fallback       bool   `json:"fallback"`
+	AIHealthy      bool   `json:"ai_healthy"`
+	AIReason       string `json:"ai_reason,omitempty"`
+	SchedulePaused bool   `json:"schedule_paused,omitempty"`
+	MotionReady    bool   `json:"motion_ready"`
 }
+
+// Freshness bounds for the AI target health check. A live camera delivers
+// frames several times a second; these only have to be short enough that a
+// stalled decoder or a stuck inference loop is noticed, and long enough to
+// ride over a normal keyframe or reconnect pause.
+const (
+	aiInputGrace = 15 * time.Second
+	aiInferGrace = 30 * time.Second
+	// fallbackMinHold is the shortest time a lens stays on motion fallback
+	// before it may recover to AI target recording.
+	fallbackMinHold = 15 * time.Second
+)
 
 // RecordModeState reports the configured and effective mode of one lens.
 func (r *Runtime) RecordModeState(lensID string) RecordModeState {
@@ -954,27 +979,73 @@ func (r *Runtime) RecordModeState(lensID string) RecordModeState {
 	if configured == "" {
 		configured = recorder.NormalizeMode(defaultMode)
 	}
-	healthy := r.aiTargetsHealthy(lensID)
+	healthy, reason := r.aiTargetsHealth(lensID)
 	effective := configured
 	fallback := false
-	if configured == recorder.ModeAITargets && !healthy && fallbackEnabled && r.motionAvailable(lensID) {
+	motionReady := r.motionAvailable(lensID)
+	// A policy pause or a dead decoder also disables the motion fallback; it
+	// must not be advertised as "fallen back, motion will catch it".
+	fallbackPossible := reason != "schedule_paused" && reason != "no_frames" && reason != "detect_off"
+	if configured == recorder.ModeAITargets && !healthy && fallbackEnabled && motionReady && fallbackPossible {
 		effective = recorder.ModeMotion
 		fallback = true
 	}
-	return RecordModeState{Configured: configured, Effective: effective, Fallback: fallback, AIHealthy: healthy}
-}
-
-// motionAvailable reports whether the lens has a running motion detector, so
-// falling back to motion recording can actually trigger.
-func (r *Runtime) motionAvailable(lensID string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, c := range r.cams {
-		if m := c.motions[lensID]; m != nil && m.motionOn.Load() {
-			return true
+	now := time.Now()
+	r.fallbackMu.Lock()
+	if configured != recorder.ModeAITargets || !fallbackEnabled {
+		delete(r.fallbackSince, lensID)
+	} else if fallback {
+		if r.fallbackSince == nil {
+			r.fallbackSince = map[string]time.Time{}
+		}
+		if _, held := r.fallbackSince[lensID]; !held {
+			r.fallbackSince[lensID] = now
+		}
+	} else if since, held := r.fallbackSince[lensID]; held {
+		// Recovered: keep the motion fallback for at least fallbackMinHold
+		// before trusting the AI pipeline again (recovery hysteresis).
+		if !healthy {
+			// Still faulty, but motion fallback is no longer usable or
+			// appropriate; report the real fault instead of a stale fallback.
+			delete(r.fallbackSince, lensID)
+		} else if now.Sub(since) >= fallbackMinHold {
+			delete(r.fallbackSince, lensID)
+		} else {
+			fallback = true
+			effective = recorder.ModeMotion
 		}
 	}
-	return false
+	r.fallbackMu.Unlock()
+	return RecordModeState{
+		Configured:     configured,
+		Effective:      effective,
+		Fallback:       fallback,
+		AIHealthy:      healthy,
+		AIReason:       reason,
+		SchedulePaused: reason == "schedule_paused",
+		MotionReady:    motionReady,
+	}
+}
+
+// motionAvailable reports whether the motion pipeline of this lens can
+// actually open a recording right now: the detector is enabled, the schedule
+// allows it and decoded frames are arriving. Fallback is only claimed when
+// this is true (KJ-R35-003).
+func (r *Runtime) motionAvailable(lensID string) bool {
+	r.mu.Lock()
+	var m *lensMotion
+	for _, c := range r.cams {
+		if x := c.motions[lensID]; x != nil {
+			m = x
+			break
+		}
+	}
+	r.mu.Unlock()
+	if m == nil || !m.motionOn.Load() || !planAllows(m.planMotion.Load()) {
+		return false
+	}
+	last := m.lastFrameMS.Load()
+	return last > 0 && time.Now().UnixMilli()-last <= aiInputGrace.Milliseconds()
 }
 
 // RecordModeStates returns the state for every lens the runtime knows about.
@@ -992,28 +1063,77 @@ func (r *Runtime) RecordModeStates() map[string]RecordModeState {
 	return out
 }
 
-// aiTargetsHealthy reports whether the AI pipeline of a lens can drive AI
-// target recording. A healthy detector that saw nothing is still healthy; a
-// disabled detector, a missing AI pipeline or repeated inference failures is
-// not.
-func (r *Runtime) aiTargetsHealthy(lensID string) bool {
+// aiTargetsHealth reports whether the AI pipeline of a lens can drive AI
+// target recording, and if not, why. A healthy detector that saw nothing (a
+// quiet scene, or a motion-gated frame with nothing moving) is still healthy:
+// the check uses real progress heartbeats - decoded frames arriving, frames
+// offered to the loop, inference starting and succeeding - not event counts
+// (KJ-R35-003). Zero events is never a failure.
+func (r *Runtime) aiTargetsHealth(lensID string) (bool, string) {
 	r.mu.Lock()
 	enabled := r.cfg.AI.Enabled
+	aiDet := r.aiDet
+	aiErr := r.aiErr
 	var a *lensAI
+	var m *lensMotion
 	for _, c := range r.cams {
 		if x := c.ais[lensID]; x != nil {
 			a = x
-			break
+		}
+		if y := c.motions[lensID]; y != nil {
+			m = y
 		}
 	}
 	r.mu.Unlock()
-	if !enabled || r.aiDet == nil || r.aiErr != "" {
-		return false
+	if !enabled {
+		return false, "ai_disabled"
 	}
-	if a == nil {
-		return false
+	if aiDet == nil || aiErr != "" {
+		return false, "ai_unavailable"
 	}
-	return a.failStreak.Load() < aiUnhealthyFailStreak
+	if a == nil || m == nil {
+		return false, "detect_off"
+	}
+	if !planAllows(m.planAI.Load()) || !planAllows(m.planMotion.Load()) {
+		return false, "schedule_paused"
+	}
+	now := time.Now().UnixMilli()
+	// A just-(re)built decode pipeline needs a few seconds to spawn ffmpeg and
+	// reach its first frame. Missing frames within the startup grace are normal
+	// startup, not a decoder failure.
+	inStartup := m.startedMS > 0 && now-m.startedMS < aiInputGrace.Milliseconds()
+	if last := m.lastFrameMS.Load(); last == 0 {
+		if inStartup {
+			return true, ""
+		}
+		return false, "no_frames"
+	} else if now-last > aiInputGrace.Milliseconds() {
+		return false, "no_frames"
+	}
+	if a.failStreak.Load() >= aiUnhealthyFailStreak {
+		return false, "inference_error"
+	}
+	if last := a.lastOfferMS.Load(); last == 0 {
+		if inStartup {
+			return true, ""
+		}
+		return false, "no_frames"
+	} else if now-last > aiInputGrace.Milliseconds() {
+		return false, "no_frames"
+	}
+	// An inference ask newer than the last success that has stayed unanswered
+	// past the grace window means the loop is stuck.
+	start, ok := a.lastStartMS.Load(), a.lastOKMS.Load()
+	if start > ok && now-start > aiInferGrace.Milliseconds() {
+		return false, "inference_stuck"
+	}
+	return true, ""
+}
+
+// aiTargetsHealthy reports only the healthy bit of aiTargetsHealth.
+func (r *Runtime) aiTargetsHealthy(lensID string) bool {
+	ok, _ := r.aiTargetsHealth(lensID)
+	return ok
 }
 
 // recordModeLoop re-evaluates the AI target fallback so a lens switches to
@@ -1059,9 +1179,9 @@ func (r *Runtime) NoteMotion(lensID string, at time.Time) {
 
 // NoteTarget tells the recorder that a confirmed AI target of the given kind
 // is active in front of a lens. Only AI target mode records on it.
-func (r *Runtime) NoteTarget(lensID string, at time.Time, kind string) {
+func (r *Runtime) NoteTarget(lensID string, at, firstSeen time.Time, kind string) {
 	if r.rec != nil {
-		r.rec.NoteTarget(lensID, at, kind)
+		r.rec.NoteTarget(lensID, at, firstSeen, kind)
 	}
 }
 

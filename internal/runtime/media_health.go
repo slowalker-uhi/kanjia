@@ -92,6 +92,16 @@ type LensHealth struct {
 	WaitingKey  bool   `json:"waiting_keyframe"`
 	Mode        string `json:"mode"`
 	LastError   string `json:"last_error,omitempty"`
+	// AI target recording state (KJ-R35-005): the same vocabulary the camera
+	// page uses, so overview/ops/alerts never call a healthy idle pre-buffer
+	// "waiting for keyframe".
+	WaitingStart bool   `json:"waiting_start,omitempty"`
+	TargetActive bool   `json:"target_active,omitempty"`
+	TargetKind   string `json:"target_kind,omitempty"`
+	BufMS        int64  `json:"buf_ms,omitempty"`
+	PreMS        int64  `json:"pre_ms,omitempty"`
+	PostRemainMS int64  `json:"post_remain_ms,omitempty"`
+	TargetMS     int64  `json:"target_ms,omitempty"`
 }
 
 // StorageHealth says whether the recordings volume is still the one the previous
@@ -198,6 +208,13 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 					lh.WaitingKey = st.WaitingKey
 					lh.Mode = st.Mode
 					lh.LastError = st.LastError
+					lh.WaitingStart = st.WaitingStart
+					lh.TargetActive = st.TargetActive
+					lh.TargetKind = st.TargetKind
+					lh.BufMS = st.BufMS
+					lh.PreMS = st.PreMS
+					lh.PostRemainMS = st.PostRemainMS
+					lh.TargetMS = st.TargetMS
 				}
 				h.Lenses = append(h.Lenses, lh)
 			}

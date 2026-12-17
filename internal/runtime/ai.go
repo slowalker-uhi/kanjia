@@ -18,6 +18,7 @@ import (
 	"kanjia/internal/decode"
 	"kanjia/internal/face"
 	"kanjia/internal/motion"
+	"kanjia/internal/recorder"
 	"kanjia/internal/rules"
 	"kanjia/internal/store"
 	"kanjia/internal/track"
@@ -219,7 +220,25 @@ type lensAI struct {
 	// treats a long run of failures as an unhealthy pipeline and falls back to
 	// motion recording when the user allowed it.
 	failStreak atomic.Int64
-	wake       chan struct{}
+	// Progress heartbeats (unix ms) for the health check: when a frame was last
+	// offered to this loop, when an inference last started, and when one last
+	// succeeded. A silent scene skips inference, so "offers but no starts" is
+	// healthy while "starts but no success" is a stuck or failing pipeline
+	// (KJ-R35-003).
+	lastOfferMS atomic.Int64
+	lastStartMS atomic.Int64
+	lastOKMS    atomic.Int64
+	// Bounded presence re-confirm (KJ-R35-004): a motion-gated lens skips
+	// inference when nothing moves, so a person who stands still would stop
+	// refreshing the target timer and lose their recording after post-roll.
+	// While a target was confirmed recently and real motion was seen recently,
+	// a still frame gets an inference pass every presenceEvery. The hold cap is
+	// anchored to the last real motion so parked cars and scenery still end.
+	lastMoveMS   atomic.Int64
+	lastTargetMS atomic.Int64
+	presenceAt   time.Time
+	lastPresence *aiFrame
+	wake         chan struct{}
 }
 
 // aiEventMaxSpan caps how long one row may be extended. Continuous presence is
@@ -230,6 +249,14 @@ const aiEventMaxSpan = 120 * time.Second
 // aiUnhealthyFailStreak is how many consecutive inference failures mark the
 // AI pipeline as unhealthy for AI target recording's fallback.
 const aiUnhealthyFailStreak = 5
+
+// presenceEvery is how often a motion-gated lens with a recent confirmed
+// target re-runs inference on a still frame; presenceHoldMax bounds how long
+// after the last real motion that re-confirm may continue.
+const (
+	presenceEvery   = 5 * time.Second
+	presenceHoldMax = 60 * time.Second
+)
 
 // shouldMergeAI decides whether the current burst extends the open event.
 // Merging needs all three: the previous detection was recent, it was the same
@@ -478,6 +505,10 @@ type AIStat struct {
 	FloorNew       int64 `json:"floor_new"`
 	FloorConfirmed int64 `json:"floor_confirmed"`
 	FloorEvents    int64 `json:"floor_events"`
+	// PresenceRuns counts bounded still-frame re-confirm passes for AI target
+	// recording (KJ-R35-004). They only run while a target was confirmed and
+	// real motion was seen within presenceHoldMax.
+	PresenceRuns int64 `json:"presence_runs"`
 	// Processing is the frame the loop has taken but not yet classified as
 	// skipped or handed to the detector; InFlight is an inference that has
 	// started and not returned. Both are gauges, 0 or 1 for a single loop, and
@@ -629,10 +660,61 @@ func (a *lensAI) offer(f decode.Frame, moved motion.Bits, gated bool) {
 	}
 	a.latest.Store(frame)
 	a.statMu.Unlock()
+	nowMS := time.Now().UnixMilli()
+	a.lastOfferMS.Store(nowMS)
+	if moved.Any() {
+		// Real pixel activity on this frame: the bounded presence re-confirm
+		// window is anchored here, not to its own confirmations.
+		a.lastMoveMS.Store(nowMS)
+	}
 	select {
 	case a.wake <- struct{}{}:
 	default:
 	}
+}
+
+// presenceDue reports whether a motion-gated lens should look at a still
+// frame to keep a recently confirmed target alive. It never fires twice for
+// the same frame, waits presenceEvery between passes, and stops once
+// presenceHoldMax has passed since the last frame with real motion, so a
+// parked car or scenery cannot hold a recording forever.
+func (a *lensAI) presenceDue(now time.Time, f *aiFrame) bool {
+	if a == nil || f == nil || f == a.lastPresence {
+		return false
+	}
+	if a.r == nil || !a.r.lensConfiguredAITargets(a.lens) {
+		return false
+	}
+	nowMS := now.UnixMilli()
+	moved := a.lastMoveMS.Load()
+	target := a.lastTargetMS.Load()
+	if moved <= 0 || target <= 0 {
+		return false
+	}
+	if nowMS-moved > presenceHoldMax.Milliseconds() || nowMS-target > presenceHoldMax.Milliseconds() {
+		return false
+	}
+	if !a.presenceAt.IsZero() && now.Sub(a.presenceAt) < presenceEvery {
+		return false
+	}
+	a.presenceAt = now
+	a.lastPresence = f
+	return true
+}
+
+// lensConfiguredAITargets reports whether this lens is configured for AI
+// target recording (before any fallback), the only case where a presence
+// re-confirm is relevant.
+func (r *Runtime) lensConfiguredAITargets(lensID string) bool {
+	r.lensModeMu.Lock()
+	mode := r.lensModes[lensID]
+	r.lensModeMu.Unlock()
+	if mode == "" {
+		r.mu.Lock()
+		mode = r.cfg.Storage.RecordMode
+		r.mu.Unlock()
+	}
+	return recorder.NormalizeMode(mode) == recorder.ModeAITargets
 }
 
 // zoneMask returns the exclusion bits of the lens this loop belongs to. It is
@@ -680,7 +762,17 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		// Nothing moved under a running motion detector: skip the forward pass,
 		// unless the supplement is due. It is the one case where a still frame
 		// is still worth a look, and it is bounded to one pass per period.
-		if skipInference(cur) && !a.floorDue(time.Now(), cur) {
+		now := time.Now()
+		skip := skipInference(cur)
+		floor := false
+		presence := false
+		if skip {
+			floor = a.floorDue(now, cur)
+			if !floor {
+				presence = a.presenceDue(now, cur)
+			}
+		}
+		if skip && !floor && !presence {
 			// A skipped frame was never inspected, so it is not evidence that
 			// an object left. Ageing the tracker here dropped a standing
 			// person's track about 2.5 s after they stopped moving, which is
@@ -693,8 +785,7 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			a.statMu.Unlock()
 			continue
 		}
-		floor := skipInference(cur)
-		if floor && !a.r.aiFloorSlot() {
+		if (floor || presence) && !a.r.aiFloorSlot() {
 			// Someone else's inference is running and the budget is one pass at a
 			// time: the supplement is the thing that yields, never the motion path.
 			a.statMu.Lock()
@@ -707,6 +798,9 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		if floor {
 			a.counts.floorRuns.Add(1)
 		}
+		if presence {
+			a.counts.presenceRuns.Add(1)
+		}
 		started := time.Now()
 		var dets []ai.Detection
 		var err error
@@ -715,6 +809,7 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		a.processing--
 		a.inFlight++
 		a.statMu.Unlock()
+		a.lastStartMS.Store(time.Now().UnixMilli())
 		if a.tiles > 0 {
 			// Second look: the crops are only spent when the full frame found
 			// nobody. That was measured to give the same recall as always
@@ -728,9 +823,11 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			dets, err = detectFrame(a.det, f.RGB, f.W, f.H)
 		}
 		a.latMS.Store(time.Since(started).Milliseconds())
-		if floor {
+		if floor || presence {
 			// The slot only bounds the forward pass; the gates below are cheap
-			// and must not hold it while another lens wants to look.
+			// and must not hold it while another lens wants to look. Both the
+			// supplement and the presence re-confirm take this slot, so both
+			// have to give it back (and also when the pass failed).
 			a.r.aiFloorRelease()
 		}
 		if err != nil {
@@ -743,6 +840,7 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			continue
 		}
 		a.failStreak.Store(0)
+		a.lastOKMS.Store(time.Now().UnixMilli())
 		a.statMu.Lock()
 		a.inFlight--
 		a.counts.inferOK.Add(1)
@@ -751,7 +849,7 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		// something that moved, and it must not be the same scenery the lens has
 		// been reporting all day.
 		raw := len(dets)
-		if floor {
+		if floor || presence {
 			// A supplement pass runs precisely because nothing moved, so the
 			// motion gate would reject every box it finds. Exclusion zones still
 			// apply, and the static filter below still rejects parked scenery.
@@ -771,7 +869,7 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		// been seen in at least two frames through. A single-frame hit is a
 		// glitch far more often than it is an object: the detector fires on a
 		// shadow, the next frame has nothing there.
-		now := time.Now()
+		now = time.Now()
 		if floor {
 			var remembered int
 			dets, remembered = a.floorConfirm(dets, now)
@@ -893,6 +991,7 @@ func (a *lensAI) floorConfirm(dets []ai.Detection, now time.Time) ([]ai.Detectio
 	for i := range dets {
 		if tracks[i] != nil {
 			dets[i].TrackID = tracks[i].ID
+			dets[i].TrackFirstMS = tracks[i].First.UnixMilli()
 		}
 	}
 	return a.still.confirm(dets, now.UnixMilli(), a.supp.Milliseconds())
@@ -922,6 +1021,7 @@ func (a *lensAI) attachTracks(dets []ai.Detection, now time.Time) []ai.Detection
 			continue
 		}
 		d.TrackID = t.ID
+		d.TrackFirstMS = t.First.UnixMilli()
 		kept = append(kept, d)
 	}
 	return kept
@@ -935,7 +1035,8 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	// AI target recording only arms on confirmed detections of the enabled
 	// classes; pixel motion alone must never open a segment in that mode.
 	if kind := r.targetKindOf(dets); kind != "" {
-		r.NoteTarget(a.lens, f.At, kind)
+		a.lastTargetMS.Store(now)
+		r.NoteTarget(a.lens, f.At, r.targetFirstSeen(dets, now, f.At), kind)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -1060,6 +1161,37 @@ func (r *Runtime) targetKindOf(dets []ai.Detection) string {
 		}
 	}
 	return ""
+}
+
+// targetFirstSeen maps the tracker's wall-clock first hit back onto the frame
+// timeline. Track.First is recorded when the tracker first matched the object on
+// an inference pass, a few sampling periods before the confirmation frame that
+// triggers a recording; taking the confirming frame's PTS minus that lag gives
+// a pre-roll anchor at the frame where the target was first seen (KJ-R35-001).
+func (r *Runtime) targetFirstSeen(dets []ai.Detection, nowMS int64, at time.Time) time.Time {
+	r.mu.Lock()
+	enabled := append([]string(nil), r.cfg.Storage.AITargetClasses...)
+	r.mu.Unlock()
+	allowed := make(map[string]bool, len(enabled))
+	for _, c := range enabled {
+		allowed[c] = true
+	}
+	var earliest int64
+	for _, d := range dets {
+		if d.TrackFirstMS <= 0 || !allowed[ai.Kind(d.Class)] {
+			continue
+		}
+		if earliest == 0 || d.TrackFirstMS < earliest {
+			earliest = d.TrackFirstMS
+		}
+	}
+	us := at.UnixMicro()
+	if earliest > 0 && nowMS >= earliest {
+		if cand := us - (nowMS-earliest)*1000; cand < us {
+			us = cand
+		}
+	}
+	return time.UnixMicro(us)
 }
 
 // recordRuleEvents stores one event per rule trigger. A dwell fires once per
@@ -1207,6 +1339,7 @@ func (r *Runtime) AIStatus() AIStatus {
 				FloorNew:         a.counts.floorNew.Load(),
 				FloorConfirmed:   a.counts.floorLost.Load(),
 				FloorEvents:      a.counts.floorEvents.Load(),
+				PresenceRuns:     a.counts.presenceRuns.Load(),
 				Processing:       processing,
 				InFlight:         inFlight,
 				Pending:          pending,

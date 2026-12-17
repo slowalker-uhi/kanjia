@@ -362,7 +362,7 @@ export function render(root, query = {}, opts = {}) {
     const when = hi ? `${esc(fmtWhen(lo))} – ${esc(fmtHM(hi))}` : esc(fmtWhen(lo));
     const spanMS = hi ? Math.max(0, hi - lo) : Math.max(0, (e.end_ms || 0) - e.start_ms);
     const durText = spanMS > 0 ? `时长 ${fmtDur(spanMS)}` : "时长未知";
-    const playText = e.clip_path ? "有切片可回放" : "仅快照，无切片";
+    const playText = rawLabel(e) + " · " + clipLabel(e);
     return `<div class="ev-card ${e.handled ? "" : "unread"} ${sel ? "sel" : ""}" data-id="${e.id}"
         style="--type-color:${colorOf(e.type)}">
       <input type="checkbox" class="pick" data-pick="${e.id}" ${sel ? "checked" : ""} aria-label="选择事件">
@@ -379,6 +379,22 @@ export function render(root, query = {}, opts = {}) {
       </div>
       ${ruleName(e) ? `<div class="ev-rule">${icon("filter")}<span>${esc(ruleName(e))}</span></div>` : ""}
     </div>`;
+  }
+
+  // 原始录像与事件切片是两个不同的资源：切片指针存在不代表文件还在，
+  // 没有切片也不代表原始录像没保存（KJ-R35-007）。
+  function rawLabel(e) {
+    if (e.raw_status === "full") return "原始录像可用";
+    if (e.raw_status === "partial") return "原始录像部分覆盖";
+    if (e.raw_status === "pending") return "原始录像写入中";
+    if (e.raw_status === "none") return "当前无对应录像";
+    return "原始录像状态未知";
+  }
+
+  function clipLabel(e) {
+    if (e.clip_state === "ready") return "事件切片可回放";
+    if (e.clip_state === "missing") return "事件切片文件缺失";
+    return "无事件切片";
   }
 
   // Always renders the whole list from state.items. Re-rendering everything is
@@ -471,10 +487,11 @@ export function render(root, query = {}, opts = {}) {
       const dur = Math.max(1, e.end_ms - e.start_ms);
       const who = [...new Set((e.faces || []).filter((f) => f.name).map((f) => f.name))];
       if (who.length) m.setTitle(`${who.join("、")} 出现在 ${lensName(e.lens_id)}`);
-      const media = e.clip_path
+      const clipReady = e.clip_state === "ready";
+      const media = clipReady
         ? `<video id="evClip" controls autoplay playsinline src="${mediaURL(`/api/events/${id}/clip`)}"></video>`
         : `<div class="ev-shot big"><img src="${mediaURL(`/api/events/${id}/thumb`)}" alt="事件快照"
-            onerror="this.parentNode.classList.add('missing')"><span class="ev-shot-ph">这次没有留下快照</span></div><div class="hint">切片在录像段结束后自动生成。</div>`;
+            onerror="this.parentNode.classList.add('missing')"><span class="ev-shot-ph">这次没有留下快照</span></div><div class="hint">${esc(clipLabel(e))}；可用「跳转回放」查看原始录像（若已保存）。</div>`;
       m.body.innerHTML = `
         <div class="ev-detail">
           <div class="ev-media">${media}</div>
@@ -491,7 +508,8 @@ export function render(root, query = {}, opts = {}) {
               <dt>时间</dt><dd>${fmtT(e.start_ms)}</dd>
               <dt>持续</dt><dd class="num">${fmtDur(dur)}</dd>
               <dt>分数</dt><dd class="num">${e.score ? e.score.toFixed(2) : "—"}</dd>
-              <dt>切片</dt><dd>${e.clip_path ? "已生成" : "尚未生成"}</dd>
+              <dt>原始录像</dt><dd>${esc(rawLabel(e))}${e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : ""}</dd>
+              <dt>事件切片</dt><dd>${esc(clipLabel(e))}</dd>
             </dl>
             ${(e.faces || []).length ? `<div><div class="section-title">识别到的人</div><div class="chips">${
               (e.faces || []).map((f) => f.name
@@ -508,7 +526,7 @@ export function render(root, query = {}, opts = {}) {
       m.foot.innerHTML = `
         <button class="btn" data-act="handled">${e.handled ? "标记未处理" : "标记已处理"}</button>
         <button class="btn" data-act="jump">跳转回放</button>
-        ${e.clip_path ? `<button class="btn" data-act="dl">下载切片</button>` : ""}
+        ${clipReady ? `<button class="btn" data-act="dl">下载切片</button>` : ""}
         <button class="btn danger" data-act="del">删除</button>`;
       m.foot.querySelector('[data-act="handled"]').onclick = async () => {
         try {
@@ -521,7 +539,7 @@ export function render(root, query = {}, opts = {}) {
         m.close();
         // The event is carried as bounded in-tab state; the URL keeps only the
         // lens/day/time deep-link parameters that already existed.
-        saveEventSource({ id: e.id, type: e.type, lens: e.lens_id, start: e.start_ms, end: e.end_ms, clip: !!e.clip_path }, S.user);
+        saveEventSource({ id: e.id, type: e.type, lens: e.lens_id, start: e.start_ms, end: e.end_ms, clip: clipReady }, S.user);
         persist();
         // dayKey gives a zero-padded YYYY-MM-DD; fmtT is locale text and would
         // yield "2026-12-1 " which the playback date input rejects. Jump at the

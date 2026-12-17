@@ -107,7 +107,7 @@ func TestMotionLensIsNotPagedByTheLiveBound(t *testing.T) {
 
 	rt.recStatsOverride = func() []recorder.RecorderStats {
 		return []recorder.RecorderStats{{
-			Lens: lens.ID, Open: true, Mode: "motion",
+			Lens: lens.ID, Open: false, Mode: "motion",
 			LastWriteMS: now.UnixMilli() - 600_000,
 			LastVideoMS: now.UnixMilli() - 600_000,
 		}}
@@ -117,6 +117,68 @@ func TestMotionLensIsNotPagedByTheLiveBound(t *testing.T) {
 	}
 	if open := openAlerts(t, st); len(open) != 0 {
 		t.Fatalf("a motion lens was paged for not recording: %+v", open)
+	}
+}
+
+// An idle AI target lens is waiting for a target by design: no open segment,
+// no armed target, and no recording for hours must not page the owner
+// (KJ-R35-005).
+func TestIdleAITargetLensIsNotPaged(t *testing.T) {
+	rt, st := alertTestRuntime(t)
+	lens, now := liveLensFixture(t, rt, st, 3*time.Hour)
+	rt.recStatsOverride = func() []recorder.RecorderStats {
+		return []recorder.RecorderStats{{
+			Lens: lens.ID, Mode: "ai_targets", Open: false, Armed: false,
+			LastWriteMS: now.UnixMilli() - 3*3600_000,
+			LastVideoMS: now.UnixMilli() - 3*3600_000,
+		}}
+	}
+	if err := rt.checkAlerts(context.Background(), now); err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if open := openAlerts(t, st); len(open) != 0 {
+		t.Fatalf("an idle AI target lens was paged: %+v", open)
+	}
+}
+
+// Once a target opened a segment, a stall that stops video reaching the file
+// is a real failure and must still page.
+func TestOpenAITargetSegmentStallIsPaged(t *testing.T) {
+	rt, st := alertTestRuntime(t)
+	lens, now := liveLensFixture(t, rt, st, 60*time.Second)
+	rt.recStatsOverride = func() []recorder.RecorderStats {
+		return []recorder.RecorderStats{{
+			Lens: lens.ID, Mode: "ai_targets", Open: true, Armed: true,
+			LastWriteMS: now.UnixMilli() - 60_000,
+			LastVideoMS: now.UnixMilli() - 60_000,
+		}}
+	}
+	if err := rt.checkAlerts(context.Background(), now); err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	open := openAlerts(t, st)
+	if len(open) != 1 || open[0].Kind != AlertRecordGap || open[0].Subject != lens.ID {
+		t.Fatalf("want one record_gap for a stalled open target segment, got %+v", open)
+	}
+}
+
+// Motion and AI target modes must not take the continuous tight bound just
+// because a recorder exists; only continuous expects a file all the time.
+func TestOpenMotionSegmentStallIsPaged(t *testing.T) {
+	rt, st := alertTestRuntime(t)
+	lens, now := liveLensFixture(t, rt, st, 60*time.Second)
+	rt.recStatsOverride = func() []recorder.RecorderStats {
+		return []recorder.RecorderStats{{
+			Lens: lens.ID, Mode: "motion", Open: true, Armed: true,
+			LastWriteMS: now.UnixMilli() - 60_000,
+			LastVideoMS: now.UnixMilli() - 60_000,
+		}}
+	}
+	if err := rt.checkAlerts(context.Background(), now); err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if open := openAlerts(t, st); len(open) != 1 || open[0].Kind != AlertRecordGap {
+		t.Fatalf("want one record_gap for a stalled open motion segment, got %+v", open)
 	}
 }
 

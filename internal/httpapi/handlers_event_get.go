@@ -1,6 +1,10 @@
 package httpapi
 
-import "net/http"
+import (
+	"net/http"
+
+	"kanjia/internal/store"
+)
 
 // handleGetEvent returns one event by id.
 func (s *Server) handleGetEvent(w http.ResponseWriter, r *http.Request) {
@@ -19,5 +23,8 @@ func (s *Server) handleGetEvent(w http.ResponseWriter, r *http.Request) {
 	if fm, err := s.d.Store.EventFacesFor(r.Context(), []int64{id}); err == nil {
 		ev.Faces = fm[id]
 	}
+	events := []store.Event{ev}
+	s.annotateEventMedia(r.Context(), events)
+	ev = events[0]
 	writeJSON(w, http.StatusOK, ev)
 }

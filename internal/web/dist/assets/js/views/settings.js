@@ -121,7 +121,17 @@ export async function render(root) {
   const chk = (sel) => body.querySelector(sel).checked;
   const saveBtn = (id, fn) => { body.querySelector(id).onclick = fn; };
 
-  // AI 目标录像的状态说明：AI 是否可用、当前有没有镜头因 AI 不健康而回退。
+  // AI 目标录像的状态说明：AI 是否可用、当前有多少镜头在用 / 因不健康回退。
+  function aiTargetAffectedCount() {
+    const rm = (cams && cams.record_modes) || {};
+    let n = 0;
+    for (const id of Object.keys(rm)) {
+      const s = rm[id] || {};
+      if (s.configured === "ai_targets" || s.effective === "ai_targets") n++;
+    }
+    return n;
+  }
+
   function aiTargetStatusText() {
     const parts = [];
     if (ai && ai.ready) parts.push("AI 检测可用");
@@ -129,6 +139,8 @@ export async function render(root) {
     else parts.push("AI 检测状态未知");
     const rm = (cams && cams.record_modes) || {};
     const fb = Object.values(rm).filter((s) => s && s.fallback).length;
+    const using = aiTargetAffectedCount();
+    parts.push(using ? `当前有 ${using} 路镜头配置为 AI 目标录像` : "当前没有镜头配置为 AI 目标录像");
     if (fb) parts.push(`当前有 ${fb} 路正在回退到移动录像`);
     else parts.push("当前没有镜头处于回退状态");
     return esc(parts.join("；"));
@@ -165,7 +177,7 @@ export async function render(root) {
               <option value="motion" ${cfg.record_mode === "motion" ? "selected" : ""}>仅在有动静时（省空间）</option>
               <option value="ai_targets" ${cfg.record_mode === "ai_targets" ? "selected" : ""}>AI 目标录像（只保留目标片段）</option>
             </select>
-            <small>单个镜头可以在「相机」页覆盖。动静模式带几秒前摇，画面静止 20 秒后自动收尾；AI 目标录像只把确认的目标片段写到录像盘，普通树影和光线变化不会单独触发保存。</small>
+            <small>单个镜头可以在「相机」页覆盖。全局默认影响所有「跟随全局」的现有镜头，不会自动替某个镜头开启录像；保存后下一次重启生效。动静模式带几秒前摇，画面静止 20 秒后自动收尾；AI 目标录像只把确认的目标片段写到录像盘，普通树影和光线变化不会单独触发保存。</small>
           </div>
           <div class="set-field">
             <span>录像声音</span>
@@ -177,7 +189,9 @@ export async function render(root) {
             <small class="muted">RTSP 摄像头目前只取画面（不拉音轨），这一项对它们没有作用；米家摄像头才有声音。</small>
           </div>
         </div>
-        <div id="sAITargetBox" class="set-grid" style="margin-top:12px" ${cfg.record_mode === "ai_targets" ? "" : "hidden"}>
+        <details id="sAITargetBox" class="card" style="margin-top:12px" ${(cfg.record_mode === "ai_targets" || aiTargetAffectedCount() > 0) ? "open" : ""}>
+        <summary><b>AI 目标录像规则</b> <span class="faint fs-12">（所有使用 AI 目标录像的镜头共用；当前 ${aiTargetAffectedCount()} 路，可在「相机」页按镜头覆盖）</span></summary>
+        <div class="set-grid" style="margin-top:10px">
           <div class="set-field">
             <span>目标类别（AI 目标录像只保存这些类别）</span>
             <div class="row gap-2 fs-13" style="align-items:center;flex-wrap:wrap">
@@ -190,7 +204,7 @@ export async function render(root) {
           <div class="set-field">
             <span>目标出现前保留（秒，0–30）</span>
             <input id="sAITPre" type="number" min="0" max="30" value="${cfg.ai_target_pre_sec ?? 5}">
-            <small>从有界内存预录缓冲取画面，默认 5 秒；无目标时不写入录像盘。</small>
+            <small>从有界内存预录缓冲取画面，默认 5 秒；无目标时不写入录像盘。实际能保留多少取决于缓存与关键帧，镜头卡片会显示实际可用秒数。</small>
           </div>
           <div class="set-field">
             <span>目标消失后继续录（秒，5–60）</span>
@@ -207,9 +221,10 @@ export async function render(root) {
           </div>
           <div class="set-field" style="grid-column:1/-1">
             <div class="msg" id="sAITStatus">${aiTargetStatusText()}</div>
-            <small>视频流仍持续接收，预录窗口保存在有界内存中；AI 漏检会导致片段缺失。</small>
+            <small>视频流仍持续接收，预录窗口保存在有界内存中；AI 漏检或镜头不支持音轨时可能导致前摇不足或没有声音。</small>
           </div>
         </div>
+        </details>
         <div class="set-grid">
           <div class="set-field">
             <span>归档目录（绝对路径，留空 = 不归档）</span>
@@ -313,9 +328,6 @@ export async function render(root) {
         <div class="row mt-2"><span class="grow"></span><button class="btn primary" id="sSave">保存</button></div>
       </div>`;
 
-    const recModeSel = body.querySelector("#sRecMode");
-    const aiBox = body.querySelector("#sAITargetBox");
-    if (recModeSel && aiBox) recModeSel.onchange = () => { aiBox.hidden = recModeSel.value !== "ai_targets"; };
     const check = async (path, btnSel) => {
       const btn = body.querySelector(btnSel);
       btn.disabled = true;

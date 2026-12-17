@@ -36,6 +36,12 @@ type Event struct {
 	FaceScanMS int64 `json:"face_scan_ms,omitempty"`
 	// Faces is filled by the HTTP layer (it is not a column).
 	Faces []EventFace `json:"faces,omitempty"`
+	// RawStatus / RawCoverageMS / ClipState are filled by the HTTP layer from
+	// the real recording index and the files on disk, never from the event
+	// clip pointer alone (KJ-R35-007). They are not columns.
+	RawStatus     string `json:"raw_status,omitempty"`
+	RawCoverageMS int64  `json:"raw_coverage_ms,omitempty"`
+	ClipState     string `json:"clip_state,omitempty"`
 }
 
 // EventFilter narrows ListEvents.

@@ -53,6 +53,13 @@ const (
 // than its post-roll tail.
 const aiTargetActiveWindow = 2 * time.Second
 
+// aiConfirmGrace is extra ring retention on top of the pre-roll window while
+// an AI target mode lens waits for a confirmation (KJ-R35-001). The trigger is
+// reported at the confirming frame, which trails the track's first-seen frame
+// by the sampling and queue latency; without this grace the oldest part of the
+// requested pre-roll would already have been evicted when the trigger arrives.
+const aiConfirmGrace = 5 * time.Second
+
 // ValidMode reports whether mode names a known recording mode. The empty
 // string is valid and means "inherit".
 func ValidMode(mode string) bool {
@@ -264,7 +271,7 @@ func (m *Manager) LensMode(lens string) string {
 func (m *Manager) NoteMotion(lens string, at time.Time) {
 	m.mu.Lock()
 	r := m.recs[lens]
-	if r == nil && NormalizeMode(m.modes[lens]) == ModeMotion {
+	if r == nil && !m.closed && !m.enabled[lens] && NormalizeMode(m.modes[lens]) == ModeMotion {
 		cam, idx := splitLens(lens)
 		r = NewRecorder(m.opt, lens, cam, idx)
 		r.mode = ModeMotion
@@ -278,10 +285,13 @@ func (m *Manager) NoteMotion(lens string, at time.Time) {
 
 // NoteTarget tells the recorder of a lens that a confirmed AI target is
 // active. Only AI target mode arms on it; a lens in motion mode ignores it.
-func (m *Manager) NoteTarget(lens string, at time.Time, kind string) {
+func (m *Manager) NoteTarget(lens string, at, firstSeen time.Time, kind string) {
 	m.mu.Lock()
 	r := m.recs[lens]
-	if r == nil && NormalizeMode(m.modes[lens]) == ModeAITargets {
+	// A stopped or disabled lens must not come back to life because a detection
+	// worker that was still in flight delivered one more notification
+	// (KJ-R35-002). The owner's switch is the only thing that recreates it.
+	if r == nil && !m.closed && !m.enabled[lens] && NormalizeMode(m.modes[lens]) == ModeAITargets {
 		cam, idx := splitLens(lens)
 		r = NewRecorder(m.opt, lens, cam, idx)
 		r.mode = ModeAITargets
@@ -289,7 +299,7 @@ func (m *Manager) NoteTarget(lens string, at time.Time, kind string) {
 	}
 	m.mu.Unlock()
 	if r != nil {
-		r.NoteTarget(at, kind)
+		r.NoteTarget(at, firstSeen, kind)
 	}
 }
 
@@ -436,6 +446,22 @@ type RecorderStats struct {
 	// target is recent enough to still be driving AI target recording, as
 	// opposed to the post-roll tail after the target left.
 	TargetActive bool `json:"target_active,omitempty"`
+	// BufMS is how much video the pre-roll buffer currently covers, from the
+	// oldest buffered keyframe to the newest buffered frame. It is the real
+	// answer to "how much pre-roll is available right now".
+	BufMS int64 `json:"buf_ms,omitempty"`
+	// PreMS is the pre-roll (before the confirmed target) that actually made
+	// it into the segment opened for the most recent target trigger. It can
+	// be shorter than AITargetPre when the cache budget or the stream's
+	// keyframe spacing did not allow more.
+	PreMS int64 `json:"pre_ms,omitempty"`
+	// PostRemainMS is how long the open AI target segment will keep recording
+	// after the last confirmed target if nothing else happens.
+	PostRemainMS int64 `json:"post_remain_ms,omitempty"`
+	// WaitingStart is true in AI target mode when a confirmed target is
+	// waiting for a decodable start frame: the target is recorded as seen but
+	// no buffered keyframe can open a segment yet (KJ-R35-002).
+	WaitingStart bool `json:"waiting_start,omitempty"`
 }
 
 // Recorder writes the segments of a single lens.
@@ -470,18 +496,48 @@ type Recorder struct {
 	audioDropped int64
 
 	// motion mode state
-	mode      string
-	armed     bool          // motion seen, waiting for the next frame to open
-	motionUS  int64         // last motion, microseconds
-	hold      []media.Frame // pre-roll: frames since the last keyframe
-	holdBytes int64         //
-	idle      int64         // frames skipped while nothing moved
+	mode     string
+	armed    bool  // motion seen, waiting for the next frame to open
+	motionUS int64 // last motion, microseconds
+	idle     int64 // frames skipped while the current policy had no trigger
+
+	// Pre-roll ring. Both motion and AI target modes buffer complete GOPs
+	// (from a keyframe that can open a decodable segment through the newest
+	// frame) so a trigger can reach back over several keyframe intervals
+	// instead of only the most recent one. Whole GOPs are evicted; frames
+	// inside one GOP are never dropped because that would leave the decoder
+	// without reference frames (KJ-R35-001).
+	gops       []gop
+	holdFrames int
+	holdBytes  int64
+	holdPTS    int64 // newest video PTS offered to the buffer
+
+	// audioHeld keeps the audio packets that arrived while no segment was
+	// open in AI target mode, so a trigger that opens a segment in the past
+	// does not write video with a silent lead-in (pre-roll audio).
+	audioHeld      []media.Frame
+	audioHeldBytes int64
+
+	// params caches the most recent in-band parameter sets so a keyframe that
+	// does not repeat them can still start a decodable segment.
+	params      [][]byte
+	paramsCodec media.Codec
 
 	// AI target mode state: confirmed targets arm the recorder; pixel motion
 	// (NoteMotion) never does.
-	targetArmed bool
-	targetUS    int64 // last confirmed target, microseconds
-	targetKind  string
+	targetArmed   bool
+	targetUS      int64 // last confirmed target, microseconds
+	targetFirstUS int64 // earliest first-seen frame of the active target (pre-roll anchor)
+	targetKind    string
+	lastPreMS     int64 // actual pre-roll written for the last trigger-opened segment
+}
+
+// gop is a contiguous decodable group: its first frame is a keyframe (with
+// parameter sets either in-band or cached) and the rest depend on it.
+type gop struct {
+	frames   []media.Frame
+	bytes    int64
+	startPTS int64
 }
 
 // NewRecorder creates a recorder for one lens.
@@ -493,7 +549,8 @@ func NewRecorder(opt Options, lens, cam, lensIdx string) *Recorder {
 func (r *Recorder) Lens() string { return r.lens }
 
 // Write appends a frame, opening or rotating the segment as needed. In motion
-// mode frames that arrive while nothing moves only feed the pre-roll buffer.
+// and AI target modes frames that arrive while there is no trigger only feed
+// the pre-roll ring.
 func (r *Recorder) Write(f media.Frame) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -505,33 +562,67 @@ func (r *Recorder) Write(f media.Frame) error {
 			r.closeLocked("gap")
 		}
 	}
-	if r.seg == nil && (r.mode == ModeMotion || r.mode == ModeAITargets) {
-		armed := r.armed
-		if r.mode == ModeAITargets {
-			armed = r.targetArmed
-		}
-		if !armed {
+	if r.seg == nil && r.mode == ModeMotion {
+		if !r.armed {
 			r.buffer(f)
 			r.idle++
 			return nil
 		}
-		for _, held := range r.takeHold() {
+		// Buffer this frame first: a keyframe that arrives right now can be the
+		// decodable start the trigger has been waiting for.
+		r.buffer(f)
+		if len(r.gops) == 0 {
+			// Motion stays armed until a keyframe makes a segment possible
+			// (KJ-R35-002); losing the trigger here silently dropped the event.
+			r.idle++
+			return nil
+		}
+		held := r.takeHold()
+		for _, held := range held {
 			if err := r.writeFrame(held); err != nil {
 				return err
 			}
 		}
+		return r.afterWrite(f.PTS)
+	}
+	if r.seg == nil && r.mode == ModeAITargets {
+		if !r.targetArmed {
+			r.buffer(f)
+			r.idle++
+			return nil
+		}
+		r.buffer(f)
+		if len(r.gops) == 0 {
+			// The target is confirmed but there is no decodable start frame yet.
+			// Keep the arming; the next keyframe will open the segment.
+			r.idle++
+			return nil
+		}
+		held := r.takeForTarget()
+		for _, held := range held {
+			if err := r.writeFrame(held); err != nil {
+				return err
+			}
+		}
+		return r.afterWrite(f.PTS)
 	}
 	if err := r.writeFrame(f); err != nil {
 		return err
 	}
+	return r.afterWrite(f.PTS)
+}
+
+// afterWrite applies the active mode's closing rule to the frame that was just
+// accepted (the newest frame of the write, which is f.PTS in every path).
+func (r *Recorder) afterWrite(pts int64) error {
 	if r.seg != nil {
 		switch r.mode {
 		case ModeMotion:
-			if r.motionExpired(f.PTS) {
+			if r.motionExpired(pts) {
 				r.closeLocked("idle")
 			}
 		case ModeAITargets:
-			if r.targetExpired(f.PTS) {
+			if r.targetExpired(pts) {
 				r.targetArmed = false
 				r.closeLocked("idle")
 			}
@@ -550,15 +641,67 @@ func (r *Recorder) audioWanted() bool {
 
 // writeAudio appends one audio packet to the open segment. Audio never opens,
 // rotates or closes a segment: the video track decides where a file starts and
-// ends, and a packet that arrives between two segments is simply dropped.
+// ends. In AI target mode the packets that arrive while waiting for a trigger
+// are kept in a bounded hold so the pre-roll has sound when the segment opens
+// in the past; in the other modes they are dropped as before.
 func (r *Recorder) writeAudio(f media.Frame) error {
-	if r.seg == nil || !r.seg.audioOn {
+	if r.seg == nil {
+		if r.mode == ModeAITargets && r.audioWanted() {
+			r.holdAudio(f)
+			return nil
+		}
+		r.audioDropped++
+		return nil
+	}
+	if !r.seg.audioOn {
 		r.audioDropped++
 		return nil
 	}
 	if err := r.seg.addAudio(f); err != nil {
 		r.lastErr = err
 		return err
+	}
+	return nil
+}
+
+// holdAudio appends one pre-trigger audio packet to the bounded AI target hold.
+func (r *Recorder) holdAudio(f media.Frame) {
+	r.audioHeld = append(r.audioHeld, f)
+	r.audioHeldBytes += int64(len(f.Data))
+	// Keep a window at least as long as the video pre-roll (plus one GOP of
+	// slack) and never more than 4 MiB of Opus.
+	cutoff := f.PTS - (r.opt.AITargetPre + 5*time.Second).Microseconds()
+	drop := 0
+	for drop < len(r.audioHeld) &&
+		(r.audioHeld[drop].PTS < cutoff || r.audioHeldBytes > 4<<20) {
+		r.audioHeldBytes -= int64(len(r.audioHeld[drop].Data))
+		drop++
+	}
+	if drop > 0 {
+		r.audioHeld = append(r.audioHeld[:0], r.audioHeld[drop:]...)
+	}
+}
+
+// flushAudioHold writes the held packets that belong to a segment starting at
+// startUS and clears the hold. Packets older than the segment are dropped:
+// they belong to the time before the file exists.
+func (r *Recorder) flushAudioHold(startUS int64) error {
+	held := r.audioHeld
+	r.audioHeld = nil
+	r.audioHeldBytes = 0
+	if r.seg == nil || !r.seg.audioOn {
+		r.audioDropped += int64(len(held))
+		return nil
+	}
+	for _, af := range held {
+		if af.PTS < startUS {
+			r.audioDropped++
+			continue
+		}
+		if err := r.seg.addAudio(af); err != nil {
+			r.lastErr = err
+			return err
+		}
 	}
 	return nil
 }
@@ -589,6 +732,11 @@ func (r *Recorder) writeFrame(f media.Frame) error {
 		if err := r.open(f); err != nil {
 			r.lastErr = err
 			return err
+		}
+		if r.mode == ModeAITargets {
+			if err := r.flushAudioHold(f.PTS); err != nil {
+				return err
+			}
 		}
 	} else if f.Keyframe && r.seg.elapsed(f.PTS) >= r.opt.Target.Microseconds() {
 		r.closeLocked("rotate")
@@ -633,12 +781,12 @@ func (r *Recorder) SetMode(mode string) {
 		return
 	}
 	r.mode = mode
-	r.hold = nil
-	r.holdBytes = 0
+	r.clearBuffer()
 	r.armed = false
 	r.targetArmed = false
 	r.targetUS = 0
 	r.targetKind = ""
+	r.lastPreMS = 0
 	// The idle counter describes the current mode's waiting state; carrying a
 	// motion-mode count into continuous mode reads as "still buffering".
 	r.idle = 0
@@ -663,12 +811,18 @@ func (r *Recorder) motionExpired(pts int64) bool {
 }
 
 // NoteTarget records that a confirmed AI target was active at the given
-// instant. While a segment is open this extends the post-roll window.
-func (r *Recorder) NoteTarget(at time.Time, kind string) {
+// instant. While a segment is open this extends the post-roll window;
+// firstSeen is the earliest frame the track was seen on, used as the anchor
+// for the pre-roll window (KJ-R35-001) so the confirmation latency does not
+// shorten the footage before the target appeared.
+func (r *Recorder) NoteTarget(at, firstSeen time.Time, kind string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if us := at.UnixMicro(); us > r.targetUS {
 		r.targetUS = us
+	}
+	if us := firstSeen.UnixMicro(); us > 0 && (r.targetFirstUS == 0 || us < r.targetFirstUS) {
+		r.targetFirstUS = us
 	}
 	if kind != "" {
 		r.targetKind = kind
@@ -682,44 +836,174 @@ func (r *Recorder) targetExpired(pts int64) bool {
 	return pts-r.targetUS > r.opt.AITargetPost.Microseconds()
 }
 
-// buffer keeps the last frames since the most recent keyframe, so a segment
-// that starts on motion still has a few seconds of lead-in. The leading
-// keyframe is never dropped (a segment has to open decodable), which means the
-// pre-roll can run longer than Preroll when the keyframe interval does.
+// clearBuffer drops the pre-roll ring and any held audio.
+func (r *Recorder) clearBuffer() {
+	r.gops = nil
+	r.holdFrames = 0
+	r.holdBytes = 0
+	r.holdPTS = 0
+	r.audioHeld = nil
+	r.audioHeldBytes = 0
+	r.targetFirstUS = 0
+}
+
+// buffer adds one frame to the pre-roll ring. The ring keeps complete GOPs from
+// a decodable keyframe to the newest frame, trimming whole old GOPs to cover
+// the configured pre-roll window and the byte budget. Frames inside a GOP are
+// never dropped: each complete GOP starts decodable, so any contiguous suffix
+// of GOPs is a valid segment lead-in (KJ-R35-001).
 func (r *Recorder) buffer(f media.Frame) {
-	if f.Keyframe && f.HasParams {
-		r.hold = append(r.hold[:0], f)
-		r.holdBytes = int64(len(f.Data))
-		return
+	r.holdPTS = f.PTS
+	startable := false
+	if f.Keyframe {
+		if params := media.ParamSets(f.Codec, f.Data); len(params) > 0 {
+			// Keep the parameter sets even if the GOP is later evicted: a
+			// following in-band-free keyframe can reuse them.
+			r.params = append(r.params[:0], params...)
+			r.paramsCodec = f.Codec
+			startable = true
+		} else if r.paramsCodec == f.Codec && len(r.params) > 0 {
+			startable = true
+		} else if f.HasParams {
+			// The demuxer said the parameter sets are in-band even if this
+			// parser could not extract them; let open() decide.
+			startable = true
+		}
 	}
-	if len(r.hold) == 0 {
-		return // nothing to pre-roll with until a keyframe shows up
+	if f.Keyframe && startable {
+		r.gops = append(r.gops, gop{
+			frames:   []media.Frame{f},
+			bytes:    int64(len(f.Data)),
+			startPTS: f.PTS,
+		})
+		r.holdFrames++
+		r.holdBytes += int64(len(f.Data))
+	} else if len(r.gops) > 0 {
+		// A keyframe without usable parameter sets still sits inside the
+		// current GOP: it decodes with the leading keyframe's parameter sets,
+		// so it is appended like any other frame rather than dropped.
+		g := &r.gops[len(r.gops)-1]
+		g.frames = append(g.frames, f)
+		g.bytes += int64(len(f.Data))
+		r.holdFrames++
+		r.holdBytes += int64(len(f.Data))
+	} else {
+		return // nothing decodable to pre-roll with until a keyframe shows up
 	}
-	r.hold = append(r.hold, f)
-	r.holdBytes += int64(len(f.Data))
+	r.trimHold()
+}
+
+// trimHold evicts whole oldest GOPs until the ring just covers the pre-roll
+// window and stays inside the byte budget.
+func (r *Recorder) trimHold() {
 	pre := r.opt.Preroll
 	if r.mode == ModeAITargets {
-		pre = r.opt.AITargetPre
+		// The trigger arrives at confirmation, which is one or more sampling
+		// periods after the track was first seen. Retaining that bounded grace
+		// on top of the pre-roll lets takeForTarget keep the footage from
+		// firstSeen-pre instead of confirm-pre (KJ-R35-001).
+		pre = r.opt.AITargetPre + aiConfirmGrace
 	}
-	for len(r.hold) > 2 &&
-		(f.PTS-r.hold[0].PTS > pre.Microseconds() || r.holdBytes > r.opt.PrerollMax) {
-		r.holdBytes -= int64(len(r.hold[1].Data))
-		r.hold = append(r.hold[:1], r.hold[2:]...)
+	cutoff := r.holdPTS - pre.Microseconds()
+	for len(r.gops) > 1 && r.gops[1].startPTS <= cutoff {
+		r.dropOldestGOP()
+	}
+	for len(r.gops) > 1 && r.holdBytes > r.opt.PrerollMax {
+		r.dropOldestGOP()
+	}
+	// A single GOP with no keyframe in sight could grow without bound. Keeping
+	// it would trade the whole process's memory for footage we cannot start
+	// from anyway, so the ring is dropped and waits for the next keyframe.
+	if len(r.gops) == 1 && r.holdBytes > 2*r.opt.PrerollMax {
+		r.clearBuffer()
 	}
 }
 
-// takeHold hands the pre-roll over to the segment and disarms the recorder.
+func (r *Recorder) dropOldestGOP() {
+	if len(r.gops) == 0 {
+		return
+	}
+	g := r.gops[0]
+	r.gops = r.gops[1:]
+	r.holdFrames -= len(g.frames)
+	r.holdBytes -= g.bytes
+	if r.holdBytes < 0 {
+		r.holdBytes = 0
+	}
+}
+
+// bufMS is the time the pre-roll ring currently covers.
+func (r *Recorder) bufMS() int64 {
+	if len(r.gops) == 0 || r.holdPTS <= r.gops[0].startPTS {
+		return 0
+	}
+	return (r.holdPTS - r.gops[0].startPTS) / 1000
+}
+
+// takeHold hands the whole ring to a motion trigger and disarms the recorder.
 func (r *Recorder) takeHold() []media.Frame {
-	held := r.hold
-	r.hold = nil
+	held := r.flattenGOPs(0)
+	r.gops = nil
+	r.holdFrames = 0
 	r.holdBytes = 0
 	r.armed = false
 	r.targetArmed = false
 	return held
 }
 
+// takeForTarget hands the whole ring to the confirmed target: it has already
+// been trimmed to the pre-roll window at whole-GOP boundaries, so its oldest
+// GOP is the earliest decodable lead-in that can cover the window. The target
+// stays armed: it is still the active trigger while the segment is open and
+// the post-roll runs.
+func (r *Recorder) takeForTarget() []media.Frame {
+	if len(r.gops) == 0 {
+		return nil
+	}
+	anchorUS := r.targetFirstUS
+	if anchorUS <= 0 || anchorUS > r.targetUS {
+		anchorUS = r.targetUS
+	}
+	pre := r.opt.AITargetPre.Microseconds()
+	cutoff := anchorUS - pre
+	from := 0
+	for from+1 < len(r.gops) && r.gops[from+1].startPTS <= cutoff {
+		from++
+	}
+	startPTS := r.gops[from].startPTS
+	held := r.flattenGOPs(from)
+	r.gops = nil
+	r.holdFrames = 0
+	r.holdBytes = 0
+	if anchorUS > startPTS {
+		r.lastPreMS = (anchorUS - startPTS) / 1000
+	} else {
+		r.lastPreMS = 0
+	}
+	r.targetFirstUS = 0
+	return held
+}
+
+func (r *Recorder) flattenGOPs(from int) []media.Frame {
+	if from >= len(r.gops) {
+		return nil
+	}
+	n := 0
+	for _, g := range r.gops[from:] {
+		n += len(g.frames)
+	}
+	out := make([]media.Frame, 0, n)
+	for _, g := range r.gops[from:] {
+		out = append(out, g.frames...)
+	}
+	return out
+}
+
 func (r *Recorder) open(f media.Frame) error {
 	params := media.ParamSets(f.Codec, f.Data)
+	if len(params) == 0 && r.paramsCodec == f.Codec {
+		params = r.params
+	}
 	width, height, conf, ok := buildConfig(f.Codec, params)
 	if !ok {
 		return fmt.Errorf("recorder: no parameter sets in keyframe (lens %s)", r.lens)
@@ -811,6 +1095,9 @@ func (r *Recorder) closeLocked(reason string) {
 	}
 	seg := r.seg
 	r.seg = nil
+	// Buffered frames and audio belong to the segment that is ending; a new
+	// segment must never mix them in.
+	r.clearBuffer()
 	info := seg.finish(r.lens, reason)
 	r.segments++
 	if info.EndMS > 0 {
@@ -855,18 +1142,33 @@ func (r *Recorder) Stats() RecorderStats {
 		LastWriteMS: r.lastWriteMS,
 		LastVideoMS: r.lastVideoMS,
 		Dropped:     r.dropped,
-		WaitingKey:  r.seg == nil,
-		Mode:        NormalizeMode(r.mode),
-		Idle:        r.idle,
-		Armed:       r.armed,
-		TargetMS:    r.targetUS / 1000,
-		TargetKind:  r.targetKind,
+		// WaitingKey means "a segment is due to start and its decodable start
+		// frame has not arrived". For motion / AI target modes that is a
+		// triggered wait, not the normal idle state (KJ-R35-005).
+		WaitingKey: r.seg == nil && NormalizeMode(r.mode) == ModeContinuous,
+		Mode:       NormalizeMode(r.mode),
+		Idle:       r.idle,
+		Armed:      r.armed,
+		TargetMS:   r.targetUS / 1000,
+		TargetKind: r.targetKind,
 	}
 	if st.Mode == ModeAITargets {
 		st.Armed = r.targetArmed
 		if r.seg != nil && r.targetUS > 0 && r.lastPTS-r.targetUS <= aiTargetActiveWindow.Microseconds() {
 			st.TargetActive = true
 		}
+		st.BufMS = r.bufMS()
+		st.PreMS = r.lastPreMS
+		st.WaitingStart = r.seg == nil && r.targetArmed && len(r.gops) == 0
+		st.WaitingKey = st.WaitingStart
+		if r.seg != nil && r.targetUS > 0 {
+			if rem := (r.targetUS + r.opt.AITargetPost.Microseconds() - r.lastPTS) / 1000; rem > 0 {
+				st.PostRemainMS = rem
+			}
+		}
+	}
+	if st.Mode == ModeMotion {
+		st.WaitingKey = r.seg == nil && r.armed && len(r.gops) == 0
 	}
 	if r.seg != nil {
 		st.Open = true
