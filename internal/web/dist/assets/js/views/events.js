@@ -831,7 +831,10 @@ export function render(root, query = {}, opts = {}) {
     if (state.lens && e.lens_id !== state.lens) return false;
     if (state.handled === "0" && e.handled) return false;
     if (state.handled === "1" && !e.handled) return false;
-    if (state.clip && !e.clip_path) return false;
+    if (state.clip) {
+      if (e.clip_state !== undefined) { if (e.clip_state !== "ready") return false; }
+      else if (!e.clip_path) return false;
+    }
     // A text query or a person filter is a server-side judgement; guessing here
     // would show a card that the filter says should be hidden.
     if (state.q.trim() || state.person) return false;

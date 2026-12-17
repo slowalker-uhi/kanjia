@@ -182,6 +182,61 @@ func TestOpenMotionSegmentStallIsPaged(t *testing.T) {
 	}
 }
 
+// A target that was confirmed but never became a recording is a failure of its
+// own and must page with the specific reason instead of waiting for index age
+// or an open-segment stall (KJ-R36-003).
+func TestTargetConfirmedButNotRecordedPages(t *testing.T) {
+	rt, st := alertTestRuntime(t)
+	lens, now := liveLensFixture(t, rt, st, 30*time.Second)
+	rt.recStatsOverride = func() []recorder.RecorderStats {
+		return []recorder.RecorderStats{{
+			Lens: lens.ID, Mode: "ai_targets", Open: false, Armed: false,
+			TargetFail:  "no_start_frame",
+			LastWriteMS: now.UnixMilli() - 30_000,
+			LastVideoMS: now.UnixMilli() - 30_000,
+		}}
+	}
+	if err := rt.checkAlerts(context.Background(), now); err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	open := openAlerts(t, st)
+	if len(open) != 1 || open[0].Kind != AlertTargetFail || open[0].Subject != lens.ID {
+		t.Fatalf("want one target_fail alert, got %+v", open)
+	}
+	if !contains(open[0].Detail, "已确认目标") {
+		t.Fatalf("detail %q does not explain the confirmed target", open[0].Detail)
+	}
+}
+
+// A lens whose detection schedule is paused is idle by policy, not failing:
+// the continuous-style gap alert must not fire for it.
+func TestSchedulePausedLensIsNotPaged(t *testing.T) {
+	rt, st := alertTestRuntime(t)
+	lens, now := liveLensFixture(t, rt, st, 20*time.Minute)
+	rt.lensModeMu.Lock()
+	rt.lensModes = map[string]string{lens.ID: recorder.ModeAITargets}
+	rt.lensModeMu.Unlock()
+	m := &lensMotion{lens: lens.ID}
+	m.planAI.Store(0)
+	m.planMotion.Store(0)
+	rt.mu.Lock()
+	rt.cams = map[string]*cameraRun{"cam1": {motions: map[string]*lensMotion{lens.ID: m}}}
+	rt.mu.Unlock()
+	rt.recStatsOverride = func() []recorder.RecorderStats {
+		return []recorder.RecorderStats{{
+			Lens: lens.ID, Mode: "ai_targets", Open: false, Armed: false,
+			LastWriteMS: now.UnixMilli() - 20*60_000,
+			LastVideoMS: now.UnixMilli() - 20*60_000,
+		}}
+	}
+	if err := rt.checkAlerts(context.Background(), now); err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if open := openAlerts(t, st); len(open) != 0 {
+		t.Fatalf("a schedule-paused lens was paged: %+v", open)
+	}
+}
+
 func contains(s, sub string) bool {
 	for i := 0; i+len(sub) <= len(s); i++ {
 		if s[i:i+len(sub)] == sub {

@@ -4,7 +4,7 @@ import { api, mediaURL } from "../api.js";
 import { S, loadCameras, rtspBase } from "../store.js";
 import { esc, fmtAgo, fmtB } from "../util.js";
 import { modal, toast, confirmDialog, copyText, empty, icon } from "../ui.js";
-import { healthById, lensState, mediaState, MEDIA_STATE, tally } from "../lensstate.js";
+import { healthById, lensState, mediaState, MEDIA_STATE, tally, aiReasonText, targetFailText } from "../lensstate.js";
 
 const QUALITY = [
   { v: 3, t: "主码流（最高）" },
@@ -34,6 +34,7 @@ export async function render(root) {
   let recorders = new Map();
   let aiInfo = null;
   let defaultRecMode = "continuous";
+  let policies = {};
   const openCams = new Set(); // which device details the operator expanded
 
   // The picker exists so adding a camera does not mean copying a did out of the
@@ -60,6 +61,7 @@ export async function render(root) {
     recorders = new Map((data.recorders || []).map((r) => [r.lens, r]));
     aiInfo = data.ai || null;
     defaultRecMode = data.default_record_mode || "continuous";
+    policies = data.record_policies || {};
     if (!S.cams.length) {
       listEl.innerHTML = empty("还没有相机。点右上角「添加相机」。");
       return;
@@ -203,58 +205,129 @@ export async function render(root) {
   }
 
   const TARGET_KIND = { person: "人", vehicle: "车辆", pet: "宠物" };
-  function aiReasonText(reason) {
-    if (reason === "ai_disabled") return "AI 检测在设置里已关闭";
-    if (reason === "ai_unavailable") return (aiInfo && aiInfo.error) || "AI 模型或运行时不可用";
-    if (reason === "detect_off") return "该镜头没有开启检测";
-    if (reason === "schedule_paused") return "当前不在录像计划内";
-    if (reason === "no_frames") return "没有收到可解码的画面";
-    if (reason === "inference_error") return "AI 推理连续失败";
-    if (reason === "inference_stuck") return "AI 推理长时间没有结果";
-    return (aiInfo && aiInfo.error) || "AI 目标检测不可用";
+  const POLICY_CLASS = { person: "人", vehicle: "车辆", pet: "动物" };
+  function policySummary(p) {
+    if (!p) return "";
+    const classes = (p.classes || []).map((c) => POLICY_CLASS[c] || c).join("、") || "未选类别";
+    return `${classes} · 前 ${p.pre_sec} 秒 / 后 ${p.post_sec} 秒 · 回退${p.fallback ? "开" : "关"}`;
+  }
+  function policyLineHTML(l) {
+    const pv = policies[l.id];
+    if (!pv) return "";
+    const ms = recModes[l.id] || {};
+    const configured = ms.configured || l.record_mode || defaultRecMode;
+    const custom = pv.source === "lens";
+    if (configured !== "ai_targets" && !custom) return "";
+    const src = custom ? "自定义" : "公共规则";
+    const stale = pv.applied_revision && pv.revision && pv.applied_revision < pv.revision;
+    return `<div class="row tight" style="margin-top:6px" data-lens-policy="${esc(l.id)}">
+      <span class="faint fs-11" title="已保存的 AI 目标录像规则">AI 规则：${src} · ${esc(policySummary(pv.resolved))}${stale ? "（待应用）" : ""}</span>
+      <span class="grow"></span>
+      <button class="btn sm ghost" data-lens-policy-edit="${esc(l.id)}">调整规则</button>
+    </div>`;
   }
 
-  // lensRecState turns the runtime's configured/effective mode and the
-  // recorder snapshot into the short state shown on each lens card. The runtime
-  // reports why AI is unhealthy (ai_reason) so the card can name the actual
-  // cause instead of a generic 「AI 不可用」 (KJ-R35-003/005).
+  // openPolicyEditor edits one lens's AI target rule. "跟随公共规则" clears the
+  // override; "自定义规则" saves a complete rule. Nothing is written until 保存.
+  function openPolicyEditor(l) {
+    const pv = policies[l.id] || {};
+    const global = pv.global || { classes: ["person", "vehicle", "pet"], pre_sec: 5, post_sec: 10, fallback: true };
+    const custom = pv.source === "lens";
+    const cur = custom && pv.resolved ? pv.resolved : global;
+    const cls = new Set(cur.classes || []);
+    const m = modal({
+      title: `AI 目标录像规则 · ${l.name || "镜头 " + l.channel}`,
+      html: `<div class="form">
+        <label>规则来源<select id="rpSource">
+          <option value="global" ${custom ? "" : "selected"}>跟随公共规则</option>
+          <option value="custom" ${custom ? "selected" : ""}>自定义规则</option>
+        </select></label>
+        <div class="msg" id="rpGlobalHint" style="font-size:12px">公共规则：${esc(policySummary(global))}（在「设置 → 录像与存储」修改；所有跟随公共规则的 AI 目标镜头共用）</div>
+        <div id="rpCustomBox" ${custom ? "" : "hidden"}>
+          <div class="row gap-2 fs-13" style="align-items:center;flex-wrap:wrap">
+            <span>目标类别</span>
+            <label class="row gap-2" style="align-items:center"><input type="checkbox" id="rpPerson" ${cls.has("person") ? "checked" : ""}><span>人</span></label>
+            <label class="row gap-2" style="align-items:center"><input type="checkbox" id="rpVehicle" ${cls.has("vehicle") ? "checked" : ""}><span>车辆</span></label>
+            <label class="row gap-2" style="align-items:center"><input type="checkbox" id="rpPet" ${cls.has("pet") ? "checked" : ""}><span>动物</span></label>
+          </div>
+          <label>目标出现前保留（秒，0–30）<input id="rpPre" type="number" min="0" max="30" value="${cur.pre_sec ?? 5}"></label>
+          <label>目标消失后继续录（秒，5–60）<input id="rpPost" type="number" min="5" max="60" value="${cur.post_sec ?? 10}"></label>
+          <label class="row gap-2 fs-13" style="align-items:center"><input id="rpFallback" type="checkbox" ${cur.fallback !== false ? "checked" : ""}><span>AI 不可用时回退到普通移动录像</span></label>
+          <small class="dim fs-12">只影响这个镜头的 AI 目标录像；其他镜头不受影响。切换回非 AI 模式时这份自定义规则会保留。</small>
+        </div>
+        <div class="msg err" id="rpErr" hidden></div>
+      </div>`,
+      footer: `<button class="btn" data-cancel>取消</button>
+        <button class="btn ghost" id="rpRestore" ${custom ? "" : "hidden"}>恢复公共规则</button>
+        <button class="btn primary" id="rpSave">保存</button>`,
+    });
+    const $ = (s) => m.body.querySelector(s);
+    const sync = () => {
+      const isCustom = $("#rpSource").value === "custom";
+      $("#rpCustomBox").toggleAttribute("hidden", !isCustom);
+      $("#rpGlobalHint").toggleAttribute("hidden", isCustom);
+    };
+    $("#rpSource").onchange = sync;
+    sync();
+    const showErr = (msg) => {
+      const box = $("#rpErr");
+      box.textContent = msg;
+      box.toggleAttribute("hidden", !msg);
+    };
+    m.foot.querySelector("[data-cancel]").onclick = m.close;
+    const put = async (policy) => {
+      const btn = m.foot.querySelector("#rpSave");
+      btn.disabled = true;
+      showErr("");
+      try {
+        await api("/api/lenses/" + encodeURIComponent(l.id) + "/record-policy", { method: "PUT", body: { policy } });
+        m.close();
+        toast(policy ? "规则已保存并应用" : "已恢复公共规则", "ok");
+        await load();
+      } catch (e) {
+        showErr(e.message || "保存失败");
+        toast(e.message || "保存失败", "err");
+      } finally {
+        btn.disabled = false;
+      }
+    };
+    m.foot.querySelector("#rpRestore").onclick = () => put(null);
+    m.foot.querySelector("#rpSave").onclick = async () => {
+      const isCustom = $("#rpSource").value === "custom";
+      if (!isCustom) { await put(null); return; }
+      const classes = [];
+      if ($("#rpPerson").checked) classes.push("person");
+      if ($("#rpVehicle").checked) classes.push("vehicle");
+      if ($("#rpPet").checked) classes.push("pet");
+      const pre = Number($("#rpPre").value);
+      const post = Number($("#rpPost").value);
+      if (!classes.length) { showErr("至少选择一种目标类别"); return; }
+      if (!Number.isInteger(pre) || pre < 0 || pre > 30) { showErr("前录秒数必须是 0 到 30 之间的整数"); return; }
+      if (!Number.isInteger(post) || post < 5 || post > 60) { showErr("后录秒数必须是 5 到 60 之间的整数"); return; }
+      await put({ classes, pre_sec: pre, post_sec: post, fallback: $("#rpFallback").checked });
+    };
+  }
+  function reasonLabel(reason) {
+    if (reason === "ai_unavailable" && aiInfo && aiInfo.error) return aiInfo.error;
+    return aiReasonText(reason);
+  }
+
+  // lensRecState uses the same classifier as the overview and ops pages
+  // (KJ-R36-004): the health row already carries configured/effective,
+  // fallback, ai_healthy/ai_reason, schedule_paused and the recorder fields,
+  // so every page gives the same answer for the same lens.
   function lensRecState(l) {
-    const ms = recModes[l.id] || {};
-    const rs = recorders.get(l.id) || {};
-    const eff = ms.effective || l.record_mode || defaultRecMode;
-    if (!l.enabled || !l.record) return { text: "未录像", tone: "", title: "镜头已停用或录像开关关闭" };
-    if (!recModes[l.id]) return { text: "未启动", tone: "", title: "相机会话未运行，暂无录像状态" };
-    if (ms.schedule_paused) return { text: "按计划暂停", tone: "", title: "当前时段不在录像计划内" };
-    if (ms.fallback) {
-      const why = aiReasonText(ms.ai_reason);
-      return rs.open
-        ? { text: "故障回退·移动录像中", tone: "warn", title: `${why}；已回退到「有动静时」录像` }
-        : { text: "故障回退·等待动静", tone: "warn", title: `${why}；已回退到「有动静时」录像，等待画面变化` };
+    const h = health.get(l.id) || null;
+    const st = lensState(l, h, { loaded: healthLoaded, storageOk: healthStorage, now: Date.now() });
+    const text = st.text === "正在录像" ? "连续录像中" : st.text === "目标录制中" ? "目标触发录制" : st.text;
+    let detail = st.detail || "";
+    if (h && h.ai_reason) {
+      const base = aiReasonText(h.ai_reason);
+      const label = reasonLabel(h.ai_reason);
+      if (label !== base && detail.includes(base)) detail = detail.replace(base, label);
     }
-    if (ms.configured === "ai_targets" || ms.effective === "ai_targets") {
-      if (ms.ai_healthy === false) {
-        const why = aiReasonText(ms.ai_reason);
-        const noFallback = ms.ai_reason === "no_frames" || ms.ai_reason === "detect_off" || ms.ai_reason === "ai_disabled";
-        return {
-          text: noFallback ? "检测不可用" : "AI 不可用",
-          tone: "warn",
-          title: `${why}，目标录像无法触发` + (noFallback ? "；当前也无法回退到移动录像，可先切换为连续录像或修复检测" : ""),
-        };
-      }
-      if (rs.open) {
-        if (rs.target_active) {
-          const pre = rs.pre_ms ? `，实际前摇 ${(rs.pre_ms / 1000).toFixed(1)} 秒` : "";
-          return { text: "目标触发录制", tone: "ok", title: `目标仍在确认中${pre}` };
-        }
-        const remain = rs.post_remain_ms ? `，约 ${Math.ceil(rs.post_remain_ms / 1000)} 秒后收尾` : "";
-        return { text: "收尾中", tone: "", title: `最后一次确认目标后继续保留${remain}` };
-      }
-      if (rs.waiting_start) return { text: "等待起始帧", tone: "", title: "目标已确认，等待下一个可解码关键帧开始写盘" };
-      if (rs.buf_ms > 0) return { text: "预缓冲", tone: "", title: `预缓冲已覆盖 ${(rs.buf_ms / 1000).toFixed(1)} 秒，等待目标` };
-      return { text: "预缓冲", tone: "", title: "缓冲尚未建立，等待可解码关键帧" };
-    }
-    if (eff === "motion") return rs.open ? { text: "有动静时录像中", tone: "ok" } : { text: "等待动静", tone: "" };
-    return rs.open ? { text: "连续录像中", tone: "ok" } : { text: "准备中", tone: "" };
+    if (st.text === "目标未录成" && h && h.target_fail) detail = targetFailText(h.target_fail);
+    return { text, tone: st.tone, title: detail, key: st.key };
   }
 
   function camRow(c, st) {
@@ -359,6 +432,7 @@ export async function render(root) {
         <button class="btn sm ghost" data-copy-rtsp="${esc(rtsp)}">复制</button>
       </div>
       <div class="row tight" style="margin-top:6px" data-lens-state="${esc(l.id)}">${lensStateHTML(l)}</div>
+      ${policyLineHTML(l)}
       ${(() => {
         const u = usage.get(l.id);
         if (!u || !u.count) return `<div class="faint fs-11 mt-1">还没有录像</div>`;
@@ -461,6 +535,13 @@ export async function render(root) {
           toast(n.value === "ai_targets" ? "改为：AI 目标录像" : n.value === "motion" ? "改为：有动静时录像" : n.value === "continuous" ? "改为：连续录像" : "改为：跟随全局", "ok");
           await load();
         } catch (e) { toast(e.message, "err"); await load(); }
+      };
+    });
+    listEl.querySelectorAll("[data-lens-policy-edit]").forEach((n) => {
+      n.onclick = () => {
+        const id = n.dataset.lensPolicyEdit;
+        const l = S.cams.flatMap((c) => c.lenses || []).find((x) => x.id === id);
+        if (l) openPolicyEditor(l);
       };
     });
     listEl.querySelectorAll("[data-lens-detect]").forEach((n) => {
@@ -685,13 +766,24 @@ export async function render(root) {
     if (document.hidden) return;
     const gen = ++pollGen;
     try {
-      const d = await api("/api/cameras");
+      const [d, h] = await Promise.all([
+        api("/api/cameras"),
+        api("/api/cameras/health").catch(() => null),
+      ]);
       if (gen !== pollGen) return;
       S.cams = d.cameras || [];
       recModes = d.record_modes || recModes;
       recorders = new Map((d.recorders || []).map((r) => [r.lens, r]));
       aiInfo = d.ai || aiInfo;
       defaultRecMode = d.default_record_mode || defaultRecMode;
+      policies = d.record_policies || policies;
+      if (h) {
+        health = healthById(h);
+        healthStorage = !h || !h.report || !h.report.storage || h.report.storage.ok !== false;
+        healthLoaded = true;
+      } else {
+        healthLoaded = false;
+      }
       const live = new Map((d.live || []).map((l) => [l.id, l]));
       for (const [id, st] of live) {
         const node = listEl.querySelector(`[data-cam="${cssEsc(id)}"]`);
@@ -700,12 +792,45 @@ export async function render(root) {
         if (badge && st.running) { badge.className = "badge ok dot"; badge.textContent = st.subs ? "在线" : "已连接·无人看"; }
       }
       for (const c of S.cams) {
+        const row = listEl.querySelector(`[data-cam="${cssEsc(c.id)}"]`);
+        if (!row) continue;
+        const lenses = c.lenses || [];
+        const chipsEl = row.querySelector(".cam-lenses");
+        if (chipsEl) {
+          chipsEl.innerHTML = lenses.map((l) => {
+            const hh = lensHealth(l);
+            const title = hh.detail ? ` title="${esc(hh.detail)}"` : "";
+            return `<span class="lens-chip ${hh.tone}"${title}><i class="dot ${hh.tone}"></i>${esc(l.name || "镜头 " + l.channel)} · ${esc(hh.text)}</span>`;
+          }).join("");
+        }
+        const metaEl = row.querySelector(".cam-meta");
+        if (metaEl) {
+          const enabled = lenses.filter((l) => l.enabled);
+          const recOn = enabled.filter((l) => l.record).length;
+          const t = tally(lenses, health, { loaded: healthLoaded, storageOk: healthStorage });
+          metaEl.textContent = `${c.model || "未知型号"} · ${lenses.length} 镜头` + (recOn
+            ? ` · ${recOn} 路已开启录像` + (healthLoaded
+              ? `（${t.writing} 路正在写入${t.stalled ? `，${t.stalled} 路异常` : ""}${t.unknown ? `，${t.unknown} 路未知` : ""}）`
+              : "")
+            : "");
+        }
         for (const l of c.lenses || []) {
           const box = listEl.querySelector(`[data-lens-state="${cssEsc(l.id)}"]`);
           if (box) box.innerHTML = lensStateHTML(l);
+          const pol = listEl.querySelector(`[data-lens-policy="${cssEsc(l.id)}"]`);
+          const polHTML = policyLineHTML(l);
+          if (pol) {
+            if (polHTML) pol.outerHTML = polHTML;
+            else pol.remove();
+          } else if (polHTML) {
+            const stateBox = listEl.querySelector(`[data-lens-state="${cssEsc(l.id)}"]`);
+            if (stateBox) stateBox.insertAdjacentHTML("afterend", polHTML);
+          }
         }
       }
-    } catch {}
+    } catch {
+      healthLoaded = false;
+    }
   }, 5000);
 
   return () => clearInterval(timer);

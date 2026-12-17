@@ -60,6 +60,10 @@ type Runtime struct {
 	// recorder's mode every tick.
 	fallbackMu    sync.Mutex
 	fallbackSince map[string]time.Time
+	// policyMu guards lensPolicies: the per-lens AI target rule override and
+	// the rule last applied to the recorder (KJ-R36).
+	policyMu     sync.Mutex
+	lensPolicies map[string]lensPolicyState
 
 	mu    sync.Mutex
 	cams  map[string]*cameraRun
@@ -626,6 +630,19 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 		// daemon restart.
 		r.rec.SetLens(l.ID, l.Record && l.Enabled)
 		r.setLensRecordModeConfigured(l.ID, l.RecordMode)
+		// The lens's own AI target rule (classes, pre/post, fallback) lives in
+		// its settings JSON. Without an override it inherits the public rule;
+		// a corrupt override is reported and ignored rather than silently
+		// switching the lens to the public rule.
+		if pol, ok, perr := recorder.ParseLensPolicy(l.Settings); perr != nil {
+			r.log.Warn("lens record policy ignored: invalid settings", "lens", l.ID, "err", perr)
+			r.setLensPolicyConfigured(l.ID, nil)
+		} else if ok {
+			p := pol
+			r.setLensPolicyConfigured(l.ID, &p)
+		} else {
+			r.setLensPolicyConfigured(l.ID, nil)
+		}
 		ov := ParseLensOverrides(l.Settings)
 		overrides[l.ID] = ov
 		rawSettings[l.ID] = l.Settings
@@ -935,6 +952,8 @@ func (r *Runtime) reconcileLensMode(lensID string) {
 		return
 	}
 	state := r.RecordModeState(lensID)
+	r.updateFallbackSince(lensID, state)
+	state = r.RecordModeState(lensID)
 	r.rec.SetLensMode(lensID, state.Effective)
 }
 
@@ -946,13 +965,18 @@ func (r *Runtime) reconcileLensMode(lensID string) {
 // SchedulePaused and MotionReady let pages and alerts tell a policy pause or
 // an unusable fallback apart from a recording fault (KJ-R35-003/005).
 type RecordModeState struct {
-	Configured     string `json:"configured"`
-	Effective      string `json:"effective"`
-	Fallback       bool   `json:"fallback"`
-	AIHealthy      bool   `json:"ai_healthy"`
-	AIReason       string `json:"ai_reason,omitempty"`
-	SchedulePaused bool   `json:"schedule_paused,omitempty"`
-	MotionReady    bool   `json:"motion_ready"`
+	Configured            string `json:"configured"`
+	Effective             string `json:"effective"`
+	Applied               string `json:"applied,omitempty"`
+	Fallback              bool   `json:"fallback"`
+	AIHealthy             bool   `json:"ai_healthy"`
+	AIReason              string `json:"ai_reason,omitempty"`
+	SchedulePaused        bool   `json:"schedule_paused,omitempty"`
+	MotionReady           bool   `json:"motion_ready"`
+	PolicySource          string `json:"policy_source,omitempty"`
+	PolicyRevision        int64  `json:"policy_revision,omitempty"`
+	AppliedPolicyRevision int64  `json:"applied_policy_revision,omitempty"`
+	AppliedPolicyAtMS     int64  `json:"applied_policy_at_ms,omitempty"`
 }
 
 // Freshness bounds for the AI target health check. A live camera delivers
@@ -974,11 +998,12 @@ func (r *Runtime) RecordModeState(lensID string) RecordModeState {
 	r.lensModeMu.Unlock()
 	r.mu.Lock()
 	defaultMode := r.cfg.Storage.RecordMode
-	fallbackEnabled := r.cfg.Storage.AITargetFallback
 	r.mu.Unlock()
 	if configured == "" {
 		configured = recorder.NormalizeMode(defaultMode)
 	}
+	pol, custom := r.lensTargetPolicy(lensID)
+	fallbackEnabled := pol.Fallback
 	healthy, reason := r.aiTargetsHealth(lensID)
 	effective := configured
 	fallback := false
@@ -986,44 +1011,77 @@ func (r *Runtime) RecordModeState(lensID string) RecordModeState {
 	// A policy pause or a dead decoder also disables the motion fallback; it
 	// must not be advertised as "fallen back, motion will catch it".
 	fallbackPossible := reason != "schedule_paused" && reason != "no_frames" && reason != "detect_off"
-	if configured == recorder.ModeAITargets && !healthy && fallbackEnabled && motionReady && fallbackPossible {
-		effective = recorder.ModeMotion
-		fallback = true
-	}
 	now := time.Now()
 	r.fallbackMu.Lock()
-	if configured != recorder.ModeAITargets || !fallbackEnabled {
+	since, held := r.fallbackSince[lensID]
+	r.fallbackMu.Unlock()
+	if configured == recorder.ModeAITargets && fallbackEnabled {
+		if !healthy && motionReady && fallbackPossible {
+			effective = recorder.ModeMotion
+			fallback = true
+		} else if held && healthy && motionReady && now.Sub(since) < fallbackMinHold {
+			// Recovered: keep the motion fallback for at least fallbackMinHold
+			// before trusting the AI pipeline again (recovery hysteresis).
+			effective = recorder.ModeMotion
+			fallback = true
+		}
+	}
+	applied := ""
+	if r.rec != nil {
+		applied = r.rec.LensMode(lensID)
+	}
+	r.policyMu.Lock()
+	rev := r.lensPolicies[lensID].Revision
+	appliedRev := r.lensPolicies[lensID].AppliedRev
+	appliedAt := r.lensPolicies[lensID].AppliedAt
+	r.policyMu.Unlock()
+	source := "global"
+	if custom {
+		source = "lens"
+	}
+	return RecordModeState{
+		Configured:            configured,
+		Effective:             effective,
+		Applied:               applied,
+		Fallback:              fallback,
+		AIHealthy:             healthy,
+		AIReason:              reason,
+		SchedulePaused:        reason == "schedule_paused",
+		MotionReady:           motionReady,
+		PolicySource:          source,
+		PolicyRevision:        rev,
+		AppliedPolicyRevision: appliedRev,
+		AppliedPolicyAtMS:     appliedAt,
+	}
+}
+
+// updateFallbackSince records when a lens entered motion fallback and clears
+// the entry once the lens is back on AI target recording (or no longer
+// eligible). It is the only place that mutates fallbackSince; RecordModeState
+// itself is read-only, so pages, alerts and polling cannot change behaviour by
+// looking (KJ-R36-003).
+func (r *Runtime) updateFallbackSince(lensID string, st RecordModeState) {
+	enabled := r.lensFallbackEnabled(lensID)
+	now := time.Now()
+	r.fallbackMu.Lock()
+	defer r.fallbackMu.Unlock()
+	if st.Configured != recorder.ModeAITargets || !enabled {
 		delete(r.fallbackSince, lensID)
-	} else if fallback {
+		return
+	}
+	if st.Fallback {
 		if r.fallbackSince == nil {
 			r.fallbackSince = map[string]time.Time{}
 		}
 		if _, held := r.fallbackSince[lensID]; !held {
 			r.fallbackSince[lensID] = now
 		}
-	} else if since, held := r.fallbackSince[lensID]; held {
-		// Recovered: keep the motion fallback for at least fallbackMinHold
-		// before trusting the AI pipeline again (recovery hysteresis).
-		if !healthy {
-			// Still faulty, but motion fallback is no longer usable or
-			// appropriate; report the real fault instead of a stale fallback.
-			delete(r.fallbackSince, lensID)
-		} else if now.Sub(since) >= fallbackMinHold {
-			delete(r.fallbackSince, lensID)
-		} else {
-			fallback = true
-			effective = recorder.ModeMotion
-		}
+		return
 	}
-	r.fallbackMu.Unlock()
-	return RecordModeState{
-		Configured:     configured,
-		Effective:      effective,
-		Fallback:       fallback,
-		AIHealthy:      healthy,
-		AIReason:       reason,
-		SchedulePaused: reason == "schedule_paused",
-		MotionReady:    motionReady,
+	if since, held := r.fallbackSince[lensID]; held {
+		if !st.AIHealthy || !st.MotionReady || now.Sub(since) >= fallbackMinHold {
+			delete(r.fallbackSince, lensID)
+		}
 	}
 }
 
@@ -1094,7 +1152,10 @@ func (r *Runtime) aiTargetsHealth(lensID string) (bool, string) {
 	if a == nil || m == nil {
 		return false, "detect_off"
 	}
-	if !planAllows(m.planAI.Load()) || !planAllows(m.planMotion.Load()) {
+	// Only the AI detection schedule decides whether the AI pipeline is
+	// allowed to run. Whether the motion detector is scheduled is a separate
+	// question answered by motionAvailable for the fallback.
+	if !planAllows(m.planAI.Load()) {
 		return false, "schedule_paused"
 	}
 	now := time.Now().UnixMilli()
@@ -1104,7 +1165,7 @@ func (r *Runtime) aiTargetsHealth(lensID string) (bool, string) {
 	inStartup := m.startedMS > 0 && now-m.startedMS < aiInputGrace.Milliseconds()
 	if last := m.lastFrameMS.Load(); last == 0 {
 		if inStartup {
-			return true, ""
+			return false, "starting"
 		}
 		return false, "no_frames"
 	} else if now-last > aiInputGrace.Milliseconds() {
@@ -1115,7 +1176,7 @@ func (r *Runtime) aiTargetsHealth(lensID string) (bool, string) {
 	}
 	if last := a.lastOfferMS.Load(); last == 0 {
 		if inStartup {
-			return true, ""
+			return false, "starting"
 		}
 		return false, "no_frames"
 	} else if now-last > aiInputGrace.Milliseconds() {
@@ -1125,6 +1186,16 @@ func (r *Runtime) aiTargetsHealth(lensID string) (bool, string) {
 	// past the grace window means the loop is stuck.
 	start, ok := a.lastStartMS.Load(), a.lastOKMS.Load()
 	if start > ok && now-start > aiInferGrace.Milliseconds() {
+		return false, "inference_stuck"
+	}
+	// Every offered frame is either inspected or deliberately skipped by the
+	// loop. If the newest offer has not been followed by either for the whole
+	// grace window while offers keep arriving, the worker is gone or wedged.
+	progress := start
+	if skip := a.lastSkipMS.Load(); skip > progress {
+		progress = skip
+	}
+	if last := a.lastOfferMS.Load(); progress < last && now-progress > aiInferGrace.Milliseconds() {
 		return false, "inference_stuck"
 	}
 	return true, ""

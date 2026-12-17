@@ -37,6 +37,7 @@ func (s *Server) handleListAlerts(w http.ResponseWriter, r *http.Request) {
 		runtime.AlertCameraOffline: runtime.AlertKindLabel(runtime.AlertCameraOffline),
 		runtime.AlertDiskLow:       runtime.AlertKindLabel(runtime.AlertDiskLow),
 		runtime.AlertRecordGap:     runtime.AlertKindLabel(runtime.AlertRecordGap),
+		runtime.AlertTargetFail:    runtime.AlertKindLabel(runtime.AlertTargetFail),
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "alerts": list, "count": len(list), "open": openCount, "labels": labels,

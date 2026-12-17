@@ -132,6 +132,19 @@ export async function render(root) {
     return n;
   }
 
+  // 正在使用 AI 目标录像的镜头里，多少用公共规则、多少是自定义规则。
+  function aiTargetPolicyCounts() {
+    const rm = (cams && cams.record_modes) || {};
+    const pv = (cams && cams.record_policies) || {};
+    let shared = 0, custom = 0;
+    for (const id of Object.keys(rm)) {
+      const s = rm[id] || {};
+      if (s.configured !== "ai_targets" && s.effective !== "ai_targets") continue;
+      if (pv[id] && pv[id].source === "lens") custom++; else shared++;
+    }
+    return { shared, custom, total: shared + custom };
+  }
+
   function aiTargetStatusText() {
     const parts = [];
     if (ai && ai.ready) parts.push("AI 检测可用");
@@ -190,7 +203,7 @@ export async function render(root) {
           </div>
         </div>
         <details id="sAITargetBox" class="card" style="margin-top:12px" ${(cfg.record_mode === "ai_targets" || aiTargetAffectedCount() > 0) ? "open" : ""}>
-        <summary><b>AI 目标录像规则</b> <span class="faint fs-12">（所有使用 AI 目标录像的镜头共用；当前 ${aiTargetAffectedCount()} 路，可在「相机」页按镜头覆盖）</span></summary>
+        <summary><b>公共 AI 目标录像规则</b> <span class="faint fs-12">（当前 AI 目标镜头 ${aiTargetAffectedCount()} 路：公共规则 ${aiTargetPolicyCounts().shared} 路，自定义 ${aiTargetPolicyCounts().custom} 路；按镜头调整或恢复公共规则请到「相机」页）</span></summary>
         <div class="set-grid" style="margin-top:10px">
           <div class="set-field">
             <span>目标类别（AI 目标录像只保存这些类别）</span>

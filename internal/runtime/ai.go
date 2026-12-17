@@ -228,6 +228,11 @@ type lensAI struct {
 	lastOfferMS atomic.Int64
 	lastStartMS atomic.Int64
 	lastOKMS    atomic.Int64
+	// lastSkipMS is when the loop last looked at an offered frame and
+	// deliberately skipped inference (still scene / supplement slot busy). It
+	// is the "alive but idle" heartbeat that tells a healthy silent scene apart
+	// from a dead worker after offers stop being processed (KJ-R36-003).
+	lastSkipMS atomic.Int64
 	// Bounded presence re-confirm (KJ-R35-004): a motion-gated lens skips
 	// inference when nothing moves, so a person who stands still would stop
 	// refreshing the target timer and lose their recording after post-roll.
@@ -783,6 +788,7 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			a.skippedStill.Add(1)
 			a.processing--
 			a.statMu.Unlock()
+			a.lastSkipMS.Store(time.Now().UnixMilli())
 			continue
 		}
 		if (floor || presence) && !a.r.aiFloorSlot() {
@@ -793,6 +799,7 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			a.skippedStill.Add(1)
 			a.processing--
 			a.statMu.Unlock()
+			a.lastSkipMS.Store(time.Now().UnixMilli())
 			continue
 		}
 		if floor {
@@ -1034,9 +1041,9 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	r.NoteMotion(a.lens, f.At)
 	// AI target recording only arms on confirmed detections of the enabled
 	// classes; pixel motion alone must never open a segment in that mode.
-	if kind := r.targetKindOf(dets); kind != "" {
+	if kind := r.targetKindOf(a.lens, dets); kind != "" {
 		a.lastTargetMS.Store(now)
-		r.NoteTarget(a.lens, f.At, r.targetFirstSeen(dets, now, f.At), kind)
+		r.NoteTarget(a.lens, f.At, r.targetFirstSeen(a.lens, dets, now, f.At), kind)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -1126,10 +1133,8 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 // dets, or "" when none of the confirmed detections is configured to trigger
 // recording. Priority is fixed (person, vehicle, pet) so the reported last
 // trigger is stable when several classes are in frame together.
-func (r *Runtime) targetKindOf(dets []ai.Detection) string {
-	r.mu.Lock()
-	enabled := append([]string(nil), r.cfg.Storage.AITargetClasses...)
-	r.mu.Unlock()
+func (r *Runtime) targetKindOf(lensID string, dets []ai.Detection) string {
+	enabled := r.lensTargetClasses(lensID)
 	if len(enabled) == 0 {
 		return ""
 	}
@@ -1168,10 +1173,8 @@ func (r *Runtime) targetKindOf(dets []ai.Detection) string {
 // an inference pass, a few sampling periods before the confirmation frame that
 // triggers a recording; taking the confirming frame's PTS minus that lag gives
 // a pre-roll anchor at the frame where the target was first seen (KJ-R35-001).
-func (r *Runtime) targetFirstSeen(dets []ai.Detection, nowMS int64, at time.Time) time.Time {
-	r.mu.Lock()
-	enabled := append([]string(nil), r.cfg.Storage.AITargetClasses...)
-	r.mu.Unlock()
+func (r *Runtime) targetFirstSeen(lensID string, dets []ai.Detection, nowMS int64, at time.Time) time.Time {
+	enabled := r.lensTargetClasses(lensID)
 	allowed := make(map[string]bool, len(enabled))
 	for _, c := range enabled {
 		allowed[c] = true
@@ -1190,6 +1193,26 @@ func (r *Runtime) targetFirstSeen(dets []ai.Detection, nowMS int64, at time.Time
 		if cand := us - (nowMS-earliest)*1000; cand < us {
 			us = cand
 		}
+	}
+	// The first model hit trails the physical appearance by at least one
+	// sampling period and the inference latency. Shift the anchor back by the
+	// measured confirm lag plus one sampling period and a one-second safety
+	// margin so the requested pre-roll covers the moment the target appeared,
+	// not just the moment the model first reported it (KJ-R36-001). The
+	// recorder keeps a confirm grace on top of the configured pre-roll, so the
+	// ring still holds this earlier anchor.
+	r.mu.Lock()
+	fps := r.cfg.AI.FPS
+	r.mu.Unlock()
+	if fps <= 0 {
+		fps = 4
+	}
+	marginUS := int64(1000/fps)*1000 + 1_000_000
+	if earliest > 0 && nowMS >= earliest {
+		marginUS += (nowMS - earliest) * 1000
+	}
+	if us-marginUS > 0 {
+		us -= marginUS
 	}
 	return time.UnixMicro(us)
 }

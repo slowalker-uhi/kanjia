@@ -22,23 +22,23 @@ func TestTargetKindOfRespectsClassesAndPriority(t *testing.T) {
 		}
 		return out
 	}
-	if got := r.targetKindOf(dets(1)); got != "vehicle" {
+	if got := r.targetKindOf("lens1", dets(1)); got != "vehicle" {
 		t.Fatalf("vehicle = %q", got)
 	}
-	if got := r.targetKindOf(dets(14, 0)); got != "person" {
+	if got := r.targetKindOf("lens1", dets(14, 0)); got != "person" {
 		t.Fatalf("person+pet priority = %q, want person", got)
 	}
-	if got := r.targetKindOf(dets(99)); got != "" {
+	if got := r.targetKindOf("lens1", dets(99)); got != "" {
 		t.Fatalf("unknown class = %q, want empty", got)
 	}
 
 	cfg2 := config.Default()
 	cfg2.Storage.AITargetClasses = []string{"pet"}
 	r2 := &Runtime{cfg: cfg2, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	if got := r2.targetKindOf(dets(0)); got != "" {
+	if got := r2.targetKindOf("lens1", dets(0)); got != "" {
 		t.Fatalf("a class outside the enabled set must not trigger: %q", got)
 	}
-	if got := r2.targetKindOf(dets(14)); got != "pet" {
+	if got := r2.targetKindOf("lens1", dets(14)); got != "pet" {
 		t.Fatalf("pet = %q", got)
 	}
 }
@@ -58,6 +58,7 @@ func newAITargetRuntime(t *testing.T) (*Runtime, *lensMotion, *lensAI) {
 	a.lastOfferMS.Store(now)
 	a.lastStartMS.Store(now)
 	a.lastOKMS.Store(now)
+	a.lastSkipMS.Store(now)
 	rec := recorder.NewManager(recorder.Options{Root: t.TempDir()})
 	rec.SetLens("lens1", true)
 	r := &Runtime{
@@ -163,6 +164,7 @@ func TestAIHealthReasons(t *testing.T) {
 	a.lastOfferMS.Store(now)
 	a.lastStartMS.Store(now - 10*60_000)
 	a.lastOKMS.Store(now - 10*60_000)
+	a.lastSkipMS.Store(now)
 	if ok, reason := r.aiTargetsHealth("lens1"); !ok || reason != "" {
 		t.Fatalf("healthy-silent state = %v %q", ok, reason)
 	}
@@ -196,6 +198,15 @@ func TestAIHealthReasons(t *testing.T) {
 	}
 	a.lastStartMS.Store(now - 60_000)
 	a.lastOKMS.Store(now - 60_000)
+	a.lastSkipMS.Store(now)
+
+	// Offers keep arriving, the loop neither starts nor skips anything: the
+	// worker is gone even though the counters are not "in flight".
+	a.lastSkipMS.Store(now - 60_000)
+	if ok, reason := r.aiTargetsHealth("lens1"); ok || reason != "inference_stuck" {
+		t.Fatalf("dead worker = %v %q, want inference_stuck", ok, reason)
+	}
+	a.lastSkipMS.Store(now)
 
 	// Repeated inference failures.
 	a.failStreak.Store(aiUnhealthyFailStreak)
@@ -255,19 +266,22 @@ func TestTargetFirstSeenMapsTrackLag(t *testing.T) {
 	at := time.UnixMicro(1_000_000_000)
 	nowMS := at.Add(2500 * time.Millisecond).UnixMilli()
 	det := []ai.Detection{{Class: 0, TrackFirstMS: nowMS - 1500}}
-	if got, want := r.targetFirstSeen(det, nowMS, at), at.Add(-1500*time.Millisecond); !got.Equal(want) {
+	// first hit is 1.5s before the confirming frame; the anchor adds one
+	// sampling period (fps=2 → 500ms) and a 1s safety margin (KJ-R36-001).
+	if got, want := r.targetFirstSeen("lens1", det, nowMS, at), at.Add(-4500*time.Millisecond); !got.Equal(want) {
 		t.Fatalf("first-seen anchor = %v, want %v", got, want)
 	}
 	// Untracked detections and classes outside the enabled set leave the anchor
-	// at the confirming frame.
-	if got := r.targetFirstSeen([]ai.Detection{{Class: 0}}, nowMS, at); !got.Equal(at) {
-		t.Fatalf("untracked anchor = %v, want %v", got, at)
+	// shifted only by the sampling period and safety margin.
+	untrackedWant := at.Add(-1500 * time.Millisecond)
+	if got := r.targetFirstSeen("lens1", []ai.Detection{{Class: 0}}, nowMS, at); !got.Equal(untrackedWant) {
+		t.Fatalf("untracked anchor = %v, want %v", got, untrackedWant)
 	}
 	cfg2 := config.Default()
 	cfg2.Storage.AITargetClasses = []string{"pet"}
 	r2 := &Runtime{cfg: cfg2, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	if got := r2.targetFirstSeen([]ai.Detection{{Class: 0, TrackFirstMS: nowMS - 1500}}, nowMS, at); !got.Equal(at) {
-		t.Fatalf("disabled-class anchor = %v, want %v", got, at)
+	if got := r2.targetFirstSeen("lens1", []ai.Detection{{Class: 0, TrackFirstMS: nowMS - 1500}}, nowMS, at); !got.Equal(untrackedWant) {
+		t.Fatalf("disabled-class anchor = %v, want %v", got, untrackedWant)
 	}
 }
 

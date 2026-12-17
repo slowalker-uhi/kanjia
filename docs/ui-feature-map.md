@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.44`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-35/KANJIA-UI-ROUND-35-v0.36.44.zip`（生产 BEFORE/AFTER）
+- 本版对应：`v0.36.45`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-36/KANJIA-UI-ROUND-36-v0.36.45.zip`（生产 BEFORE/AFTER）
 
 ## 1. 状态词表
 
@@ -119,7 +119,8 @@
 | 米家设备导入/扫码登录 | `/api/xiaomi/*` | 可用 | 添加设备 | E2E | `desktop/settings-xiaomi.png` |
 | 摄像头内嵌预览 | `GET /api/live/{lens}` | 可用 | 卡片内 | E2E | `desktop/cameras.png` |
 | 每镜头录像模式（跟随全局/连续/移动/AI 目标） | `PATCH /api/lenses/{id}`（`record_mode`）、`GET /api/cameras`（`record_modes`） | 可用 | 镜头卡片下拉框 | E2E（LAB）+ 生产 | `production/after/desktop/cameras.png` |
-| 录像状态与最近触发 | `GET /api/cameras`（`recorders`、`ai`、`record_modes`） | 可用 | 镜头卡片状态徽标（预缓冲/等待起始帧/目标触发录制/收尾中/故障回退/AI 不可用/按计划暂停/未录像）与最近确认类别/时间，每 5 秒刷新 | E2E（LAB） | `LAB/cameras-*.png` |
+| 每镜头 AI 目标录像规则（公共/自定义：人/车辆/动物、前 0–30 秒、后 5–60 秒、回退开关、恢复公共规则） | `GET/PUT /api/lenses/{id}/record-policy`、`GET /api/cameras`（`record_policies`） | 可用 | 镜头卡片规则摘要行 +「调整规则」弹窗（继承/自定义、类别、前后秒数、回退、保存/取消/恢复公共） | E2E（LAB 84 项）+ 真实模型 LAB 47 项 | `LAB/cameras-policy-lines-desktop.png`、`LAB/policy-editor-*.png` |
+| 录像状态与最近触发 | `GET /api/cameras`（`recorders`、`ai`、`record_modes`、`record_policies`）、`GET /api/cameras/health` | 可用 | 镜头卡片状态徽标（预缓冲/等待起始帧/目标触发录制/收尾中/故障回退/检测不可用/AI 不可用/按计划暂停/未录像/目标未录成）与最近确认类别/时间，每 5 秒刷新 | E2E（LAB）+ 真实模型 LAB | `LAB/cameras-*.png` |
 
 ### 4.7 运维 `#/ops`
 
@@ -133,7 +134,7 @@
 
 | 分区 | 关键能力 | 后端 | 状态 | 验证 | 截图 |
 | --- | --- | --- | --- | --- | --- |
-| 录像与存储 | 分段时长、保留、存储路径、音频开关、录像模式（连续/移动/AI 目标）、AI 目标规则（全局连续时也可展开编辑，显示受影响镜头数）、AI 故障回退开关与状态、过去 24 小时实际录像量 | `/api/settings`、`/api/storage`、`/api/ai/status` | 可用 | E2E（LAB）+ 生产 | `desktop/settings-rec.png` |
+| 录像与存储 | 分段时长、保留、存储路径、音频开关、录像模式（连续/移动/AI 目标）、公共 AI 目标规则（全局连续时也可展开编辑，显示当前 AI 目标镜头数及公共规则/自定义规则路数，按镜头调整到相机页）、AI 故障回退开关与状态、过去 24 小时实际录像量 | `/api/settings`、`/api/storage`、`/api/ai/status` | 可用 | E2E（LAB）+ 生产 | `desktop/settings-rec.png` |
 | 运动检测 | 灵敏度、排除区、实时分数 | `/api/motion/*` | 可用 | E2E | `desktop/settings-motion.png` |
 | 计划与保留 | 时间段计划、动静模式 | `/api/schedules` | 可用 | E2E | `desktop/settings-plan.png` |
 | AI 检测 | 模型、阈值、类别 | `/api/ai/*` | 可用 | E2E | `desktop/settings-ai.png` |

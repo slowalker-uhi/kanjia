@@ -59,6 +59,10 @@ type Live interface {
 	Stats() []hub.Stats
 	RecorderStats() []recorder.RecorderStats
 	RecordModeStates() map[string]runtime.RecordModeState
+	// Per-lens AI target rule: the view reports raw/resolved/applied, the
+	// setter swaps the lens's override (nil restores the public rule).
+	RecordPolicies() map[string]runtime.RecordPolicyView
+	SetLensRecordPolicy(lensID string, raw *recorder.TargetPolicy) error
 	MotionStats() []runtime.MotionStat
 	// CameraStatuses reports the last MIoT status code per camera, for alerts
 	// and for /metrics.
@@ -274,6 +278,7 @@ func (s *Server) handleListCameras(w http.ResponseWriter, r *http.Request) {
 	if s.d.Live != nil {
 		resp["recorders"] = s.d.Live.RecorderStats()
 		resp["record_modes"] = s.d.Live.RecordModeStates()
+		resp["record_policies"] = s.d.Live.RecordPolicies()
 		ai := s.d.Live.AIStatus()
 		resp["ai"] = map[string]any{"enabled": ai.Enabled, "ready": ai.Ready, "error": ai.Error}
 	}

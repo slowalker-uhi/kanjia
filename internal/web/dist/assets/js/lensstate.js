@@ -25,7 +25,29 @@ export const LENS_STATE = {
   WAITING: "waiting",
   RECORDING: "recording",
   STALLED: "stalled",
+  FALLBACK: "fallback",
+  PAUSED: "paused",
+  UNAVAILABLE: "unavailable",
 };
+
+export function aiReasonText(reason) {
+  if (reason === "ai_disabled") return "AI 检测在设置里已关闭";
+  if (reason === "ai_unavailable") return "AI 模型或运行时不可用";
+  if (reason === "detect_off") return "该镜头没有开启检测";
+  if (reason === "schedule_paused") return "当前不在检测或录像计划内";
+  if (reason === "no_frames") return "没有收到可解码的画面";
+  if (reason === "inference_error") return "AI 推理连续失败";
+  if (reason === "inference_stuck") return "AI 推理长时间没有结果";
+  if (reason === "starting") return "正在建立检测链路";
+  return "AI 目标检测不可用";
+}
+
+export function targetFailText(reason) {
+  if (reason === "no_start_frame") return "目标已确认，但一直没有等到可解码的起始帧";
+  if (reason === "write_error") return "目标已确认，但录像写入失败";
+  if (reason === "timeout") return "目标已确认，但触发窗口已过期仍未开始写盘";
+  return "目标已确认，但没有录成";
+}
 
 export function agoText(ms) {
   if (!(ms > 0)) return "很久";
@@ -73,11 +95,38 @@ export function lensState(lens, health, ctx) {
   if (!health) {
     return { key: LENS_STATE.UNKNOWN, text: "状态未知", tone: "", detail: "这一路没有出现在健康报告里" };
   }
-  // AI target mode: an idle pre-buffer is healthy, not "waiting for a keyframe"
-  // (KJ-R35-005). The recorder only reports waiting_keyframe while an armed
-  // segment has no decodable start yet, and waiting_start while a confirmed
-  // target waits for the next decodable keyframe.
-  if (health.mode === "ai_targets") {
+  // AI target mode (KJ-R35-005, KJ-R36-004): one priority order for every
+  // page — schedule/detection unavailable, fallback & actual writing, then
+  // pre-buffer/target/post-roll/waiting frame. An idle pre-buffer is healthy,
+  // never "waiting for a keyframe".
+  const aiMode = health.mode === "ai_targets" || health.effective === "ai_targets" || health.configured === "ai_targets";
+  if (aiMode) {
+    if (health.schedule_paused) {
+      return { key: LENS_STATE.PAUSED, text: "按计划暂停", tone: "", detail: "当前时段不在检测或录像计划内" };
+    }
+    if (health.fallback) {
+      const why = aiReasonText(health.ai_reason);
+      if (health.open) {
+        const stamp = Number(health.last_video_ms || health.last_write_ms || 0);
+        if (stamp && now - stamp > WRITING_WINDOW_MS) {
+          return { key: LENS_STATE.STALLED, text: "停写 " + agoText(now - stamp), tone: "err",
+            detail: why + "；已回退到移动录像，但画面已经 " + agoText(now - stamp) + "没写进来" };
+        }
+        return { key: LENS_STATE.FALLBACK, text: "故障回退·移动录像中", tone: "warn",
+          detail: why + "；已回退到「有动静时」录像" };
+      }
+      return { key: LENS_STATE.FALLBACK, text: "故障回退·等待动静", tone: "warn",
+        detail: why + "；已回退到「有动静时」录像，等待画面变化" };
+    }
+    if (health.ai_healthy === false) {
+      const why = aiReasonText(health.ai_reason);
+      const noFallback = health.ai_reason === "no_frames" || health.ai_reason === "detect_off" || health.ai_reason === "ai_disabled" || health.ai_reason === "schedule_paused";
+      return { key: LENS_STATE.UNAVAILABLE, text: noFallback ? "检测不可用" : "AI 不可用", tone: "warn",
+        detail: why + "，目标录像无法触发" + (noFallback ? "；当前也无法回退到移动录像，可先切换为连续录像或修复检测" : "") };
+    }
+    if (health.target_fail) {
+      return { key: LENS_STATE.STALLED, text: "目标未录成", tone: "err", detail: targetFailText(health.target_fail) };
+    }
     if (health.open) {
       const stamp = Number(health.last_video_ms || health.last_write_ms || 0);
       if (stamp && now - stamp > WRITING_WINDOW_MS) {
@@ -89,7 +138,7 @@ export function lensState(lens, health, ctx) {
           detail: "目标仍在确认中" + (health.pre_ms > 0 ? "，实际前摇 " + (health.pre_ms / 1000).toFixed(1) + " 秒" : "") };
       }
       return { key: LENS_STATE.RECORDING, text: "收尾中", tone: "ok",
-        detail: "最后一次确认目标后继续保留" };
+        detail: "最后一次确认目标后继续保留" + (health.post_remain_ms > 0 ? "，约 " + Math.ceil(health.post_remain_ms / 1000) + " 秒后收尾" : "") };
     }
     if (health.waiting_start) {
       return { key: LENS_STATE.WAITING, text: "等待起始帧", tone: "", detail: "目标已确认，等待下一个可解码关键帧开始写盘" };
@@ -145,6 +194,10 @@ export function lensState(lens, health, ctx) {
 // tally(lenses, healthById, ctx) -> { on, writing, waiting, stalled, unknown }
 // `on` counts the lenses whose record switch is on, which is configuration and
 // must never be read as "writing" (KJ-UI-R18-002).
+function healthOpen(health) {
+  return !!(health && health.open);
+}
+
 export function tally(lenses, healthById, ctx) {
   const out = { on: 0, writing: 0, waiting: 0, stalled: 0, unknown: 0 };
   for (const l of lenses || []) {
@@ -152,6 +205,7 @@ export function tally(lenses, healthById, ctx) {
     out.on += 1;
     const st = lensState(l, healthById ? healthById.get(l.id) : null, ctx);
     if (st.key === LENS_STATE.RECORDING) out.writing += 1;
+    else if (st.key === LENS_STATE.FALLBACK) out.writing += healthOpen(healthById ? healthById.get(l.id) : null) ? 1 : 0;
     else if (st.key === LENS_STATE.STALLED || st.key === LENS_STATE.STORAGE) out.stalled += 1;
     else if (st.key === LENS_STATE.UNKNOWN) out.unknown += 1;
     else out.waiting += 1;

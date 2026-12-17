@@ -22,6 +22,7 @@ const (
 	AlertDiskLow       = "disk_low"
 	AlertDiskFailing   = "disk_failing"
 	AlertRecordGap     = "record_gap"
+	AlertTargetFail    = "target_fail"
 )
 
 const (
@@ -248,6 +249,19 @@ func (r *Runtime) checkAlerts(ctx context.Context, now time.Time) error {
 			// "nothing is being written" from "not closed yet"; the recorder's own
 			// last successful write can (KJ-R07-009).
 			rec, hasRec := recStats[l.ID]
+			// A confirmed target that did not turn into a usable recording is a
+			// failure of its own (KJ-R36-003). The recorder only sets TargetFail
+			// after the trigger window closed without a start frame or when a
+			// write failed, so surface it right away instead of waiting for old
+			// index age or a 45 s stall on an open segment.
+			tfKey := AlertTargetFail + "|" + l.ID
+			if hasRec && online && rec.TargetFail != "" {
+				r.alerts.hold(tfKey+"|ok", false, 0, now)
+				detail := fmt.Sprintf("镜头 %s 已确认目标，但%s", l.Name, targetFailLabel(rec.TargetFail))
+				r.raiseAlert(ctx, store.Alert{Kind: AlertTargetFail, Subject: l.ID, Detail: detail, LastMS: nowMS})
+			} else if ok, _ := r.alerts.hold(tfKey+"|ok", true, 2*alertTick, now); ok {
+				r.resolveAlert(ctx, AlertTargetFail, l.ID, nowMS)
+			}
 			// Video, not "any write": a segment that keeps receiving only audio
 			// is a frozen picture in a healthy-looking file.
 			lastVideo := rec.LastVideoMS
@@ -485,8 +499,23 @@ func AlertKindLabel(kind string) string {
 		return "磁盘即将故障"
 	case AlertRecordGap:
 		return "录像中断"
+	case AlertTargetFail:
+		return "目标录像未录成"
 	default:
 		return kind
+	}
+}
+
+// targetFailLabel turns a recorder TargetFail reason into the Chinese phrase
+// that follows "已确认目标，但".
+func targetFailLabel(reason string) string {
+	switch reason {
+	case "no_start_frame":
+		return "等待可解码起始帧超时，未能录成"
+	case "write_error":
+		return "录像写入失败"
+	default:
+		return "未能录成"
 	}
 }
 

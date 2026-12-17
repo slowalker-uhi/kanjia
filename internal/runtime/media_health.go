@@ -102,6 +102,19 @@ type LensHealth struct {
 	PreMS        int64  `json:"pre_ms,omitempty"`
 	PostRemainMS int64  `json:"post_remain_ms,omitempty"`
 	TargetMS     int64  `json:"target_ms,omitempty"`
+	// The effective recording policy and mode state (KJ-R36-004). Pages read
+	// these instead of computing their own idea of "what should be recording".
+	Configured     string `json:"configured,omitempty"`
+	Effective      string `json:"effective,omitempty"`
+	Applied        string `json:"applied,omitempty"`
+	Fallback       bool   `json:"fallback,omitempty"`
+	AIHealthy      bool   `json:"ai_healthy"`
+	AIReason       string `json:"ai_reason,omitempty"`
+	SchedulePaused bool   `json:"schedule_paused,omitempty"`
+	MotionReady    bool   `json:"motion_ready"`
+	PolicySource   string `json:"policy_source,omitempty"`
+	PolicyRevision int64  `json:"policy_revision,omitempty"`
+	TargetFail     string `json:"target_fail,omitempty"`
 }
 
 // StorageHealth says whether the recordings volume is still the one the previous
@@ -195,6 +208,17 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 		if err == nil {
 			for _, l := range lenses {
 				lh := LensHealth{Lens: l.ID, Record: l.Record}
+				mode := r.RecordModeState(l.ID)
+				lh.Configured = mode.Configured
+				lh.Effective = mode.Effective
+				lh.Applied = mode.Applied
+				lh.Fallback = mode.Fallback
+				lh.AIHealthy = mode.AIHealthy
+				lh.AIReason = mode.AIReason
+				lh.SchedulePaused = mode.SchedulePaused
+				lh.MotionReady = mode.MotionReady
+				lh.PolicySource = mode.PolicySource
+				lh.PolicyRevision = mode.PolicyRevision
 				if st, ok := recs[l.ID]; ok {
 					lh.Recording = true
 					lh.Open = st.Open
@@ -215,6 +239,7 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 					lh.PreMS = st.PreMS
 					lh.PostRemainMS = st.PostRemainMS
 					lh.TargetMS = st.TargetMS
+					lh.TargetFail = st.TargetFail
 				}
 				h.Lenses = append(h.Lenses, lh)
 			}
