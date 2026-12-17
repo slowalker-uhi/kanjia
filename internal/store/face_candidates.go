@@ -13,11 +13,11 @@ import (
 // after recognition so the UI can offer "pick a face you have already seen"
 // instead of asking the operator to dig up a photo.
 type FaceCandidate struct {
-	ID        int64   `json:"id"`
-	EventID   int64   `json:"event_id"`
-	LensID    string  `json:"lens_id"`
-	ThumbPath string  `json:"-"`
-	Vec       []byte  `json:"-"`
+	ID        int64  `json:"id"`
+	EventID   int64  `json:"event_id"`
+	LensID    string `json:"lens_id"`
+	ThumbPath string `json:"-"`
+	Vec       []byte `json:"-"`
 	// VecHash is the business identity of the vector (see VecHash). It is what
 	// stops a retry from storing the same sighting twice when the crop file
 	// name changed.
@@ -286,15 +286,24 @@ func (s *Store) RecentFaceCandidates(ctx context.Context, lensID string, fromMS,
 
 // BumpFaceCandidate records another sighting on an existing row: the count
 // grows, the score and quality keep the best of the two, and the thumbnail is
-// replaced only when the new frame is clearer than the stored one.
+// replaced only when the new frame is clearer than the stored one. When the
+// thumbnail is replaced its vector is replaced with it: a row whose vector
+// belongs to an older crop no longer describes the picture the operator picks.
 func (s *Store) BumpFaceCandidate(ctx context.Context, id int64, seen int, score, quality float64,
-	state string, personID int64, name, thumb string, lastSeenMS int64) error {
+	state string, personID int64, name, thumb string, vec []byte, lastSeenMS int64) error {
+	vh := ""
+	if len(vec) > 0 {
+		vh = VecHash(vec)
+	}
 	res, err := s.exec(ctx, `
 		UPDATE face_candidates
 		SET seen = ?, score = ?, quality = ?, state = ?, person_id = ?, name = ?,
-		    thumb_path = CASE WHEN ? <> '' THEN ? ELSE thumb_path END, last_seen_at = ?
+		    thumb_path = CASE WHEN ? <> '' THEN ? ELSE thumb_path END,
+		    vec = CASE WHEN ? <> '' THEN ? ELSE vec END,
+		    vec_hash = CASE WHEN ? <> '' THEN ? ELSE vec_hash END,
+		    last_seen_at = ?
 		WHERE id = ?`,
-		seen, score, quality, state, personID, name, thumb, thumb, lastSeenMS, id)
+		seen, score, quality, state, personID, name, thumb, thumb, vec, vec, vh, vh, lastSeenMS, id)
 	if err != nil {
 		return fmt.Errorf("store: bump face candidate: %w", err)
 	}

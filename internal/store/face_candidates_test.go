@@ -16,6 +16,49 @@ func candidateVec(seed float32) []byte {
 	return face.EncodeVec(v)
 }
 
+func TestBumpFaceCandidateReplacesVectorWithThumb(t *testing.T) {
+	st := openTemp(t)
+	ctx := context.Background()
+	oldVec := candidateVec(0.5)
+	newVec := candidateVec(0.9)
+	id, err := st.InsertFaceCandidate(ctx, FaceCandidate{
+		EventID: 7, LensID: "cam#1", ThumbPath: "/tmp/e7-0.jpg",
+		Vec: oldVec, Score: 0.8, Quality: 0.5,
+	})
+	if err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	if err := st.BumpFaceCandidate(ctx, id, 2, 0.85, 0.9, face.StateUnknown, 0, "",
+		"/tmp/e7-1.jpg", newVec, 2000); err != nil {
+		t.Fatalf("bump: %v", err)
+	}
+	got, err := st.GetFaceCandidate(ctx, id)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if got.ThumbPath != "/tmp/e7-1.jpg" {
+		t.Fatalf("thumb: %q", got.ThumbPath)
+	}
+	if string(got.Vec) != string(newVec) {
+		t.Fatalf("vec should follow the replaced thumb")
+	}
+	var vh string
+	if err := st.db.QueryRowContext(ctx, `SELECT vec_hash FROM face_candidates WHERE id = ?`, id).Scan(&vh); err != nil {
+		t.Fatalf("vec_hash: %v", err)
+	}
+	if vh != VecHash(newVec) {
+		t.Fatalf("vec_hash = %q, want %q", vh, VecHash(newVec))
+	}
+	// A bump without a new crop leaves both the thumbnail and the vector alone.
+	if err := st.BumpFaceCandidate(ctx, id, 3, 0.9, 0.9, face.StateUnknown, 0, "", "", nil, 3000); err != nil {
+		t.Fatalf("bump keep: %v", err)
+	}
+	got, _ = st.GetFaceCandidate(ctx, id)
+	if got.ThumbPath != "/tmp/e7-1.jpg" || string(got.Vec) != string(newVec) {
+		t.Fatalf("a bump without a new crop must keep thumb and vector: %+v", got)
+	}
+}
+
 func TestFaceCandidateLifecycle(t *testing.T) {
 	st := openTemp(t)
 	ctx := context.Background()

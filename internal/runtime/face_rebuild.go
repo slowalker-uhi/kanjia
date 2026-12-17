@@ -25,9 +25,11 @@ type RebuildReport struct {
 // A stored vector cannot be converted: SFace gives 128 numbers, ArcFace gives
 // 512, and they live in unrelated spaces. What survives a model swap is the
 // crop on disk, so the rebuild re-detects the face inside that crop (which
-// supplies fresh landmarks), aligns it and embeds it again. Crops that no
-// longer contain a detectable face are reported instead of being deleted: the
-// operator can then decide to re-enroll that person from a photo.
+// supplies fresh landmarks), aligns it and embeds it again. A crop already
+// saved aligned to the recogniser's 112×112 template is embedded directly when
+// detection finds nothing in it (enrollVectorFromCrop). Crops that no longer
+// contain a usable face are reported instead of being deleted: the operator
+// can then decide to re-enroll that person from a photo.
 func (r *Runtime) RebuildFaces(ctx context.Context) (RebuildReport, error) {
 	eng, err := r.faceEngine()
 	if err != nil {
@@ -62,18 +64,12 @@ func (r *Runtime) RebuildFaces(ctx context.Context) (RebuildReport, error) {
 			rep.Failed++
 			continue
 		}
-		cands, err := detectInCrop(eng, rgb, w, h)
-		if err != nil || len(cands) == 0 {
+		vec, err := enrollVectorFromCrop(eng, rgb, w, h)
+		if err != nil {
 			rep.Failed++
 			continue
 		}
-		best := cands[0]
-		for _, c := range cands {
-			if c.Face.Score > best.Face.Score {
-				best = c
-			}
-		}
-		if err := r.st.UpdateFaceVec(ctx, f.ID, best.Vec); err != nil {
+		if err := r.st.UpdateFaceVec(ctx, f.ID, vec); err != nil {
 			rep.Failed++
 			continue
 		}
@@ -84,20 +80,15 @@ func (r *Runtime) RebuildFaces(ctx context.Context) (RebuildReport, error) {
 	return rep, nil
 }
 
-// detectInCrop finds the face inside a stored crop.
+// detectInCropCanvas finds the face inside a stored crop and also returns the
+// image the boxes refer to.
 //
 // The crop was cut around a face, so the head often touches all four borders.
 // SCRFD looks for a face inside a scene and can miss that. Retrying on a padded
 // canvas gives the detector the margin it expects, and upscaling helps the very
-// small crops (a 40 px face is 3 px per feature at 112 px output).
-func detectInCrop(eng *face.Engine, rgb []byte, w, h int) ([]face.Candidate, error) {
-	cands, _, _, _, err := detectInCropCanvas(eng, rgb, w, h)
-	return cands, err
-}
-
-// detectInCropCanvas is detectInCrop that also returns the image the boxes
-// refer to. Padding and upscaling move the coordinates, so a caller that crops
-// a thumbnail out of the result must use this canvas, not the original buffer.
+// small crops (a 40 px face is 3 px per feature at 112 px output). Padding and
+// upscaling move the coordinates, so a caller that crops a thumbnail out of the
+// result must use this canvas, not the original buffer.
 func detectInCropCanvas(eng *face.Engine, rgb []byte, w, h int) ([]face.Candidate, []byte, int, int, error) {
 	cands, err := eng.DetectAndEmbed(rgb, w, h)
 	if err == nil && len(cands) > 0 {

@@ -87,6 +87,38 @@ func TestStoreCandidateMergesAcrossTheMeasuredGap(t *testing.T) {
 	}
 }
 
+func TestStoreCandidateReplacesCropWithItsVector(t *testing.T) {
+	rt, st, _, _ := archiveTestRuntime(t, false, 0)
+	ctx := context.Background()
+	at := time.Now()
+	a := basis(512, 0)
+	b := basis(512, 1)
+	mix := make([]float32, 512)
+	for i := range mix {
+		mix[i] = 0.4*b[i] + 0.9165*a[i]
+	}
+	first := faceCandidateFor(st, "cam#1", 1, a, 0.8, 0.5)
+	if _, err := rt.storeCandidate(ctx, first, a, at); err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	second := faceCandidateFor(st, "cam#1", 2, mix, 0.7, 0.9)
+	merged, err := rt.storeCandidate(ctx, second, mix, at.Add(30*time.Second))
+	if err != nil || !merged {
+		t.Fatalf("clearer crop should merge: merged=%v err=%v", merged, err)
+	}
+	rows, _ := st.ListFaceCandidates(ctx, 10, false)
+	if len(rows) != 1 || rows[0].ThumbPath != second.ThumbPath {
+		t.Fatalf("clearer crop should replace the thumb: %+v", rows)
+	}
+	got, err := st.GetFaceCandidate(ctx, rows[0].ID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if string(got.Vec) != string(second.Vec) {
+		t.Fatalf("vector should travel with the replaced crop")
+	}
+}
+
 func TestStoreCandidateOutsideWindowInserts(t *testing.T) {
 	rt, st, _, _ := archiveTestRuntime(t, false, 0)
 	ctx := context.Background()

@@ -146,10 +146,14 @@ func (r *Runtime) storeCandidateID(ctx context.Context, cand store.FaceCandidate
 				score := math.Max(best.Score, cand.Score)
 				quality := math.Max(best.Quality, cand.Quality)
 				thumb := ""
+				var vec []byte
 				if cand.Quality > best.Quality {
 					// Only replace the crop when the new frame is clearer:
 					// otherwise a blurry pass would overwrite a good sample.
+					// The vector travels with the crop so the row keeps
+					// describing the picture the picker shows.
 					thumb = cand.ThumbPath
+					vec = cand.Vec
 				}
 				personID, name, state := best.PersonID, best.Name, best.State
 				if cand.PersonID != 0 && (best.PersonID == 0 || cand.Score >= best.Score) {
@@ -159,7 +163,7 @@ func (r *Runtime) storeCandidateID(ctx context.Context, cand store.FaceCandidate
 					state = face.StateNamed
 				}
 				if err := r.st.BumpFaceCandidate(ctx, best.ID, seen, score, quality, state,
-					personID, name, thumb, at.UnixMilli()); err == nil {
+					personID, name, thumb, vec, at.UnixMilli()); err == nil {
 					r.faceStat.add("merged")
 					return true, best.ID, nil
 				}

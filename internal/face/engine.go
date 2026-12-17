@@ -183,6 +183,21 @@ func (e *Engine) DetectorName() string { return e.detKnd }
 // Dim is the embedding size: 128 for SFace, 512 for ArcFace R50.
 func (e *Engine) Dim() int { return e.rec.dim }
 
+// EmbedAligned returns the embedding of a face crop that is already aligned to
+// the 112×112 template — the exact pixels recognizer.Embed consumes.
+//
+// The picker saves its candidate crops this way, so re-enrolling one of them
+// does not need a detection pass. That matters: a tight aligned crop has the
+// face touching all four borders and SCRFD can report no face at all, which
+// used to fail the enrollment (KJ-R38-001). The vector is still produced by
+// the recogniser loaded right now, so its provenance stays honest.
+func (e *Engine) EmbedAligned(aligned []byte) ([]float32, error) {
+	if len(aligned) < AlignSize*AlignSize*3 {
+		return nil, fmt.Errorf("face: 对齐图太小：%d", len(aligned))
+	}
+	return e.rec.Embed(aligned[:AlignSize*AlignSize*3])
+}
+
 // ModelName identifies the embedding model. It is stored next to every vector,
 // because a 128-d SFace vector and a 512-d ArcFace vector cannot be compared.
 func (e *Engine) ModelName() string {
@@ -357,7 +372,7 @@ func (r *recognizer) Close() {
 
 // Embed returns the embedding of one aligned 112×112 RGB face.
 func (r *recognizer) Embed(aligned []byte) ([]float32, error) {
-	if len(aligned) < 112*112*3 {
+	if len(aligned) < AlignSize*AlignSize*3 {
 		return nil, fmt.Errorf("face: 对齐图太小：%d", len(aligned))
 	}
 	r.mu.Lock()
@@ -365,7 +380,7 @@ func (r *recognizer) Embed(aligned []byte) ([]float32, error) {
 	if r.sess == nil {
 		return nil, errors.New("face: 识别器已关闭")
 	}
-	const plane = 112 * 112
+	const plane = AlignSize * AlignSize
 	data := r.in.GetData()
 	for i := 0; i < plane; i++ {
 		rr, g, b := aligned[i*3], aligned[i*3+1], aligned[i*3+2]

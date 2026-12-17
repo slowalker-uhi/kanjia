@@ -43,9 +43,9 @@ func (r *Runtime) EnrollFromCandidate(ctx context.Context, candidateID, personID
 	// may come from a different file of the same shape, and AddFace would stamp
 	// it with the *current* fingerprint. That manufactures a vector claiming a
 	// provenance it never had, which is worse than the one-off adoption of
-	// legacy rows — it keeps happening. One detection pass per enrollment is a
-	// fair price for a library that does not lie about where its vectors came
-	// from.
+	// legacy rows — it keeps happening. Re-embedding the crop with the current
+	// recognizer keeps the provenance honest; see enrollVectorFromCrop for how
+	// an already-aligned crop is handled.
 	if thumb == "" {
 		return store.FaceRecord{}, errors.New("这个候选没有留下面部图片，换一张吧")
 	}
@@ -57,20 +57,10 @@ func (r *Runtime) EnrollFromCandidate(ctx context.Context, candidateID, personID
 	if rerr != nil {
 		return store.FaceRecord{}, rerr
 	}
-	cands, _, _, _, rerr := detectInCropCanvas(eng, rgb, w, h)
+	vec, rerr := enrollVectorFromCrop(eng, rgb, w, h)
 	if rerr != nil {
 		return store.FaceRecord{}, rerr
 	}
-	if len(cands) == 0 {
-		return store.FaceRecord{}, errors.New("这张图里再没找到人脸，换一张吧")
-	}
-	best := cands[0]
-	for _, x := range cands {
-		if x.Face.Score > best.Face.Score {
-			best = x
-		}
-	}
-	vec := best.Vec
 	rec, err := r.st.AddFace(ctx, personID, vec, thumb, fmt.Sprintf("candidate:%d", candidateID))
 	if err != nil {
 		return store.FaceRecord{}, err
@@ -87,6 +77,37 @@ func (r *Runtime) EnrollFromCandidate(ctx context.Context, candidateID, personID
 		}
 	}
 	return rec, nil
+}
+
+// enrollVectorFromCrop turns one stored face crop into an embedding.
+//
+// The picker saves its candidate crops already aligned to the recogniser's
+// 112×112 template — they are the exact pixels the recogniser was fed
+// (saveFaceThumbGen). Asking SCRFD to find the face again inside that tight
+// crop regularly fails: the head touches all four borders, and no amount of
+// padding or upscaling brings it back (KJ-R38-001). When detection finds
+// nothing on an aligned-size crop, embed the pixels directly with the current
+// recogniser instead of failing the enrollment. Crops of any other size still
+// have to contain a detectable face, since only those carry landmarks to align
+// with.
+func enrollVectorFromCrop(eng *face.Engine, rgb []byte, w, h int) ([]float32, error) {
+	cands, _, _, _, err := detectInCropCanvas(eng, rgb, w, h)
+	if err != nil {
+		return nil, err
+	}
+	if len(cands) > 0 {
+		best := cands[0]
+		for _, x := range cands[1:] {
+			if x.Face.Score > best.Face.Score {
+				best = x
+			}
+		}
+		return best.Vec, nil
+	}
+	if w == face.AlignSize && h == face.AlignSize {
+		return eng.EmbedAligned(rgb)
+	}
+	return nil, errors.New("这张图里再没找到人脸，换一张吧")
 }
 
 // CalibRow is one stored candidate expressed against the current library.

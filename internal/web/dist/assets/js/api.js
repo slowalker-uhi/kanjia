@@ -104,7 +104,11 @@ export async function api(path, opts = {}) {
     throw new ApiError("登录已失效", 401, "unauthorized");
   }
   if (!res.ok) {
-    const msg = (data && (data.error || data.message)) || `HTTP ${res.status}`;
+    // Some handlers answer {"error":"<code>","message":"<human text>"} (the
+    // face enrollment endpoints do); writeErr answers {"error":"<human text>"}.
+    // Prefer the human message whenever one is present so the toast never
+    // shows a bare machine code like "enroll_failed".
+    const msg = (data && (data.message || data.error)) || `HTTP ${res.status}`;
     throw new ApiError(msg, res.status, (data && data.code) || "");
   }
   return data;

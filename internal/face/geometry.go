@@ -30,6 +30,10 @@ type Face struct {
 // ErrNoFace is returned when a crop contains no usable face.
 var ErrNoFace = errors.New("face: no face found")
 
+// AlignSize is the edge of the aligned RGB crop the recogniser consumes
+// (112×112, the ArcFace template).
+const AlignSize = 112
+
 // arcFaceTemplate is the 112x112 reference used by SFace/ArcFace training.
 var arcFaceTemplate = [5][2]float64{
 	{38.2946, 51.6963},
@@ -91,7 +95,7 @@ func alignFace(rgb []byte, w, h int, landmarks [5][2]float64) ([]byte, error) {
 	}
 	ia, ib := a/det, -b/det
 	// x = ia*(x'-tx) - ib*(y'-ty); y = ib*(x'-tx) + ia*(y'-ty)
-	const size = 112
+	const size = AlignSize
 	out := make([]byte, size*size*3)
 	for y := 0; y < size; y++ {
 		for x := 0; x < size; x++ {
