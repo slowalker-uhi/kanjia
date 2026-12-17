@@ -1,0 +1,3791 @@
+{
+ "round": 37,
+ "title": "Highest native recording quality, per-lens quality state and explainable 24h storage stats — Round 37 evidence pack",
+ "generated_utc": "2026-12-17T09:53:21Z",
+ "timezone": "UTC (Asia/Shanghai = UTC+8)",
+ "repo": "slowalker-uhi/kanjia",
+ "version": "v0.36.46",
+ "commit": "fe14c8e6aa175ebc5ec8761bcab503d72302bc95",
+ "tag": "v0.36.46",
+ "delivery_status": {
+  "code": "CODE_FIXED (KJ-R37-001..004; KJ-R37-005 PARTIAL/OBSERVING; KJ-R37-006 OBSERVING)",
+  "root_cause": "ROOT_CAUSE_CONFIRMED: MISS engine hd mapping requested videoquality 2 for chuangmi.camera.039a01 and isa.camera.hlmax since v0.31.0 (2026-12-08) → 640x360/864x480 HEVC (~155 kbps) instead of 2560x1440; plus runtime startCamera took min(lens.Quality) over all lenses. Fix requests videoquality 3 (per-channel) and records native 2560x1440 HEVC.",
+  "lab": "LAB_VERIFIED: unit tests + race; UI harness 102/102 (real frontend + mock API); real RTSP media lab 36/36 (kanjia:r37lab, 1920x1080 ~3 Mbps + 640x360 ~200 kbps H.264/AAC sources, direct-copy check, preview transcode does not lower recording, source switch, storage coverage/estimate/distribution)",
+  "release": "RELEASED v0.36.46 (release run 50012620425, published 2026-12-17T08:44:26Z, 5 assets)",
+  "ci": "success (ci run 50012613415)",
+  "deploy": "DEPLOYED (prod image sha256:9c44c12ee11c39cb4aefd263811deaf6a6751d0ea9f216ce8ef35ae1e9f46587, container healthy restarts=0, started 2026-12-17T08:48:14Z; in-image binary sha256 33a3c3707fbc260776679049cfd4a096d69b70c7af579cc2912e32ec8af1ec88 matches release manifest)",
+  "prod_verified": "PROD_VERIFIED (read-only + restore): 3 recording lenses observed 2560x1440 HEVC, fps ~15-20, video_kbps ~505-689, record_quality verified_max requested \"3\" source miss; new closed segments after restore: 16503-16507 hevc 2560x1440 19.9-28.5 MB / ~300 s (ffprobe avg fps ~15/20, opus 48k mono, format bitrate 524-743 kbps, decode ok); storage stats_error null, bytes_24h 4,717,479,571 / count_865 / estimate 4,716,367,347; alerts_open 0. Prod mode was unexpectedly changed to ai_targets at 08:49:08.525Z (audit id 2800) and restored to continuous at 08:57:00Z (see prod_incident).",
+  "gates": "PRE_DEPLOY passed (backup kanjia-20261217-164710.db, integrity ok); POST_DEPLOY guard post 0 failures; BEFORE/AFTER screenshots 51+63, flows 3+3; LAB evidence labelled LAB"
+ },
+ "local_checks": {
+  "js_syntax": "py -3 scripts/check_js_syntax.py: 23 files, 0 problems",
+  "encoding": "py -3 scripts/check_encoding.py: 867 files, 0 problems",
+  "secrets": "scripts/check_secrets.py --staged: no findings",
+  "go_full": "Docker golang:1.26-bookworm: go build ./... && go vet ./... && go test -p 2 -count=1 ./... → all packages ok (runs/r37/go-full.log)",
+  "go_race": "race: recorder 1.367s, runtime 28.240s, httpapi 81.716s, config 1.039s, store 117.083s, ai 1.097s; no DATA RACE (runs/r37/go-race.log)"
+ },
+ "unit_tests": {
+  "runtime": "internal/runtime/record_quality_test.go (TestEvaluateRecordQualityStates, TestMiotChannelQualitiesRecordingPriority, TestCameraQualityPlan)",
+  "httpapi": "internal/httpapi/storage_coverage_test.go (TestUnionIntervals, TestStorageSummaryCoverageAndEstimate)",
+  "recorder": "existing multi-GOP/pre-roll/audio/policy tests still pass (recorder 0.353s)"
+ },
+ "lab_ui": {
+  "ok": true,
+  "total": 102,
+  "failed": [],
+  "checks": [
+   {
+    "check": "settings: global mode defaults to continuous",
+    "ok": true,
+    "detail": "continuous"
+   },
+   {
+    "check": "settings: no auto-save on load",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "settings: AI rules box present under global continuous",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: public AI rules summary names affected lens count",
+    "ok": true,
+    "detail": "公共 AI 目标录像规则 （当前 AI 目标镜头 7 路：公共规则 5 路，自定义 2 路；按镜头调整或恢复公共规则请到「相机」页）"
+   },
+   {
+    "check": "settings: summary splits shared vs custom rule lenses",
+    "ok": true,
+    "detail": "公共 AI 目标录像规则 （当前 AI 目标镜头 7 路：公共规则 5 路，自定义 2 路；按镜头调整或恢复公共规则请到「相机」页）"
+   },
+   {
+    "check": "settings: AI rules box visible (details open for affected lenses)",
+    "ok": true,
+    "detail": "公共 AI 目标录像规则 （当前 AI 目标镜头 7 路：公共规则 5 路，自定义 2 路；按镜头调整或恢复公共规则请到「相机」页）"
+   },
+   {
+    "check": "settings: class defaults all checked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: pre=5 post=10 fallback checked",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: status names affected count and fallback",
+    "ok": true,
+    "detail": "AI 检测可用；当前有 7 路镜头配置为 AI 目标录像；当前有 1 路正在回退到移动录像"
+   },
+   {
+    "check": "settings: save sends global continuous + AI target fields",
+    "ok": true,
+    "detail": "{\"recordings_dir\": \"/DATA/recordings\", \"cache_dir\": \"/DATA/cache\", \"cache_limit_gb\": 20, \"record_mode\": \"continuous\", \"ai_target_classes\": [\"person\", \"vehicle\"], \"ai_target_pre_sec\": 7, \"ai_target_post_sec\": 15, \"ai_target_fallback\": false, \"audio\": true, \"archive_dir\": \"\", \"archive_after_days\": 0, \"archive_move\": false, \"segment_sec\": 300, \"retain_days\": 10, \"event_retain_days\": 30, \"water_percent\": 90, \"min_free_gb\": 10}"
+   },
+   {
+    "check": "settings: collapsing hides fields",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: edits survive collapse/expand",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "settings: 24h sample shows real bytes",
+    "ok": true,
+    "detail": "磁盘状态 /DATA/recordings\n已用 / 总量\n186.3 GB / 931.3 GB\n20.0% 已用 · 剩余 745.1 GB\n录像占用\n4.66 GB\n120 段 · 最旧 10 天前\n过去 24 小时已闭合录像\n1.15 GB\n14 段 · 与 24 小时窗口相交的闭合分段整文件字节（含跨窗口段，不含正在写的段）\n窗口内估计 1.02 GB（跨窗口段按时长分摊）\n写入速度 / 可录天数\n476.8 MB/天\n按当前码率约还能录 30 天\n连续镜头\n连续录像\n录像：最高原始已验证\n2560×1440 · HEVC · 15 fps · 1.02 Mbps\n到相机页\n24 小"
+   },
+   {
+    "check": "settings: 24h card labelled as closed segments",
+    "ok": true,
+    "detail": "磁盘状态 /DATA/recordings\n已用 / 总量\n186.3 GB / 931.3 GB\n20.0% 已用 · 剩余 745.1 GB\n录像占用\n4.66 GB\n120 段 · 最旧 10 天前\n过去 24 小时已闭合录像\n1.15 GB\n14 段 · 与 24 小时窗口相交的闭合分段整文件字节（含跨窗口段，不含正在写的段）\n窗口内估计 1.02 GB（跨窗口段按时长分摊）\n写入速度 / 可录天数\n476.8 MB/天\n按当前码率约还能录 30 天\n连续镜头\n连续录像\n录像：最高原始已验证\n2560×1440 · HEVC · 15 fps · 1.02 Mbps\n到相机页\n24 小时已闭合：381.5 MB（7 段） · 有效覆盖 5:00:00 · 缺口 19:00:00 · 平均码率 177 kbps\n正在写入：8.58 MB · 1800 帧 · 最近视频 刚刚（未计入上"
+   },
+   {
+    "check": "settings: 24h estimate labelled separately",
+    "ok": true,
+    "detail": "磁盘状态 /DATA/recordings\n已用 / 总量\n186.3 GB / 931.3 GB\n20.0% 已用 · 剩余 745.1 GB\n录像占用\n4.66 GB\n120 段 · 最旧 10 天前\n过去 24 小时已闭合录像\n1.15 GB\n14 段 · 与 24 小时窗口相交的闭合分段整文件字节（含跨窗口段，不含正在写的段）\n窗口内估计 1.02 GB（跨窗口段按时长分摊）\n写入速度 / 可录天数\n476.8 MB/天\n按当前码率约还能录 30 天\n连续镜头\n连续录像\n录像：最高原始已验证\n2560×1440 · HEVC · 15 fps · 1.02 Mbps\n到相机页\n24 小时已闭合：381.5 MB（7 段） · 有效覆盖 5:00:00 · 缺口 19:00:00 · 平均码率 177 kbps\n正在写入：8.58 MB · 1800 帧 · 最近视频 刚刚（未计入上"
+   },
+   {
+    "check": "settings: per-lens quality badge verified",
+    "ok": true,
+    "detail": "磁盘状态 /DATA/recordings\n已用 / 总量\n186.3 GB / 931.3 GB\n20.0% 已用 · 剩余 745.1 GB\n录像占用\n4.66 GB\n120 段 · 最旧 10 天前\n过去 24 小时已闭合录像\n1.15 GB\n14 段 · 与 24 小时窗口相交的闭合分段整文件字节（含跨窗口段，不含正在写的段）\n窗口内估计 1.02 GB（跨窗口段按时长分摊）\n写入速度 / 可录天数\n476.8 MB/天\n按当前码率约还能录 30 天\n连续镜头\n连续录像\n录像：最高原始已验证\n2560×1440 · HEVC · 15 fps · 1.02 Mbps\n到相机页\n24 小时已闭合：381.5 MB（7 段） · 有效覆盖 5:00:00 · 缺口 19:00:00 · 平均码率 177 kbps\n正在写入：8.58 MB · 1800 帧 · 最近视频 刚刚（未计入上"
+   },
+   {
+    "check": "settings: per-lens quality badge not-max",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: per-lens quality badge unverified rtsp",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: per-lens coverage + bitrate shown",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: open segment reported separately",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: distribution shown",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: link to cameras page",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "settings: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "settings: query failure says 统计失败 not 0",
+    "ok": true,
+    "detail": "磁盘状态 /DATA/recordings\n已用 / 总量\n186.3 GB / 931.3 GB\n20.0% 已用 · 剩余 745.1 GB\n录像占用\n4.66 GB\n120 段 · 最旧 10 天前\n过去 24 小时已闭合录像\n统计失败\ndatabase is locked（模拟）\n窗口内估计 1.02 GB（跨窗口段按时长分摊）\n写入速度 / 可录天数\n476.8 MB/天\n按当前码率约还能录 30 天\n连续镜头\n连续录像\n录像：最高原始已验证\n2560×1440 · HEVC · 15 fps · 1.02 Mbps\n到相机页\n24 小时已闭合：381.5 MB（7 段） · 有效覆"
+   },
+   {
+    "check": "cameras: every lens select has all four modes",
+    "ok": true,
+    "detail": "[['', 'continuous', 'motion', 'ai_targets']]"
+   },
+   {
+    "check": "cameras: state 预缓冲",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 目标触发录制",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 收尾中",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 等待起始帧",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 故障回退·等待动静",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 检测不可用",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 按计划暂停",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 未录像",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: state 连续录像中",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: recent confirm shows person",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: recent confirm shows vehicle",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: pre-buffer coverage seconds shown",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: idle AI lens is pre-buffer, not waiting keyframe",
+    "ok": true,
+    "detail": "预缓冲\n预缓冲可用 4.2 秒\n尚无目标确认"
+   },
+   {
+    "check": "cameras: unavailable AI lens names cause",
+    "ok": true,
+    "detail": "检测不可用\n尚无目标确认"
+   },
+   {
+    "check": "cameras: fallback lens names motion fallback",
+    "ok": true,
+    "detail": "故障回退·等待动静\n尚无目标确认"
+   },
+   {
+    "check": "cameras: verified-max quality line",
+    "ok": true,
+    "detail": "录像：最高原始已验证\n2560×1440 · HEVC · 15 fps · 1.02 Mbps\n画质说明"
+   },
+   {
+    "check": "cameras: not-max quality line",
+    "ok": true,
+    "detail": "录像：未达最高\n640×360 · HEVC · 15 fps · 150 kbps\n画质说明"
+   },
+   {
+    "check": "cameras: unverified RTSP quality line",
+    "ok": true,
+    "detail": "录像：原始源（最高未验证）\n1920×1080 · H264 · 15 fps · 2.50 Mbps\n画质说明"
+   },
+   {
+    "check": "cameras: non-recording lens says 未录制",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: quality modal shows status/request/actual/source",
+    "ok": true,
+    "detail": "录像画质 · AI 预缓冲镜头\n录像画质状态录像：未达最高\n请求档位最高原生档位（videoquality 3）\n实际媒体640×360 · HEVC · 15 fps · 150 kbps\n取流来源小米 MISS（设备协议）\n最近观察刚刚\n\n实际收到的流低于设备最高档位。请确认摄像头在线、局域网可达，或稍等重连后刷新；持续未达最高会一直显示此状态。\n\n录像画质读取的是摄像头上游原始流，与实时预览的清晰度档位、AI 检测采样独立；开启录像的镜头会自动请求设备最高原生档位。\n\n关闭\n编辑 RTSP 地址"
+   },
+   {
+    "check": "cameras: quality modal explains not-max reason",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "cameras: RTSP modal offers edit address",
+    "ok": true,
+    "detail": "录像画质 · AI 触发中镜头\n录像画质状态录像：原始源（最高未验证）\n请求档位原始源（手动 RTSP 地址）\n实际媒体1920×1080 · H264 · 15 fps · 2.50 Mbps\n取流来源手动 RTSP 地址\n最近观察刚刚\n\n当前使用手动 RTSP 地址，无法自动核验是否为设备最高档。要保证最高原生画质，请把相机地址改为摄像头的主码流地址（例如 1080p/2K 主码流），或在摄像头管理端确认已输出主码流。\n\n录像画质读取的是摄像头上游原始流，与实时预览的清晰度档位、AI 检测采样独立；开启录像的镜头会自动请求设备最高原生档位。\n\n关闭\n编辑 RTSP 地址"
+   },
+   {
+    "check": "cameras: 5s refresh updates state without reload",
+    "ok": true,
+    "detail": "目标触发录制\n最近确认：宠物 · 刚刚"
+   },
+   {
+    "check": "cameras: refresh shows new confirm kind",
+    "ok": true,
+    "detail": "目标触发录制\n最近确认：宠物 · 刚刚"
+   },
+   {
+    "check": "cameras: refresh keeps form state",
+    "ok": true,
+    "detail": "ai_targets"
+   },
+   {
+    "check": "cameras: PATCH record_mode sent",
+    "ok": true,
+    "detail": "{'path': '/api/lenses/l-follow', 'body': {'record_mode': 'motion'}}"
+   },
+   {
+    "check": "cameras: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "policy: custom lens line shows 自定义 + resolved summary",
+    "ok": true,
+    "detail": "AI 规则：自定义 · 人 · 前 8 秒 / 后 15 秒 · 回退开\n调整规则"
+   },
+   {
+    "check": "policy: shared lens line shows 公共规则 + public summary",
+    "ok": true,
+    "detail": "AI 规则：公共规则 · 人、车辆、动物 · 前 5 秒 / 后 10 秒 · 回退开\n调整规则"
+   },
+   {
+    "check": "policy: non-AI lens has no rule line",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: editor opens with saved custom rule",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: cancel writes nothing",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "policy: empty classes rejected client-side",
+    "ok": true,
+    "detail": "至少选择一种目标类别"
+   },
+   {
+    "check": "policy: pre 31 rejected client-side",
+    "ok": true,
+    "detail": "前录秒数必须是 0 到 30 之间的整数"
+   },
+   {
+    "check": "policy: post 4 rejected client-side",
+    "ok": true,
+    "detail": "后录秒数必须是 5 到 60 之间的整数"
+   },
+   {
+    "check": "policy: invalid input never sent",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "policy: save sends PUT record-policy for the right lens",
+    "ok": true,
+    "detail": "{\"lens\": \"l-ai-idle\", \"body\": {\"policy\": {\"classes\": [\"person\"], \"pre_sec\": 8, \"post_sec\": 18, \"fallback\": false}}}"
+   },
+   {
+    "check": "policy: editor closes and line reflects saved rule",
+    "ok": true,
+    "detail": "AI 规则：自定义 · 人 · 前 8 秒 / 后 18 秒 · 回退关\n调整规则"
+   },
+   {
+    "check": "policy: custom lens offers restore public rule",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: restore sends policy=null",
+    "ok": true,
+    "detail": "{'lens': 'l-ai-tail', 'body': {'policy': None}}"
+   },
+   {
+    "check": "policy: restored lens line shows 公共规则",
+    "ok": true,
+    "detail": "AI 规则：公共规则 · 人、车辆、动物 · 前 5 秒 / 后 10 秒 · 回退开\n调整规则"
+   },
+   {
+    "check": "policy: shared lens editor hides custom fields",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: choosing custom reveals class/pre/post fields",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: shared->custom saves full rule",
+    "ok": true,
+    "detail": "{'lens': 'l-ai-active', 'body': {'policy': {'classes': ['person', 'vehicle'], 'pre_sec': 6, 'post_sec': 12, 'fallback': True}}}"
+   },
+   {
+    "check": "policy: converted lens line now says 自定义",
+    "ok": true,
+    "detail": "AI 规则：自定义 · 人、车辆 · 前 6 秒 / 后 12 秒 · 回退开\n调整规则"
+   },
+   {
+    "check": "policy: server error shown, editor stays open",
+    "ok": true,
+    "detail": "保存失败（模拟）"
+   },
+   {
+    "check": "policy: 5s refresh updates the rule summary",
+    "ok": true,
+    "detail": "AI 规则：自定义 · 人、车辆 · 前 10 秒 / 后 20 秒 · 回退开\n调整规则"
+   },
+   {
+    "check": "policy: refresh keeps select value",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "policy: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overview: idle AI lens says 预缓冲",
+    "ok": true,
+    "detail": "kanjia\nv0.36.44-lab\n概览\n实时\n回放\n多镜头\n事件\n相机\n运维\n设置\n●\n账号\n退出\n概览\n\n今天的健康状态、存储余量和最近的动静。点卡片、镜头或事件进到对应页面。\n\n全部事件\n看实时\n录像健康\n每一路现在到底有没有在写画面\n镜头\t连接\t录像\t近 24h 事件\n连续镜头\n前院 · 通道 1\n\t状态未知\t正在录像\t4\nAI 预缓冲镜头\n前院 · 通道 2\n\t状态未知\t目标录制中\t4\nAI 触发中镜头\n后院 · 通道 1\n\t状态未知\t目标录制中\t4\nAI 收尾中镜头\n后院 · 通道 2\n\t状态未知\t收尾中\t4\nAI 回退镜头\n车库 · 通道 1\n\t状态未知\t故障回退·等待"
+   },
+   {
+    "check": "overview: active AI lens says 目标录制中",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "overview: fallback lens says 等待动静",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "overview: does not mislabel AI idle as waiting keyframe",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: raw playable + clip ready",
+    "ok": true,
+    "detail": "今天\n无快照\n人\n· AI 触发中镜头\n16:00\n分数 0.91\n时长 0:10\n原始录像可用 · 事件切片可回放\n无快照\n车\n· AI 收尾中镜头\n15:58\n分数 0.85\n时长 0:12\n当前无对应录像 · 无事件切片\n无快照\n宠物\n· AI 触发中镜头\n15:56\n分数 0.77\n时长 0:10\n原始录像部分覆盖 · 事件切片文件缺失 · 已处理\n无快照\n人\n· AI 触发中镜头\n15:54\n分数 0.80\n时长 0:10\n原始录像写入中 · 无事件切片"
+   },
+   {
+    "check": "events: raw none shown honestly",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: partial raw coverage shown",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: stale clip pointer says missing",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: pending raw write shown",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: old clip wording gone",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "events: no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overflow m390 settings-rec",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m390 cameras",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m390 events",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m390 overview",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "mobile m390 no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overflow m320 settings-rec",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m320 cameras",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m320 events",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "overflow m320 overview",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "mobile m320 no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overflow m390 policy-editor",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "mobile m390 policy-editor save button reachable",
+    "ok": true,
+    "detail": "True"
+   },
+   {
+    "check": "mobile m390 policy editor no page errors",
+    "ok": true,
+    "detail": "[]"
+   },
+   {
+    "check": "overflow m320 policy-editor",
+    "ok": true,
+    "detail": "0"
+   },
+   {
+    "check": "mobile m320 policy-editor save button reachable",
+    "ok": true,
+    "detail": "True"
+   },
+   {
+    "check": "mobile m320 policy editor no page errors",
+    "ok": true,
+    "detail": "[]"
+   }
+  ],
+  "screenshots": [
+   "cameras-desktop.png",
+   "cameras-m320.png",
+   "cameras-m390.png",
+   "cameras-policy-lines-desktop.png",
+   "events-desktop.png",
+   "events-m320.png",
+   "events-m390.png",
+   "overview-desktop.png",
+   "overview-m320.png",
+   "overview-m390.png",
+   "policy-editor-desktop.png",
+   "policy-editor-m320.png",
+   "policy-editor-m390.png",
+   "quality-info-notmax-desktop.png",
+   "settings-rec-continuous-desktop.png",
+   "settings-rec-m320.png",
+   "settings-rec-m390.png",
+   "settings-storage-desktop.png"
+  ],
+  "note": "real frontend bundle + mock APIs (no real data); per-lens record quality row + modal, storage 24h closed card + estimate + per-lens cards (coverage/bitrate/open/distribution/quality), stats_error, policy editor regression, overflow 0 at 1440/390/320"
+ },
+ "lab_real_media": {
+  "note": "LAB only: real RTSP synthetic sources (1920x1080 ~3 Mbps H.264/AAC and 640x360 ~200 kbps H.264/AAC) on kanjia:r37lab; no AI model, no prod data",
+  "image": {
+   "lab_image_sha256": "4233bec0474cf675ad6b72880b594569e760e1788203dca687c4cbb7ecaa630e",
+   "commit": "fe14c8e"
+  },
+  "checks": {
+   "total": 36,
+   "passed": 36,
+   "failed": []
+  },
+  "measurements": {
+   "recorder_a_open": {
+    "codec": "h264",
+    "width": 1920,
+    "height": 1080,
+    "fps": 15.345268542199488,
+    "video_kbps": 3026,
+    "frames": 42,
+    "bytes": 1040559,
+    "mode": "continuous"
+   },
+   "recorder_b_open": {
+    "codec": "h264",
+    "width": 640,
+    "height": 360,
+    "fps": 16.018306636155607,
+    "video_kbps": 190,
+    "frames": 14,
+    "bytes": 23036,
+    "mode": "continuous"
+   },
+   "quality_a": {
+    "lens": "lab-r37-A/lens-1",
+    "source": "rtsp",
+    "requested_label": "原始源（手动 RTSP 地址）",
+    "capability_known": false,
+    "observed_codec": "h264",
+    "observed_width": 1920,
+    "observed_height": 1080,
+    "observed_fps": 15.35,
+    "observed_video_kbps": 3026,
+    "observed_at_ms": 1797495744327,
+    "status": "native_unverified",
+    "reason": "手工 RTSP 地址：已录原始源，是否设备最高档未验证"
+   },
+   "quality_b": {
+    "lens": "lab-r37-B/lens-1",
+    "source": "rtsp",
+    "requested_label": "原始源（手动 RTSP 地址）",
+    "capability_known": false,
+    "observed_codec": "h264",
+    "observed_width": 640,
+    "observed_height": 360,
+    "observed_fps": 16.02,
+    "observed_video_kbps": 190,
+    "observed_at_ms": 1797495744344,
+    "status": "native_unverified",
+    "reason": "手工 RTSP 地址：已录原始源，是否设备最高档未验证"
+   },
+   "seg_a": {
+    "id": 3,
+    "video": {
+     "codec": "h264",
+     "width": 1920,
+     "height": 1080,
+     "r_frame_rate": "15/1",
+     "avg_frame_rate": "40500000/2698391"
+    },
+    "audio": {
+     "codec": "opus"
+    },
+    "duration": 61.184416,
+    "size": "23363639",
+    "format_bit_rate": "3054848",
+    "video_packets": 900,
+    "video_bytes": 22926456,
+    "video_kbps": 2997.7,
+    "video_decode_rc": 0,
+    "video_decode_err": "",
+    "audio_decode_rc": 0,
+    "audio_decode_err": ""
+   },
+   "seg_b": {
+    "id": 4,
+    "video": {
+     "codec": "h264",
+     "width": 640,
+     "height": 360,
+     "r_frame_rate": "15/1",
+     "avg_frame_rate": "81000000/5395949"
+    },
+    "audio": {
+     "codec": "opus"
+    },
+    "duration": 61.183208,
+    "size": "1964545",
+    "format_bit_rate": "256873",
+    "video_packets": 900,
+    "video_bytes": 1527252,
+    "video_kbps": 199.7,
+    "video_decode_rc": 0,
+    "video_decode_err": "",
+    "audio_decode_rc": 0,
+    "audio_decode_err": ""
+   },
+   "preview_transcode": {
+    "status": 200,
+    "bytes_read": 65536,
+    "url": "/media/<id>?codec=h264&h=480&from=0"
+   },
+   "quality_a_after_preview": {
+    "lens": "lab-r37-A/lens-1",
+    "source": "rtsp",
+    "requested_label": "原始源（手动 RTSP 地址）",
+    "capability_known": false,
+    "observed_codec": "h264",
+    "observed_width": 1920,
+    "observed_height": 1080,
+    "observed_fps": 15.01,
+    "observed_video_kbps": 3053,
+    "observed_at_ms": 1797495907013,
+    "status": "native_unverified",
+    "reason": "手工 RTSP 地址：已录原始源，是否设备最高档未验证"
+   },
+   "quality_a_after_tier1": {
+    "lens": "lab-r37-A/lens-1",
+    "source": "rtsp",
+    "requested_label": "原始源（手动 RTSP 地址）",
+    "capability_known": false,
+    "observed_codec": "h264",
+    "observed_width": 1920,
+    "observed_height": 1080,
+    "observed_fps": 15.37,
+    "observed_video_kbps": 3298,
+    "observed_at_ms": 1797495916694,
+    "status": "native_unverified",
+    "reason": "手工 RTSP 地址：已录原始源，是否设备最高档未验证"
+   },
+   "storage": {
+    "bytes_24h": 49977643,
+    "count_24h": 4,
+    "bytes_24h_estimate": 49977643,
+    "stats_error": null,
+    "bytes": 49977643,
+    "segments": 4
+   },
+   "storage_row_a": {
+    "lens": "lab-r37-A/lens-1",
+    "count_24h": 2,
+    "bytes_24h": 46387971,
+    "coverage_ms_24h": 119942,
+    "gap_ms_24h": 86280058,
+    "bitrate_kbps": 3094,
+    "mode": "continuous",
+    "recording": true,
+    "unknown": null,
+    "open": {
+     "path": "/DATA/.../recordings/lab-r37-A/1/20261217/162514.mp4",
+     "start_ms": 1797495914025,
+     "bytes": 1111115,
+     "frames": 41,
+     "last_write_ms": 1797495916694,
+     "last_video_ms": 1797495916694,
+     "video_kbps": 3298,
+     "fps": 15.367316341829085,
+     "codec": "h264",
+     "width": 1920,
+     "height": 1080
+    },
+    "quality": {
+     "lens": "lab-r37-A/lens-1",
+     "source": "rtsp",
+     "requested_label": "原始源（手动 RTSP 地址）",
+     "capability_known": false,
+     "observed_codec": "h264",
+     "observed_width": 1920,
+     "observed_height": 1080,
+     "observed_fps": 15.37,
+     "observed_video_kbps": 3298,
+     "observed_at_ms": 1797495916694,
+     "status": "native_unverified",
+     "reason": "手工 RTSP 地址：已录原始源，是否设备最高档未验证"
+    },
+    "distribution": [
+     {
+      "codec": "h264",
+      "width": 1920,
+      "height": 1080,
+      "count": 2,
+      "bytes": 46387971,
+      "coverage_ms": 119942
+     }
+    ]
+   },
+   "storage_row_b": {
+    "lens": "lab-r37-B/lens-1",
+    "count_24h": 2,
+    "bytes_24h": 3589672,
+    "coverage_ms_24h": 119925,
+    "gap_ms_24h": 86280075,
+    "bitrate_kbps": 239,
+    "mode": "continuous",
+    "recording": true,
+    "unknown": null,
+    "open": {
+     "path": "/DATA/.../recordings/lab-r37-B/1/20261217/162514.mp4",
+     "start_ms": 1797495914566,
+     "bytes": 70839,
+     "frames": 33,
+     "last_write_ms": 1797495916701,
+     "last_video_ms": 1797495916701,
+     "video_kbps": 227,
+     "fps": 15.471167369901547,
+     "codec": "h264",
+     "width": 640,
+     "height": 360
+    },
+    "quality": {
+     "lens": "lab-r37-B/lens-1",
+     "source": "rtsp",
+     "requested_label": "原始源（手动 RTSP 地址）",
+     "capability_known": false,
+     "observed_codec": "h264",
+     "observed_width": 640,
+     "observed_height": 360,
+     "observed_fps": 15.47,
+     "observed_video_kbps": 227,
+     "observed_at_ms": 1797495916701,
+     "status": "native_unverified",
+     "reason": "手工 RTSP 地址：已录原始源，是否设备最高档未验证"
+    },
+    "distribution": [
+     {
+      "codec": "h264",
+      "width": 640,
+      "height": 360,
+      "count": 2,
+      "bytes": 3589672,
+      "coverage_ms": 119925
+     }
+    ]
+   },
+   "quality_a_after_low_host": {
+    "lens": "lab-r37-A/lens-1",
+    "source": "rtsp",
+    "requested_label": "原始源（手动 RTSP 地址）",
+    "capability_known": false,
+    "observed_codec": "h264",
+    "observed_width": 640,
+    "observed_height": 360,
+    "observed_fps": 15.76,
+    "observed_video_kbps": 205,
+    "observed_at_ms": 1797495925548,
+    "status": "native_unverified",
+    "reason": "手工 RTSP 地址：已录原始源，是否设备最高档未验证"
+   },
+   "quality_a_after_high_host": {
+    "lens": "lab-r37-A/lens-1",
+    "source": "rtsp",
+    "requested_label": "原始源（手动 RTSP 地址）",
+    "capability_known": false,
+    "observed_codec": "h264",
+    "observed_width": 1920,
+    "observed_height": 1080,
+    "observed_fps": 18.35,
+    "observed_video_kbps": 4555,
+    "observed_at_ms": 1797495933432,
+    "status": "native_unverified",
+    "reason": "手工 RTSP 地址：已录原始源，是否设备最高档未验证"
+   }
+  },
+  "source_high": {
+   "codec": "h264",
+   "width": 1920,
+   "height": 1080,
+   "duration": 20.0,
+   "video_kbps": 3056.5
+  },
+  "source_low": {
+   "codec": "h264",
+   "width": 640,
+   "height": 360,
+   "duration": 20.0,
+   "video_kbps": 203.3
+  },
+  "phases": {}
+ },
+ "prod_before": {
+  "at_utc": "2026-12-17T06:59:32Z",
+  "tag": "v0.36.45",
+  "image": "sha256:688fb93206cc15d86616544870701a00712a50249f9cd8d1f9ff543f4a4f18bb",
+  "binary_sha256": "64149381cb62bf0c4bc1029d17984bac6359106f821921d1a832201bec8038db",
+  "counts": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 9117,
+   "events": 17330,
+   "persons": 3,
+   "faces": 16,
+   "labels": 3
+  },
+  "version": {
+   "version": "v0.36.45",
+   "commit": "4ec6b60",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "settings": {
+   "record_mode": "continuous",
+   "segment_sec": 300,
+   "retain_days": 10,
+   "event_retain_days": 30,
+   "ai_target_classes": [
+    "person",
+    "vehicle",
+    "pet"
+   ],
+   "ai_target_pre_sec": 5,
+   "ai_target_post_sec": 10,
+   "ai_target_fallback": true,
+   "ai_enabled": true,
+   "min_score": null,
+   "ai_fps": 2,
+   "event_gap_sec": null,
+   "ai_provider": "cpu",
+   "ai_threads": 2,
+   "data_dir": "/DATA/...",
+   "recordings_dir": "/DATA/...",
+   "archive_dir": "",
+   "archive_after_days": 0,
+   "water_percent": 85,
+   "min_free_gb": 20,
+   "cache_limit_gb": 20,
+   "live_quality": null,
+   "live_shared_transcode": null,
+   "stream_shared_transcode": null
+  },
+  "storage": {
+   "recordings": {
+    "path": "/DATA/...",
+    "exists": true,
+    "writable": true,
+    "total_bytes": 1000047902720,
+    "free_bytes": 889509994496,
+    "used_bytes": 110537908224
+   },
+   "cache": {
+    "path": "/DATA/...",
+    "exists": true,
+    "writable": true,
+    "total_bytes": 1000047902720,
+    "free_bytes": 889509994496,
+    "used_bytes": 110537908224
+   },
+   "data": {
+    "path": "/DATA/...",
+    "exists": true,
+    "writable": true,
+    "total_bytes": 1000047902720,
+    "free_bytes": 889509994496,
+    "used_bytes": 110537908224
+   },
+   "segments": 9123,
+   "bytes": 70899920989,
+   "oldest_ms": 1796626525805,
+   "newest_ms": 1797490736158,
+   "bytes_per_day": 7088266360,
+   "days_left": 125.49048657590232,
+   "bytes_24h": 4647305467,
+   "count_24h": 869,
+   "lenses": [
+    {
+     "lens": "prod-camera-2/lens-1",
+     "count": 3033,
+     "bytes": 24749143677,
+     "oldest_ms": 1796626526619,
+     "newest_ms": 1797490735136,
+     "bytes_24h": 1678739082,
+     "count_24h": 290
+    },
+    {
+     "lens": "prod-camera-2/lens-2",
+     "count": 3028,
+     "bytes": 25016336563,
+     "oldest_ms": 1796626526744,
+     "newest_ms": 1797490736158,
+     "bytes_24h": 1686261953,
+     "count_24h": 290
+    },
+    {
+     "lens": "prod-camera-4/lens-1",
+     "count": 0,
+     "bytes": 0,
+     "oldest_ms": 0,
+     "newest_ms": 0,
+     "bytes_24h": 0,
+     "count_24h": 0
+    },
+    {
+     "lens": "prod-camera-5/lens-1",
+     "count": 0,
+     "bytes": 0,
+     "oldest_ms": 0,
+     "newest_ms": 0,
+     "bytes_24h": 0,
+     "count_24h": 0
+    },
+    {
+     "lens": "prod-camera-1/lens-1",
+     "count": 3062,
+     "bytes": 21134440749,
+     "oldest_ms": 1796626525805,
+     "newest_ms": 1797490725955,
+     "bytes_24h": 1282304432,
+     "count_24h": 289
+    },
+    {
+     "lens": "prod-camera-3/lens-1",
+     "count": 0,
+     "bytes": 0,
+     "oldest_ms": 0,
+     "newest_ms": 0,
+     "bytes_24h": 0,
+     "count_24h": 0
+    }
+   ]
+  },
+  "lenses": [
+   {
+    "lens": "prod-camera-1/lens-1",
+    "camera_id": "camera-x",
+    "name": "prod-camera-1/lens-1",
+    "enabled": true,
+    "record": true,
+    "record_mode": "",
+    "detect": true,
+    "quality": 3,
+    "settings": "{\"ai\":{},\"exclude\":[[0,0.125,0.375,0.125],[0,0.25,0.375,0.125],[0,0.375,0.375,0.125]],\"motion\":{},\"rules\":[]}",
+    "lens_keys": [
+     "camera_id",
+     "channel",
+     "detect",
+     "enabled",
+     "id",
+     "name",
+     "quality",
+     "record",
+     "record_mode",
+     "role",
+     "settings"
+    ],
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707191
+    },
+    "policy": {
+     "lens_id": "prod-camera-1/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707191,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "stats": {
+     "count": 3062,
+     "bytes": 21134440749,
+     "oldest_ms": 1796626525805,
+     "newest_ms": 1797490725955
+    }
+   },
+   {
+    "lens": "prod-camera-2/lens-1",
+    "camera_id": "camera-x",
+    "name": "prod-camera-2/lens-1",
+    "enabled": true,
+    "record": true,
+    "record_mode": "",
+    "detect": true,
+    "quality": 3,
+    "settings": "{\"exclude\":[[0,0.25,1,0.125],[0,0.375,1,0.125],[0,0.5,1,0.125],[0.375,0.625,0.625,0.125]],\"rules\":[]}",
+    "lens_keys": [
+     "camera_id",
+     "channel",
+     "detect",
+     "enabled",
+     "id",
+     "name",
+     "quality",
+     "record",
+     "record_mode",
+     "role",
+     "settings"
+    ],
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707189
+    },
+    "policy": {
+     "lens_id": "prod-camera-2/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707189,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "stats": {
+     "count": 3033,
+     "bytes": 24749143677,
+     "oldest_ms": 1796626526619,
+     "newest_ms": 1797490735136
+    }
+   },
+   {
+    "lens": "prod-camera-2/lens-2",
+    "camera_id": "camera-x",
+    "name": "prod-camera-2/lens-2",
+    "enabled": true,
+    "record": true,
+    "record_mode": "",
+    "detect": true,
+    "quality": 3,
+    "settings": "{\"exclude\":[[0,0.25,1,0.125],[0,0.375,1,0.125],[0,0.5,1,0.125],[0.625,0.625,0.375,0.125],[0.625,0.75,0.375,0.125]],\"rules\":[]}",
+    "lens_keys": [
+     "camera_id",
+     "channel",
+     "detect",
+     "enabled",
+     "id",
+     "name",
+     "quality",
+     "record",
+     "record_mode",
+     "role",
+     "settings"
+    ],
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": true,
+     "motion_ready": true,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707189
+    },
+    "policy": {
+     "lens_id": "prod-camera-2/lens-2",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707189,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "stats": {
+     "count": 3028,
+     "bytes": 25016336563,
+     "oldest_ms": 1796626526744,
+     "newest_ms": 1797490736158
+    }
+   },
+   {
+    "lens": "prod-camera-3/lens-1",
+    "camera_id": "camera-x",
+    "name": "小米智能摄像机2-1",
+    "enabled": true,
+    "record": false,
+    "record_mode": "",
+    "detect": false,
+    "quality": 3,
+    "settings": "{}",
+    "lens_keys": [
+     "camera_id",
+     "channel",
+     "detect",
+     "enabled",
+     "id",
+     "name",
+     "quality",
+     "record",
+     "record_mode",
+     "role",
+     "settings"
+    ],
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707189
+    },
+    "policy": {
+     "lens_id": "prod-camera-3/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707189,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "stats": {
+     "count": 0,
+     "bytes": 0,
+     "oldest_ms": 0,
+     "newest_ms": 0
+    }
+   },
+   {
+    "lens": "prod-camera-4/lens-1",
+    "camera_id": "camera-x",
+    "name": "小米智能摄像机2-2",
+    "enabled": true,
+    "record": false,
+    "record_mode": "",
+    "detect": false,
+    "quality": 3,
+    "settings": "{}",
+    "lens_keys": [
+     "camera_id",
+     "channel",
+     "detect",
+     "enabled",
+     "id",
+     "name",
+     "quality",
+     "record",
+     "record_mode",
+     "role",
+     "settings"
+    ],
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707190
+    },
+    "policy": {
+     "lens_id": "prod-camera-4/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707190,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "stats": {
+     "count": 0,
+     "bytes": 0,
+     "oldest_ms": 0,
+     "newest_ms": 0
+    }
+   },
+   {
+    "lens": "prod-camera-5/lens-1",
+    "camera_id": "camera-x",
+    "name": "小米智能摄像机3 云台版",
+    "enabled": true,
+    "record": false,
+    "record_mode": "",
+    "detect": false,
+    "quality": 3,
+    "settings": "{}",
+    "lens_keys": [
+     "camera_id",
+     "channel",
+     "detect",
+     "enabled",
+     "id",
+     "name",
+     "quality",
+     "record",
+     "record_mode",
+     "role",
+     "settings"
+    ],
+    "mode_state": {
+     "configured": "continuous",
+     "effective": "continuous",
+     "applied": "continuous",
+     "fallback": false,
+     "ai_healthy": false,
+     "ai_reason": "detect_off",
+     "motion_ready": false,
+     "policy_source": "global",
+     "policy_revision": 1,
+     "applied_policy_revision": 1,
+     "applied_policy_at_ms": 1797487707191
+    },
+    "policy": {
+     "lens_id": "prod-camera-5/lens-1",
+     "source": "global",
+     "raw": null,
+     "resolved": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "applied": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     },
+     "revision": 1,
+     "applied_revision": 1,
+     "applied_at_ms": 1797487707191,
+     "global": {
+      "classes": [
+       "person",
+       "vehicle",
+       "pet"
+      ],
+      "pre_sec": 5,
+      "post_sec": 10,
+      "fallback": true
+     }
+    },
+    "stats": {
+     "count": 0,
+     "bytes": 0,
+     "oldest_ms": 0,
+     "newest_ms": 0
+    }
+   }
+  ],
+  "recorders": [
+   {
+    "lens": "prod-camera-1/lens-1",
+    "path": "/DATA/...",
+    "open": true,
+    "start_ms": 1797490726048,
+    "frames": 948,
+    "bytes": 919911,
+    "segments": 10,
+    "segment_errors": 0,
+    "last_end_ms": 1797490725955,
+    "last_write_ms": 1797490773363,
+    "last_video_ms": 1797490773363,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "continuous",
+    "idle_frames": 0,
+    "armed": false
+   },
+   {
+    "lens": "prod-camera-2/lens-2",
+    "path": "/DATA/...",
+    "open": true,
+    "start_ms": 1797490736267,
+    "frames": 558,
+    "bytes": 745488,
+    "segments": 10,
+    "segment_errors": 0,
+    "last_end_ms": 1797490736158,
+    "last_write_ms": 1797490773376,
+    "last_video_ms": 1797490773376,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "continuous",
+    "idle_frames": 0,
+    "armed": false
+   },
+   {
+    "lens": "prod-camera-2/lens-1",
+    "path": "/DATA/...",
+    "open": true,
+    "start_ms": 1797490735251,
+    "frames": 574,
+    "bytes": 753140,
+    "segments": 10,
+    "segment_errors": 0,
+    "last_end_ms": 1797490735136,
+    "last_write_ms": 1797490773407,
+    "last_video_ms": 1797490773407,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "continuous",
+    "idle_frames": 0,
+    "armed": true
+   }
+  ],
+  "db_history": [
+   [
+    "prod-camera-2/lens-1",
+    "2026-12-07",
+    111,
+    3451944401,
+    2560,
+    2560,
+    1440,
+    1440,
+    1796626752093,
+    1796659264826
+   ],
+   [
+    "prod-camera-2/lens-2",
+    "2026-12-07",
+    111,
+    3375280064,
+    2560,
+    2560,
+    1440,
+    1440,
+    1796626752098,
+    1796659256847
+   ],
+   [
+    "prod-camera-1/lens-1",
+    "2026-12-07",
+    111,
+    4305547864,
+    2560,
+    2560,
+    1440,
+    1440,
+    1796626751946,
+    1796659316573
+   ],
+   [
+    "prod-camera-2/lens-1",
+    "2026-12-08",
+    429,
+    5819352249,
+    640,
+    2560,
+    360,
+    1440,
+    1796659264907,
+    1796745758594
+   ],
+   [
+    "prod-camera-2/lens-2",
+    "2026-12-08",
+    425,
+    5876768824,
+    640,
+    2560,
+    360,
+    1440,
+    1796659256975,
+    1796745754484
+   ],
+   [
+    "prod-camera-1/lens-1",
+    "2026-12-08",
+    441,
+    5293311611,
+    864,
+    2560,
+    480,
+    1440,
+    1796659316720,
+    1796745752386
+   ],
+   [
+    "prod-camera-2/lens-1",
+    "2026-12-09",
+    293,
+    1730696632,
+    640,
+    640,
+    360,
+    360,
+    1796745758669,
+    1796832225412
+   ],
+   [
+    "prod-camera-2/lens-2",
+    "2026-12-09",
+    292,
+    1783533725,
+    640,
+    640,
+    360,
+    360,
+    1796745754572,
+    1796832237588
+   ],
+   [
+    "prod-camera-1/lens-1",
+    "2026-12-09",
+    293,
+    1463196328,
+    864,
+    864,
+    480,
+    480,
+    1796745752501,
+    1796832213272
+   ],
+   [
+    "prod-camera-2/lens-1",
+    "2026-12-10",
+    285,
+    1687609804,
+    640,
+    640,
+    360,
+    360,
+    1796832225510,
+    1796918621889
+   ],
+   [
+    "prod-camera-2/lens-2",
+    "2026-12-10",
+    284,
+    1723097297,
+    640,
+    640,
+    360,
+    360,
+    1796832237681,
+    1796918621870
+   ],
+   [
+    "prod-camera-1/lens-1",
+    "2026-12-10",
+    297,
+    1239611408,
+    864,
+    864,
+    480,
+    480,
+    1796832213391,
+    1796918630727
+   ],
+   [
+    "prod-camera-2/lens-1",
+    "2026-12-11",
+    291,
+    1692117213,
+    640,
+    640,
+    360,
+    360,
+    1796918622015,
+    1797004963756
+   ],
+   [
+    "prod-camera-2/lens-2",
+    "2026-12-11",
+    291,
+    1704791099,
+    640,
+    640,
+    360,
+    360,
+    1796918621962,
+    1797004963731
+   ],
+   [
+    "prod-camera-1/lens-1",
+    "2026-12-11",
+    292,
+    1401326651,
+    864,
+    864,
+    480,
+    480,
+    1796918630837,
+    1797004963714
+   ],
+   [
+    "prod-camera-2/lens-1",
+    "2026-12-12",
+    287,
+    1920919521,
+    640,
+    640,
+    360,
+    360,
+    1797004968370,
+    1797091201630
+   ],
+   [
+    "prod-camera-2/lens-2",
+    "2026-12-12",
+    287,
+    1930065867,
+    640,
+    640,
+    360,
+    360,
+    1797004968852,
+    1797091201686
+   ],
+   [
+    "prod-camera-1/lens-1",
+    "2026-12-12",
+    289,
+    1245479903,
+    864,
+    864,
+    480,
+    480,
+    1797004968303,
+    1797091497982
+   ],
+   [
+    "prod-camera-2/lens-1",
+    "2026-12-13",
+    290,
+    2118356931,
+    640,
+    640,
+    360,
+    360,
+    1797091201721,
+    1797177738070
+   ],
+   [
+    "prod-camera-2/lens-2",
+    "2026-12-13",
+    291,
+    2160706269,
+    640,
+    640,
+    360,
+    360,
+    1797091201771,
+    1797177731901
+   ],
+   [
+    "prod-camera-1/lens-1",
+    "2026-12-13",
+    290,
+    1365719690,
+    864,
+    864,
+    480,
+    480,
+    1797091498099,
+    1797177729281
+   ],
+   [
+    "prod-camera-2/lens-1",
+    "2026-12-14",
+    289,
+    1816546959,
+    640,
+    640,
+    360,
+    360,
+    1797177738175,
+    1797264216977
+   ],
+   [
+    "prod-camera-2/lens-2",
+    "2026-12-14",
+    289,
+    1911954961,
+    640,
+    640,
+    360,
+    360,
+    1797177731979,
+    1797264208917
+   ],
+   [
+    "prod-camera-1/lens-1",
+    "2026-12-14",
+    290,
+    1352677703,
+    864,
+    864,
+    480,
+    480,
+    1797177729398,
+    1797264145298
+   ],
+   [
+    "prod-camera-2/lens-1",
+    "2026-12-15",
+    289,
+    1678697756,
+    640,
+    640,
+    360,
+    360,
+    1797264217083,
+    1797350564197
+   ],
+   [
+    "prod-camera-2/lens-2",
+    "2026-12-15",
+    289,
+    1688452442,
+    640,
+    640,
+    360,
+    360,
+    1797264209028,
+    1797350577696
+   ],
+   [
+    "prod-camera-1/lens-1",
+    "2026-12-15",
+    290,
+    1399741217,
+    864,
+    864,
+    480,
+    480,
+    1797264145422,
+    1797350558516
+   ],
+   [
+    "prod-camera-2/lens-1",
+    "2026-12-16",
+    288,
+    1755330154,
+    640,
+    640,
+    360,
+    360,
+    1797350564284,
+    1797436935001
+   ],
+   [
+    "prod-camera-2/lens-2",
+    "2026-12-16",
+    288,
+    1781687474,
+    640,
+    640,
+    360,
+    360,
+    1797350577800,
+    1797436932029
+   ],
+   [
+    "prod-camera-1/lens-1",
+    "2026-12-16",
+    289,
+    1270498022,
+    864,
+    864,
+    480,
+    480,
+    1797350558632,
+    1797436918522
+   ],
+   [
+    "prod-camera-2/lens-1",
+    "2026-12-17",
+    181,
+    1050729689,
+    640,
+    640,
+    360,
+    360,
+    1797436935100,
+    1797491039146
+   ],
+   [
+    "prod-camera-2/lens-2",
+    "2026-12-17",
+    181,
+    1053993592,
+    640,
+    640,
+    360,
+    360,
+    1797436932124,
+    1797491040161
+   ],
+   [
+    "prod-camera-1/lens-1",
+    "2026-12-17",
+    180,
+    785416415,
+    864,
+    864,
+    480,
+    480,
+    1797436918636,
+    1797491028978
+   ]
+  ],
+  "screenshots": {
+   "count": 51,
+   "version": "v0.36.45",
+   "commit": "4ec6b60"
+  }
+ },
+ "prod_after": {
+  "version": {
+   "version": "v0.36.46",
+   "commit": "fe14c8e",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "settings": {
+   "record_mode": "ai_targets",
+   "segment_sec": 300,
+   "retain_days": 10,
+   "event_retain_days": 30,
+   "ai_target_classes": [
+    "person",
+    "vehicle",
+    "pet"
+   ],
+   "ai_target_pre_sec": 5,
+   "ai_target_post_sec": 10,
+   "ai_target_fallback": true,
+   "ai_enabled": true,
+   "min_score": null,
+   "ai_fps": 2,
+   "event_gap_sec": null,
+   "data_dir": "/DATA/...",
+   "recordings_dir": "/DATA/...",
+   "water_percent": 85,
+   "min_free_gb": 20
+  },
+  "record_quality": {
+   "prod-camera-2/lens-1": {
+    "lens": "prod-camera-2/lens-1",
+    "source": "miss",
+    "requested": "3",
+    "requested_label": "最高原生档位（videoquality 3）",
+    "capability_known": true,
+    "status": "starting",
+    "reason": "尚未观察到录制媒体"
+   },
+   "prod-camera-2/lens-2": {
+    "lens": "prod-camera-2/lens-2",
+    "source": "miss",
+    "requested": "3",
+    "requested_label": "最高原生档位（videoquality 3）",
+    "capability_known": true,
+    "status": "starting",
+    "reason": "尚未观察到录制媒体"
+   },
+   "prod-camera-4/lens-1": {
+    "lens": "prod-camera-4/lens-1",
+    "source": "miss",
+    "requested": "sd",
+    "requested_label": "低档位（SD）",
+    "capability_known": false,
+    "status": "off"
+   },
+   "prod-camera-5/lens-1": {
+    "lens": "prod-camera-5/lens-1",
+    "source": "miss",
+    "requested": "sd",
+    "requested_label": "低档位（SD）",
+    "capability_known": false,
+    "status": "off"
+   },
+   "prod-camera-1/lens-1": {
+    "lens": "prod-camera-1/lens-1",
+    "source": "miss",
+    "requested": "3",
+    "requested_label": "最高原生档位（videoquality 3）",
+    "capability_known": true,
+    "status": "starting",
+    "reason": "尚未观察到录制媒体"
+   },
+   "prod-camera-3/lens-1": {
+    "lens": "prod-camera-3/lens-1",
+    "source": "miss",
+    "requested": "sd",
+    "requested_label": "低档位（SD）",
+    "capability_known": false,
+    "status": "off"
+   }
+  },
+  "recorders": [
+   {
+    "lens": "prod-camera-1/lens-1",
+    "open": false,
+    "start_ms": 0,
+    "frames": 0,
+    "bytes": 0,
+    "segments": 0,
+    "segment_errors": 0,
+    "last_end_ms": 0,
+    "last_write_ms": 0,
+    "last_video_ms": 0,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "ai_targets",
+    "idle_frames": 39,
+    "armed": false,
+    "buf_ms": 1802
+   },
+   {
+    "lens": "prod-camera-2/lens-2",
+    "open": false,
+    "start_ms": 0,
+    "frames": 0,
+    "bytes": 0,
+    "segments": 0,
+    "segment_errors": 0,
+    "last_end_ms": 0,
+    "last_write_ms": 0,
+    "last_video_ms": 0,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "ai_targets",
+    "idle_frames": 28,
+    "armed": false,
+    "buf_ms": 1207
+   }
+  ],
+  "record_modes": {
+   "prod-camera-2/lens-1": {
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "applied": "ai_targets",
+    "fallback": false,
+    "ai_healthy": false,
+    "ai_reason": "starting",
+    "motion_ready": false,
+    "policy_source": "global",
+    "policy_revision": 1,
+    "applied_policy_revision": 1,
+    "applied_policy_at_ms": 1797497350608
+   },
+   "prod-camera-2/lens-2": {
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "applied": "ai_targets",
+    "fallback": false,
+    "ai_healthy": false,
+    "ai_reason": "starting",
+    "motion_ready": false,
+    "policy_source": "global",
+    "policy_revision": 1,
+    "applied_policy_revision": 1,
+    "applied_policy_at_ms": 1797497350608
+   },
+   "prod-camera-4/lens-1": {
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "applied": "ai_targets",
+    "fallback": false,
+    "ai_healthy": false,
+    "ai_reason": "detect_off",
+    "motion_ready": false,
+    "policy_source": "global",
+    "policy_revision": 1,
+    "applied_policy_revision": 1,
+    "applied_policy_at_ms": 1797497350602
+   },
+   "prod-camera-5/lens-1": {
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "applied": "ai_targets",
+    "fallback": false,
+    "ai_healthy": false,
+    "ai_reason": "detect_off",
+    "motion_ready": false,
+    "policy_source": "global",
+    "policy_revision": 1,
+    "applied_policy_revision": 1,
+    "applied_policy_at_ms": 1797497350603
+   },
+   "prod-camera-1/lens-1": {
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "applied": "ai_targets",
+    "fallback": false,
+    "ai_healthy": false,
+    "ai_reason": "starting",
+    "motion_ready": false,
+    "policy_source": "global",
+    "policy_revision": 1,
+    "applied_policy_revision": 1,
+    "applied_policy_at_ms": 1797497350604
+   },
+   "prod-camera-3/lens-1": {
+    "configured": "ai_targets",
+    "effective": "ai_targets",
+    "applied": "ai_targets",
+    "fallback": false,
+    "ai_healthy": false,
+    "ai_reason": "detect_off",
+    "motion_ready": false,
+    "policy_source": "global",
+    "policy_revision": 1,
+    "applied_policy_revision": 1,
+    "applied_policy_at_ms": 1797497350296
+   }
+  },
+  "storage_summary": {
+   "count": null,
+   "bytes": 69034862093,
+   "oldest_ms": 1796632835431,
+   "newest_ms": 1797497293919,
+   "bytes_per_day": 6899824766,
+   "days_left": 129.18208341872548,
+   "bytes_24h": 4653296520,
+   "count_24h": 869,
+   "bytes_24h_estimate": 4644777529,
+   "stats_error": null,
+   "recordings": {
+    "path": "/DATA/...",
+    "exists": true,
+    "writable": true,
+    "total_bytes": 1000047902720,
+    "free_bytes": 891333738496,
+    "used_bytes": 108714164224
+   },
+   "cache": {
+    "path": "/DATA/...",
+    "exists": true,
+    "writable": true,
+    "total_bytes": 1000047902720,
+    "free_bytes": 891333738496,
+    "used_bytes": 108714164224
+   }
+  },
+  "storage_lenses": [
+   {
+    "lens": "prod-camera-2/lens-1",
+    "count": 3032,
+    "bytes": 23971057578,
+    "oldest_ms": 1796632835618,
+    "newest_ms": 1797497293919,
+    "bytes_24h": 1680475030,
+    "count_24h": 290,
+    "coverage_ms_24h": 86280689,
+    "gap_ms_24h": 119311,
+    "bitrate_kbps": 155,
+    "mode": "ai_targets",
+    "recording": true,
+    "quality": {
+     "lens": "prod-camera-2/lens-1",
+     "source": "miss",
+     "requested": "3",
+     "requested_label": "最高原生档位（videoquality 3）",
+     "capability_known": true,
+     "status": "starting",
+     "reason": "尚未观察到录制媒体"
+    },
+    "distribution": [
+     {
+      "codec": "hevc",
+      "width": 640,
+      "height": 360,
+      "count": 290,
+      "bytes": 1680475030,
+      "coverage_ms": 86280689
+     }
+    ]
+   },
+   {
+    "lens": "prod-camera-2/lens-2",
+    "count": 3027,
+    "bytes": 24288958003,
+    "oldest_ms": 1796632835630,
+    "newest_ms": 1797497293889,
+    "bytes_24h": 1687802766,
+    "count_24h": 290,
+    "coverage_ms_24h": 86280252,
+    "gap_ms_24h": 119748,
+    "bitrate_kbps": 156,
+    "mode": "ai_targets",
+    "recording": true,
+    "open": {
+     "path": "",
+     "start_ms": 0,
+     "bytes": 0,
+     "frames": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0
+    },
+    "quality": {
+     "lens": "prod-camera-2/lens-2",
+     "source": "miss",
+     "requested": "3",
+     "requested_label": "最高原生档位（videoquality 3）",
+     "capability_known": true,
+     "status": "starting",
+     "reason": "尚未观察到录制媒体"
+    },
+    "distribution": [
+     {
+      "codec": "hevc",
+      "width": 640,
+      "height": 360,
+      "count": 290,
+      "bytes": 1687802766,
+      "coverage_ms": 86280252
+     }
+    ]
+   },
+   {
+    "lens": "prod-camera-4/lens-1",
+    "count": 0,
+    "bytes": 0,
+    "oldest_ms": 0,
+    "newest_ms": 0,
+    "bytes_24h": 0,
+    "count_24h": 0,
+    "coverage_ms_24h": 0,
+    "gap_ms_24h": 86400000,
+    "bitrate_kbps": 0,
+    "mode": "ai_targets",
+    "recording": false,
+    "quality": {
+     "lens": "prod-camera-4/lens-1",
+     "source": "miss",
+     "requested": "sd",
+     "requested_label": "低档位（SD）",
+     "capability_known": false,
+     "status": "off"
+    }
+   },
+   {
+    "lens": "prod-camera-5/lens-1",
+    "count": 0,
+    "bytes": 0,
+    "oldest_ms": 0,
+    "newest_ms": 0,
+    "bytes_24h": 0,
+    "count_24h": 0,
+    "coverage_ms_24h": 0,
+    "gap_ms_24h": 86400000,
+    "bitrate_kbps": 0,
+    "mode": "ai_targets",
+    "recording": false,
+    "quality": {
+     "lens": "prod-camera-5/lens-1",
+     "source": "miss",
+     "requested": "sd",
+     "requested_label": "低档位（SD）",
+     "capability_known": false,
+     "status": "off"
+    }
+   },
+   {
+    "lens": "prod-camera-1/lens-1",
+    "count": 3061,
+    "bytes": 20774846512,
+    "oldest_ms": 1796632835431,
+    "newest_ms": 1797497293898,
+    "bytes_24h": 1285018724,
+    "count_24h": 289,
+    "coverage_ms_24h": 85735999,
+    "gap_ms_24h": 664001,
+    "bitrate_kbps": 119,
+    "mode": "ai_targets",
+    "recording": true,
+    "open": {
+     "path": "",
+     "start_ms": 0,
+     "bytes": 0,
+     "frames": 0,
+     "last_write_ms": 0,
+     "last_video_ms": 0
+    },
+    "quality": {
+     "lens": "prod-camera-1/lens-1",
+     "source": "miss",
+     "requested": "3",
+     "requested_label": "最高原生档位（videoquality 3）",
+     "capability_known": true,
+     "status": "starting",
+     "reason": "尚未观察到录制媒体"
+    },
+    "distribution": [
+     {
+      "codec": "hevc",
+      "width": 864,
+      "height": 480,
+      "count": 289,
+      "bytes": 1285018724,
+      "coverage_ms": 85735999
+     }
+    ]
+   },
+   {
+    "lens": "prod-camera-3/lens-1",
+    "count": 0,
+    "bytes": 0,
+    "oldest_ms": 0,
+    "newest_ms": 0,
+    "bytes_24h": 0,
+    "count_24h": 0,
+    "coverage_ms_24h": 0,
+    "gap_ms_24h": 86400000,
+    "bitrate_kbps": 0,
+    "mode": "ai_targets",
+    "recording": false,
+    "quality": {
+     "lens": "prod-camera-3/lens-1",
+     "source": "miss",
+     "requested": "sd",
+     "requested_label": "低档位（SD）",
+     "capability_known": false,
+     "status": "off"
+    }
+   }
+  ],
+  "alerts_open": null,
+  "screenshots": {
+   "count": 63,
+   "version": "v0.36.46",
+   "commit": "fe14c8e"
+  }
+ },
+ "prod_verified": {
+  "at_utc": "2026-12-17T09:07:10Z",
+  "record_mode": "continuous",
+  "segment_sec": 300,
+  "restore_ms": 1797497820000,
+  "recorders": [
+   {
+    "lens": "prod-camera-2/lens-2",
+    "mode": "continuous",
+    "open": true,
+    "codec": "hevc",
+    "width": 2560,
+    "height": 1440,
+    "fps": 230.76923076923077,
+    "video_kbps": 79336,
+    "audio_kbps": null,
+    "frames": 6,
+    "bytes": 260356,
+    "start_ms": 1797498430988,
+    "last_write_ms": 1797498431407,
+    "last_video_ms": 1797498431407
+   },
+   {
+    "lens": "prod-camera-1/lens-1",
+    "mode": "continuous",
+    "open": true,
+    "codec": "hevc",
+    "width": 2560,
+    "height": 1440,
+    "fps": 20.494401014155926,
+    "video_kbps": 674,
+    "audio_kbps": null,
+    "frames": 97,
+    "bytes": 431194,
+    "start_ms": 1797498426616,
+    "last_write_ms": 1797498431349,
+    "last_video_ms": 1797498431349
+   },
+   {
+    "lens": "prod-camera-2/lens-1",
+    "mode": "continuous",
+    "open": true,
+    "codec": "hevc",
+    "width": 2560,
+    "height": 1440,
+    "fps": 15.01305047295448,
+    "video_kbps": 689,
+    "audio_kbps": null,
+    "frames": 4498,
+    "bytes": 27749472,
+    "start_ms": 1797498131381,
+    "last_write_ms": 1797498430988,
+    "last_video_ms": 1797498430988
+   }
+  ],
+  "record_quality": {
+   "prod-camera-2/lens-1": {
+    "lens": "prod-camera-2/lens-1",
+    "source": "miss",
+    "requested": "3",
+    "requested_label": "最高原生档位（videoquality 3）",
+    "capability_known": true,
+    "observed_codec": "hevc",
+    "observed_width": 2560,
+    "observed_height": 1440,
+    "observed_fps": 15.01,
+    "observed_video_kbps": 689,
+    "observed_at_ms": 1797498430988,
+    "status": "verified_max"
+   },
+   "prod-camera-2/lens-2": {
+    "lens": "prod-camera-2/lens-2",
+    "source": "miss",
+    "requested": "3",
+    "requested_label": "最高原生档位（videoquality 3）",
+    "capability_known": true,
+    "observed_codec": "hevc",
+    "observed_width": 2560,
+    "observed_height": 1440,
+    "observed_fps": 230.77,
+    "observed_video_kbps": 79336,
+    "observed_at_ms": 1797498431407,
+    "status": "verified_max"
+   },
+   "prod-camera-4/lens-1": {
+    "lens": "prod-camera-4/lens-1",
+    "source": "miss",
+    "requested": "sd",
+    "requested_label": "低档位（SD）",
+    "capability_known": false,
+    "status": "off"
+   },
+   "prod-camera-5/lens-1": {
+    "lens": "prod-camera-5/lens-1",
+    "source": "miss",
+    "requested": "sd",
+    "requested_label": "低档位（SD）",
+    "capability_known": false,
+    "status": "off"
+   },
+   "prod-camera-1/lens-1": {
+    "lens": "prod-camera-1/lens-1",
+    "source": "miss",
+    "requested": "3",
+    "requested_label": "最高原生档位（videoquality 3）",
+    "capability_known": true,
+    "observed_codec": "hevc",
+    "observed_width": 2560,
+    "observed_height": 1440,
+    "observed_fps": 20.49,
+    "observed_video_kbps": 674,
+    "observed_at_ms": 1797498431349,
+    "status": "verified_max"
+   },
+   "prod-camera-3/lens-1": {
+    "lens": "prod-camera-3/lens-1",
+    "source": "miss",
+    "requested": "sd",
+    "requested_label": "低档位（SD）",
+    "capability_known": false,
+    "status": "off"
+   }
+  },
+  "storage": {
+   "count": null,
+   "bytes": 68674060256,
+   "bytes_24h": 4717479571,
+   "count_24h": 865,
+   "bytes_24h_estimate": 4716367347,
+   "stats_error": null,
+   "days_left": 129.8487177011021,
+   "bytes_per_day": 6866322442
+  },
+  "storage_lenses": [
+   {
+    "lens": "prod-camera-2/lens-1",
+    "count": 3028,
+    "bytes": 23810724713,
+    "oldest_ms": 1796634294257,
+    "newest_ms": 1797498131137,
+    "bytes_24h": 1688838002,
+    "count_24h": 288,
+    "coverage_ms_24h": 85555141,
+    "gap_ms_24h": 844859,
+    "bitrate_kbps": 157,
+    "mode": "continuous",
+    "recording": true,
+    "open": {
+     "path": "/DATA/...",
+     "start_ms": 1797498131381,
+     "bytes": 27759084,
+     "frames": 4505,
+     "last_write_ms": 1797498431456,
+     "last_video_ms": 1797498431456,
+     "video_kbps": 688,
+     "fps": 15.012963469010977,
+     "codec": "hevc",
+     "width": 2560,
+     "height": 1440
+    },
+    "quality": {
+     "lens": "prod-camera-2/lens-1",
+     "source": "miss",
+     "requested": "3",
+     "requested_label": "最高原生档位（videoquality 3）",
+     "capability_known": true,
+     "observed_codec": "hevc",
+     "observed_width": 2560,
+     "observed_height": 1440,
+     "observed_fps": 15.01,
+     "observed_video_kbps": 688,
+     "observed_at_ms": 1797498431456,
+     "status": "verified_max"
+    },
+    "distribution": [
+     {
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440,
+      "count": 2,
+      "bytes": 32647082,
+      "coverage_ms": 352530
+     },
+     {
+      "codec": "hevc",
+      "width": 640,
+      "height": 360,
+      "count": 286,
+      "bytes": 1656190920,
+      "coverage_ms": 85202611
+     }
+    ]
+   },
+   {
+    "lens": "prod-camera-2/lens-2",
+    "count": 3024,
+    "bytes": 24164927704,
+    "oldest_ms": 1796634294368,
+    "newest_ms": 1797498430606,
+    "bytes_24h": 1724342283,
+    "count_24h": 289,
+    "coverage_ms_24h": 85860023,
+    "gap_ms_24h": 539977,
+    "bitrate_kbps": 160,
+    "mode": "continuous",
+    "recording": true,
+    "open": {
+     "path": "/DATA/...",
+     "start_ms": 1797498430988,
+     "bytes": 269784,
+     "frames": 12,
+     "last_write_ms": 1797498431407,
+     "last_video_ms": 1797498431407,
+     "video_kbps": 5040,
+     "fps": 28.639618138424822,
+     "codec": "hevc",
+     "width": 2560,
+     "height": 1440
+    },
+    "quality": {
+     "lens": "prod-camera-2/lens-2",
+     "source": "miss",
+     "requested": "3",
+     "requested_label": "最高原生档位（videoquality 3）",
+     "capability_known": true,
+     "observed_codec": "hevc",
+     "observed_width": 2560,
+     "observed_height": 1440,
+     "observed_fps": 28.64,
+     "observed_video_kbps": 5040,
+     "observed_at_ms": 1797498431407,
+     "status": "verified_max"
+    },
+    "distribution": [
+     {
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440,
+      "count": 3,
+      "bytes": 61077124,
+      "coverage_ms": 657844
+     },
+     {
+      "codec": "hevc",
+      "width": 640,
+      "height": 360,
+      "count": 286,
+      "bytes": 1663265159,
+      "coverage_ms": 85202179
+     }
+    ]
+   },
+   {
+    "lens": "prod-camera-4/lens-1",
+    "count": 0,
+    "bytes": 0,
+    "oldest_ms": 0,
+    "newest_ms": 0,
+    "bytes_24h": 0,
+    "count_24h": 0,
+    "coverage_ms_24h": 0,
+    "gap_ms_24h": 86400000,
+    "bitrate_kbps": 0,
+    "mode": "continuous",
+    "recording": false,
+    "quality": {
+     "lens": "prod-camera-4/lens-1",
+     "source": "miss",
+     "requested": "sd",
+     "requested_label": "低档位（SD）",
+     "capability_known": false,
+     "status": "off"
+    }
+   },
+   {
+    "lens": "prod-camera-5/lens-1",
+    "count": 0,
+    "bytes": 0,
+    "oldest_ms": 0,
+    "newest_ms": 0,
+    "bytes_24h": 0,
+    "count_24h": 0,
+    "coverage_ms_24h": 0,
+    "gap_ms_24h": 86400000,
+    "bitrate_kbps": 0,
+    "mode": "continuous",
+    "recording": false,
+    "quality": {
+     "lens": "prod-camera-5/lens-1",
+     "source": "miss",
+     "requested": "sd",
+     "requested_label": "低档位（SD）",
+     "capability_known": false,
+     "status": "off"
+    }
+   },
+   {
+    "lens": "prod-camera-1/lens-1",
+    "count": 3058,
+    "bytes": 20698407839,
+    "oldest_ms": 1796634298704,
+    "newest_ms": 1797498426503,
+    "bytes_24h": 1304299286,
+    "count_24h": 288,
+    "coverage_ms_24h": 85311022,
+    "gap_ms_24h": 1088978,
+    "bitrate_kbps": 122,
+    "mode": "continuous",
+    "recording": true,
+    "open": {
+     "path": "/DATA/...",
+     "start_ms": 1797498426616,
+     "bytes": 433193,
+     "frames": 99,
+     "last_write_ms": 1797498431451,
+     "last_video_ms": 1797498431451,
+     "video_kbps": 662,
+     "fps": 20.47569803516029,
+     "codec": "hevc",
+     "width": 2560,
+     "height": 1440
+    },
+    "quality": {
+     "lens": "prod-camera-1/lens-1",
+     "source": "miss",
+     "requested": "3",
+     "requested_label": "最高原生档位（videoquality 3）",
+     "capability_known": true,
+     "observed_codec": "hevc",
+     "observed_width": 2560,
+     "observed_height": 1440,
+     "observed_fps": 20.48,
+     "observed_video_kbps": 662,
+     "observed_at_ms": 1797498431451,
+     "status": "verified_max"
+    },
+    "distribution": [
+     {
+      "codec": "hevc",
+      "width": 2560,
+      "height": 1440,
+      "count": 3,
+      "bytes": 44867962,
+      "coverage_ms": 653205
+     },
+     {
+      "codec": "hevc",
+      "width": 864,
+      "height": 480,
+      "count": 285,
+      "bytes": 1259431324,
+      "coverage_ms": 84657817
+     }
+    ]
+   },
+   {
+    "lens": "prod-camera-3/lens-1",
+    "count": 0,
+    "bytes": 0,
+    "oldest_ms": 0,
+    "newest_ms": 0,
+    "bytes_24h": 0,
+    "count_24h": 0,
+    "coverage_ms_24h": 0,
+    "gap_ms_24h": 86400000,
+    "bitrate_kbps": 0,
+    "mode": "continuous",
+    "recording": false,
+    "quality": {
+     "lens": "prod-camera-3/lens-1",
+     "source": "miss",
+     "requested": "sd",
+     "requested_label": "低档位（SD）",
+     "capability_known": false,
+     "status": "off"
+    }
+   }
+  ],
+  "alerts_open": [],
+  "db_new_segments": [
+   [
+    16507,
+    "prod-camera-2/lens-2",
+    1797498127470,
+    1797498430606,
+    "hevc",
+    2560,
+    1440,
+    27601030,
+    "/DATA/..."
+   ],
+   [
+    16506,
+    "prod-camera-1/lens-1",
+    1797498126067,
+    1797498426503,
+    "hevc",
+    2560,
+    1440,
+    20943171,
+    "/DATA/..."
+   ],
+   [
+    16505,
+    "prod-camera-2/lens-1",
+    1797497828764,
+    1797498131137,
+    "hevc",
+    2560,
+    1440,
+    27901354,
+    "/DATA/..."
+   ],
+   [
+    16504,
+    "prod-camera-2/lens-2",
+    1797497825905,
+    1797498127141,
+    "hevc",
+    2560,
+    1440,
+    28486595,
+    "/DATA/..."
+   ],
+   [
+    16503,
+    "prod-camera-1/lens-1",
+    1797497825626,
+    1797498125964,
+    "hevc",
+    2560,
+    1440,
+    19903346,
+    "/DATA/..."
+   ]
+  ],
+  "db_last_per_lens": [
+   [
+    "prod-camera-2/lens-1",
+    16505,
+    1797497828764,
+    1797498131137,
+    "hevc",
+    2560,
+    1440,
+    27901354,
+    "/DATA/..."
+   ],
+   [
+    "prod-camera-2/lens-2",
+    16507,
+    1797498127470,
+    1797498430606,
+    "hevc",
+    2560,
+    1440,
+    27601030,
+    "/DATA/..."
+   ],
+   [
+    "prod-camera-1/lens-1",
+    16506,
+    1797498126067,
+    1797498426503,
+    "hevc",
+    2560,
+    1440,
+    20943171,
+    "/DATA/..."
+   ]
+  ],
+  "ffprobe": {
+   "16507": {
+    "segment_id": "prod-camera-2/lens-2",
+    "path_present": true,
+    "probe": {
+     "streams": [
+      {
+       "index": 0,
+       "codec_name": "hevc",
+       "codec_long_name": "H.265 / HEVC (High Efficiency Video Coding)",
+       "profile": "Main",
+       "codec_type": "video",
+       "codec_tag_string": "hvc1",
+       "codec_tag": "0x31637668",
+       "width": 2560,
+       "height": 1440,
+       "coded_width": 2560,
+       "coded_height": 1440,
+       "has_b_frames": 0,
+       "sample_aspect_ratio": "1:1",
+       "display_aspect_ratio": "16:9",
+       "pix_fmt": "yuv420p",
+       "level": 150,
+       "color_range": "tv",
+       "chroma_location": "left",
+       "view_ids_available": "",
+       "view_pos_available": "",
+       "id": "0x1",
+       "r_frame_rate": "20/1",
+       "avg_frame_rate": "25605000/1705009",
+       "time_base": "1/90000",
+       "start_pts": 0,
+       "start_time": "0.000000",
+       "duration_ts": 27280144,
+       "duration": "303.112711",
+       "bit_rate": "677180",
+       "extradata_size": 114,
+       "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+       },
+       "tags": {
+        "language": "und",
+        "handler_name": "VideoHandler"
+       }
+      },
+      {
+       "index": 1,
+       "codec_name": "opus",
+       "codec_long_name": "Opus (Opus Interactive Audio Codec)",
+       "codec_type": "audio",
+       "codec_tag_string": "Opus",
+       "codec_tag": "0x7375704f",
+       "mime_codec_string": "opus",
+       "sample_fmt": "fltp",
+       "sample_rate": "48000",
+       "channels": 1,
+       "channel_layout": "mono",
+       "bits_per_sample": 0,
+       "initial_padding": 0,
+       "id": "0x2",
+       "r_frame_rate": "0/0",
+       "avg_frame_rate": "0/0",
+       "time_base": "1/48000",
+       "start_pts": 447,
+       "start_time": "0.009312",
+       "duration_ts": 14800862,
+       "duration": "308.351292",
+       "bit_rate": "16374",
+       "extradata_size": 19,
+       "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+       },
+       "tags": {
+        "language": "und",
+        "handler_name": "SoundHandler"
+       }
+      }
+     ],
+     "format": {
+      "filename": "/DATA/...",
+      "nb_streams": 2,
+      "nb_programs": 0,
+      "nb_stream_groups": 0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "format_long_name": "QuickTime / MOV",
+      "start_time": "0.000000",
+      "duration": "308.360605",
+      "size": "27601030",
+      "bit_rate": "716071",
+      "probe_score": 100,
+      "tags": {
+       "major_brand": "iso5",
+       "minor_version": "512",
+       "compatible_brands": "iso5iso6mp41"
+      }
+     }
+    }
+   },
+   "16506": {
+    "segment_id": "prod-camera-1/lens-1",
+    "path_present": true,
+    "probe": {
+     "streams": [
+      {
+       "index": 0,
+       "codec_name": "hevc",
+       "codec_long_name": "H.265 / HEVC (High Efficiency Video Coding)",
+       "profile": "Main",
+       "codec_type": "video",
+       "codec_tag_string": "hvc1",
+       "codec_tag": "0x31637668",
+       "width": 2560,
+       "height": 1440,
+       "coded_width": 2560,
+       "coded_height": 1440,
+       "has_b_frames": 0,
+       "sample_aspect_ratio": "1:1",
+       "display_aspect_ratio": "16:9",
+       "pix_fmt": "yuv420p",
+       "level": 150,
+       "color_range": "tv",
+       "chroma_location": "left",
+       "view_ids_available": "",
+       "view_pos_available": "",
+       "id": "0x1",
+       "r_frame_rate": "20/1",
+       "avg_frame_rate": "540000000/27036353",
+       "time_base": "1/90000",
+       "start_pts": 0,
+       "start_time": "0.000000",
+       "duration_ts": 27036353,
+       "duration": "300.403922",
+       "bit_rate": "505857",
+       "extradata_size": 111,
+       "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+       },
+       "tags": {
+        "language": "und",
+        "handler_name": "VideoHandler"
+       }
+      },
+      {
+       "index": 1,
+       "codec_name": "opus",
+       "codec_long_name": "Opus (Opus Interactive Audio Codec)",
+       "codec_type": "audio",
+       "codec_tag_string": "Opus",
+       "codec_tag": "0x7375704f",
+       "mime_codec_string": "opus",
+       "sample_fmt": "fltp",
+       "sample_rate": "48000",
+       "channels": 1,
+       "channel_layout": "mono",
+       "bits_per_sample": 0,
+       "initial_padding": 0,
+       "id": "0x2",
+       "r_frame_rate": "0/0",
+       "avg_frame_rate": "0/0",
+       "time_base": "1/48000",
+       "start_pts": 598,
+       "start_time": "0.012458",
+       "duration_ts": 14552090,
+       "duration": "303.168542",
+       "bit_rate": "12863",
+       "extradata_size": 19,
+       "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+       },
+       "tags": {
+        "language": "und",
+        "handler_name": "SoundHandler"
+       }
+      }
+     ],
+     "format": {
+      "filename": "/DATA/...",
+      "nb_streams": 2,
+      "nb_programs": 0,
+      "nb_stream_groups": 0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "format_long_name": "QuickTime / MOV",
+      "start_time": "0.000000",
+      "duration": "303.181000",
+      "size": "20943171",
+      "bit_rate": "552624",
+      "probe_score": 100,
+      "tags": {
+       "major_brand": "iso5",
+       "minor_version": "512",
+       "compatible_brands": "iso5iso6mp41"
+      }
+     }
+    }
+   },
+   "16505": {
+    "segment_id": "prod-camera-2/lens-1",
+    "path_present": true,
+    "probe": {
+     "streams": [
+      {
+       "index": 0,
+       "codec_name": "hevc",
+       "codec_long_name": "H.265 / HEVC (High Efficiency Video Coding)",
+       "profile": "Main",
+       "codec_type": "video",
+       "codec_tag_string": "hvc1",
+       "codec_tag": "0x31637668",
+       "width": 2560,
+       "height": 1440,
+       "coded_width": 2560,
+       "coded_height": 1440,
+       "has_b_frames": 0,
+       "sample_aspect_ratio": "1:1",
+       "display_aspect_ratio": "16:9",
+       "pix_fmt": "yuv420p",
+       "level": 150,
+       "color_range": "tv",
+       "chroma_location": "left",
+       "view_ids_available": "",
+       "view_pos_available": "",
+       "id": "0x1",
+       "r_frame_rate": "20/1",
+       "avg_frame_rate": "82080000/5442271",
+       "time_base": "1/90000",
+       "start_pts": 0,
+       "start_time": "0.000000",
+       "duration_ts": 27211355,
+       "duration": "302.348389",
+       "bit_rate": "682133",
+       "extradata_size": 114,
+       "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+       },
+       "tags": {
+        "language": "und",
+        "handler_name": "VideoHandler"
+       }
+      },
+      {
+       "index": 1,
+       "codec_name": "opus",
+       "codec_long_name": "Opus (Opus Interactive Audio Codec)",
+       "codec_type": "audio",
+       "codec_tag_string": "Opus",
+       "codec_tag": "0x7375704f",
+       "mime_codec_string": "opus",
+       "sample_fmt": "fltp",
+       "sample_rate": "48000",
+       "channels": 1,
+       "channel_layout": "mono",
+       "bits_per_sample": 0,
+       "initial_padding": 0,
+       "id": "0x2",
+       "r_frame_rate": "0/0",
+       "avg_frame_rate": "0/0",
+       "time_base": "1/48000",
+       "start_pts": 27,
+       "start_time": "0.000562",
+       "duration_ts": 14748097,
+       "duration": "307.252021",
+       "bit_rate": "21088",
+       "extradata_size": 19,
+       "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+       },
+       "tags": {
+        "language": "und",
+        "handler_name": "SoundHandler"
+       }
+      }
+     ],
+     "format": {
+      "filename": "/DATA/...",
+      "nb_streams": 2,
+      "nb_programs": 0,
+      "nb_stream_groups": 0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "format_long_name": "QuickTime / MOV",
+      "start_time": "0.000000",
+      "duration": "307.252584",
+      "size": "27901354",
+      "bit_rate": "726473",
+      "probe_score": 100,
+      "tags": {
+       "major_brand": "iso5",
+       "minor_version": "512",
+       "compatible_brands": "iso5iso6mp41"
+      }
+     }
+    }
+   },
+   "16504": {
+    "segment_id": "prod-camera-2/lens-2",
+    "path_present": true,
+    "probe": {
+     "streams": [
+      {
+       "index": 0,
+       "codec_name": "hevc",
+       "codec_long_name": "H.265 / HEVC (High Efficiency Video Coding)",
+       "profile": "Main",
+       "codec_type": "video",
+       "codec_tag_string": "hvc1",
+       "codec_tag": "0x31637668",
+       "width": 2560,
+       "height": 1440,
+       "coded_width": 2560,
+       "coded_height": 1440,
+       "has_b_frames": 0,
+       "sample_aspect_ratio": "1:1",
+       "display_aspect_ratio": "16:9",
+       "pix_fmt": "yuv420p",
+       "level": 150,
+       "color_range": "tv",
+       "chroma_location": "left",
+       "view_ids_available": "",
+       "view_pos_available": "",
+       "id": "0x1",
+       "r_frame_rate": "20/1",
+       "avg_frame_rate": "407430000/27109163",
+       "time_base": "1/90000",
+       "start_pts": 0,
+       "start_time": "0.000000",
+       "duration_ts": 27109163,
+       "duration": "301.212922",
+       "bit_rate": "700386",
+       "extradata_size": 114,
+       "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+       },
+       "tags": {
+        "language": "und",
+        "handler_name": "VideoHandler"
+       }
+      },
+      {
+       "index": 1,
+       "codec_name": "opus",
+       "codec_long_name": "Opus (Opus Interactive Audio Codec)",
+       "codec_type": "audio",
+       "codec_tag_string": "Opus",
+       "codec_tag": "0x7375704f",
+       "mime_codec_string": "opus",
+       "sample_fmt": "fltp",
+       "sample_rate": "48000",
+       "channels": 1,
+       "channel_layout": "mono",
+       "bits_per_sample": 0,
+       "initial_padding": 0,
+       "id": "0x2",
+       "r_frame_rate": "0/0",
+       "avg_frame_rate": "0/0",
+       "time_base": "1/48000",
+       "start_pts": 623,
+       "start_time": "0.012979",
+       "duration_ts": 14708647,
+       "duration": "306.430146",
+       "bit_rate": "21165",
+       "extradata_size": 19,
+       "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+       },
+       "tags": {
+        "language": "und",
+        "handler_name": "SoundHandler"
+       }
+      }
+     ],
+     "format": {
+      "filename": "/DATA/...",
+      "nb_streams": 2,
+      "nb_programs": 0,
+      "nb_stream_groups": 0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "format_long_name": "QuickTime / MOV",
+      "start_time": "0.000000",
+      "duration": "306.443125",
+      "size": "28486595",
+      "bit_rate": "743670",
+      "probe_score": 100,
+      "tags": {
+       "major_brand": "iso5",
+       "minor_version": "512",
+       "compatible_brands": "iso5iso6mp41"
+      }
+     }
+    }
+   },
+   "16503": {
+    "segment_id": "prod-camera-1/lens-1",
+    "path_present": true,
+    "probe": {
+     "streams": [
+      {
+       "index": 0,
+       "codec_name": "hevc",
+       "codec_long_name": "H.265 / HEVC (High Efficiency Video Coding)",
+       "profile": "Main",
+       "codec_type": "video",
+       "codec_tag_string": "hvc1",
+       "codec_tag": "0x31637668",
+       "width": 2560,
+       "height": 1440,
+       "coded_width": 2560,
+       "coded_height": 1440,
+       "has_b_frames": 0,
+       "sample_aspect_ratio": "1:1",
+       "display_aspect_ratio": "16:9",
+       "pix_fmt": "yuv420p",
+       "level": 150,
+       "color_range": "tv",
+       "chroma_location": "left",
+       "view_ids_available": "",
+       "view_pos_available": "",
+       "id": "0x1",
+       "r_frame_rate": "20/1",
+       "avg_frame_rate": "90000000/4504577",
+       "time_base": "1/90000",
+       "start_pts": 0,
+       "start_time": "0.000000",
+       "duration_ts": 27027462,
+       "duration": "300.305133",
+       "bit_rate": "478885",
+       "extradata_size": 111,
+       "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+       },
+       "tags": {
+        "language": "und",
+        "handler_name": "VideoHandler"
+       }
+      },
+      {
+       "index": 1,
+       "codec_name": "opus",
+       "codec_long_name": "Opus (Opus Interactive Audio Codec)",
+       "codec_type": "audio",
+       "codec_tag_string": "Opus",
+       "codec_tag": "0x7375704f",
+       "mime_codec_string": "opus",
+       "sample_fmt": "fltp",
+       "sample_rate": "48000",
+       "channels": 1,
+       "channel_layout": "mono",
+       "bits_per_sample": 0,
+       "initial_padding": 0,
+       "id": "0x2",
+       "r_frame_rate": "0/0",
+       "avg_frame_rate": "0/0",
+       "time_base": "1/48000",
+       "start_pts": 1337,
+       "start_time": "0.027854",
+       "duration_ts": 14566388,
+       "duration": "303.466417",
+       "bit_rate": "12311",
+       "extradata_size": 19,
+       "disposition": {
+        "default": 1,
+        "dub": 0,
+        "original": 0,
+        "comment": 0,
+        "lyrics": 0,
+        "karaoke": 0,
+        "forced": 0,
+        "hearing_impaired": 0,
+        "visual_impaired": 0,
+        "clean_effects": 0,
+        "attached_pic": 0,
+        "timed_thumbnails": 0,
+        "non_diegetic": 0,
+        "captions": 0,
+        "descriptions": 0,
+        "metadata": 0,
+        "dependent": 0,
+        "still_image": 0,
+        "multilayer": 0
+       },
+       "tags": {
+        "language": "und",
+        "handler_name": "SoundHandler"
+       }
+      }
+     ],
+     "format": {
+      "filename": "/DATA/...",
+      "nb_streams": 2,
+      "nb_programs": 0,
+      "nb_stream_groups": 0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "format_long_name": "QuickTime / MOV",
+      "start_time": "0.000000",
+      "duration": "303.494271",
+      "size": "19903346",
+      "bit_rate": "524645",
+      "probe_score": 100,
+      "tags": {
+       "major_brand": "iso5",
+       "minor_version": "512",
+       "compatible_brands": "iso5iso6mp41"
+      }
+     }
+    }
+   }
+  }
+ },
+ "prod_incident": {
+  "id": "KJ-R37-006",
+  "description": "At 2026-12-17T08:49:08.525Z (4s after deploy), an admin settings.update changed record_mode continuous→ai_targets (audit id 2800). No round-37 script issued PUT /api/settings (probe_after.py/probe.py only GET; deploy_guard no HTTP API; shots.py no PUT). Source session unconfirmed. Recording lenses ran in ai_targets with no target until restored.",
+  "audit": {
+   "id": 2800,
+   "ts_ms": 1797497348525,
+   "changed": {
+    "record_mode": [
+     "continuous",
+     "ai_targets"
+    ]
+   },
+   "actor": "admin",
+   "ip": "IP"
+  },
+  "restore": {
+   "at_utc": "2026-12-17T08:57:00Z",
+   "changed": {
+    "record_mode": [
+     "ai_targets",
+     "continuous"
+    ]
+   },
+   "restart_needed": true
+  },
+  "restored_verified_at_utc": "2026-12-17T08:57:16Z",
+  "impact": "recording lenses in ai_targets with open=false frames=0 between 08:49:09Z and 08:57:16Z (~8 min no continuous recording); restored to continuous and verified 2560x1440 HEVC writes.",
+  "status": "OBSERVING"
+ },
+ "release": {
+  "release": {
+   "tagName": "v0.36.46",
+   "publishedAt": "2026-12-17T08:44:26Z",
+   "url": "https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.46",
+   "isDraft": false,
+   "isPrerelease": false
+  },
+  "assets": [
+   {
+    "name": "kanjia-image-v0.36.46.manifest.json",
+    "bytes": 620,
+    "digest": "sha256:c7ad2c531283b1176738f327faeab6c0384a882e7ee47c2aec5348518a810bfa"
+   },
+   {
+    "name": "kanjia-image-v0.36.46.tar",
+    "bytes": 216836608,
+    "digest": "sha256:74c93901b603d323e95c24ddd349dedd7252849bc76db7c7e7da75a4140d1b34"
+   },
+   {
+    "name": "kanjia-image-v0.36.46.tar.sha256",
+    "bytes": 83,
+    "digest": "sha256:5c617dd3732a6d56bf1929cd2fa5dc9aa4facc8f784d48c5b7314a5779ac5201"
+   },
+   {
+    "name": "kanjiad-linux-amd64",
+    "bytes": 21311248,
+    "digest": "sha256:57565e7d528210419103d784cbe8b65dd3a86be811f0ec427f2ae992e1a3ff80"
+   },
+   {
+    "name": "kanjiad-linux-amd64.sha256",
+    "bytes": 86,
+    "digest": "sha256:e993ed97f5c7413edd139fc1cae6c3d6fe060946c9addc9c21012f600959978f"
+   }
+  ],
+  "manifest": {
+   "tag": "v0.36.46",
+   "commit": "fe14c8e6aa175ebc5ec8761bcab503d72302bc95",
+   "run": "slowalker-uhi/kanjia/50012620425",
+   "assets": {
+    "binary": "kanjiad-linux-amd64",
+    "image": "kanjia-image-v0.36.46.tar"
+   },
+   "identity": {
+    "runner_image_id": "sha256:b04c8a5ba5821dc0f95341b1c4a7b885980f083afde5744e9ea3e48742e89ff3",
+    "version": "kanjia v0.36.46 (fe14c8e) linux/amd64 go1.26.12",
+    "in_image_binary": "33a3c3707fbc260776679049cfd4a096d69b70c7af579cc2912e32ec8af1ec88",
+    "export": "export_seconds=74"
+   },
+   "smoke": "page smoke ran against this image's container (page-smoke.json in the run)"
+  },
+  "image_id_prod": "sha256:9c44c12ee11c39cb4aefd263811deaf6a6751d0ea9f216ce8ef35ae1e9f46587",
+  "binary_sha256": "57565e7d528210419103d784cbe8b65dd3a86be811f0ec427f2ae992e1a3ff80",
+  "in_image_binary": "33a3c3707fbc260776679049cfd4a096d69b70c7af579cc2912e32ec8af1ec88",
+  "tar_sha256": "74c93901b603d323e95c24ddd349dedd7252849bc76db7c7e7da75a4140d1b34",
+  "runs": {
+   "ci": 50012613415,
+   "release": 50012620425
+  }
+ },
+ "ui_screenshots": {
+  "before": 51,
+  "after": 63,
+  "lab": 18,
+  "flows": {
+   "before": 3,
+   "after": 3
+  }
+ },
+ "privacy": {
+  "redaction": "real lens/camera ids and names replaced by aliases; host paths replaced; IPs replaced; no credentials; raw private logs kept in runs/r37 (gitignored, deleted at cleanup)",
+  "r36_corrections": {
+   "zip": "PRIVACY-CORRECTIONS-ROUND-37.zip",
+   "note": "per-image opaque rectangle corrections for the Round 36 UI ZIP (real lens IDs in ops-media desktop, account chip admin on desktop/tablet, actor column in ops-audit, disk model column in ops-disks, real lens IDs in flow JSON); original R36 ZIP untouched; corrected members indexed in corrections-index.json with original/corrected SHA256"
+  }
+ },
+ "cleanup_manifest": {
+  "round": 37,
+  "generated_utc": "2026-12-17T09:52:04Z",
+  "local": {
+   "deleted": [
+    {
+     "path": "runs/r37/lab",
+     "bytes": 72353923,
+     "note": "LAB container data (synthetic RTSP, model copies, DB, recordings)"
+    },
+    {
+     "path": "runs/r37/media",
+     "bytes": 8176883,
+     "note": "LAB synthetic scenes (high/low mp4)"
+    },
+    {
+     "path": "runs/r37/release46",
+     "bytes": 238148645,
+     "note": "downloaded release assets (tar/binary)"
+    },
+    {
+     "path": "runs/r37/shots-before",
+     "bytes": 4376701,
+     "note": "BEFORE screenshot PNGs (now inside UI ZIP)"
+    },
+    {
+     "path": "runs/r37/shots-after",
+     "bytes": 5570231,
+     "note": "AFTER screenshot PNGs (now inside UI ZIP)"
+    },
+    {
+     "path": "runs/r37/lab-ui",
+     "bytes": 4166404,
+     "note": "LAB UI harness PNGs + results (now inside UI ZIP)"
+    },
+    {
+     "path": "runs/r37/review",
+     "bytes": 23448,
+     "note": "GitHub metadata (copied into CODE-REVIEW-PACK meta)"
+    },
+    {
+     "path": "runs/r36",
+     "bytes": 610000,
+     "note": "previous round scripts/logs"
+    },
+    {
+     "path": "docs/audits/round-36",
+     "bytes": 13475839,
+     "note": "previous round reports + ZIPs removed locally per rule (R36 UI ZIP leaks covered by PRIVACY-CORRECTIONS-ROUND-37.zip)"
+    },
+    {
+     "path": "runs/r37/_chk* + __pycache__ + temp scripts",
+     "bytes": 700000,
+     "note": "privacy-check intermediates"
+    }
+   ],
+   "docker": [
+    {
+     "item": "container kj-nvr/kj-pub1/kj-pub2/kj-pub3/kj-rtsp",
+     "action": "removed"
+    },
+    {
+     "item": "network kj-lab",
+     "action": "removed"
+    },
+    {
+     "item": "image kanjia:r37lab sha256:4233bec0474cf675ad6b72880b594569e760e1788203dca687c4cbb7ecaa630e (810313526 B)",
+     "action": "removed"
+    }
+   ],
+   "after": {
+    "runs/r37_bytes": 412603,
+    "docs_audits": [
+     "MEDIA-PIPELINE-BASELINE.md",
+     "README.md",
+     "round-37"
+    ]
+   }
+  },
+  "prod": {
+   "kept": [
+    {
+     "image": "kanjia:v0.36.46 sha256:9c44c12ee11c39cb4aefd263811deaf6a6751d0ea9f216ce8ef35ae1e9f46587",
+     "role": "running (healthy, restarts=0)"
+    },
+    {
+     "image": "kanjia:v0.36.45 sha256:688fb93206cc15d86616544870701a00712a50249f9cd8d1f9ff543f4a4f18bb",
+     "role": "verified rollback"
+    }
+   ],
+   "removed": [
+    {
+     "image": "kanjia:v0.36.44 sha256:2600ec51b62a7ec84ffbac7d106e8f1ced3434bea1b35325043a42b2abec9c87",
+     "note": "old image"
+    },
+    {
+     "file": "/tmp/kanjia-image-v0.36.46.tar",
+     "bytes": 216836608,
+     "note": "uploaded release tar"
+    }
+   ],
+   "untouched": [
+    "26 root-owned DB backups under /vol5/1000/kanjia/backups",
+    "recordings/events/persons/faces/labels/config",
+    "v0.36.46 release assets"
+   ]
+  },
+  "cloud": {
+   "deleted_artifacts": [
+    {
+     "id": 17087747816,
+     "run": 49992079045,
+     "name": "kanjia-image",
+     "bytes": 211654462
+    },
+    {
+     "id": 17087458913,
+     "run": 49992079045,
+     "name": "kanjiad-linux-amd64",
+     "bytes": 8690751
+    },
+    {
+     "id": 17086051252,
+     "run": 49988638783,
+     "name": "kanjia-image",
+     "bytes": 211668018
+    },
+    {
+     "id": 17085688277,
+     "run": 49988638783,
+     "name": "kanjiad-linux-amd64",
+     "bytes": 8690748
+    },
+    {
+     "id": 17085473567,
+     "run": 49988645344,
+     "name": "release-image",
+     "bytes": 214539912
+    },
+    {
+     "id": 17084739503,
+     "run": 49988645344,
+     "name": "release-binary",
+     "bytes": 8688498
+    }
+   ],
+   "deleted_bytes": 663932389,
+   "before": {
+    "artifacts": 18,
+    "bytes": 1994337994
+   },
+   "after": {
+    "artifacts": 12,
+    "bytes": 1330405605,
+    "kept_runs": [
+     50012613415,
+     50012620425,
+     49805194114,
+     49805185360,
+     49791043312,
+     49791035629
+    ]
+   },
+   "release_assets_untouched": true
+  },
+  "deliverables": [
+   {
+    "name": "CODE-REVIEW-PACK-ROUND-37.zip",
+    "bytes": 2229513,
+    "sha256": "21a6d750669fcdbbd4866acb7eb6a7fce4ec16d7b8d28f554dd0da50abc793cf"
+   },
+   {
+    "name": "KANJIA-UI-ROUND-37-v0.36.46.zip",
+    "bytes": 13349872,
+    "sha256": "e47bf80db0dffbe6e2513cb5ddddc9d8fdf7bfce402ca19bc3a1dfaf23e36ee1"
+   },
+   {
+    "name": "PRIVACY-CORRECTIONS-ROUND-37.zip",
+    "bytes": 8114673,
+    "sha256": "0698fa81ffc5067d95b399046a753c1eb5fd1ec438686f78917bb3419543a874"
+   }
+  ],
+  "reconcile_note": "Cloud bytes after = kept R37 artifacts (443654416) + protected 8 artifacts (886751189) = 1330405605; verified via gh api."
+ }
+}
