@@ -65,7 +65,7 @@
 ## 六、交付物（docs/audits/round-44/，7 个）
 
 1. `ROUND-44-REPORT.md`（本文件）
-2. `AUDIT-ROUND-44.md`（登记册）
+2. `AUDIT-ROUND-44.md`（登记册；附录 A/B 含 Round 42、Round 43 完整审计结果）
 3. `UI-UX-ROUND-44.md`
 4. `GITHUB-REVIEW-ROUND-44.md`
 5. `live-wall-round-44.json`（脱敏证据）
