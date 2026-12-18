@@ -81,7 +81,7 @@ curl -s -X POST http://127.0.0.1:8600/api/cameras -H "Authorization: Bearer $T" 
 ```bash
 cd /vol5/1000/camstack
 sudo docker compose stop frigate          # 释放 iGPU 与 27% CPU
-sudo docker compose stop go2rtc           # 释放 CS2 会话（CW500 只接受一路）
+sudo docker compose stop go2rtc           # 释放 CS2 会话（CW500 双摄每镜头一条会话会占满 2 个槽位）
 
 # micam：停侧车（否则它还在写 /vol5/1000/Mi camera/micam）
 sudo pkill -f miot_camera.py || true

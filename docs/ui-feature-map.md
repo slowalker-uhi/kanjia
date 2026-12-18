@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.52`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-41/KANJIA-UI-ROUND-41-v0.36.52.zip`（生产 BEFORE/AFTER）
+- 本版对应：`v0.36.55`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-42/KANJIA-UI-ROUND-42-v0.36.54.zip`（生产 BEFORE/AFTER）
 
 ## 1. 状态词表
 
@@ -136,6 +136,7 @@
 | 每镜头录像画质状态（最高原始已验证 / 原始源（最高未验证） / 未达最高 / 未录制）与画质说明 | `GET /api/cameras`（`record_quality`、`recorders`）、`PATCH /api/cameras/{id}`（host/source）、`PATCH /api/lenses/{id}`（预览档位） | 可用 | 镜头卡片画质行（编码、分辨率、帧率、视频码率）+「画质说明」弹窗（请求档位/实际媒体/取流来源/原因；RTSP 相机提供「编辑 RTSP 地址」） | E2E（LAB 102 项）+ 真实 RTSP 媒体 LAB | `LAB/cameras-quality-*.png`、`LAB/quality-modal-*.png` |
 | 当前原生源与最近实际录像 | `GET /api/cameras`（`recorders.src_*`、`record_quality.saved_*`） | 可用 | 镜头卡片画质行与「画质说明」：当前原生源（来自真实帧/预缓冲环的编码、分辨率、帧率、码率、最近观察时间）与最近实际录像（时长、分辨率、时间），本代尚未写段显示「尚无本次会话实际录像」 | E2E（LAB）+ 生产 | `production/after/desktop/cameras.png` |
 | 原生源停止状态 | 同上（`src_last_ms` 超过 15 秒） | 可用 | 画质行显示「录像：原生源已停止」；「画质说明」显示最高原生能力与观察时间 | E2E（LAB） | `LAB/cameras-desktop.png` |
+| 双镜头摄像机单会话取流（米家 App 可同时观看） | `internal/source/misssource`（`StartMedia("both")`：`videoquality`+`videoquality2`，按包头 `0x1400000` 分流；单会话） | 可用 | 自动（无需操作；Kanjia 只占 1 个会话槽位，释放给米家 App） | 单测 + 生产验收（v0.36.55） | — |
 
 ### 4.7 运维 `#/ops`
 

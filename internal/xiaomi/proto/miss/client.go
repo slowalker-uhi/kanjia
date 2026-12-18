@@ -251,12 +251,31 @@ func (c *Client) StartMedia(channel, quality, audio string) error {
 
 	data := binary.BigEndian.AppendUint32(nil, cmdVideoStart)
 	switch channel {
+	case "both":
+		// One P2P session carrying both lenses of a dual-lens body. The camera
+		// only accepts two client sessions in total, so opening one session per
+		// lens leaves none for the Mi Home app ("设备超过最大同时连接数量").
+		// Packets of the second lens carry Lens2Flag in their header flags.
+		data = fmt.Appendf(data, `{"videoquality":%s,"videoquality2":%s,"enableaudio":%s}`, quality, quality, audio)
 	case "", "0":
 		data = fmt.Appendf(data, `{"videoquality":%s,"enableaudio":%s}`, quality, audio)
 	default:
 		data = fmt.Appendf(data, `{"videoquality":-1,"videoquality2":%s,"enableaudio":%s}`, quality, audio)
 	}
 	return c.WriteCommand(data)
+}
+
+// Lens2Flag is the hardware flag that marks a video packet of the second lens
+// in a shared dual-lens session ("both").
+const Lens2Flag = 0x1400000
+
+// LensOf reports which lens (1 or 2) a packet from a shared session belongs to.
+// Only meaningful for video packets; audio packets are not lens-tagged.
+func LensOf(pkt *Packet) int {
+	if pkt != nil && pkt.Flags&Lens2Flag != 0 {
+		return 2
+	}
+	return 1
 }
 
 type RDTConn interface {

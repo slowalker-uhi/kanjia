@@ -263,8 +263,11 @@ D（人工标注 + 按标注算召回/误报）已在 v0.30.1 补上：`face_lab
   `e220416fd477324be6d4e85491b1b2903a8bf4ee`）：`internal/xiaomi/proto/` 下的
   `cloud.go`、`crypto/`、`miss/{client.go,cs2/}`、`tutk/`，加一个 `rand.go` 替掉 `pkg/core`
   的 `RandString`。只有 `producer.go` 深度依赖 go2rtc core，没搬。
-- 新引擎 `internal/source/misssource`：每个 lens 一条 CS2 会话（相机按 `(did, channel)`
-  分会话），`CodecID 4/5 → H264/H265`、`1032 → Opus`，帧进同一个 `hub.Upstream`。
+- 新引擎 `internal/source/misssource`：单镜头每个 lens 一条 CS2 会话（相机按 `(did, channel)`
+  分会话）；双镜头摄像机（如 CW500 双摄版 / `isa.camera.hlmax`）自 v0.36.55 起改为**一条共享会话**
+  同时请求两路镜头（`videoquality` + `videoquality2`），按包头第二镜头标记 `0x1400000` 分流到
+  `#1` / `#2`，音频同时送给两个镜头，避免占满相机 2 个会话槽位导致米家 App 无法观看。
+  `CodecID 4/5 → H264/H265`、`1032 → Opus`，帧进同一个 `hub.Upstream`。
   `source: miss` 才走它；`newEngineFallback` 只在「一帧都没拿到且确实报错」时退回 miotlib。
 - **改 `source` 必须重建会话**：`Runtime.Reload` 只启动「不在 `r.cams` 里」的相机，已在跑的
   直接跳过，所以 `PATCH /api/cameras/{id}` 发现 `source` 变了会显式 `RestartCamera`。

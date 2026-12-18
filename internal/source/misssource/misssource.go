@@ -6,8 +6,10 @@
 // MISS client carries two things the library does not: the raw PTZ motor
 // channel and the SD-card index, which is what playback is built on.
 //
-// One client serves one lens: the protocol keys sessions by (did, channel), so
-// a dual-lens body opens two connections. Frames are tagged with the same
+// One P2P session serves a single-lens camera, and a dual-lens body carries
+// both lenses in ONE session: the camera accepts only two client sessions in
+// total, so one session per lens leaves none for the Mi Home app
+// ("设备超过最大同时连接数量"). Frames are tagged with the same
 // "<camera>#<channel>" lens names the rest of the server uses.
 package misssource
 
@@ -121,7 +123,13 @@ func (s *Source) Close() error {
 	return nil
 }
 
-// Run opens one client per lens and streams frames until ctx is cancelled.
+// Run opens the camera session(s) and streams frames until ctx is cancelled.
+//
+// A single-lens camera gets one client. A dual-lens body (Channels >= 2) gets
+// ONE shared client that requests both lenses ("videoquality" + "videoquality2")
+// and demuxes the packets by the hardware lens flag, leaving the camera's
+// second session slot free for the Mi Home app. Channels beyond the first two
+// still open their own client.
 //
 // A lens that loses its connection reconnects on its own: the cloud hands out
 // fresh keys every time, and a dropped P2P link is routine, not fatal.
@@ -141,7 +149,20 @@ func (s *Source) Run(ctx context.Context, emit func(media.Frame)) error {
 	}
 
 	var wg sync.WaitGroup
-	for ch := 0; ch < s.cfg.Channels; ch++ {
+	if s.cfg.Channels >= 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.runShared(ctx)
+		}()
+	} else {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.runLens(ctx, 0)
+		}()
+	}
+	for ch := 2; ch < s.cfg.Channels; ch++ {
 		wg.Add(1)
 		go func(ch int) {
 			defer wg.Done()
@@ -380,6 +401,125 @@ func (s *Source) lensOnce(ctx context.Context, ch int) (lensRun, error) {
 			run.audio++
 		}
 	}
+}
+
+// runShared keeps the single dual-lens session alive. The reconnect policy is
+// the same as for a single lens: backoff resets only after enough video over
+// enough time, and the incident counter keeps growing.
+func (s *Source) runShared(ctx context.Context) {
+	var r reconnect
+	lens := s.lensPrefix() + "#1+#2"
+	for {
+		if ctx.Err() != nil || s.stopped() {
+			return
+		}
+		started := time.Now()
+		run, err := s.sharedOnce(ctx)
+		lived := time.Since(started)
+		if ctx.Err() != nil || s.stopped() {
+			return
+		}
+		wait := r.next(run.video, lived)
+		if err != nil {
+			s.logf(slog.LevelWarn, "miss: lens disconnected",
+				"lens", lens, "err", err, "attempt", r.attempt,
+				"incident_attempt", r.incident,
+				"lived_ms", lived.Milliseconds(), "frames", run.total(),
+				"video_frames", run.video, "audio_frames", run.audio,
+				"retry_in", wait)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.stop:
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+// sharedOnce dials once for a dual-lens body, starts both lenses in the same
+// P2P session and reads until something breaks.
+func (s *Source) sharedOnce(ctx context.Context) (lensRun, error) {
+	dialStart := time.Now()
+	raw, err := s.dialURL()
+	if err != nil {
+		return lensRun{}, err
+	}
+	client, err := miss.NewClient(raw)
+	if err != nil {
+		return lensRun{}, fmt.Errorf("dial: %w", err)
+	}
+	defer client.Close()
+
+	audio := "0"
+	if s.cfg.Audio {
+		audio = "1"
+	}
+	if err = client.StartMedia("both", s.cfg.Quality, audio); err != nil {
+		return lensRun{}, fmt.Errorf("start media: %w", err)
+	}
+	dialMS := time.Since(dialStart).Milliseconds()
+	// The single session carries the motor command channel for the whole body.
+	defer registerMotor(s.lensPrefix(), client)()
+
+	s.conns.Add(1)
+	prefix := s.lensPrefix()
+	s.logf(slog.LevelInfo, "miss: connected",
+		"lens", prefix+"#1+#2", "quality", s.cfg.Quality, "via", client.Protocol(),
+		"transport", s.cfg.Transport, "dial_ms", dialMS, "shared", true)
+	if s.cfg.OnStatus != nil {
+		s.cfg.OnStatus(StatusConnected)
+	}
+	defer func() {
+		if s.cfg.OnStatus != nil {
+			s.cfg.OnStatus(StatusConnecting)
+		}
+	}()
+
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-s.stop:
+		case <-done:
+		}
+		client.Close()
+	}()
+
+	var run lensRun
+	for {
+		pkt, err := client.ReadPacket()
+		if err != nil {
+			return run, err
+		}
+		for _, lens := range sharedLenses(prefix, pkt) {
+			switch s.dispatch(lens, pkt) {
+			case frameVideo:
+				run.video++
+			case frameAudio:
+				run.audio++
+			}
+		}
+	}
+}
+
+// sharedLenses says which lens names one packet of a shared dual-lens session
+// belongs to. Video carries the second-lens hardware flag in its header; audio
+// belongs to the body, not a lens, and goes to both so both lens pipelines keep
+// the sound they had when each lens had its own session.
+func sharedLenses(prefix string, pkt *miss.Packet) []string {
+	if pkt == nil {
+		return nil
+	}
+	switch pkt.CodecID {
+	case 4, 5:
+		return []string{fmt.Sprintf("%s#%d", prefix, miss.LensOf(pkt))}
+	case 1032:
+		return []string{prefix + "#1", prefix + "#2"}
+	}
+	return nil
 }
 
 // frameKind is what one packet turned into: nothing we keep, video, or audio.

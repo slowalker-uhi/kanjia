@@ -149,3 +149,75 @@ func TestCheckAddressOnlyStopsAForcedLAN(t *testing.T) {
 		}
 	}
 }
+
+// A shared dual-lens session carries both lenses in one connection: video
+// packets are demuxed by the second-lens hardware flag, audio belongs to the
+// body and goes to both lens pipelines.
+func TestSharedLensesDemuxesByLensFlagAndAudioToBoth(t *testing.T) {
+	payload := []byte{0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00}
+	cases := []struct {
+		name string
+		pkt  *miss.Packet
+		want []string
+	}{
+		{"video lens 1", &miss.Packet{CodecID: 5, Payload: payload}, []string{"cam#1"}},
+		{"video lens 2", &miss.Packet{CodecID: 5, Flags: miss.Lens2Flag, Payload: payload}, []string{"cam#2"}},
+		{"audio both", &miss.Packet{CodecID: 1032, Payload: payload}, []string{"cam#1", "cam#2"}},
+		{"unknown dropped", &miss.Packet{CodecID: 9, Payload: payload}, nil},
+		{"nil dropped", nil, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := sharedLenses("cam", c.pkt)
+			if len(got) != len(c.want) {
+				t.Fatalf("lenses = %v, want %v", got, c.want)
+			}
+			for i := range got {
+				if got[i] != c.want[i] {
+					t.Fatalf("lenses = %v, want %v", got, c.want)
+				}
+			}
+		})
+	}
+}
+
+// Dispatch through the shared routing must emit each lens's video under its
+// own lens name and duplicate audio for both lenses.
+func TestSharedDispatchEmitsBothLenses(t *testing.T) {
+	s := New(Config{Channels: 2, Audio: true, IP: "192.168.50.14"})
+	payload := []byte{0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00}
+	pkts := []*miss.Packet{
+		{CodecID: 5, Payload: payload},
+		{CodecID: 5, Flags: miss.Lens2Flag, Payload: payload},
+		{CodecID: 1032, Payload: payload},
+	}
+	for _, pkt := range pkts {
+		for _, lens := range sharedLenses("cam", pkt) {
+			s.dispatch(lens, pkt)
+		}
+	}
+	type key struct {
+		lens  string
+		audio bool
+	}
+	got := map[key]int{}
+	for i := 0; i < 4; i++ {
+		select {
+		case f := <-s.ch:
+			got[key{f.Lens, f.Audio}]++
+		default:
+			t.Fatalf("expected 4 frames, got %d", i)
+		}
+	}
+	want := map[key]int{
+		{"cam#1", false}: 1,
+		{"cam#2", false}: 1,
+		{"cam#1", true}:  1,
+		{"cam#2", true}:  1,
+	}
+	for k, n := range want {
+		if got[k] != n {
+			t.Errorf("frame %v count = %d, want %d (all=%v)", k, got[k], n, got)
+		}
+	}
+}
