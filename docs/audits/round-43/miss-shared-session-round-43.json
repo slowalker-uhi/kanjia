@@ -1,0 +1,1157 @@
+{
+ "schema": "kanjia-miss-shared-session-round-43/1",
+ "generated_utc": "2026-12-18T11:08:29Z",
+ "round": 43,
+ "repo": "slowalker-uhi/kanjia",
+ "issue": "KJ-R43-001: CW500 dual-lens camera opened one CS2/P2P session per lens (2 sessions), exhausting the camera's 2 client slots so the Mi Home app showed \"设备超过最大同时连接数量\" and could not view.",
+ "releases": {
+  "v0.36.54_before": {
+   "commit": "f53f1a38658dbeedf7a3ed9f0b7bd0c9a50adade",
+   "prod_image_id": "sha256:6dba4631d1435421092bc14fbf93a8f4caad02011c97df2bd35652a5c4590621"
+  },
+  "v0.36.55": {
+   "commit": "942fb9d7df920bb56a42e90c734ae89367dde51d",
+   "ci_run": 50278650454,
+   "release_run": 50278656482,
+   "release_published_utc": "2026-12-18T10:45:46Z",
+   "image_tar_bytes": 216927232,
+   "image_tar_sha256": "2e6b57fab03dcb64a0d1f7cc24b6c54cc6bfbb959800818c36fca97534b60f40",
+   "binary_bytes": 21557200,
+   "binary_sha256": "89ccaa5dea832870ee7267ec2cfc0fda462c60a809de1d1463ea3ef6cbd3838c",
+   "in_image_binary": "428c080de1ae4159dbae267d710f861aa755be498390859cec5a76a011336272",
+   "prod_image_id": "sha256:798cf09ca0db1059704d750c45c645f8d2ab0ca9bd29c77aa355e9243cc89fd9",
+   "prod_started_utc": "2026-12-18T10:48:45.670028911Z"
+  }
+ },
+ "before_prod_v03654": {
+  "at_utc": "2026-12-18T10:45:00Z",
+  "version": {
+   "version": "v0.36.54",
+   "commit": "f53f1a3",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "note": "captured 2026-12-18T10:45:00Z on prod v0.36.54 before Round 43 deploy",
+  "settings": {
+   "record_mode": "ai_targets",
+   "ai_enabled": true,
+   "event_clip_enabled": true
+  },
+  "cameras": [
+   {
+    "id": "camera-1",
+    "name": "indoor",
+    "model": "chuangmi.camera.039a01",
+    "source": "miss",
+    "transport": "auto",
+    "channels": 1,
+    "enabled": true,
+    "lenses": [
+     {
+      "id": "recording-lens-1",
+      "name": "indoor 镜头1",
+      "enabled": true,
+      "record": true,
+      "record_mode": "",
+      "detect": true,
+      "quality": 3
+     }
+    ]
+   },
+   {
+    "id": "camera-2",
+    "name": "yard",
+    "model": "isa.camera.hlmax",
+    "source": "miss",
+    "transport": "auto",
+    "channels": 2,
+    "enabled": true,
+    "lenses": [
+     {
+      "id": "recording-lens-2",
+      "name": "yard 镜头1",
+      "enabled": true,
+      "record": true,
+      "record_mode": "",
+      "detect": true,
+      "quality": 3
+     },
+     {
+      "id": "recording-lens-3",
+      "name": "yard 镜头2",
+      "enabled": true,
+      "record": true,
+      "record_mode": "",
+      "detect": true,
+      "quality": 3
+     }
+    ]
+   },
+   {
+    "id": "camera-3",
+    "name": "小米智能摄像机2-1",
+    "model": "chuangmi.camera.039c01",
+    "source": "auto",
+    "transport": "auto",
+    "channels": 1,
+    "enabled": true,
+    "lenses": [
+     {
+      "id": "disabled-lens-1",
+      "name": "小米智能摄像机2-1",
+      "enabled": true,
+      "record": false,
+      "record_mode": "",
+      "detect": false,
+      "quality": 3
+     }
+    ]
+   },
+   {
+    "id": "camera-4",
+    "name": "小米智能摄像机2-2",
+    "model": "chuangmi.camera.039c01",
+    "source": "auto",
+    "transport": "auto",
+    "channels": 1,
+    "enabled": true,
+    "lenses": [
+     {
+      "id": "disabled-lens-2",
+      "name": "小米智能摄像机2-2",
+      "enabled": true,
+      "record": false,
+      "record_mode": "",
+      "detect": false,
+      "quality": 3
+     }
+    ]
+   },
+   {
+    "id": "camera-5",
+    "name": "小米智能摄像机3 云台版",
+    "model": "chuangmi.camera.069a01",
+    "source": "auto",
+    "transport": "auto",
+    "channels": 1,
+    "enabled": true,
+    "lenses": [
+     {
+      "id": "disabled-lens-3",
+      "name": "小米智能摄像机3 云台版",
+      "enabled": true,
+      "record": false,
+      "record_mode": "",
+      "detect": false,
+      "quality": 3
+     }
+    ]
+   }
+  ],
+  "recorders": [
+   {
+    "lens": "recording-lens-3",
+    "open": false,
+    "start_ms": 0,
+    "frames": 0,
+    "bytes": 0,
+    "segments": 2,
+    "segment_errors": 0,
+    "last_end_ms": 1797583704004,
+    "last_write_ms": 1797583704004,
+    "last_video_ms": 1797583704004,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "ai_targets",
+    "idle_frames": 131733,
+    "armed": false,
+    "target_ms": 1797583693961,
+    "target_kind": "person",
+    "buf_ms": 11120,
+    "pre_ms": 6854,
+    "codec": "hevc",
+    "width": 2560,
+    "height": 1440,
+    "video_bytes": 3319583,
+    "audio_bytes": 140348,
+    "media_ms": 29631,
+    "fps": 15.15304917147582,
+    "video_kbps": 896,
+    "src_codec": "hevc",
+    "src_width": 2560,
+    "src_height": 1440,
+    "src_fps": 15.07,
+    "src_video_kbps": 754,
+    "src_last_ms": 1797590700535,
+    "src_key_ms": 1797590697303
+   },
+   {
+    "lens": "recording-lens-2",
+    "open": false,
+    "start_ms": 0,
+    "frames": 0,
+    "bytes": 0,
+    "segments": 1,
+    "segment_errors": 0,
+    "last_end_ms": 1797583696523,
+    "last_write_ms": 1797583696523,
+    "last_video_ms": 1797583696523,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "ai_targets",
+    "idle_frames": 132110,
+    "armed": false,
+    "target_ms": 1797583686518,
+    "target_kind": "person",
+    "buf_ms": 11194,
+    "pre_ms": 7800,
+    "codec": "hevc",
+    "width": 2560,
+    "height": 1440,
+    "video_bytes": 3743077,
+    "audio_bytes": 154225,
+    "media_ms": 33214,
+    "fps": 15.535617510688263,
+    "video_kbps": 901,
+    "src_codec": "hevc",
+    "src_width": 2560,
+    "src_height": 1440,
+    "src_fps": 14.97,
+    "src_video_kbps": 750,
+    "src_last_ms": 1797590700508,
+    "src_key_ms": 1797590697236
+   },
+   {
+    "lens": "recording-lens-1",
+    "open": false,
+    "start_ms": 0,
+    "frames": 0,
+    "bytes": 0,
+    "segments": 42,
+    "segment_errors": 0,
+    "last_end_ms": 1797590018033,
+    "last_write_ms": 1797590018033,
+    "last_video_ms": 1797590018033,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "ai_targets",
+    "idle_frames": 164746,
+    "armed": false,
+    "target_ms": 1797590008010,
+    "target_kind": "person",
+    "buf_ms": 11928,
+    "pre_ms": 7240,
+    "codec": "hevc",
+    "width": 2560,
+    "height": 1440,
+    "video_bytes": 2699855,
+    "audio_bytes": 36087,
+    "media_ms": 25785,
+    "fps": 20.050416909055652,
+    "video_kbps": 837,
+    "src_codec": "hevc",
+    "src_width": 2560,
+    "src_height": 1440,
+    "src_fps": 19.98,
+    "src_video_kbps": 263,
+    "src_last_ms": 1797590700540,
+    "src_key_ms": 1797590697671
+   }
+  ],
+  "pipeline": [
+   {
+    "lens_id": "recording-lens-2",
+    "frames": 353701,
+    "last_frame_ms": 1797590700536,
+    "motion_runs": 13229,
+    "last_motion_ms": 1797590700244,
+    "ai_runs": 1297,
+    "last_ai_ms": 1797590699627,
+    "events": 55,
+    "last_event_ms": 1797590698963,
+    "clips": 55,
+    "last_clip_ms": 1797590698963
+   },
+   {
+    "lens_id": "recording-lens-3",
+    "frames": 353458,
+    "last_frame_ms": 1797590700540,
+    "motion_runs": 13203,
+    "last_motion_ms": 1797590700403,
+    "ai_runs": 1580,
+    "last_ai_ms": 1797590699132,
+    "events": 61,
+    "last_event_ms": 1797590699090,
+    "clips": 61,
+    "last_clip_ms": 1797590699091
+   },
+   {
+    "lens_id": "disabled-lens-2",
+    "frames": 368231,
+    "last_frame_ms": 1797590700540,
+    "motion_runs": 0,
+    "ai_runs": 0,
+    "events": 0,
+    "clips": 0
+   },
+   {
+    "lens_id": "disabled-lens-3",
+    "frames": 364014,
+    "last_frame_ms": 1797590700535,
+    "motion_runs": 0,
+    "ai_runs": 0,
+    "events": 0,
+    "clips": 0
+   },
+   {
+    "lens_id": "recording-lens-1",
+    "frames": 397801,
+    "last_frame_ms": 1797590700550,
+    "motion_runs": 17639,
+    "last_motion_ms": 1797590700289,
+    "ai_runs": 4414,
+    "last_ai_ms": 1797590369235,
+    "events": 126,
+    "last_event_ms": 1797590098684,
+    "clips": 126,
+    "last_clip_ms": 1797590098684
+   },
+   {
+    "lens_id": "disabled-lens-1",
+    "frames": 368185,
+    "last_frame_ms": 1797590700533,
+    "motion_runs": 0,
+    "ai_runs": 0,
+    "events": 0,
+    "clips": 0
+   }
+  ],
+  "storage_summary": {
+   "count": null,
+   "bytes": 47402127918,
+   "oldest_ms": 1796726352975,
+   "newest_ms": 1797590018033,
+   "bytes_24h": 1305484689,
+   "count_24h": 134,
+   "recordings": {
+    "path": "/DATA",
+    "exists": true,
+    "writable": true,
+    "total_bytes": 1000047902720,
+    "free_bytes": 911812960256,
+    "used_bytes": 88234942464
+   }
+  },
+  "alerts": {
+   "alerts": [],
+   "count": 0,
+   "labels": {
+    "camera_offline": "相机离线",
+    "disk_low": "磁盘空间不足",
+    "record_gap": "录像中断",
+    "target_fail": "目标录像未录成"
+   },
+   "ok": true,
+   "open": 0
+  }
+ },
+ "after_prod_v03655": {
+  "at_utc": "2026-12-18T11:00:19Z",
+  "version": {
+   "version": "v0.36.55",
+   "commit": "942fb9d",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "note": "captured 2026-12-18T11:00:19Z on prod v0.36.55 after Round 43 deploy",
+  "settings": {
+   "record_mode": "ai_targets",
+   "ai_enabled": true,
+   "event_clip_enabled": true
+  },
+  "cameras": [
+   {
+    "id": "camera-1",
+    "name": "indoor",
+    "model": "chuangmi.camera.039a01",
+    "source": "miss",
+    "transport": "auto",
+    "channels": 1,
+    "enabled": true,
+    "lenses": [
+     {
+      "id": "recording-lens-1",
+      "name": "indoor 镜头1",
+      "enabled": true,
+      "record": true,
+      "record_mode": "",
+      "detect": true,
+      "quality": 3
+     }
+    ]
+   },
+   {
+    "id": "camera-2",
+    "name": "yard",
+    "model": "isa.camera.hlmax",
+    "source": "miss",
+    "transport": "auto",
+    "channels": 2,
+    "enabled": true,
+    "lenses": [
+     {
+      "id": "recording-lens-2",
+      "name": "yard 镜头1",
+      "enabled": true,
+      "record": true,
+      "record_mode": "",
+      "detect": true,
+      "quality": 3
+     },
+     {
+      "id": "recording-lens-3",
+      "name": "yard 镜头2",
+      "enabled": true,
+      "record": true,
+      "record_mode": "",
+      "detect": true,
+      "quality": 3
+     }
+    ]
+   },
+   {
+    "id": "camera-3",
+    "name": "小米智能摄像机2-1",
+    "model": "chuangmi.camera.039c01",
+    "source": "auto",
+    "transport": "auto",
+    "channels": 1,
+    "enabled": true,
+    "lenses": [
+     {
+      "id": "disabled-lens-1",
+      "name": "小米智能摄像机2-1",
+      "enabled": true,
+      "record": false,
+      "record_mode": "",
+      "detect": false,
+      "quality": 3
+     }
+    ]
+   },
+   {
+    "id": "camera-4",
+    "name": "小米智能摄像机2-2",
+    "model": "chuangmi.camera.039c01",
+    "source": "auto",
+    "transport": "auto",
+    "channels": 1,
+    "enabled": true,
+    "lenses": [
+     {
+      "id": "disabled-lens-2",
+      "name": "小米智能摄像机2-2",
+      "enabled": true,
+      "record": false,
+      "record_mode": "",
+      "detect": false,
+      "quality": 3
+     }
+    ]
+   },
+   {
+    "id": "camera-5",
+    "name": "小米智能摄像机3 云台版",
+    "model": "chuangmi.camera.069a01",
+    "source": "auto",
+    "transport": "auto",
+    "channels": 1,
+    "enabled": true,
+    "lenses": [
+     {
+      "id": "disabled-lens-3",
+      "name": "小米智能摄像机3 云台版",
+      "enabled": true,
+      "record": false,
+      "record_mode": "",
+      "detect": false,
+      "quality": 3
+     }
+    ]
+   }
+  ],
+  "recorders": [
+   {
+    "lens": "recording-lens-2",
+    "open": false,
+    "start_ms": 0,
+    "frames": 0,
+    "bytes": 0,
+    "segments": 0,
+    "segment_errors": 0,
+    "last_end_ms": 0,
+    "last_write_ms": 0,
+    "last_video_ms": 0,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "ai_targets",
+    "idle_frames": 10353,
+    "armed": false,
+    "buf_ms": 11809,
+    "src_codec": "hevc",
+    "src_width": 2560,
+    "src_height": 1440,
+    "src_fps": 14.98,
+    "src_video_kbps": 1014,
+    "src_last_ms": 1797591619577,
+    "src_key_ms": 1797591615671
+   },
+   {
+    "lens": "recording-lens-3",
+    "open": false,
+    "start_ms": 0,
+    "frames": 0,
+    "bytes": 0,
+    "segments": 0,
+    "segment_errors": 0,
+    "last_end_ms": 0,
+    "last_write_ms": 0,
+    "last_video_ms": 0,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "ai_targets",
+    "idle_frames": 10350,
+    "armed": false,
+    "buf_ms": 11723,
+    "src_codec": "hevc",
+    "src_width": 2560,
+    "src_height": 1440,
+    "src_fps": 15.22,
+    "src_video_kbps": 1062,
+    "src_last_ms": 1797591619585,
+    "src_key_ms": 1797591615795
+   },
+   {
+    "lens": "recording-lens-1",
+    "open": false,
+    "start_ms": 0,
+    "frames": 0,
+    "bytes": 0,
+    "segments": 0,
+    "segment_errors": 0,
+    "last_end_ms": 0,
+    "last_write_ms": 0,
+    "last_video_ms": 0,
+    "dropped": 0,
+    "waiting_keyframe": false,
+    "mode": "ai_targets",
+    "idle_frames": 13814,
+    "armed": false,
+    "buf_ms": 10090,
+    "src_codec": "hevc",
+    "src_width": 2560,
+    "src_height": 1440,
+    "src_fps": 19.94,
+    "src_video_kbps": 564,
+    "src_last_ms": 1797591619614,
+    "src_key_ms": 1797591618518
+   }
+  ],
+  "pipeline": [
+   {
+    "lens_id": "recording-lens-2",
+    "frames": 27657,
+    "last_frame_ms": 1797591619622,
+    "motion_runs": 1021,
+    "last_motion_ms": 1797591619511,
+    "ai_runs": 63,
+    "last_ai_ms": 1797591618248,
+    "events": 4,
+    "last_event_ms": 1797591598193,
+    "clips": 4,
+    "last_clip_ms": 1797591598193
+   },
+   {
+    "lens_id": "recording-lens-3",
+    "frames": 27654,
+    "last_frame_ms": 1797591619622,
+    "motion_runs": 1020,
+    "last_motion_ms": 1797591619087,
+    "ai_runs": 75,
+    "last_ai_ms": 1797591617896,
+    "events": 4,
+    "last_event_ms": 1797591598406,
+    "clips": 4,
+    "last_clip_ms": 1797591598406
+   },
+   {
+    "lens_id": "disabled-lens-2",
+    "frames": 31147,
+    "last_frame_ms": 1797591619553,
+    "motion_runs": 0,
+    "ai_runs": 0,
+    "events": 0,
+    "clips": 0
+   },
+   {
+    "lens_id": "disabled-lens-3",
+    "frames": 31095,
+    "last_frame_ms": 1797591619582,
+    "motion_runs": 0,
+    "ai_runs": 0,
+    "events": 0,
+    "clips": 0
+   },
+   {
+    "lens_id": "recording-lens-1",
+    "frames": 31119,
+    "last_frame_ms": 1797591619635,
+    "motion_runs": 1369,
+    "last_motion_ms": 1797591619521,
+    "ai_runs": 79,
+    "last_ai_ms": 1797591609600,
+    "events": 5,
+    "last_event_ms": 1797591471819,
+    "clips": 5,
+    "last_clip_ms": 1797591471819
+   },
+   {
+    "lens_id": "disabled-lens-1",
+    "frames": 31142,
+    "last_frame_ms": 1797591619623,
+    "motion_runs": 0,
+    "ai_runs": 0,
+    "events": 0,
+    "clips": 0
+   }
+  ],
+  "storage_summary": {
+   "count": null,
+   "bytes": 47352618671,
+   "oldest_ms": 1796727254568,
+   "newest_ms": 1797590866583,
+   "bytes_24h": 1062867651,
+   "count_24h": 126,
+   "recordings": {
+    "path": "/DATA",
+    "exists": true,
+    "writable": true,
+    "total_bytes": 1000047902720,
+    "free_bytes": 911812177920,
+    "used_bytes": 88235724800
+   }
+  },
+  "alerts": {
+   "alerts": [],
+   "count": 0,
+   "labels": {
+    "camera_offline": "相机离线",
+    "disk_low": "磁盘空间不足",
+    "record_gap": "录像中断",
+    "target_fail": "目标录像未录成"
+   },
+   "ok": true,
+   "open": 0
+  }
+ },
+ "session_logs": {
+  "before": [
+   "time=2026-12-18T16:17:29.614+08:00 level=INFO msg=\"miss: connected\" lens=recording-lens-3 quality=3 via=cs2+tcp transport=auto dial_ms=345",
+   "time=2026-12-18T16:17:29.698+08:00 level=INFO msg=\"miss: connected\" lens=recording-lens-1 quality=3 via=cs2+tcp transport=auto dial_ms=430",
+   "time=2026-12-18T16:17:29.704+08:00 level=INFO msg=\"miss: connected\" lens=disabled-lens-1 quality=sd via=cs2+p2p transport=wan dial_ms=431",
+   "time=2026-12-18T16:17:29.822+08:00 level=INFO msg=\"miss: connected\" lens=disabled-lens-3 quality=sd via=cs2+p2p transport=wan dial_ms=555",
+   "time=2026-12-18T16:17:29.826+08:00 level=INFO msg=\"miss: connected\" lens=disabled-lens-2 quality=sd via=cs2+p2p transport=wan dial_ms=554",
+   "time=2026-12-18T16:17:30.206+08:00 level=INFO msg=\"miss: connected\" lens=recording-lens-2 quality=3 via=cs2+p2p transport=auto dial_ms=937"
+  ],
+  "after": [
+   "time=2026-12-18T18:48:47.476+08:00 level=INFO msg=\"miss: connected\" lens=recording-lens-2+3 quality=3 via=cs2+tcp transport=auto dial_ms=389 shared=true",
+   "time=2026-12-18T18:48:47.486+08:00 level=INFO msg=\"miss: connected\" lens=recording-lens-1 quality=3 via=cs2+tcp transport=auto dial_ms=399",
+   "time=2026-12-18T18:48:47.570+08:00 level=INFO msg=\"miss: connected\" lens=disabled-lens-1 quality=sd via=cs2+p2p transport=wan dial_ms=482",
+   "time=2026-12-18T18:48:47.651+08:00 level=INFO msg=\"miss: connected\" lens=disabled-lens-3 quality=sd via=cs2+p2p transport=wan dial_ms=562",
+   "time=2026-12-18T18:48:47.677+08:00 level=INFO msg=\"miss: connected\" lens=disabled-lens-2 quality=sd via=cs2+p2p transport=wan dial_ms=589"
+  ],
+  "note": "before: two \"miss: connected\" lines for camera-2 (#1 via cs2+p2p, #2 via cs2+tcp); after: one line lens=camera-2#1+#2 ... shared=true"
+ },
+ "prod_verify": {
+  "at_utc": "2026-12-18T10:50:09Z",
+  "version": {
+   "version": "v0.36.55",
+   "commit": "942fb9d",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "recorders": {
+   "recording-lens-2": {
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "frames": 0,
+    "bytes": 0,
+    "buf_ms": 10044,
+    "pre_ms": null,
+    "last_write_ms": 0,
+    "src_kind": null,
+    "src_codec": "hevc",
+    "src_width": 2560,
+    "src_height": 1440,
+    "src_fps": 15.14,
+    "src_kbps": null
+   },
+   "recording-lens-3": {
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "frames": 0,
+    "bytes": 0,
+    "buf_ms": 13938,
+    "pre_ms": null,
+    "last_write_ms": 0,
+    "src_kind": null,
+    "src_codec": "hevc",
+    "src_width": 2560,
+    "src_height": 1440,
+    "src_fps": 14.92,
+    "src_kbps": null
+   },
+   "recording-lens-1": {
+    "mode": "ai_targets",
+    "open": false,
+    "armed": false,
+    "frames": 0,
+    "bytes": 0,
+    "buf_ms": 12958,
+    "pre_ms": null,
+    "last_write_ms": 0,
+    "src_kind": null,
+    "src_codec": "hevc",
+    "src_width": 2560,
+    "src_height": 1440,
+    "src_fps": 19.96,
+    "src_kbps": null
+   }
+  },
+  "pipeline": [
+   {
+    "lens_id": "recording-lens-2",
+    "frames": 3291,
+    "last_frame_ms": 1797591009777,
+    "motion_runs": 109,
+    "last_motion_ms": 1797591009728,
+    "ai_runs": 8,
+    "last_ai_ms": 1797590950447,
+    "events": 1,
+    "last_event_ms": 1797590946147,
+    "clips": 1,
+    "last_clip_ms": 1797590946147
+   },
+   {
+    "lens_id": "recording-lens-3",
+    "frames": 3290,
+    "last_frame_ms": 1797591009787,
+    "motion_runs": 109,
+    "last_motion_ms": 1797591009791,
+    "ai_runs": 16,
+    "last_ai_ms": 1797590956493,
+    "events": 1,
+    "last_event_ms": 1797590947922,
+    "clips": 1,
+    "last_clip_ms": 1797590947922
+   },
+   {
+    "lens_id": "disabled-lens-2",
+    "frames": 3708,
+    "last_frame_ms": 1797591009794,
+    "motion_runs": 0,
+    "ai_runs": 0,
+    "events": 0,
+    "clips": 0
+   },
+   {
+    "lens_id": "disabled-lens-3",
+    "frames": 3691,
+    "last_frame_ms": 1797591009778,
+    "motion_runs": 0,
+    "ai_runs": 0,
+    "events": 0,
+    "clips": 0
+   },
+   {
+    "lens_id": "recording-lens-1",
+    "frames": 3701,
+    "last_frame_ms": 1797591009822,
+    "motion_runs": 152,
+    "last_motion_ms": 1797591009828,
+    "ai_runs": 27,
+    "last_ai_ms": 1797590948300,
+    "events": 1,
+    "last_event_ms": 1797590935632,
+    "clips": 1,
+    "last_clip_ms": 1797590935633
+   },
+   {
+    "lens_id": "disabled-lens-1",
+    "frames": 3701,
+    "last_frame_ms": 1797591009827,
+    "motion_runs": 0,
+    "ai_runs": 0,
+    "events": 0,
+    "clips": 0
+   }
+  ],
+  "ai_lenses": {
+   "recording-lens-1": {
+    "state": null,
+    "ai_healthy": null,
+    "motion_ready": null,
+    "fallback": null,
+    "reason": null
+   },
+   "recording-lens-3": {
+    "state": null,
+    "ai_healthy": null,
+    "motion_ready": null,
+    "fallback": null,
+    "reason": null
+   },
+   "recording-lens-2": {
+    "state": null,
+    "ai_healthy": null,
+    "motion_ready": null,
+    "fallback": null,
+    "reason": null
+   }
+  },
+  "recent_events": [
+   {
+    "id": 18572,
+    "lens_id": "recording-lens-3",
+    "type": "motion",
+    "start_ms": 1797590945907,
+    "end_ms": 1797590955907,
+    "clip_state": "ready",
+    "clip_status": "ready",
+    "raw_status": "none"
+   },
+   {
+    "id": 18571,
+    "lens_id": "recording-lens-2",
+    "type": "motion",
+    "start_ms": 1797590944113,
+    "end_ms": 1797590954113,
+    "clip_state": "ready",
+    "clip_status": "ready",
+    "raw_status": "none"
+   },
+   {
+    "id": 18570,
+    "lens_id": "recording-lens-1",
+    "type": "motion",
+    "start_ms": 1797590933252,
+    "end_ms": 1797590943252,
+    "clip_state": "ready",
+    "clip_status": "ready",
+    "raw_status": "none"
+   },
+   {
+    "id": 18569,
+    "lens_id": "recording-lens-1",
+    "type": "motion",
+    "start_ms": 1797590899664,
+    "end_ms": 1797590909664,
+    "clip_state": "ready",
+    "clip_status": "ready",
+    "raw_status": "none"
+   },
+   {
+    "id": 18568,
+    "lens_id": "recording-lens-1",
+    "type": "person",
+    "start_ms": 1797590854612,
+    "end_ms": 1797590864636,
+    "clip_state": "ready",
+    "clip_status": "ready",
+    "raw_status": "full"
+   },
+   {
+    "id": 18567,
+    "lens_id": "recording-lens-1",
+    "type": "motion",
+    "start_ms": 1797590836556,
+    "end_ms": 1797590846556,
+    "clip_state": "ready",
+    "clip_status": "ready",
+    "raw_status": "none"
+   }
+  ]
+ },
+ "verification": {
+  "go_gate": {
+   "tests": [
+    "ok  \tkanjia/internal/source/miotsource\t(cached)",
+    "ok  \tkanjia/internal/source/misssource\t0.005s",
+    "ok  \tkanjia/internal/source/rtspsource\t(cached)",
+    "ok  \tkanjia/internal/store\t(cached)",
+    "ok  \tkanjia/internal/thumb\t(cached)",
+    "ok  \tkanjia/internal/track\t(cached)",
+    "ok  \tkanjia/internal/web\t(cached)",
+    "ok  \tkanjia/internal/whep\t(cached)",
+    "ok  \tkanjia/internal/xiaomi/login\t(cached)",
+    "ok  \tkanjia/internal/xiaomi/miloco\t(cached)",
+    "ok  \tkanjia/internal/xiaomi/miotspec\t(cached)",
+    "ok  \tkanjia/internal/xiaomi/proto/miss\t0.006s",
+    "ok  \tkanjia/internal/xiaomi/proto/miss\t1.018s",
+    "ok  \tkanjia/internal/source/misssource\t1.017s",
+    "ok  \tkanjia/internal/runtime\t30.729s",
+    "RACE_OK"
+   ],
+   "notes": "docker golang:1.26-bookworm: gofmt clean on changed dirs, build, vet, go test -p 2 -count=1 ./... , race miss/misssource/runtime; GATE_DONE"
+  },
+  "unit_tests": [
+   "TestStartMediaBothRequestsBothLensesInOneSession",
+   "TestStartMediaSingleChannelRequestsUnchanged",
+   "TestLensOfUsesSecondLensFlag",
+   "TestReadPacketCarriesFlagsForLensDemux",
+   "TestSharedLensesDemuxesByLensFlagAndAudioToBoth",
+   "TestSharedDispatchEmitsBothLenses"
+  ],
+  "gates": {
+   "check_encoding": "896 files, 0 problems",
+   "check_js_syntax": "23 files, 0 problems"
+  }
+ },
+ "deployment": {
+  "guard_pre": {
+   "pass": 13,
+   "fail": 0,
+   "warn": 0
+  },
+  "guard_post": {
+   "pass": 27,
+   "fail": 0,
+   "warn": 0
+  },
+  "backups": {
+   "pre": "kanjia-20261218-184713.db (digest 1234a99b3e0f320e)"
+  },
+  "deployed_by": "runs/r43/deploy55.py; runs/r43/guard.py pre/post",
+  "owner_mode_preserved": true,
+  "rollback": "v0.36.54 image 6dba4631d143 kept as rollback"
+ },
+ "flow": {
+  "after": {
+   "phase": "AFTER",
+   "version": "v0.36.55",
+   "commit": "942fb9d",
+   "captured_utc": "2026-12-18T10:54:28Z",
+   "flows": {
+    "desktop": {
+     "viewport": "1440x900",
+     "event_id": 18574,
+     "event_type": "motion",
+     "event_clip_state": "ready",
+     "event_raw_status": "none",
+     "ok": true,
+     "steps": [
+      {
+       "step": "event-detail-clip",
+       "present": true,
+       "w": 2560,
+       "h": 1440,
+       "t": 0.15,
+       "paused": false,
+       "rs": 4,
+       "err": 0,
+       "src": "api/events/18574/clip",
+       "compat": false,
+       "hint": "2560×1440 · HEVC · 1.66 MiB · 实际 0:17",
+       "click_to_clip_ready_ms": 622
+      }
+     ]
+    },
+    "m390": {
+     "viewport": "390x844",
+     "event_id": 18574,
+     "event_type": "motion",
+     "event_clip_state": "ready",
+     "event_raw_status": "none",
+     "ok": true,
+     "steps": [
+      {
+       "step": "event-detail-clip",
+       "present": true,
+       "w": 2560,
+       "h": 1440,
+       "t": 0.15,
+       "paused": false,
+       "rs": 4,
+       "err": 0,
+       "src": "api/events/18574/clip",
+       "compat": false,
+       "hint": "2560×1440 · HEVC · 1.66 MiB · 实际 0:17",
+       "click_to_clip_ready_ms": 422
+      }
+     ]
+    },
+    "m320": {
+     "viewport": "320x640",
+     "event_id": 18576,
+     "event_type": "motion",
+     "event_clip_state": "ready",
+     "event_raw_status": "none",
+     "ok": true,
+     "steps": [
+      {
+       "step": "event-detail-clip",
+       "present": true,
+       "w": 2560,
+       "h": 1440,
+       "t": 0.11,
+       "paused": false,
+       "rs": 4,
+       "err": 0,
+       "src": "api/events/18576/clip",
+       "compat": false,
+       "hint": "2560×1440 · HEVC · 2.12 MiB · 实际 0:19",
+       "click_to_clip_ready_ms": 418
+      }
+     ]
+    }
+   }
+  }
+ },
+ "screenshots": {
+  "before_ref": {
+   "count": 18,
+   "versions": [
+    [
+     "v0.36.54",
+     "f53f1a3"
+    ]
+   ],
+   "overflow_nonzero": [],
+   "sources": [
+    "PRODUCTION"
+   ]
+  },
+  "after": {
+   "count": 18,
+   "versions": [
+    [
+     "v0.36.55",
+     "942fb9d"
+    ]
+   ],
+   "overflow_nonzero": [],
+   "sources": [
+    "PRODUCTION"
+   ]
+  }
+ },
+ "notes": [
+  "Root cause: internal/source/misssource started one MISS/CS2 session per lens; a dual-lens CW500 (isa.camera.hlmax) therefore held 2 client slots (its hardware limit), leaving none for the Mi Home app. Reference: go2rtc issue #2105 and micam shared-session patch.",
+  "Fix (v0.36.55): StartMedia(\"both\") requests videoquality + videoquality2 in one videoStart RPC; packets are demuxed by Lens2Flag 0x1400000 (LensOf), audio goes to both lenses; misssource Run() uses runShared for channels 0..1 and keeps per-lens sessions for channel >=2. One \"miss: connected ... shared=true\" log replaces the two per-lens connections.",
+  "Verified on prod v0.36.55: yard (camera-2) logs a single shared connection at 18:48:47+08 (dial_ms 389), both lenses decode HEVC 2560×1440 at 15.14/14.92 fps, both run motion/AI, events 18571/18572 generated with ready clips (raw none); indoor single-lens camera-1 unchanged; guard pre/post 0 failures.",
+  "Mi Home app viewing itself was NOT directly verified from this host (no Mi Home client here); the evidence is that the camera now holds 1 of 2 client slots, which is the documented cause of the \"超过最大同时连接数量\" error. Owner confirmation pending.",
+  "Owner-chosen production config unchanged: record_mode ai_targets (person/vehicle/pet, pre 5s, post 10s, fallback true), segment_sec 300, retain 10/30, ai_fps 2, event_clip_enabled true (5/10), 5 cameras / 6 lenses / 3 recording.",
+  "UI is unchanged in this round (backend fix); AFTER production shots reuse the same view set as Round 42, BEFORE reference is the real prod v0.36.54 capture from the Round 42 UI ZIP."
+ ],
+ "cleanup_manifest": {
+  "round": 43,
+  "local": {
+   "tracked_removed": [
+    "docs/audits/round-42/AUDIT-ROUND-42.md",
+    "docs/audits/round-42/GITHUB-REVIEW-ROUND-42.md",
+    "docs/audits/round-42/ROUND-42-REPORT.md",
+    "docs/audits/round-42/UI-UX-ROUND-42.md",
+    "docs/audits/round-42/event-clips-round-42.json"
+   ],
+   "ignored_zips_removed": [
+    {
+     "path": "docs/audits/round-42/CODE-REVIEW-PACK-ROUND-42.zip",
+     "bytes": 2539831
+    },
+    {
+     "path": "docs/audits/round-42/KANJIA-UI-ROUND-42-v0.36.54.zip",
+     "bytes": 4325613
+    }
+   ],
+   "removed_runs_r42_bytes": 474308,
+   "removed_runs_r43_dirs": {
+    "release55": 238485221,
+    "review": 24487,
+    "shots-before": 1777944,
+    "shots-after": 1776925,
+    "__pycache__": 0
+   },
+   "before": {
+    "runs_r42": 474308,
+    "round42_docs_tracked": 126851,
+    "round42_docs_ignored_zips": 6865444,
+    "runs_r43_heavy": {
+     "release55": 238485221,
+     "review": 24487,
+     "shots-before": 1777944,
+     "shots-after": 1776925,
+     "__pycache__": 0
+    },
+    "runs_r43_heavy_total": 242064577,
+    "round43_deliverables": 5929490,
+    "total_targeted": 249531180
+   },
+   "after": {
+    "runs_r42_exists": false,
+    "round42_docs_exists": true,
+    "runs_r43_heavy_exists": {
+     "release55": false,
+     "review": false,
+     "shots-before": false,
+     "shots-after": false,
+     "__pycache__": false
+    },
+    "runs_total_bytes": 290356,
+    "round43_deliverables": 5929490
+   },
+   "removed_bytes": 249531180
+  },
+  "prod": {
+   "images_before": [],
+   "images_after": [
+    {
+     "tag": "kanjia:v0.36.55",
+     "id": "798cf09ca0db",
+     "size": "572MB"
+    },
+    {
+     "tag": "kanjia:v0.36.54",
+     "id": "6dba4631d143",
+     "size": "572MB"
+    }
+   ],
+   "removed_image": "kanjia:v0.36.53 (ad7b46440b46, 572MB)",
+   "removed_tar": "/tmp/kanjia-image-v0.36.55.tar (216,927,232 B) + .sha256/.manifest.json",
+   "kept": "kanjia:v0.36.55 (running, 798cf09ca0db) + kanjia:v0.36.54 (rollback, 6dba4631d143)",
+   "backups": 20,
+   "disk_after": "850G free, 9% used on /vol5",
+   "container_after": "kanjia kanjia:v0.36.55 healthy restarts=0"
+  },
+  "cloud": {
+   "artifacts_before": 18,
+   "bytes_before": 1995304305,
+   "artifacts_after": 12,
+   "bytes_after": 1330756747,
+   "removed_ids": [
+    17205714131,
+    17206019940,
+    17206399378,
+    17206874335,
+    17209659404,
+    17210859469
+   ],
+   "removed_bytes": 664547558,
+   "note": "removed the 6 Round 42 artifacts (runs 50252749105, 50252798653, 50261727128); kept 8 protected historical artifacts + 4 Round 43 artifacts; Release assets untouched"
+  }
+ }
+}
