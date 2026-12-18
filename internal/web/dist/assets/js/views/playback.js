@@ -88,13 +88,13 @@ export async function render(root, query = {}, opts = {}) {
   const stripCols = 12;
 
   // Declared before the HTML because the control bar renders the quality menu.
-  // h=0 means "original": no transcode, which only works when the browser can
-  // decode HEVC and the link is fast enough for a full-quality segment.
+  // The quality menu is a playback rendition, not the stored resolution.
+  // 0 = original: stream the stored file as-is (HEVC needs a browser decoder).
   const QUALITIES = [
-    { h: 480, label: "480p 省流" },
-    { h: 720, label: "720p（默认）" },
-    { h: 1080, label: "1080p" },
-    { h: 0, label: "原画 HEVC" },
+    { h: 480, label: "480p 兼容转码（省流）" },
+    { h: 720, label: "720p 兼容转码（默认）" },
+    { h: 1080, label: "1080p 兼容转码" },
+    { h: 0, label: "原画（原始文件不转码）" },
   ];
   let playHeight = Number(localStorage.getItem("kanjia_play_height") ?? ((S.cfg && S.cfg.playback_height) || 720));
 
@@ -177,6 +177,7 @@ export async function render(root, query = {}, opts = {}) {
         <div class="tl-wrap">
           <div class="tl-head">
             <span id="pbRange" class="mono"></span>
+            <span id="pbSegInfo" class="faint fs-12"></span>
             <button class="btn sm ghost" id="pbZoomDay">全天</button>
             <button class="btn sm ghost" id="pbZoomHour">1 小时</button>
             <span class="grow"></span>
@@ -605,6 +606,7 @@ export async function render(root, query = {}, opts = {}) {
     tl.setView(from, to);
     $("pbRange").textContent = rangeLabel(from, to);
     idx = -1;
+    $("pbSegInfo").textContent = "";
     $("pbEmpty").classList.remove("hide");
     $("pbEmpty").textContent = segments.length ? "选择时间轴上的位置开始播放" : "这一天没有录像";
     if (loadError) $("pbEmpty").textContent = `录像数据加载失败：${loadError}`;
@@ -961,6 +963,22 @@ export async function render(root, query = {}, opts = {}) {
     if (autoNext) preloadNext();
   }
 
+  // The selected segment's stored codec/resolution/bitrate is independent of
+  // the playback rendition chosen in the quality menu. Show both so "720p" is
+  // never mistaken for the saved quality.
+  function segInfoText(s) {
+    if (!s) return "";
+    const codec = (s.codec || "").toUpperCase();
+    const res = s.width && s.height ? `${s.width}×${s.height}` : "";
+    const dur = Math.max(0, (s.end_ms - s.start_ms) / 1000);
+    const kbps = dur > 0 && s.bytes ? Math.round((s.bytes * 8) / dur / 1000) : 0;
+    const direct = s.codec === "h264" || !playHeight;
+    const play = direct
+      ? (s.codec === "hevc" ? "原始 HEVC 直出（不转码）" : "原始文件直出（不转码）")
+      : `${playHeight}p 兼容转码（H.264）`;
+    return `分段 ${[codec, res, kbps ? `${kbps} kbps` : ""].filter(Boolean).join(" ")} · 播放 ${play}`;
+  }
+
   function startAt(ms, endMS, opts) {
     if (!segments.length) return;
     const autoplay = !opts || opts.autoplay !== false;
@@ -978,6 +996,7 @@ export async function render(root, query = {}, opts = {}) {
     const offset = Math.max(0, (at - s.start_ms) / 1000);
     idx = i;
     cursorMS = at;
+    $("pbSegInfo").textContent = segInfoText(s);
     $("pbEmpty").classList.add("hide");
     showBuf(true);
     clearTimeout(targetTimer);
@@ -1122,7 +1141,7 @@ export async function render(root, query = {}, opts = {}) {
     localStorage.setItem("kanjia_play_height", String(h));
     const at = clockBase + (dual.current.currentTime || 0) * 1000;
     if (dual.current.src) startAt(at);
-    else toast("画质：" + (h ? h + "p" : "原画"), "", 1200);
+    else toast("画质：" + (h ? h + "p 兼容转码" : "原画（原始文件不转码）"), "", 1200);
   };
   $("pbLoop").onclick = (e) => {
     loop = !loop;

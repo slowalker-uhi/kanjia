@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.50`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-40/KANJIA-UI-ROUND-40-v0.36.50.zip`（生产 BEFORE/AFTER）
+- 本版对应：`v0.36.51`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-40/KANJIA-UI-ROUND-40-v0.36.51.zip`（生产 BEFORE/AFTER）
 
 ## 1. 状态词表
 
@@ -89,6 +89,7 @@
 | 定位状态与无录像说明（准确版） | `/api/recordings`、`/api/recordings/stats` | 可用 | 「正在定位→正在加载→已定位(首帧后)」；查询失败/无录像/早于最早/尚无该时刻/找不到镜头分别说明 | E2E（LAB 1440/390/320） | `AFTER/*/playback-from-event*.png` |
 | 空日/空窗导航 | `GET /api/recordings/neighbors?lens=&t=` | 可用 | 「这一天没有录像」时显示最近已保存录像 / 前一个、后一个有录像的日期，并说明待命/暂停/回退/检测不可用；有录像时提供「最早 / 最近」 | E2E（LAB） | `LAB/playback-empty-day.png` |
 | 已保存片段与智能跳段 | `GET /api/recordings`、`GET /api/events` | 可用 | 片段列表「事件」列；时间轴区分已保存/仅有事件未保存/查询失败；「自动跳过无录像」选项（默认关闭）；重叠前录不重复播放 | E2E（LAB） | `LAB/playback-segments.png` |
+| 回放画质说明 | `GET /api/recordings`（分段 `codec/width/height/bytes`） | 可用 | 画质菜单「480p/720p/1080p 兼容转码」「原画（原始文件不转码）」；时间轴栏显示所选分段实际编码/分辨率/码率与播放方式 | E2E（LAB） | `LAB/playback-segments.png` |
 
 ### 4.4 多镜头 `#/sync`
 
