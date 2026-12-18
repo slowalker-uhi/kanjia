@@ -121,8 +121,16 @@ type Storage struct {
 	AITargetPreSec   int      `yaml:"ai_target_pre_sec"`
 	AITargetPostSec  int      `yaml:"ai_target_post_sec"`
 	AITargetFallback bool     `yaml:"ai_target_fallback"`
-	RetainDays       int      `yaml:"retain_days"`
-	EventRetainDays  int      `yaml:"event_retain_days"`
+	// EventClipEnabled saves a short independent clip for every permitted
+	// video event (motion, AI target, rule, object), even when the raw
+	// recording mode does not keep a segment for it. EventClipPreSec is how
+	// much footage before the trigger and EventClipPostSec how much after it
+	// the clip keeps; it is independent of the AI target pre/post window.
+	EventClipEnabled bool `yaml:"event_clip_enabled"`
+	EventClipPreSec  int  `yaml:"event_clip_pre_sec"`
+	EventClipPostSec int  `yaml:"event_clip_post_sec"`
+	RetainDays       int  `yaml:"retain_days"`
+	EventRetainDays  int  `yaml:"event_retain_days"`
 	// EventRetainByType overrides EventRetainDays per event type (person,
 	// vehicle, pet, motion, object). 0 or missing means "use the global days".
 	EventRetainByType map[string]int `yaml:"event_retain_by_type"`
@@ -343,6 +351,9 @@ func Default() Config {
 			AITargetPreSec:   5,
 			AITargetPostSec:  10,
 			AITargetFallback: true,
+			EventClipEnabled: true,
+			EventClipPreSec:  5,
+			EventClipPostSec: 10,
 			RetainDays:       10,
 			EventRetainDays:  30,
 			WaterPercent:     85,
@@ -577,6 +588,8 @@ func (c *Config) finalize() error {
 	c.Storage.AITargetClasses = normalizeAITargetClasses(c.Storage.AITargetClasses)
 	c.Storage.AITargetPreSec = clampInt(c.Storage.AITargetPreSec, 0, 30)
 	c.Storage.AITargetPostSec = clampInt(c.Storage.AITargetPostSec, 5, 60)
+	c.Storage.EventClipPreSec = clampInt(c.Storage.EventClipPreSec, 0, 15)
+	c.Storage.EventClipPostSec = clampInt(c.Storage.EventClipPostSec, 5, 30)
 	c.Storage.RetainDays = clampInt(c.Storage.RetainDays, 0, 3650)
 	c.Storage.EventRetainDays = clampInt(c.Storage.EventRetainDays, 0, 3650)
 	c.Storage.EventRetainByType = normalizeTypeDays(c.Storage.EventRetainByType)
@@ -711,6 +724,8 @@ func (c Config) Validate() error {
 	}
 	checkInt("ai_target_pre_sec", c.Storage.AITargetPreSec, 0, 30)
 	checkInt("ai_target_post_sec", c.Storage.AITargetPostSec, 5, 60)
+	checkInt("event_clip_pre_sec", c.Storage.EventClipPreSec, 0, 15)
+	checkInt("event_clip_post_sec", c.Storage.EventClipPostSec, 5, 30)
 	checkInt("retain_days", c.Storage.RetainDays, 0, 3650)
 	checkInt("event_retain_days", c.Storage.EventRetainDays, 0, 3650)
 	checkInt("archive_after_days", c.Storage.ArchiveAfterDays, 0, 3650)

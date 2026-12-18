@@ -2,7 +2,7 @@
 
 import { api, mediaURL, download } from "../api.js";
 import { S, lensList, lensName } from "../store.js";
-import { esc, fmtT, fmtHM, fmtWhen, fmtDayLabel, fmtAgo, labelOf, colorOf, fmtDur, dayKey } from "../util.js";
+import { esc, fmtT, fmtHM, fmtWhen, fmtDayLabel, fmtAgo, labelOf, colorOf, fmtDur, fmtB, dayKey } from "../util.js";
 import { confirmDialog, modal, toast, empty, icon } from "../ui.js";
 import { navigate } from "../router.js";
 import { saveEventList, readEventList, saveEventSource } from "../evctx.js";
@@ -297,12 +297,13 @@ export function render(root, query = {}, opts = {}) {
     for (const e of items) {
       const prev = out[out.length - 1];
       if (prev && prev.lens_id === e.lens_id && prev.type === e.type && Math.abs(prev.start_ms - e.start_ms) <= GROUP_GAP_MS) {
-        prev._n = (prev._n || 1) + 1;
+        prev._members.push(e);
+        prev._n = prev._members.length;
         prev._last = Math.min(prev._last || prev.start_ms, e.start_ms);
         if (e.score > (prev._score || 0)) prev._score = e.score;
         continue;
       }
-      out.push({ ...e, _n: 1, _last: e.start_ms, _score: e.score });
+      out.push({ ...e, _n: 1, _last: e.start_ms, _score: e.score, _members: [e] });
     }
     return out;
   }
@@ -362,22 +363,37 @@ export function render(root, query = {}, opts = {}) {
     const when = hi ? `${esc(fmtWhen(lo))} – ${esc(fmtHM(hi))}` : esc(fmtWhen(lo));
     const spanMS = hi ? Math.max(0, hi - lo) : Math.max(0, (e.end_ms || 0) - e.start_ms);
     const durText = spanMS > 0 ? `时长 ${fmtDur(spanMS)}` : "时长未知";
-    const playText = rawLabel(e) + " · " + clipLabel(e);
+    // 短片是第一入口：有短片就直接播短片；原始录像是否存在是第二行信息
+    // （KJ-R41）。两个状态分开写，不再拼成「无录像 · 无切片」。
+    const clipDur = e.clip_duration_ms ? fmtDur(e.clip_duration_ms) : (e._n > 1 ? "" : "");
+    const clipText = clipLabel(e) + (clipDur ? ` · ${clipDur}` : "");
+    const rawText = e.raw_status === "none" ? "原始录像未保留" : rawLabel(e);
+    const memberHtml = e._n > 1 ? `<div class="ev-members" hidden>${e._members.map((m) => {
+      const st = clipLabel(m);
+      return `<button class="btn sm ev-member" data-open="${m.id}">
+        <span class="mono">${esc(fmtHM(m.start_ms))}</span>
+        <span>${esc(labelOf(m.type))}</span>
+        <span>${esc(st)}</span>
+        ${m.clip_duration_ms ? `<span class="num">${esc(fmtDur(m.clip_duration_ms))}</span>` : ""}
+      </button>`;
+    }).join("")}</div>` : "";
     return `<div class="ev-card ${e.handled ? "" : "unread"} ${sel ? "sel" : ""}" data-id="${e.id}"
         style="--type-color:${colorOf(e.type)}">
       <input type="checkbox" class="pick" data-pick="${e.id}" ${sel ? "checked" : ""} aria-label="选择事件">
       <div class="ev-shot"><img loading="lazy" decoding="async" src="${mediaURL(`/api/events/${e.id}/thumb?w=480`)}" srcset="${mediaURL(`/api/events/${e.id}/thumb?w=480`)} 480w, ${mediaURL(`/api/events/${e.id}/thumb`)} 960w" sizes="(max-width: 720px) 45vw, 232px" alt=""
         onerror="this.parentNode.classList.add('missing')"><span class="ev-shot-ph">无快照</span></div>
       <div class="meta">
-        <span class="ev-type"><i style="background:${colorOf(e.type)}"></i><b>${esc(labelOf(e.type))}</b> · ${esc(lensName(e.lens_id))}${e._n > 1 ? ` <span class="badge">×${e._n}</span>` : ""}${faceButtons(e)}${faceWhy(e)}</span>
+        <span class="ev-type"><i style="background:${colorOf(e.type)}"></i><b>${esc(labelOf(e.type))}</b> · ${esc(lensName(e.lens_id))}${e._n > 1 ? ` <button class="badge ev-group-btn" data-members="${e.id}" title="展开这组事件">×${e._n} 展开</button>` : ""}${faceButtons(e)}${faceWhy(e)}</span>
         <span title="${esc(fmtT(e.start_ms))}">${when}</span>
       </div>
       <div class="ev-sub">
         <span>${e.score ? "分数 " + e.score.toFixed(2) : "无分数"}</span>
         <span>${durText}</span>
-        <span>${playText}${e.handled ? " · 已处理" : ""}</span>
+        <span class="ev-clip-state ${clipPlayable(e) ? "ok" : ""}">${clipPlayable(e) ? "▶ " : ""}${esc(clipText)}</span>
+        <span class="ev-raw-state">${esc(rawText)}</span>${e.handled ? " · 已处理" : ""}
       </div>
       ${ruleName(e) ? `<div class="ev-rule">${icon("filter")}<span>${esc(ruleName(e))}</span></div>` : ""}
+      ${memberHtml}
     </div>`;
   }
 
@@ -392,9 +408,20 @@ export function render(root, query = {}, opts = {}) {
   }
 
   function clipLabel(e) {
-    if (e.clip_state === "ready") return "事件切片可回放";
-    if (e.clip_state === "missing") return "事件切片文件缺失";
-    return "无事件切片";
+    switch (e.clip_state) {
+      case "ready": return "短片可播放";
+      case "partial": return "短片可播放（节选）";
+      case "pending": return "短片生成中";
+      case "failed": return "短片生成失败，可重试";
+      case "unavailable": return "无可用原始素材，无法生成短片";
+      case "blocked": return "未开启录像，未生成短片";
+      case "missing": return "短片文件缺失";
+      default: return "暂无短片";
+    }
+  }
+
+  function clipPlayable(e) {
+    return e.clip_state === "ready" || e.clip_state === "partial";
   }
 
   // 今天的事件只显示时分秒；跨天的显示完整日期时间，避免 00:10 被误读。
@@ -476,6 +503,20 @@ export function render(root, query = {}, opts = {}) {
         updateBatchBar();
       };
     });
+    grid.querySelectorAll("[data-members]").forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        const card = b.closest(".ev-card");
+        const list = card && card.querySelector(".ev-members");
+        if (list) list.hidden = !list.hidden;
+      };
+    });
+    grid.querySelectorAll("[data-open]").forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        openDetail(Number(b.dataset.open));
+      };
+    });
     // A recognised face is the strongest filter there is ("show me everyone
     // called 奶奶"), so the badge on the card doubles as the entry point.
     grid.querySelectorAll(".ev-face-btn").forEach((b) => {
@@ -522,25 +563,40 @@ export function render(root, query = {}, opts = {}) {
   }
 
   async function openDetail(id) {
-    const m = modal({ title: "事件", html: `<div class="spin-row">加载中…</div>`, wide: true });
+    let poll = null;
+    let closed = false;
+    const m = modal({
+      title: "事件", html: `<div class="spin-row">加载中…</div>`, wide: true,
+      onClose: () => { closed = true; if (poll) { clearInterval(poll); poll = null; } },
+    });
     try {
       const e = await api("/api/events/" + id);
+      if (closed) return;
       const dets = safeParse(e.detections);
       const dur = Math.max(1, e.end_ms - e.start_ms);
       const who = [...new Set((e.faces || []).filter((f) => f.name).map((f) => f.name))];
       if (who.length) m.setTitle(`${who.join("、")} 出现在 ${lensName(e.lens_id)}`);
-      const clipReady = e.clip_state === "ready";
+      const clipReady = clipPlayable(e);
+      const clipPending = e.clip_state === "pending";
+      const rawKept = e.raw_status !== "none";
       // 已保存的前录起点由服务端给出（索引里真实可读、且落在要求窗口内的最早时刻），
       // 不能用「缺失区间补完后」的推算值：那会在索引未知时造出一个不存在的按钮。
       const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
       const preStart = cov && cov.first_available_ms ? cov.first_available_ms : 0;
       const covKnown = !!(cov && (cov.status === "full" || cov.status === "partial" || cov.status === "pending"));
-      const noMedia = e.raw_status === "none" && (!cov || cov.status === "none" || cov.status === "unknown" || cov.historical);
-      const hasPre = !noMedia && preStart > 0 && preStart < e.start_ms - 500;
-      const mediaHint = noMedia ? '<div class="hint">该时段没有可播放的录像。</div>'
-        : (!covKnown && e.raw_status === "unknown" ? '<div class="hint">录像状态未知：点「跳转回放」后会在回放页说明能否播放。</div>' : "");
+      const hasPre = rawKept && preStart > 0 && preStart < e.start_ms - 500;
+      const clipInfo = clipPlayable(e)
+        ? `${e.clip_width && e.clip_height ? `${e.clip_width}×${e.clip_height} · ` : ""}${(e.clip_codec || "").toUpperCase()}${e.clip_bytes ? ` · ${fmtB(e.clip_bytes)}` : ""}${e.clip_duration_ms ? ` · 实际 ${fmtDur(e.clip_duration_ms)}` : ""}`
+        : "";
+      const mediaHint = clipReady
+        ? (e.raw_status === "none"
+          ? '<div class="hint">短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。</div>'
+          : '<div class="hint">短片是事件节选；完整上下文可用「跳转回放」查看原始录像。</div>')
+        : (clipPending ? '<div class="hint">短片正在生成，完成后会自动显示播放器…</div>'
+          : (!covKnown && e.raw_status === "unknown" ? '<div class="hint">录像状态未知：点「跳转回放」后会在回放页说明能否播放。</div>' : ""));
       const media = clipReady
-        ? `<video id="evClip" controls autoplay playsinline src="${mediaURL(`/api/events/${id}/clip`)}"></video>`
+        ? `<video id="evClip" controls autoplay playsinline src="${mediaURL(`/api/events/${id}/clip`)}"></video>
+           <div class="hint" id="evClipHint">${esc(clipInfo)}</div>`
         : `<div class="ev-shot big"><img src="${mediaURL(`/api/events/${id}/thumb`)}" alt="事件快照"
             onerror="this.parentNode.classList.add('missing')"><span class="ev-shot-ph">这次没有留下快照</span></div><div class="hint">${esc(clipLabel(e))}；可用「跳转回放」查看原始录像（若已保存）。</div>`;
       m.body.innerHTML = `
@@ -559,8 +615,8 @@ export function render(root, query = {}, opts = {}) {
               <dt>时间</dt><dd>${fmtT(e.start_ms)}</dd>
               <dt>持续</dt><dd class="num">${fmtDur(dur)}</dd>
               <dt>分数</dt><dd class="num">${e.score ? e.score.toFixed(2) : "—"}</dd>
+              <dt>事件短片</dt><dd>${esc(clipLabel(e))}${clipInfo ? `（${esc(clipInfo)}）` : ""}</dd>
               <dt>原始录像（事件本体）</dt><dd>${esc(rawLabel(e))}${e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : ""}</dd>
-              <dt>事件切片</dt><dd>${esc(clipLabel(e))}</dd>
             </dl>
             ${coverageBlock(e)}
             ${mediaHint}
@@ -578,10 +634,46 @@ export function render(root, query = {}, opts = {}) {
 
       m.foot.innerHTML = `
         <button class="btn" data-act="handled">${e.handled ? "标记未处理" : "标记已处理"}</button>
-        ${noMedia ? "" : `<button class="btn" data-act="jump">跳转回放</button>`}
+        ${rawKept ? `<button class="btn" data-act="jump">跳转回放</button>` : ""}
         ${hasPre ? `<button class="btn" data-act="jump-pre">从已保存的前录开始</button>` : ""}
-        ${clipReady ? `<button class="btn" data-act="dl">下载切片</button>` : ""}
+        ${!clipReady && !clipPending && e.clip_state !== "blocked" && e.clip_state !== "unavailable"
+          ? `<button class="btn" data-act="retry-clip">补齐短片</button>` : ""}
+        ${clipReady ? `<button class="btn" data-act="dl">下载短片</button>` : ""}
         <button class="btn danger" data-act="del">删除</button>`;
+      const v = m.body.querySelector("#evClip");
+      if (v) {
+        let compat = false;
+        v.onerror = () => {
+          if (!compat) {
+            compat = true;
+            const hint = m.body.querySelector("#evClipHint");
+            if (hint) hint.textContent = "浏览器不支持原始编码，正在转码为 H.264 兼容播放…";
+            v.src = mediaURL(`/api/events/${id}/clip?codec=h264&h=720`);
+            v.load();
+            const p = v.play();
+            if (p && p.catch) p.catch(() => {});
+            return;
+          }
+          const hint = m.body.querySelector("#evClipHint");
+          if (hint) hint.textContent = "短片无法在此浏览器播放，可尝试「下载短片」。";
+        };
+      }
+      if (clipPending && !closed) {
+        let tries = 0;
+        poll = setInterval(async () => {
+          tries++;
+          if (closed || tries > 20) { clearInterval(poll); poll = null; return; }
+          try {
+            const fresh = await api("/api/events/" + id);
+            if (closed) return;
+            if (fresh.clip_state !== e.clip_state) {
+              clearInterval(poll); poll = null;
+              m.close();
+              openDetail(id);
+            }
+          } catch { /* keep polling until the bound */ }
+        }, 2500);
+      }
       m.foot.querySelector('[data-act="handled"]').onclick = async () => {
         try {
           await api(`/api/events/${id}/handled`, { method: "POST", body: { handled: !e.handled } });
@@ -610,6 +702,19 @@ export function render(root, query = {}, opts = {}) {
       };
       const dl = m.foot.querySelector('[data-act="dl"]');
       if (dl) dl.onclick = () => download(`/api/events/${id}/clip`, `kanjia-event-${id}.mp4`).catch((err) => toast(err.message, "err"));
+      const rc = m.foot.querySelector('[data-act="retry-clip"]');
+      if (rc) rc.onclick = async () => {
+        rc.disabled = true;
+        try {
+          const res = await api(`/api/events/${id}/clip`, { method: "POST" });
+          toast(res.status === "ready" || res.status === "partial" ? "短片已生成" : "暂无可用于生成短片的录像素材", res.status === "ready" || res.status === "partial" ? "ok" : "warn");
+          m.close();
+          openDetail(id);
+        } catch (err) {
+          rc.disabled = false;
+          toast(err.message, "err");
+        }
+      };
       m.foot.querySelector('[data-act="del"]').onclick = async () => {
         const ok = await confirmDialog({ title: "删除事件", text: "将同时删除缩略图与切片。", danger: true, okText: "删除" });
         if (!ok) return;

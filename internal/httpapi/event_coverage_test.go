@@ -251,7 +251,7 @@ func TestEventCoverageSpansAndTruncation(t *testing.T) {
 		}
 		return p
 	}
-	base := time.Now().UnixMilli() - 10 * 60_000
+	base := time.Now().UnixMilli() - 10*60_000
 	mustSeg := func(name string, from, to int64) {
 		t.Helper()
 		if _, err := h.st.InsertSegment(ctx, store.Segment{
@@ -314,7 +314,7 @@ func TestEventCoverageSpansAndTruncation(t *testing.T) {
 	h2 := newHarness(t)
 	seedLens(t, h2)
 	token2 := h2.login(t)
-	b2 := time.Now().UnixMilli() - 5 * 60_000
+	b2 := time.Now().UnixMilli() - 5*60_000
 	for i := 0; i < 10; i++ {
 		from := b2 + int64(i)*4_000
 		if _, err := h2.st.InsertSegment(ctx, store.Segment{
@@ -349,5 +349,37 @@ func TestEventCoverageSpansAndTruncation(t *testing.T) {
 	ms, _ := cov2["missing"].([]any)
 	if len(ms) != 8 || cov2["missing_truncated"] != true {
 		t.Fatalf("missing len=%d truncated=%v, want 8/true", len(ms), cov2["missing_truncated"])
+	}
+}
+
+func TestClipStateLifecycleMapping(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.mp4")
+	if err := os.WriteFile(good, []byte("clip-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		ev   store.Event
+		want string
+	}{
+		{"ready file exists", store.Event{ClipStatus: "ready", ClipPath: good}, "ready"},
+		{"ready file missing", store.Event{ClipStatus: "ready", ClipPath: filepath.Join(dir, "gone.mp4")}, "missing"},
+		{"ready empty path", store.Event{ClipStatus: "ready"}, "missing"},
+		{"partial file exists", store.Event{ClipStatus: "partial", ClipPath: good}, "partial"},
+		{"pending", store.Event{ClipStatus: "pending"}, "pending"},
+		{"processing", store.Event{ClipStatus: "processing"}, "pending"},
+		{"failed", store.Event{ClipStatus: "failed"}, "failed"},
+		{"recoverable", store.Event{ClipStatus: "recoverable"}, "failed"},
+		{"unavailable", store.Event{ClipStatus: "unavailable"}, "unavailable"},
+		{"blocked", store.Event{ClipStatus: "blocked"}, "blocked"},
+		{"legacy no clip", store.Event{}, "none"},
+		{"legacy good file", store.Event{ClipPath: good}, "ready"},
+		{"legacy bad file", store.Event{ClipPath: filepath.Join(dir, "gone2.mp4")}, "missing"},
+	}
+	for _, c := range cases {
+		if got := clipStateOf(c.ev); got != c.want {
+			t.Errorf("%s: clipStateOf = %q, want %q", c.name, got, c.want)
+		}
 	}
 }

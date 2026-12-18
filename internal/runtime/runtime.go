@@ -38,8 +38,11 @@ type Runtime struct {
 	st  *store.Store
 	log *slog.Logger
 
-	hub   *hub.Hub
-	rec   *recorder.Manager
+	hub *hub.Hub
+	rec *recorder.Manager
+	// clips captures the short independent clip of every normal video event
+	// (KJ-R41). It reads the recorder's clip ring and the camera pump frames.
+	clips *clipManager
 	lib   *miotlib.Lib
 	aiDet *ai.Detector
 	aiErr string
@@ -347,7 +350,13 @@ func (r *Runtime) Start(ctx context.Context) error {
 		OnSegment: func(info recorder.SegmentInfo) {
 			r.persistSegment(info)
 		},
+		ClipPre: time.Duration(r.cfg.Storage.EventClipPreSec) * time.Second,
+		ClipMax: 12 << 20,
 	})
+	// Clip tasks that were in flight when the process stopped become
+	// recoverable so the backfill can retry them from real source material.
+	_ = r.st.RecoverPendingClips(r.ctx)
+	r.clips = newClipManager(r)
 
 	if err := r.Reload(ctx); err != nil {
 		return err
@@ -445,6 +454,9 @@ func (r *Runtime) stop() {
 			r.tx.Close()
 		}
 		if r.rec != nil {
+			if r.clips != nil {
+				r.clips.close()
+			}
 			r.rec.Close()
 		}
 		if r.mq != nil {
@@ -833,6 +845,9 @@ func (r *Runtime) consume(c *cameraRun) {
 			// reconnect on one camera must not cut another camera's recording.
 			for _, lens := range c.lenses {
 				r.rec.ResetLens(lens)
+				if r.clips != nil {
+					r.clips.resetLens(lens)
+				}
 			}
 			continue
 		}
@@ -843,6 +858,9 @@ func (r *Runtime) consume(c *cameraRun) {
 			continue
 		}
 		r.rec.Write(ev.Frame)
+		if r.clips != nil {
+			r.clips.feed(ev.Frame)
+		}
 		if ev.Frame.Audio {
 			// The decoder in front of motion detection only understands video.
 			continue

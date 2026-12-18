@@ -32,6 +32,30 @@ func (r *Runtime) StreamPlayback(ctx context.Context, segID int64, w io.Writer, 
 var _ = store.Segment{}
 
 func (r *Runtime) transcodeTo(ctx context.Context, seg store.Segment, w io.Writer, opt PlayOptions) error {
+	return r.transcodeFileTo(ctx, seg.Path, w, opt)
+}
+
+// clipCompatSem bounds concurrent on-demand compat transcodes of event clips:
+// the NAS has four cores and raw recording must stay the priority.
+var clipCompatSem = make(chan struct{}, 2)
+
+// StreamClipPlayback transcodes one event clip file to H.264/AAC and streams
+// it as fragmented MP4 for browsers that cannot decode the native HEVC/Opus
+// clip. It never touches the source clip file.
+func (r *Runtime) StreamClipPlayback(ctx context.Context, clipPath string, w io.Writer, opt PlayOptions) error {
+	if clipPath == "" {
+		return fmt.Errorf("clip has no file")
+	}
+	select {
+	case clipCompatSem <- struct{}{}:
+		defer func() { <-clipCompatSem }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return r.transcodeFileTo(ctx, clipPath, w, opt)
+}
+
+func (r *Runtime) transcodeFileTo(ctx context.Context, inputPath string, w io.Writer, opt PlayOptions) error {
 	height := opt.Height
 	if height <= 0 {
 		height = 720
@@ -51,7 +75,7 @@ func (r *Runtime) transcodeTo(ctx context.Context, seg store.Segment, w io.Write
 	// re-encoded to AAC while the picture is re-encoded to H.264. Segments
 	// recorded before v0.27 have no audio track at all, and then this simply
 	// produces none.
-	args = append(args, "-i", seg.Path,
+	args = append(args, "-i", inputPath,
 		"-c:a", "aac", "-b:a", "64k", "-ar", "48000", "-ac", "1")
 	rate := "1000k"
 	switch {

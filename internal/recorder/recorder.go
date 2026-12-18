@@ -137,6 +137,14 @@ type Options struct {
 	AITargetPre  time.Duration
 	AITargetPost time.Duration
 
+	// Event clip ring (KJ-R41): the compressed frames kept for the pre-roll
+	// of an event clip. It is a separate rolling ring so taking the target
+	// pre-roll never empties the clip's source. ClipPre is how many seconds
+	// before a trigger the ring should cover (a negative value means the 5 s
+	// default; zero is a real value), ClipMax is its hard byte ceiling.
+	ClipPre time.Duration
+	ClipMax int64
+
 	// Audio asks for a second track in every segment. The track is written
 	// even before the first audio packet arrives: an empty audio track is
 	// valid, and deciding at open time keeps the header simple.
@@ -184,6 +192,12 @@ func (o *Options) apply() {
 	}
 	if o.AITargetPost <= 0 {
 		o.AITargetPost = 10 * time.Second
+	}
+	if o.ClipPre < 0 {
+		o.ClipPre = 5 * time.Second
+	}
+	if o.ClipMax <= 0 {
+		o.ClipMax = 12 << 20
 	}
 	if o.MaxSegmentBytes <= 0 {
 		o.MaxSegmentBytes = 1 << 30
@@ -619,6 +633,15 @@ type Recorder struct {
 	params      [][]byte
 	paramsCodec media.Codec
 
+	// Event clip ring (KJ-R41): complete GOPs and audio for the clip pre-roll.
+	// It is fed for every video frame while the lens is enabled and is never
+	// consumed by the motion/AI target pre-roll path.
+	clipGOPs       []gop
+	clipBytes      int64
+	clipAudio      []media.Frame
+	clipAudioBytes int64
+	clipPTS        int64
+
 	// AI target mode state: confirmed targets arm the recorder; pixel motion
 	// (NoteMotion) never does.
 	targetArmed   bool
@@ -696,6 +719,7 @@ func (r *Recorder) Write(f media.Frame) error {
 		return r.writeAudio(f)
 	}
 	r.observeSource(f)
+	r.feedClipRing(f)
 	if r.seg != nil {
 		if gap := f.PTS - r.lastPTS; gap > r.opt.GapLimit.Microseconds() {
 			r.closeLocked("gap")
@@ -852,6 +876,9 @@ func (r *Recorder) audioWanted() bool {
 // are kept in a bounded hold so the pre-roll has sound when the segment opens
 // in the past; in the other modes they are dropped as before.
 func (r *Recorder) writeAudio(f media.Frame) error {
+	if r.audioWanted() {
+		r.feedClipAudio(f)
+	}
 	if r.mode == ModeAITargets && r.audioWanted() {
 		// KJ-R38-006: keep a bounded audio tail while a segment is open too,
 		// so the next target's pre-roll has sound when it starts in the past.
@@ -1320,6 +1347,13 @@ func (r *Recorder) Reset(reason string) {
 // the generation. The caller holds r.mu.
 func (r *Recorder) resetStateLocked() {
 	r.clearBuffer()
+	// The clip ring is a media-generation buffer too: frames from before a
+	// reconnect must not be spliced into a clip with the new stream.
+	r.clipGOPs = nil
+	r.clipBytes = 0
+	r.clipAudio = nil
+	r.clipAudioBytes = 0
+	r.clipPTS = 0
 	r.params = nil
 	r.paramsCodec = 0
 	r.armed = false

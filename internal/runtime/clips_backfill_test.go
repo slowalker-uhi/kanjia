@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -29,8 +30,15 @@ func TestBackfillClipsDryRunCountsCandidates(t *testing.T) {
 	start := now - int64(10*time.Minute/time.Millisecond)
 	lens := "cam1#1"
 	seedEvent(t, st, lens, start, start+6000)
+	segPath := filepath.Join(root, "cam1", "1", "20261201", "120000.mp4")
+	if err := os.MkdirAll(filepath.Dir(segPath), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(segPath, []byte("synthetic-segment"), 0o644); err != nil {
+		t.Fatalf("write segment: %v", err)
+	}
 	if _, err := st.InsertSegment(context.Background(), store.Segment{
-		LensID: lens, Path: filepath.Join(root, "cam1", "1", "20261201", "120000.mp4"),
+		LensID: lens, Path: segPath,
 		StartMS: start, EndMS: start + 30000, Closed: true,
 	}); err != nil {
 		t.Fatalf("insert segment: %v", err)
@@ -40,7 +48,8 @@ func TestBackfillClipsDryRunCountsCandidates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("backfill: %v", err)
 	}
-	if rep.Candidates != 1 || rep.Made != 1 || rep.Failed != 0 {
+	// A dry run must classify without claiming anything was made (KJ-R41).
+	if rep.Candidates != 1 || rep.Recoverable != 1 || rep.Made != 0 || rep.Failed != 0 {
 		t.Fatalf("report = %+v", rep)
 	}
 	// Dry run must not touch the event row.
@@ -50,6 +59,9 @@ func TestBackfillClipsDryRunCountsCandidates(t *testing.T) {
 	}
 	if ev[0].ClipPath != "" {
 		t.Fatalf("dry run wrote clip path %q", ev[0].ClipPath)
+	}
+	if ev[0].ClipStatus != "" {
+		t.Fatalf("dry run wrote clip status %q", ev[0].ClipStatus)
 	}
 }
 
@@ -62,7 +74,48 @@ func TestBackfillClipsSkipsEventsWithoutSegment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("backfill: %v", err)
 	}
-	if rep.Candidates != 1 || rep.Skipped != 1 || rep.Made != 0 {
+	if rep.Candidates != 1 || rep.Unavailable != 1 || rep.Made != 0 {
+		t.Fatalf("report = %+v", rep)
+	}
+	// Dry run never records the unavailable verdict.
+	ev, err := st.ListEvents(context.Background(), store.EventFilter{LensID: "cam9#1", Limit: 5})
+	if err != nil || len(ev) != 1 {
+		t.Fatalf("list: %v %d", err, len(ev))
+	}
+	if ev[0].ClipStatus != "" {
+		t.Fatalf("dry run wrote clip status %q", ev[0].ClipStatus)
+	}
+}
+
+func TestBackfillClipsDryRunPartialAndPending(t *testing.T) {
+	root := t.TempDir()
+	rt, st := reconcileRuntime(t, root)
+	now := time.Now().UnixMilli()
+	lens := "cam2#1"
+	// Event spans 20 s, the only segment covers its last 10 s → partial.
+	start := now - int64(30*time.Minute/time.Millisecond)
+	seedEvent(t, st, lens, start, start+20000)
+	segPath := filepath.Join(root, "cam2", "1", "20261201", "120100.mp4")
+	if err := os.MkdirAll(filepath.Dir(segPath), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(segPath, []byte("synthetic-segment"), 0o644); err != nil {
+		t.Fatalf("write segment: %v", err)
+	}
+	if _, err := st.InsertSegment(context.Background(), store.Segment{
+		LensID: lens, Path: segPath, StartMS: start + 10000, EndMS: start + 25000, Closed: true,
+	}); err != nil {
+		t.Fatalf("insert segment: %v", err)
+	}
+	// A young event with no segment yet is pending, not unavailable.
+	young := now - int64(2*time.Minute/time.Millisecond)
+	seedEvent(t, st, "cam2#2", young, young+3000)
+
+	rep, err := rt.BackfillClips(context.Background(), 10, true)
+	if err != nil {
+		t.Fatalf("backfill: %v", err)
+	}
+	if rep.Candidates != 2 || rep.Partial != 1 || rep.Pending != 1 || rep.Recoverable != 0 || rep.Unavailable != 0 {
 		t.Fatalf("report = %+v", rep)
 	}
 }

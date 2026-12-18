@@ -18,6 +18,9 @@ type settingsPayload struct {
 	AITargetPreSec   int      `json:"ai_target_pre_sec"`
 	AITargetPostSec  int      `json:"ai_target_post_sec"`
 	AITargetFallback bool     `json:"ai_target_fallback"`
+	EventClipEnabled bool     `json:"event_clip_enabled"`
+	EventClipPreSec  int      `json:"event_clip_pre_sec"`
+	EventClipPostSec int      `json:"event_clip_post_sec"`
 	RetainDays       int      `json:"retain_days"`
 	EventRetainDays  int      `json:"event_retain_days"`
 	// EventRetainByType overrides event_retain_days per type; 0 means inherit.
@@ -109,6 +112,9 @@ type settingsPatch struct {
 	AITargetPreSec    *int            `json:"ai_target_pre_sec"`
 	AITargetPostSec   *int            `json:"ai_target_post_sec"`
 	AITargetFallback  *bool           `json:"ai_target_fallback"`
+	EventClipEnabled  *bool           `json:"event_clip_enabled"`
+	EventClipPreSec   *int            `json:"event_clip_pre_sec"`
+	EventClipPostSec  *int            `json:"event_clip_post_sec"`
 	RetainDays        *int            `json:"retain_days"`
 	EventRetainDays   *int            `json:"event_retain_days"`
 	EventRetainByType *map[string]int `json:"event_retain_by_type"`
@@ -205,6 +211,9 @@ func (s *Server) settingsFrom(cfg config.Config) settingsPayload {
 		AITargetPreSec:    cfg.Storage.AITargetPreSec,
 		AITargetPostSec:   cfg.Storage.AITargetPostSec,
 		AITargetFallback:  cfg.Storage.AITargetFallback,
+		EventClipEnabled:  cfg.Storage.EventClipEnabled,
+		EventClipPreSec:   cfg.Storage.EventClipPreSec,
+		EventClipPostSec:  cfg.Storage.EventClipPostSec,
 		RetainDays:        cfg.Storage.RetainDays,
 		EventRetainDays:   cfg.Storage.EventRetainDays,
 		EventRetainByType: cfg.Storage.EventRetainByType,
@@ -325,6 +334,9 @@ func applySettingsPatch(cfg config.Config, p settingsPatch) config.Config {
 	setInt(&cfg.Storage.AITargetPreSec, p.AITargetPreSec)
 	setInt(&cfg.Storage.AITargetPostSec, p.AITargetPostSec)
 	setBool(&cfg.Storage.AITargetFallback, p.AITargetFallback)
+	setBool(&cfg.Storage.EventClipEnabled, p.EventClipEnabled)
+	setInt(&cfg.Storage.EventClipPreSec, p.EventClipPreSec)
+	setInt(&cfg.Storage.EventClipPostSec, p.EventClipPostSec)
 	setInt(&cfg.Storage.RetainDays, p.RetainDays)
 	setInt(&cfg.Storage.EventRetainDays, p.EventRetainDays)
 	if p.EventRetainByType != nil {

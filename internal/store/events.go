@@ -57,6 +57,24 @@ type Event struct {
 	PolicyPostMS int64  `json:"policy_post_ms,omitempty"`
 	PolicyMode   string `json:"policy_mode,omitempty"`
 	PolicyRev    int64  `json:"policy_rev,omitempty"`
+	// Event clip lifecycle (KJ-R41). ClipStatus is the persisted state of the
+	// event's own short clip: '' (legacy rows), pending, ready, partial,
+	// failed, recoverable, unavailable, blocked. The clip is independent of
+	// raw recording: a clip can be ready while RawStatus is none.
+	ClipStatus          string `json:"clip_status,omitempty"`
+	ClipError           string `json:"clip_error,omitempty"`
+	ClipRequestedFromMS int64  `json:"clip_requested_from_ms,omitempty"`
+	ClipRequestedToMS   int64  `json:"clip_requested_to_ms,omitempty"`
+	ClipActualFromMS    int64  `json:"clip_actual_from_ms,omitempty"`
+	ClipActualToMS      int64  `json:"clip_actual_to_ms,omitempty"`
+	ClipAnchorMS        int64  `json:"clip_anchor_ms,omitempty"`
+	ClipDurationMS      int64  `json:"clip_duration_ms,omitempty"`
+	ClipCodec           string `json:"clip_codec,omitempty"`
+	ClipWidth           int    `json:"clip_width,omitempty"`
+	ClipHeight          int    `json:"clip_height,omitempty"`
+	ClipBytes           int64  `json:"clip_bytes,omitempty"`
+	ClipSource          string `json:"clip_source,omitempty"`
+	ClipUpdatedMS       int64  `json:"clip_updated_ms,omitempty"`
 	// Coverage is filled by the HTTP layer (not a column): how much of the
 	// policy-required pre + target + post window the readable index really
 	// covers (KJ-R38-006).
@@ -281,9 +299,9 @@ func eventWhere(f EventFilter) (string, []any) {
 	}
 	if f.HasClip != nil {
 		if *f.HasClip {
-			where = append(where, "clip_path <> ''")
+			where = append(where, "clip_path <> '' AND clip_status NOT IN ('pending','collecting','processing','queued','failed','missing','unavailable','blocked','recoverable')")
 		} else {
-			where = append(where, "clip_path = ''")
+			where = append(where, "(clip_path = '' OR clip_status IN ('failed','missing','unavailable','blocked','recoverable'))")
 		}
 	}
 	if f.PersonID > 0 {
@@ -353,6 +371,92 @@ func (s *Store) UpdateEventClip(ctx context.Context, id int64, path string) erro
 	return nil
 }
 
+// EventClipMeta describes a generated event clip file and its real window.
+type EventClipMeta struct {
+	Status          string
+	Error           string
+	RequestedFromMS int64
+	RequestedToMS   int64
+	ActualFromMS    int64
+	ActualToMS      int64
+	AnchorMS        int64
+	DurationMS      int64
+	Codec           string
+	Width           int
+	Height          int
+	Bytes           int64
+	Source          string
+	UpdatedMS       int64
+}
+
+// UpdateEventClipMeta writes the clip path and lifecycle metadata in one
+// statement. The caller validates the file first; this only records it.
+func (s *Store) UpdateEventClipMeta(ctx context.Context, id int64, path string, m EventClipMeta) error {
+	if m.UpdatedMS == 0 {
+		m.UpdatedMS = time.Now().UnixMilli()
+	}
+	if _, err := s.exec(ctx, `UPDATE events SET clip_path = ?, clip_status = ?, clip_error = ?,
+		clip_requested_from_ms = ?, clip_requested_to_ms = ?, clip_actual_from_ms = ?, clip_actual_to_ms = ?,
+		clip_anchor_ms = ?, clip_duration_ms = ?, clip_codec = ?, clip_width = ?, clip_height = ?,
+		clip_bytes = ?, clip_source = ?, clip_updated_ms = ? WHERE id = ?`,
+		path, m.Status, m.Error, m.RequestedFromMS, m.RequestedToMS, m.ActualFromMS, m.ActualToMS,
+		m.AnchorMS, m.DurationMS, m.Codec, m.Width, m.Height, m.Bytes, m.Source, m.UpdatedMS, id); err != nil {
+		return fmt.Errorf("store: update event clip meta: %w", err)
+	}
+	return nil
+}
+
+// SetEventClipStatus updates only the lifecycle state of a clip task.
+func (s *Store) SetEventClipStatus(ctx context.Context, id int64, status, errText string) error {
+	if _, err := s.exec(ctx, `UPDATE events SET clip_status = ?, clip_error = ?, clip_updated_ms = ? WHERE id = ?`,
+		status, errText, time.Now().UnixMilli(), id); err != nil {
+		return fmt.Errorf("store: set event clip status: %w", err)
+	}
+	return nil
+}
+
+// RecoverPendingClips turns clip tasks that were in flight when the process
+// stopped into recoverable ones, so the backfill can retry them from real
+// source material instead of leaving them pending forever.
+func (s *Store) RecoverPendingClips(ctx context.Context) error {
+	if _, err := s.exec(ctx, `UPDATE events SET clip_status = 'recoverable', clip_error = 'restart',
+		clip_updated_ms = ? WHERE clip_status IN ('pending','collecting','processing','queued')`,
+		time.Now().UnixMilli()); err != nil {
+		return fmt.Errorf("store: recover pending clips: %w", err)
+	}
+	return nil
+}
+
+// ClipUsage aggregates the event clip footprint. Only clips with a path and a
+// usable state are counted; pending/failed rows are reported separately.
+type ClipUsage struct {
+	Total       int   `json:"total"`
+	Bytes       int64 `json:"bytes"`
+	Count24h    int   `json:"count_24h"`
+	Bytes24h    int64 `json:"bytes_24h"`
+	Pending     int   `json:"pending"`
+	Failed      int   `json:"failed"`
+	Unavailable int   `json:"unavailable"`
+}
+
+func (s *Store) ClipUsage(ctx context.Context, sinceMS int64) (ClipUsage, error) {
+	var u ClipUsage
+	err := s.db.QueryRowContext(ctx, `
+		SELECT
+		  COALESCE(SUM(CASE WHEN clip_path <> '' AND clip_status IN ('ready','partial','') THEN 1 ELSE 0 END), 0),
+		  COALESCE(SUM(CASE WHEN clip_path <> '' AND clip_status IN ('ready','partial','') THEN clip_bytes ELSE 0 END), 0),
+		  COALESCE(SUM(CASE WHEN clip_path <> '' AND clip_status IN ('ready','partial','') AND clip_updated_ms >= ? THEN 1 ELSE 0 END), 0),
+		  COALESCE(SUM(CASE WHEN clip_path <> '' AND clip_status IN ('ready','partial','') AND clip_updated_ms >= ? THEN clip_bytes ELSE 0 END), 0),
+		  COALESCE(SUM(CASE WHEN clip_status IN ('pending','collecting','processing','queued') THEN 1 ELSE 0 END), 0),
+		  COALESCE(SUM(CASE WHEN clip_status IN ('failed','recoverable') THEN 1 ELSE 0 END), 0),
+		  COALESCE(SUM(CASE WHEN clip_status = 'unavailable' THEN 1 ELSE 0 END), 0)
+		FROM events`, sinceMS, sinceMS).Scan(&u.Total, &u.Bytes, &u.Count24h, &u.Bytes24h, &u.Pending, &u.Failed, &u.Unavailable)
+	if err != nil {
+		return ClipUsage{}, fmt.Errorf("store: clip usage: %w", err)
+	}
+	return u, nil
+}
+
 // SegmentAt returns the segment of a lens that contains ms.
 func (s *Store) SegmentAt(ctx context.Context, lensID string, ms int64) (Segment, error) {
 	seg, err := scanSegment(s.db.QueryRowContext(ctx, `SELECT `+segmentCols+`
@@ -389,16 +493,19 @@ func (s *Store) DeleteEvent(ctx context.Context, id int64) (Event, error) {
 	return e, nil
 }
 
-// EventsMissingClips lists events that have no clip yet, newest first. Only
-// events older than beforeMS are returned: the recorder needs the covering
-// segment to be closed before a stream copy can be cut from it.
-func (s *Store) EventsMissingClips(ctx context.Context, beforeMS int64, limit int) ([]Event, error) {
+// EventsMissingClips lists events that still need a clip, oldest id first
+// after afterID so a fair cursor walks the whole backlog instead of re-picking
+// the newest rows forever (KJ-R41). Events confirmed unavailable or blocked are
+// skipped; events with a failed/recoverable state remain eligible.
+func (s *Store) EventsMissingClips(ctx context.Context, beforeMS, afterID int64, limit int) ([]Event, error) {
 	if limit <= 0 {
 		limit = 200
 	}
 	rows, err := s.query(ctx, eventColumns+
-		` WHERE end_ms < ? AND (clip_path IS NULL OR clip_path = '') ORDER BY start_ms DESC LIMIT ?`,
-		beforeMS, limit)
+		` WHERE end_ms < ? AND (clip_path IS NULL OR clip_path = '') AND id > ?
+		  AND clip_status NOT IN ('pending','collecting','processing','queued','unavailable','blocked')
+		  ORDER BY id ASC LIMIT ?`,
+		beforeMS, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: events missing clips: %w", err)
 	}
@@ -508,7 +615,9 @@ func (s *Store) EventUsage(ctx context.Context) (EventStats, error) {
 
 const eventColumns = `SELECT id, lens_id, type, level, start_ms, end_ms, score, has_person,
 	zones, clip_path, thumb_path, detections, handled, handled_at, created_at, face_status, face_scan_ms,
-	first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms, policy_mode, policy_rev FROM events`
+	first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms, policy_mode, policy_rev,
+	clip_status, clip_error, clip_requested_from_ms, clip_requested_to_ms, clip_actual_from_ms, clip_actual_to_ms,
+	clip_anchor_ms, clip_duration_ms, clip_codec, clip_width, clip_height, clip_bytes, clip_source, clip_updated_ms FROM events`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -520,7 +629,9 @@ func scanEvent(row rowScanner) (Event, error) {
 	err := row.Scan(&e.ID, &e.LensID, &e.Type, &e.Level, &e.StartMS, &e.EndMS, &e.Score, &hasPerson,
 		&e.Zones, &e.ClipPath, &e.ThumbPath, &e.Detections, &handled, &e.HandledAt, &e.CreatedAt, &e.FaceStatus,
 		&e.FaceScanMS, &e.FirstSeenMS, &e.ConfirmMS, &e.LastConfirmMS, &e.PolicyPreMS, &e.PolicyPostMS,
-		&e.PolicyMode, &e.PolicyRev)
+		&e.PolicyMode, &e.PolicyRev, &e.ClipStatus, &e.ClipError, &e.ClipRequestedFromMS, &e.ClipRequestedToMS,
+		&e.ClipActualFromMS, &e.ClipActualToMS, &e.ClipAnchorMS, &e.ClipDurationMS, &e.ClipCodec,
+		&e.ClipWidth, &e.ClipHeight, &e.ClipBytes, &e.ClipSource, &e.ClipUpdatedMS)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Event{}, ErrNotFound
 	}

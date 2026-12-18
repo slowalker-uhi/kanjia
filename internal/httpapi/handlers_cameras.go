@@ -101,6 +101,9 @@ type Live interface {
 	PTZ(ctx context.Context, lensID string, req runtime.PTZRequest) error
 	XiaomiDevices(ctx context.Context) ([]runtime.XiaomiDevice, error)
 	StreamPlayback(ctx context.Context, segID int64, w io.Writer, opt runtime.PlayOptions) error
+	// StreamClipPlayback transcodes one event clip to H.264/AAC on demand
+	// (compat playback); the source clip file is never modified.
+	StreamClipPlayback(ctx context.Context, clipPath string, w io.Writer, opt runtime.PlayOptions) error
 	CacheUsage() (runtime.CacheUsage, error)
 	PurgeCache(ctx context.Context, dryRun bool) (runtime.CachePurge, error)
 	PlanExport(ctx context.Context, lens string, from, to int64) (runtime.ExportPlan, error)
@@ -133,6 +136,8 @@ type Live interface {
 	ReconcileRecordings(ctx context.Context, dryRun bool) (runtime.ReconcileReport, error)
 	LastReconcile() *runtime.ReconcileReport
 	BackfillClips(ctx context.Context, limit int, dryRun bool) (runtime.BackfillReport, error)
+	// RetryEventClip re-cuts one event's clip from real source segments.
+	RetryEventClip(ctx context.Context, eventID int64) (string, error)
 	// Alerts: the operational watchdog (offline cameras, disk, record gaps).
 	Alerts(ctx context.Context, open bool, limit int) ([]store.Alert, error)
 	AckAlert(ctx context.Context, id int64) error

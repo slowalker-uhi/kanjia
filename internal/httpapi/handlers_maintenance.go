@@ -116,9 +116,10 @@ func (s *Server) handleBackfillClips(w http.ResponseWriter, r *http.Request) {
 		writeStorageErr(w, err)
 		return
 	}
-	if !dry && rep.Made > 0 {
+	if !dry && rep.Made+rep.Partial > 0 {
 		_ = s.d.Store.Audit(r.Context(), "admin", "recordings.backfill_clips",
-			fmt.Sprintf("made=%d failed=%d skipped=%d bytes=%d", rep.Made, rep.Failed, rep.Skipped, rep.Bytes),
+			fmt.Sprintf("made=%d partial=%d failed=%d unavailable=%d pending=%d bytes=%d",
+				rep.Made, rep.Partial, rep.Failed, rep.Unavailable, rep.Pending, rep.Bytes),
 			clientIP(r, s.d.Cfg.HTTP.TrustProxy))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "result": rep})

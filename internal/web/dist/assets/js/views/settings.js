@@ -441,6 +441,42 @@ export async function render(root) {
 
       <div class="spacer"></div>
       <div class="card">
+        <h3>事件短片 <span class="sub">不改变原始录像模式</span></h3>
+        <p class="field-help">每个正常视频事件（包括只检测到移动、没有保留原始录像的时段）在触发时自动保存一段短片：默认前 5 秒 + 事件 + 后 10 秒。短片独立存放，按「事件保留」天数清理，与原始录像的保留天数无关；原始录像仍按上面的模式与规则运行。</p>
+        <div class="set-grid">
+          <div class="set-field">
+            <span>自动保存事件短片</span>
+            <label class="row gap-2 fs-13" style="align-items:center">
+              <input id="sClipEnabled" type="checkbox" ${cfg.event_clip_enabled !== false ? "checked" : ""}>
+              <span>每个新事件自动生成一段可播放短片</span>
+            </label>
+            <small>关闭后不再为新事件生成短片；已经生成的短片和原始录像不受影响。</small>
+          </div>
+          <div class="set-field">
+            <span>短片前段（秒，0–15）</span>
+            <input id="sClipPre" type="number" min="0" max="15" value="${cfg.event_clip_pre_sec ?? 5}">
+            <small>从触发前已经接收的画面里取，最多 15 秒；实际起点取决于缓存里的关键帧。</small>
+          </div>
+          <div class="set-field">
+            <span>短片后段（秒，5–30）</span>
+            <input id="sClipPost" type="number" min="5" max="30" value="${cfg.event_clip_post_sec ?? 10}">
+            <small>触发后继续收集这么久再封装；长事件只保留节选，完整过程看原始录像（若有）。</small>
+          </div>
+          <div class="set-field">
+            <span>短片占用（实际文件）</span>
+            ${(() => {
+              const c = store && store.clips;
+              if (!c) return '<div class="dim fs-12">还没有统计</div>';
+              return `<div class="fs-13">共 ${c.total || 0} 段 · ${fmtB(c.bytes || 0)} · 24 小时 ${c.count_24h || 0} 段 / ${fmtB(c.bytes_24h || 0)}</div>
+                <div class="dim fs-12">生成中 ${c.pending || 0} · 失败 ${c.failed || 0} · 无原始素材 ${c.unavailable || 0}</div>`;
+            })()}
+            <small>按 700 kbps 估算，一条 15 秒短片约 1.3 MB；1000 条/天约 1.3 GB/天、30 天约 39 GB（仅示意，实际取决于码率与事件数量）。</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="spacer"></div>
+      <div class="card">
         <h3>分段与保留</h3>
         <div class="set-grid">
           <label class="set-field"><span>分段时长（秒）</span><input id="sSeg" type="number" min="60" max="3600" value="${cfg.segment_sec}">
@@ -506,6 +542,9 @@ export async function render(root) {
       archive_dir: txt("#sArchDir"),
       archive_after_days: num("#sArchDays"),
       archive_move: body.querySelector("#sArchMove") ? body.querySelector("#sArchMove").checked : undefined,
+      event_clip_enabled: body.querySelector("#sClipEnabled") ? body.querySelector("#sClipEnabled").checked : undefined,
+      event_clip_pre_sec: num("#sClipPre"),
+      event_clip_post_sec: num("#sClipPost"),
       segment_sec: num("#sSeg"),
       retain_days: num("#sRetain"),
       event_retain_days: num("#sEvRetain"),
@@ -3060,9 +3099,9 @@ async function renderFace() {
       </div>
 
       <div class="card mt-3">
-        <div class="card-head"><h3>事件切片补齐</h3><span class="sub right">事件有记录，切片缺文件</span></div>
+        <div class="card-head"><h3>事件短片补齐</h3><span class="sub right">历史事件有录像素材但还没有短片</span></div>
         <div class="card-body">
-          <p class="field-help">切片在事件发生时切出；进程重启或当时段还没入库时可能失败，事件就只剩缩略图。补齐会按事件时间找覆盖它的录像段，用 <code>-c copy</code> 补切，不重新编码。每小时自动补一小批，这里可以手动跑。</p>
+          <p class="field-help">新事件会自动生成短片；历史事件若当时没有留下任何录像素材（例如智能录像待命时段），无法凭空补出短片，会如实标为「无可用原始素材」。补齐会按事件时间找真实覆盖它的录像段，用 <code>-c copy</code> 补切，不重新编码，不覆盖已有短片。每小时自动补一小批，这里可以先只读检查再手动补齐。</p>
           <div class="chips mt-3">
             <button class="btn" id="clDry">${icon("search")}看看缺多少</button>
             <button class="btn primary" id="clGo">${icon("download")}开始补齐</button>
@@ -3217,11 +3256,24 @@ async function renderFace() {
         const r = await api("/api/maintenance/clips", { method: "POST", body: { dry_run: dry }, timeout: 300000 });
         const res = r.result || {};
         msg.className = "msg ok";
-        const tail = res.skipped ? `，${res.skipped} 条找不到对应录像段` : "";
-        const fail = res.failed ? `，${res.failed} 条失败` : "";
-        msg.textContent = dry
-          ? `有 ${res.candidates} 条事件没有切片，其中 ${res.made} 条能补${tail}。`
-          : `补出 ${res.made} 个切片（${fmtB(res.bytes || 0)}）${fail}${tail}，用时 ${((res.took_ms || 0) / 1000).toFixed(1)}s。`;
+        const parts = [];
+        if (dry) {
+          parts.push(`待检查 ${res.candidates || 0} 条`);
+          if (res.recoverable) parts.push(`可完整补切 ${res.recoverable} 条`);
+          if (res.partial) parts.push(`可部分补切 ${res.partial} 条`);
+          if (res.pending) parts.push(`等待录像段闭合 ${res.pending} 条`);
+          if (res.unavailable) parts.push(`确认无原始素材 ${res.unavailable} 条`);
+          if (res.unknown) parts.push(`状态未知 ${res.unknown} 条`);
+          if (res.failed) parts.push(`查询失败 ${res.failed} 条`);
+          msg.textContent = parts.join("，") + "（只读检查，没有写入任何文件）。";
+        } else {
+          parts.push(`补出完整短片 ${res.made || 0} 个、节选 ${res.partial || 0} 个（${fmtB(res.bytes || 0)}）`);
+          if (res.failed) parts.push(`失败 ${res.failed} 条`);
+          if (res.unavailable) parts.push(`无原始素材 ${res.unavailable} 条`);
+          if (res.pending) parts.push(`等待中 ${res.pending} 条`);
+          msg.textContent = parts.join("，") + `，用时 ${((res.took_ms || 0) / 1000).toFixed(1)}s。`;
+        }
+        if (res.errors && res.errors.length) msg.textContent += ` 首个错误：${res.errors[0]}`;
       } catch (e) {
         msg.className = "msg err";
         msg.textContent = e.message || "补齐失败";

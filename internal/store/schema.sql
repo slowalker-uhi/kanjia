@@ -137,6 +137,20 @@ CREATE TABLE IF NOT EXISTS events (
     policy_post_ms INTEGER NOT NULL DEFAULT 0,    -- applied post-roll of the rule that created the event
     policy_mode TEXT NOT NULL DEFAULT '',         -- record mode applied when the event was created
     policy_rev INTEGER NOT NULL DEFAULT 0,        -- applied policy revision
+    clip_status TEXT NOT NULL DEFAULT '',         -- event clip lifecycle: '' legacy | pending | ready | partial | failed | unavailable | blocked | recoverable
+    clip_error TEXT NOT NULL DEFAULT '',          -- bounded machine-readable failure reason
+    clip_requested_from_ms INTEGER NOT NULL DEFAULT 0, -- clip window requested around the anchor
+    clip_requested_to_ms INTEGER NOT NULL DEFAULT 0,
+    clip_actual_from_ms INTEGER NOT NULL DEFAULT 0,    -- first/last frame PTS actually written
+    clip_actual_to_ms INTEGER NOT NULL DEFAULT 0,
+    clip_anchor_ms INTEGER NOT NULL DEFAULT 0,    -- trigger media time the clip was centred on
+    clip_duration_ms INTEGER NOT NULL DEFAULT 0,
+    clip_codec TEXT NOT NULL DEFAULT '',
+    clip_width INTEGER NOT NULL DEFAULT 0,
+    clip_height INTEGER NOT NULL DEFAULT 0,
+    clip_bytes INTEGER NOT NULL DEFAULT 0,
+    clip_source TEXT NOT NULL DEFAULT '',         -- live_ring | segment | backfill
+    clip_updated_ms INTEGER NOT NULL DEFAULT 0,
     handled     INTEGER NOT NULL DEFAULT 0,
     handled_at  INTEGER NOT NULL DEFAULT 0,
     created_at  INTEGER NOT NULL

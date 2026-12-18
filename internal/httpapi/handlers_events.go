@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"image/jpeg"
 	"io"
 	"net/http"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"kanjia/internal/evsearch"
+	"kanjia/internal/runtime"
 	"kanjia/internal/store"
 	"kanjia/internal/thumb"
 )
@@ -202,6 +205,32 @@ func (s *Server) handleEventClip(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, errNotFound("event has no clip"))
 		return
 	}
+	switch ev.ClipStatus {
+	case "", "ready", "partial":
+	default:
+		// pending/failed/unavailable rows carry no playable clip.
+		writeErr(w, errNotFound("event has no clip"))
+		return
+	}
+	if r.URL.Query().Get("codec") == "h264" && ev.ClipCodec != "h264" {
+		// Browser cannot decode the native clip (HEVC/Opus): transcode on
+		// demand to a fragmented H.264 MP4, never touching the source file.
+		if _, statErr := os.Stat(ev.ClipPath); statErr != nil {
+			writeErr(w, errNotFound("clip is gone"))
+			return
+		}
+		height, _ := strconv.Atoi(r.URL.Query().Get("h"))
+		w.Header().Set("Content-Type", "video/mp4")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Accel-Buffering", "no")
+		if fl, ok := w.(http.Flusher); ok {
+			fl.Flush()
+		}
+		if err := s.d.Live.StreamClipPlayback(r.Context(), ev.ClipPath, w, runtime.PlayOptions{Height: height}); err != nil && r.Context().Err() == nil {
+			s.d.Log.Warn("clip compat transcode failed", "event", ev.ID, "err", err)
+		}
+		return
+	}
 	f, err := os.Open(ev.ClipPath)
 	if err != nil {
 		writeErr(w, errNotFound("clip is gone"))
@@ -216,6 +245,35 @@ func (s *Server) handleEventClip(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	http.ServeContent(w, r, "clip.mp4", st.ModTime(), f)
+}
+
+// handleEventClipRetry re-cuts one event's clip from real source segments
+// (the 「补齐短片」 action in the event detail, KJ-R41).
+func (s *Server) handleEventClipRetry(w http.ResponseWriter, r *http.Request) {
+	id, err := pathInt64(r, "id")
+	if err != nil {
+		writeErr(w, errBadRequest("bad event id"))
+		return
+	}
+	if s.d.Live == nil {
+		writeErr(w, fmt.Errorf("runtime is not available"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	status, err := s.d.Live.RetryEventClip(ctx, id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeErr(w, errNotFound("event not found"))
+			return
+		}
+		writeErr(w, err)
+		return
+	}
+	_ = s.d.Store.Audit(r.Context(), "admin", "events.clip_retry",
+		fmt.Sprintf("event=%d status=%s", id, status),
+		clientIP(r, s.d.Cfg.HTTP.TrustProxy))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": status})
 }
 
 // thumbMaxWidth is the widest ?w= we will honour. The stored file is 960 px

@@ -506,12 +506,18 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 	r.publishEvent(ev)
 	r.notifyEvent(ev)
 	go r.cutClip(id, m.lens, now-2000, now+8000)
+	r.registerEventClip(ev, f.At, "motion")
 }
 
 // cutClip extracts the event window out of the recording that contains it. The
 // cut is stream-copied, so it costs a disk read rather than a transcode. When
 // the covering segment is still open the cut is deferred to persistSegment.
 func (r *Runtime) cutClip(eventID int64, lens string, startMS, endMS int64) {
+	if r.cfg.Storage.EventClipEnabled {
+		// Every new event is captured by the event clip manager (KJ-R41):
+		// the legacy segment-cut path would race for the same file name.
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
@@ -532,7 +538,7 @@ func (r *Runtime) cutPending(lens string, startMS, endMS int64) {
 		return
 	}
 	for _, ev := range events {
-		if ev.ClipPath != "" {
+		if ev.ClipPath != "" || ev.ClipStatus != "" {
 			continue
 		}
 		seg, err := r.st.SegmentAt(ctx, lens, ev.StartMS)
@@ -553,11 +559,22 @@ func (r *Runtime) cutFromSegmentSize(ctx context.Context, seg store.Segment, eve
 	if seg.Path == "" {
 		return 0, errors.New("segment has no file")
 	}
-	offset := float64(startMS-seg.StartMS) / 1000
+	from := startMS
+	if from < seg.StartMS {
+		from = seg.StartMS
+	}
+	to := endMS
+	if to > seg.EndMS {
+		to = seg.EndMS
+	}
+	if to <= from {
+		return 0, errors.New("event does not intersect the segment")
+	}
+	offset := float64(from-seg.StartMS) / 1000
 	if offset < 0 {
 		offset = 0
 	}
-	dur := float64(endMS-startMS) / 1000
+	dur := float64(to-from) / 1000
 	if dur < 4 {
 		dur = 4
 	}
@@ -570,18 +587,38 @@ func (r *Runtime) cutFromSegmentSize(ctx context.Context, seg store.Segment, eve
 		return 0, err
 	}
 	out := filepath.Join(dir, fmt.Sprintf("%d.mp4", eventID))
+	part := out + ".part"
 	cmd := exec.CommandContext(ctx, r.cfg.FFmpegPath(),
 		"-hide_banner", "-loglevel", "error", "-nostdin",
 		"-ss", fmt.Sprintf("%.3f", offset), "-t", fmt.Sprintf("%.3f", dur),
-		"-i", seg.Path, "-c", "copy", "-movflags", "+faststart", "-y", out)
+		"-i", seg.Path, "-c", "copy", "-movflags", "+faststart", "-y", part)
 	if b, err := cmd.CombinedOutput(); err != nil {
+		os.Remove(part)
 		return 0, fmt.Errorf("%v: %s", err, strings.TrimSpace(string(b)))
 	}
 	size := int64(0)
-	if fi, err := os.Stat(out); err == nil {
+	if fi, err := os.Stat(part); err == nil {
 		size = fi.Size()
 	}
-	if err := r.st.UpdateEventClip(ctx, eventID, out); err != nil {
+	if size <= 0 {
+		os.Remove(part)
+		return 0, errors.New("clip file is empty")
+	}
+	if err := os.Rename(part, out); err != nil {
+		os.Remove(part)
+		return 0, err
+	}
+	status := "ready"
+	if from > startMS+1000 || to < endMS-1000 {
+		status = "partial"
+	}
+	meta := store.EventClipMeta{
+		Status: status, RequestedFromMS: startMS, RequestedToMS: endMS,
+		ActualFromMS: from, ActualToMS: to, AnchorMS: startMS,
+		DurationMS: to - from, Codec: seg.Codec, Width: seg.Width, Height: seg.Height,
+		Bytes: size, Source: "segment", UpdatedMS: time.Now().UnixMilli(),
+	}
+	if err := r.st.UpdateEventClipMeta(ctx, eventID, out, meta); err != nil {
 		return size, err
 	}
 	return size, nil

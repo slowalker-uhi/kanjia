@@ -254,15 +254,34 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		if e.Coverage == nil && e.PolicyMode == "" && (e.Type == "person" || e.Type == "vehicle" || e.Type == "pet") {
 			e.Coverage = &store.EventCoverage{Status: "unknown", Historical: true, Reason: "历史策略窗口未知"}
 		}
-		switch {
-		case e.ClipPath == "":
-			e.ClipState = "none"
-		case readableFile(e.ClipPath):
-			e.ClipState = "ready"
-		default:
-			e.ClipState = "missing"
-		}
+		e.ClipState = clipStateOf(*e)
 	}
+}
+
+// clipStateOf maps the persisted clip lifecycle to the state the events page
+// renders. An empty status is a legacy row: fall back to the old file check.
+// A ready/partial clip whose file vanished is "missing", never "ready".
+func clipStateOf(e store.Event) string {
+	switch e.ClipStatus {
+	case "ready", "partial":
+		if e.ClipPath != "" && readableFile(e.ClipPath) {
+			return e.ClipStatus
+		}
+		return "missing"
+	case "pending", "collecting", "processing", "queued":
+		return "pending"
+	case "failed", "recoverable":
+		return "failed"
+	case "unavailable", "blocked", "missing":
+		return e.ClipStatus
+	}
+	if e.ClipPath == "" {
+		return "none"
+	}
+	if readableFile(e.ClipPath) {
+		return "ready"
+	}
+	return "missing"
 }
 
 // policyWindow returns the media window the applied rule required for an AI

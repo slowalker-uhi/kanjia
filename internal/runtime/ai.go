@@ -1186,6 +1186,7 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	r.publishEvent(ev)
 	r.notifyEvent(ev)
 	go r.cutClip(id, a.lens, now-1500, now+8000)
+	r.registerEventClip(ev, f.At, kind)
 	if r.cfg.Face.Enabled && hasPerson {
 		// The decoder reuses its frame buffer, so copy before leaving the loop.
 		fr := decode.Frame{RGB: append([]byte(nil), f.RGB...), W: f.W, H: f.H, At: f.At}
@@ -1337,6 +1338,7 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 		r.publishEvent(ev)
 		r.notifyEvent(ev)
 		go r.cutClip(id, a.lens, now-1000, now+6000)
+		r.registerEventClip(ev, f.At, t.Rule.Kind)
 	}
 }
 

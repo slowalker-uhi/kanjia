@@ -412,3 +412,118 @@ func TestRealMediaAITargetsHEVCAndHighBitrateBound(t *testing.T) {
 	}
 	r.Close("test")
 }
+
+// TestRealMediaEventClipFromRing: the event clip path (KJ-R41) takes the clip
+// ring snapshot (pre-roll) plus frames collected until the post-roll deadline
+// and muxes them into a standalone playable MP4 without touching the AI
+// target ring or opening a raw segment.
+func TestRealMediaEventClipFromRing(t *testing.T) {
+	raw := realStream(t, "h264", "1280x720", 20, 20, 30)
+	aus := splitRealAUs(t, media.CodecH264, raw)
+	if len(aus) < 400 {
+		t.Fatalf("expected >=400 access units, got %d", len(aus))
+	}
+	r, closed := aiTargetsRecorder(t, 5*time.Second, 10*time.Second, 10*time.Minute)
+	r.opt.ClipPre = 5 * time.Second
+	base := time.Now().Truncate(time.Second).UnixMicro()
+	frameUS := int64(50_000)
+	frames := realFrames(media.CodecH264, aus, base, frameUS)
+	anchor := base + 10_000_000 // 10s
+	// Feed frames up to the anchor: the clip ring fills with pre-roll.
+	for i, f := range frames {
+		if base+int64(i)*frameUS > anchor {
+			break
+		}
+		if err := r.Write(f); err != nil {
+			t.Fatalf("write pre: %v", err)
+		}
+	}
+	video, audio := r.SnapshotClipRing(anchor)
+	if len(video) == 0 {
+		t.Fatal("clip ring snapshot is empty")
+	}
+	if !video[0].Keyframe {
+		t.Fatal("snapshot must start on a keyframe")
+	}
+	if video[0].PTS > anchor-5_000_000 {
+		t.Fatalf("pre-roll too short: first PTS %d, anchor %d", video[0].PTS, anchor)
+	}
+	// Collect post-roll frames from the stream itself (real pictures).
+	postEnd := anchor + 5_000_000
+	for i, f := range frames {
+		pts := base + int64(i)*frameUS
+		if pts <= anchor || pts > postEnd {
+			continue
+		}
+		video = append(video, f)
+	}
+	out := filepath.Join(t.TempDir(), "event.mp4")
+	res, err := WriteClip(out, video, audio, false)
+	if err != nil {
+		t.Fatalf("WriteClip: %v", err)
+	}
+	if res.Frames < 100 || res.Bytes <= 0 || res.DurationMS < 8_000 {
+		t.Fatalf("clip result = %+v", res)
+	}
+	if res.StartUS > anchor-4_500_000 || res.EndUS < anchor+4_000_000 {
+		t.Fatalf("clip window = %d..%d, anchor %d", res.StartUS, res.EndUS, anchor)
+	}
+	p := probeFile(t, out)
+	if p.CodecName != "h264" || p.Width != 1280 || p.Height != 720 {
+		t.Fatalf("clip probe = %+v, want h264 1280x720", p)
+	}
+	decodeCheck(t, out)
+	// The AI target ring must still be intact and no raw segment written.
+	if again, _ := r.SnapshotClipRing(anchor); len(again) == 0 {
+		t.Fatal("AI target ring was emptied by the clip snapshot")
+	}
+	if len(*closed) != 0 || r.Stats().Open {
+		t.Fatalf("clip capture must not open raw segments: closed=%d open=%v", len(*closed), r.Stats().Open)
+	}
+	r.Close("test")
+}
+
+// TestRealMediaEventClipHEVC: an HEVC source clip is muxed with the native
+// codec (no transcoding) and decodes cleanly.
+func TestRealMediaEventClipHEVC(t *testing.T) {
+	raw := realStream(t, "hevc", "1280x720", 20, 20, 12)
+	aus := splitRealAUs(t, media.CodecH265, raw)
+	if len(aus) < 150 {
+		t.Fatalf("expected >=150 access units, got %d", len(aus))
+	}
+	r, closed := aiTargetsRecorder(t, 5*time.Second, 10*time.Second, 10*time.Minute)
+	r.opt.ClipPre = 5 * time.Second
+	base := time.Now().Truncate(time.Second).UnixMicro()
+	frameUS := int64(50_000)
+	frames := realFrames(media.CodecH265, aus, base, frameUS)
+	anchor := base + 8_000_000
+	for i, f := range frames {
+		if base+int64(i)*frameUS > anchor {
+			break
+		}
+		if err := r.Write(f); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+	}
+	video, _ := r.SnapshotClipRing(anchor)
+	if len(video) == 0 {
+		t.Fatal("HEVC clip ring snapshot is empty")
+	}
+	out := filepath.Join(t.TempDir(), "event-hevc.mp4")
+	res, err := WriteClip(out, video, nil, false)
+	if err != nil {
+		t.Fatalf("WriteClip: %v", err)
+	}
+	if res.Codec != "hevc" || res.Width != 1280 || res.Height != 720 {
+		t.Fatalf("clip result = %+v", res)
+	}
+	p := probeFile(t, out)
+	if p.CodecName != "hevc" || p.Width != 1280 || p.Height != 720 {
+		t.Fatalf("clip probe = %+v, want hevc 1280x720", p)
+	}
+	decodeCheck(t, out)
+	if len(*closed) != 0 || r.Stats().Open {
+		t.Fatalf("clip capture must not open raw segments: closed=%d open=%v", len(*closed), r.Stats().Open)
+	}
+	r.Close("test")
+}

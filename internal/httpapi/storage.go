@@ -106,9 +106,12 @@ type storageSummary struct {
 	// RecordingEnabled counts lenses that are enabled and have recording on;
 	// EstimateContinuous24hBytes is a hypothetical (not measured) continuous
 	// 24h size at the currently observed native video bitrate (KJ-R40-004).
-	RecordingEnabled           int            `json:"recording_enabled"`
-	EstimateContinuous24hBytes int64          `json:"estimate_continuous_24h_bytes,omitempty"`
-	Lenses                     []lensUsageRow `json:"lenses"`
+	RecordingEnabled           int   `json:"recording_enabled"`
+	EstimateContinuous24hBytes int64 `json:"estimate_continuous_24h_bytes,omitempty"`
+	// Clips is the independent event-clip footprint (KJ-R41): it is kept
+	// apart from the raw recording numbers above so the two never mix.
+	Clips  *store.ClipUsage `json:"clips,omitempty"`
+	Lenses []lensUsageRow   `json:"lenses"`
 }
 
 type lensUsageRow struct {
@@ -276,6 +279,9 @@ func (s *Server) buildStorageSummary(ctx context.Context) storageSummary {
 	}
 	if out.PerDay > 0 && out.Recordings.FreeByte > 0 {
 		out.DaysLeft = float64(out.Recordings.FreeByte) / float64(out.PerDay)
+	}
+	if cu, cerr := s.d.Store.ClipUsage(ctx, time.Now().Add(-24*time.Hour).UnixMilli()); cerr == nil {
+		out.Clips = &cu
 	}
 
 	nowMS := time.Now().UnixMilli()
