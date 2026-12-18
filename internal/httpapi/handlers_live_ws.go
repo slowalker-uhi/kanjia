@@ -114,13 +114,10 @@ func sameOrigin(r *http.Request) bool {
 }
 
 func (s *Server) handleLiveWS(w http.ResponseWriter, r *http.Request) {
-	// The transport is a prototype behind stream.live_ws (default off). Refuse
-	// before the upgrade so a normal deployment never opens a media consumer on
-	// it; the LAB page is hidden by the same switch.
-	if !s.d.Cfg.Stream.LiveWS {
-		writeErr(w, errNotFound("live ws is disabled"))
-		return
-	}
+	// The multiplexed transport is the live wall's primary path since Round 44:
+	// the page opens ONE socket for every lens instead of one HTTP connection per
+	// lens, which is what capped the wall at four streams on HTTP/1.1
+	// (KJ-UI-R19-002). Same auth, lease and back-pressure gates as before.
 	if s.d.Live == nil {
 		writeErr(w, errNotFound("no live runtime"))
 		return
@@ -237,7 +234,12 @@ func (l *wsLive) readLoop(parent context.Context) {
 		case "unsub":
 			var idx int
 			_ = json.Unmarshal(msg["index"], &idx)
-			l.dropSub(idx, "closed")
+			l.mu.Lock()
+			sub := l.subs[idx]
+			l.mu.Unlock()
+			if sub != nil {
+				l.dropSub(sub, "closed")
+			}
 		}
 	}
 }
@@ -323,23 +325,28 @@ func (l *wsLive) handleSub(parent context.Context, msg map[string]json.RawMessag
 		} else if err != nil && !errors.Is(err, context.Canceled) && sub.ctx.Err() == nil {
 			l.sendText(map[string]any{"type": "ended", "index": sub.index, "error": err.Error()})
 		}
-		l.dropSub(sub.index, state)
+		l.dropSub(sub, state)
 	}()
 }
 
 // dropSub removes a subscription, cancelling its stream. state != "" is sent to
 // the client ("slow" when the client stopped reading, "closed" for unsub).
-func (l *wsLive) dropSub(index int, state string) {
-	l.mu.Lock()
-	sub := l.subs[index]
-	delete(l.subs, index)
-	l.mu.Unlock()
+// It only removes the map entry when it still points at this subscription: a
+// resubscribe of the same index (unsub then sub) may already have installed a
+// new one while the old LiveMP4 goroutine is still unwinding.
+func (l *wsLive) dropSub(sub *wsSub, state string) {
 	if sub == nil {
 		return
 	}
+	l.mu.Lock()
+	cur := l.subs[sub.index]
+	if cur == sub {
+		delete(l.subs, sub.index)
+	}
+	l.mu.Unlock()
 	sub.stop()
-	if state != "" {
-		l.sendText(map[string]any{"type": "state", "index": index, "state": state})
+	if state != "" && cur == sub {
+		l.sendText(map[string]any{"type": "state", "index": sub.index, "state": state})
 	}
 }
 

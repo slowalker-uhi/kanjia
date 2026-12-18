@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.55`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-42/KANJIA-UI-ROUND-42-v0.36.54.zip`（生产 BEFORE/AFTER）
+- 本版对应：`v0.36.56`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-43/KANJIA-UI-ROUND-43-v0.36.55.zip`（生产 BEFORE/AFTER）
 
 ## 1. 状态词表
 
@@ -332,7 +332,7 @@
 
 | 功能 | 入口 | 前端入口 | 状态 | 截图 |
 | --- | --- | --- | --- | --- |
-| 实时墙有界降级：同页最多四路媒体，其余「等待资源」；离线（stalled）相机不占名额并显示「离线」 | `/live` 工具栏布局与选择器 | `views/live.js` `MEDIA_BUDGET`、`syncStreams` | 已发布、已部署、生产确认（v0.36.36） | `production/after/desktop/live-grid.png` |
+| 实时墙多路同屏：H.264 走一条多路复用 WebSocket（最多 16 路），整页共用一条连接；HEVC/无 MSE 回退 HTTP 四路预算；离线（stalled）相机不占名额并显示「离线」 | `/live` 工具栏布局与选择器 | `views/live.js` `mediaBudget`、`syncStreams`；`streams.js` `MuxPlayer`；`livews.js` `MuxHub` | 已发布、已部署、生产确认（v0.36.56） | `production/after/desktop/live-grid.png` |
 | 离开页面的镜头断开连接 | 切换布局/页签/单画面 | `views/live.js` `mountTiles` 清理非本页条目 | 已发布、已部署（单画面 `videos: 1`） | `production/after/desktop/live-grid.png` |
 | 页内接口恢复可用 | 任意页面 | 同上（不再占满同源六条连接） | 已发布、已部署（60 s 超时 → 8.9–12.8 ms） | `production/after/desktop/overview.png` |
 | 统一交付脱敏 | 交付包 | `scripts/tools/mask_shots.py` | 已用（50/53 行校验，`noop` 标注） | 全部 |
@@ -351,7 +351,7 @@
 | 纯视频 RTSP 源能出画面 | `rtspsource.ffmpegArgs(codec, hasAudio)` | 无需用户操作 | 修复（KJ-R18-001） | LAB live-probe.json |
 | 备份轮转不会删光 | `scripts/tools/rotate_backups.py` | 运维脚本，不进界面 | 修复（KJ-R18-004） | 16 条回归用例 |
 
-已知未修：6 路同时播放会占满页面同源 HTTP/1.1 连接（KJ-UI-R19-002），页面内 `fetch` 会等不到响应，服务端本身正常；修法是将媒体放到独立源或多路复用传输。
+已知未修（v0.36.56 已修）：6 路同时播放会占满页面同源 HTTP/1.1 连接（KJ-UI-R19-002），页面内 `fetch` 会等不到响应，服务端本身正常。修法是把 H.264 实时流改走一条多路复用 WebSocket（`/api/live/ws`，最多 16 路），见「实时墙多路同屏」一行；HEVC 与无 MSE 浏览器仍走 HTTP 四路预算。
 
 ## Round 18 变更（v0.36.20）
 

@@ -75,7 +75,7 @@
 | 回放、时间轴、跨段导出 | 正式 | 走 Range 读原文件，导出 `-c copy` |
 | 多镜头同步回放 | 实验 | 入口在回放页，`#/sync` 仍可直接打开 |
 | 共享转码（多观看者复用一个编码器） | 实验 | 默认关闭，需 `stream.shared_transcode: true` |
-| 多路复用 WebSocket 实时传输（Round 29 原型） | 实验 | 默认关闭，需 `stream.live_ws: true`；入口 `/muxlab.html`（实验室页），未接入实时墙 |
+| 多路复用 WebSocket 实时传输（Round 44 接入实时墙） | 正式 | 默认启用，无需开关；H.264 实时墙整页共用一条 `/api/live/ws`，最多 16 路同屏；HEVC 原画与无 MSE 浏览器仍走 HTTP 路径（四路预算） |
 | 主辅码流双路接入 | 计划 | 同一相机的主码流与辅码流分别接入；当前每个镜头只接一条 |
 | HLS / WebRTC 输出 | 部分 | WebRTC 仅内网实验 |
 

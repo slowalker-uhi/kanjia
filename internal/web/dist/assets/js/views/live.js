@@ -10,6 +10,7 @@ import { modal, toast, icon } from "../ui.js";
 import { api, token } from "../api.js";
 import { snapshot, supportsHEVC } from "../player.js";
 import { pool } from "../streams.js";
+import { muxSupported, MUX_MAX_SUBS } from "../livews.js";
 import { createCarousel, renderDots, pauseOnHover } from "../carousel.js";
 import { mediaState, MEDIA_STATE } from "../lensstate.js";
 
@@ -151,6 +152,12 @@ let diag = localStorage.getItem("kanjia_live_diag") === "1";
     if (quality === "auto") return { codec: "h264", height: 720, adaptive: true };
     return { codec: "h264", height: Number(quality) || 720 };
   };
+
+  // Round 44: the H.264 path now runs over ONE multiplexed WebSocket shared by
+  // every lens (livews.js MuxHub), so the HTTP/1.1 four-stream ceiling no longer
+  // applies to it. HEVC and browsers without MSE still open one HTTP connection
+  // per stream and keep the old four-slot budget (KJ-UI-R19-002).
+  const mediaBudget = () => (streamOpts().codec === "h264" && muxSupported() ? MUX_MAX_SUBS : MEDIA_BUDGET);
 
   qualitySel.onchange = () => {
     quality = qualitySel.value;
@@ -504,7 +511,7 @@ const track = m.body.querySelector("#ptzTrack");
       showIdle(node, gone ? "相机离线，取不到画面" : "这一路没有画面", ms.detail);
     } else {
       if (badge) { badge.className = "badge"; badge.textContent = "等待资源"; }
-      showIdle(node, "等待资源", `同一时间最多看 ${MEDIA_BUDGET} 路，这一路要等前面的镜头让出连接`);
+      showIdle(node, "等待资源", `同一时间最多看 ${mediaBudget()} 路，这一路要等前面的镜头让出连接`);
     }
   }
 
@@ -518,7 +525,7 @@ const track = m.body.querySelector("#ptzTrack");
       .map((l, i) => ({ l, i, ms: lensMedia(l) }))
       .filter((x) => shouldStream(x.l, x.i) && x.ms.key !== MEDIA_STATE.UNAVAILABLE);
     cand.sort((a, b) => (a.ms.key === MEDIA_STATE.LIVE ? 0 : 1) - (b.ms.key === MEDIA_STATE.LIVE ? 0 : 1));
-    const granted = new Set(cand.slice(0, MEDIA_BUDGET).map((x) => x.l.id));
+    const granted = new Set(cand.slice(0, mediaBudget()).map((x) => x.l.id));
     for (const [i, l] of list.entries()) {
       const node = grid.querySelector(`[data-lens="${cssEscape(l.id)}"]`);
       const have = entries.get(l.id);

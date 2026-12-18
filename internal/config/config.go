@@ -273,12 +273,6 @@ type Stream struct {
 	// single lens. Off by default: the prototype is video only and its lifecycle
 	// evidence is younger than the per-viewer path it would replace.
 	SharedTranscode bool `yaml:"shared_transcode"`
-	// LiveWS enables the multiplexed WebSocket live transport prototype
-	// (Round 29: /api/live/ws and its LAB page /muxlab.html). Off by default:
-	// the prototype is not wired into the live page yet, and its origin, auth,
-	// permission, lease and back-pressure behaviour has not passed the gates
-	// that would let a normal deployment open media consumers on it.
-	LiveWS bool `yaml:"live_ws"`
 }
 
 // HLS controls the fMP4 HLS sink (Safari / generic players).

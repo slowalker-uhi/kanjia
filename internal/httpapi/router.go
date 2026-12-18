@@ -213,11 +213,11 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/alerts/{id}/ack", s.requireAuth(s.handleAckAlert))
 	mux.HandleFunc("POST /api/notify/test", s.requireAuth(s.handleNotifyTest))
 	mux.HandleFunc("GET /api/live/{lens}", s.requireAuth(s.handleLiveMP4))
-	// Multiplexed live transport (Round 29): one WebSocket carries every lens of
-	// a wall, so six lenses no longer eat the browser's six-connection budget for
-	// the origin. The handler authenticates the first message itself (a browser
-	// WebSocket cannot set an Authorization header and a token must not go in a
-	// URL). Experimental: the HTTP path stays the default.
+	// Multiplexed live transport (Round 29, wired into the live page in Round
+	// 44): one WebSocket carries every lens of a wall, so six lenses no longer
+	// eat the browser's six-connection budget for the origin. The handler
+	// authenticates the first message itself (a browser WebSocket cannot set an
+	// Authorization header and a token must not go in a URL).
 	mux.HandleFunc("GET /api/live/ws", s.handleLiveWS)
 	// The viewing lease: renewed while the tab is on #/live, released when it
 	// leaves (KJ-UI-R23-001). Both verbs answer JSON; the media endpoint takes
@@ -260,17 +260,11 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/webrtc/{lens}", s.requireAuth(s.handleWebRTC))
 	mux.HandleFunc("GET /api/webrtc/viewers", s.requireAuth(s.handleWebRTCViewers))
 
-	// static frontend (SPA fallback). The Round 29 live transport prototype
-	// ships its LAB page and script in the same embedded tree; both stay
-	// unreachable until stream.live_ws turns the transport on (KJ-UI-R29-003).
+	// static frontend (SPA fallback). The multiplexed live transport and its
+	// LAB page (/muxlab.html, assets/js/livews.js) are served from the embedded
+	// tree like any other frontend asset.
 	webH := web.Handler()
-	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.d.Cfg.Stream.LiveWS && (r.URL.Path == "/muxlab.html" || r.URL.Path == "/assets/js/livews.js") {
-			http.NotFound(w, r)
-			return
-		}
-		webH.ServeHTTP(w, r)
-	}))
+	mux.Handle("/", webH)
 
 	// Unknown API paths must not fall through to the SPA: a typo should look
 	// like a typo, not like a 200 with HTML.

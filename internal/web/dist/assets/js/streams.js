@@ -12,6 +12,7 @@
 // element, same MediaSource, same connection.
 
 import { LivePlayer } from "./player.js";
+import { MuxPlayer, muxSupported } from "./livews.js";
 import { api } from "./api.js";
 
 // The lease is the tab's stated intent to keep watching (KJ-UI-R23-001). The
@@ -125,7 +126,14 @@ class Pool {
       player: null,
       startedAt: Date.now(),
     };
-    entry.player = new LivePlayer(video, {
+    // Round 44: the H.264 live stream travels over the tab's single multiplexed
+    // WebSocket (livews.js MuxHub), so the live wall can show up to 16 lenses
+    // without spending one HTTP/1.1 connection each (KJ-UI-R19-002). HEVC and
+    // browsers without MSE stay on the per-stream HTTP LivePlayer.
+    const useMux = (opts.codec || "h264") === "h264" && muxSupported();
+    const Player = useMux ? MuxPlayer : LivePlayer;
+    entry.transport = useMux ? "ws" : "http";
+    entry.player = new Player(video, {
       lens: opts.lens,
       codec: opts.codec || "h264",
       height: opts.height || 720,
