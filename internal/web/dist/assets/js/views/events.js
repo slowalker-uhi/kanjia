@@ -113,7 +113,7 @@ export function render(root, query = {}, opts = {}) {
           <label class="toolbar-field grow"><span>搜索</span>
             <input id="evQ" type="search" placeholder="车 昨天 / 人名 / 规则名" autocomplete="off" value="${esc(state.q)}">
           </label>
-          <button class="chip-btn ${state.clip ? "on" : ""}" id="evClip" title="只看已经生成切片的事件">有切片</button>
+          <button class="chip-btn ${state.clip ? "on" : ""}" id="evClipFilter" title="只看已经生成短片的事件">有短片</button>
           <span class="chip-btn ${state.person ? "" : "hide"}" id="evPersonChip" title="点击取消">
             <span id="evPersonName">${esc(state.personName)}</span> ${icon("x")}
           </span>
@@ -595,7 +595,7 @@ export function render(root, query = {}, opts = {}) {
         : (clipPending ? '<div class="hint">短片正在生成，完成后会自动显示播放器…</div>'
           : (!covKnown && e.raw_status === "unknown" ? '<div class="hint">录像状态未知：点「跳转回放」后会在回放页说明能否播放。</div>' : ""));
       const media = clipReady
-        ? `<video id="evClip" controls autoplay playsinline src="${mediaURL(`/api/events/${id}/clip`)}"></video>
+        ? `<video id="evClipVideo" controls autoplay playsinline src="${mediaURL(`/api/events/${id}/clip`)}"></video>
            <div class="hint" id="evClipHint">${esc(clipInfo)}</div>`
         : `<div class="ev-shot big"><img src="${mediaURL(`/api/events/${id}/thumb`)}" alt="事件快照"
             onerror="this.parentNode.classList.add('missing')"><span class="ev-shot-ph">这次没有留下快照</span></div><div class="hint">${esc(clipLabel(e))}；可用「跳转回放」查看原始录像（若已保存）。</div>`;
@@ -640,13 +640,17 @@ export function render(root, query = {}, opts = {}) {
           ? `<button class="btn" data-act="retry-clip">补齐短片</button>` : ""}
         ${clipReady ? `<button class="btn" data-act="dl">下载短片</button>` : ""}
         <button class="btn danger" data-act="del">删除</button>`;
-      const v = m.body.querySelector("#evClip");
-      if (v) {
+      // Wire the clip player (also reused when a pending clip becomes ready
+      // while the detail is open — the modal is updated in place instead of
+      // being closed and reopened, KJ-R42-008).
+      const attachVideo = (scope) => {
+        const v = scope.querySelector("#evClipVideo");
+        if (!v) return;
         let compat = false;
         v.onerror = () => {
           if (!compat) {
             compat = true;
-            const hint = m.body.querySelector("#evClipHint");
+            const hint = scope.querySelector("#evClipHint");
             if (hint) hint.textContent = "浏览器不支持原始编码，正在转码为 H.264 兼容播放…";
             v.src = mediaURL(`/api/events/${id}/clip?codec=h264&h=720`);
             v.load();
@@ -654,24 +658,35 @@ export function render(root, query = {}, opts = {}) {
             if (p && p.catch) p.catch(() => {});
             return;
           }
-          const hint = m.body.querySelector("#evClipHint");
+          const hint = scope.querySelector("#evClipHint");
           if (hint) hint.textContent = "短片无法在此浏览器播放，可尝试「下载短片」。";
         };
-      }
+      };
+      attachVideo(m.body);
       if (clipPending && !closed) {
         let tries = 0;
+        let busy = false;
         poll = setInterval(async () => {
+          if (busy) return;
           tries++;
           if (closed || tries > 20) { clearInterval(poll); poll = null; return; }
+          busy = true;
           try {
             const fresh = await api("/api/events/" + id);
             if (closed) return;
             if (fresh.clip_state !== e.clip_state) {
               clearInterval(poll); poll = null;
-              m.close();
-              openDetail(id);
+              if ((fresh.clip_state === "ready" || fresh.clip_state === "partial") && m.body) {
+                const mediaEl = m.body.querySelector(".ev-media");
+                if (mediaEl) {
+                  const info = `${fresh.clip_width && fresh.clip_height ? `${fresh.clip_width}×${fresh.clip_height} · ` : ""}${(fresh.clip_codec || "").toUpperCase()}${fresh.clip_bytes ? ` · ${fmtB(fresh.clip_bytes)}` : ""}${fresh.clip_duration_ms ? ` · 实际 ${fmtDur(fresh.clip_duration_ms)}` : ""}`;
+                  mediaEl.innerHTML = `<video id="evClipVideo" controls autoplay playsinline src="${mediaURL(`/api/events/${id}/clip`)}"></video><div class="hint" id="evClipHint">${esc(info)}</div>`;
+                  attachVideo(m.body);
+                }
+              }
             }
           } catch { /* keep polling until the bound */ }
+          busy = false;
         }, 2500);
       }
       m.foot.querySelector('[data-act="handled"]').onclick = async () => {
@@ -862,9 +877,9 @@ export function render(root, query = {}, opts = {}) {
   };
   $("evLens").onchange = (e) => { state.lens = e.target.value; drawDensity(); load(true); };
   $("evHandled").onchange = (e) => { state.handled = e.target.value; load(true); };
-  $("evClip").onclick = () => {
+  $("evClipFilter").onclick = () => {
     state.clip = state.clip ? "" : "1";
-    $("evClip").classList.toggle("on", !!state.clip);
+    $("evClipFilter").classList.toggle("on", !!state.clip);
     load(true);
   };
   $("evPersonChip").onclick = () => setPerson(0, "");
@@ -999,7 +1014,7 @@ export function render(root, query = {}, opts = {}) {
     if (state.handled === "0" && e.handled) return false;
     if (state.handled === "1" && !e.handled) return false;
     if (state.clip) {
-      if (e.clip_state !== undefined) { if (e.clip_state !== "ready") return false; }
+      if (e.clip_state !== undefined) { if (e.clip_state !== "ready" && e.clip_state !== "partial") return false; }
       else if (!e.clip_path) return false;
     }
     // A text query or a person filter is a server-side judgement; guessing here

@@ -32,6 +32,9 @@ func (r *Recorder) clipKeepUS() int64 {
 }
 
 func (r *Recorder) feedClipRing(f media.Frame) {
+	if r.opt.ClipRingDisabled {
+		return
+	}
 	r.clipPTS = f.PTS
 	startable := false
 	if f.Keyframe {
@@ -82,6 +85,9 @@ func (r *Recorder) dropOldestClipGOP() {
 }
 
 func (r *Recorder) feedClipAudio(f media.Frame) {
+	if r.opt.ClipRingDisabled {
+		return
+	}
 	r.clipAudio = append(r.clipAudio, f)
 	r.clipAudioBytes += int64(len(f.Data))
 	cutoff := f.PTS - clipAudioKeepUS
@@ -134,7 +140,7 @@ func (r *Recorder) SnapshotClipRing(anchorUS int64) ([]media.Frame, []media.Fram
 // pre-roll ring or arming state.
 func (m *Manager) SnapshotClipRing(lens string, anchorUS int64) ([]media.Frame, []media.Frame) {
 	m.mu.Lock()
-	if m.closed || m.enabled[lens] {
+	if m.closed || m.enabled[lens] || m.opt.ClipRingDisabled {
 		m.mu.Unlock()
 		return nil, nil
 	}

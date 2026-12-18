@@ -136,6 +136,14 @@ type Live interface {
 	ReconcileRecordings(ctx context.Context, dryRun bool) (runtime.ReconcileReport, error)
 	LastReconcile() *runtime.ReconcileReport
 	BackfillClips(ctx context.Context, limit int, dryRun bool) (runtime.BackfillReport, error)
+	// CreateClipPlan previews a historical clip backfill without writing and
+	// returns a plan id; RunClipPlan executes exactly the previewed range.
+	CreateClipPlan(ctx context.Context, sinceMS int64, limit int, lensID string, types []string) (runtime.BackfillReport, error)
+	RunClipPlan(ctx context.Context, planID string, limit int) (runtime.BackfillReport, error)
+	// ClipInventory is a bounded cached read-only snapshot of clip files.
+	ClipInventory(ctx context.Context) (runtime.ClipInventory, error)
+	// PipelineStats is the cheap per-lens heartbeat of the media pipeline.
+	PipelineStats() []runtime.LensPipelineStats
 	// RetryEventClip re-cuts one event's clip from real source segments.
 	RetryEventClip(ctx context.Context, eventID int64) (string, error)
 	// Alerts: the operational watchdog (offline cameras, disk, record gaps).

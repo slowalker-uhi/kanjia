@@ -467,11 +467,11 @@ export async function render(root) {
             ${(() => {
               const c = store && store.clips;
               if (!c) return '<div class="dim fs-12">还没有统计</div>';
-              const legacy = c.legacy > 0 ? `（其中 ${c.legacy} 段旧短片未记录大小）` : "";
-              return `<div class="fs-13">共 ${c.total || 0} 段 · ${fmtB(c.bytes || 0)}${legacy} · 24 小时 ${c.count_24h || 0} 段 / ${fmtB(c.bytes_24h || 0)}</div>
+              return `<div class="fs-13" id="sClipInv">正在核实短片文件…</div>
+                <div class="dim fs-12" id="sClipInvSub">数据库记录 ${c.total || 0} 条 · 24 小时新增 ${c.count_24h || 0} 段 / ${fmtB(c.bytes_24h || 0)}（按短片写入时间）</div>
                 <div class="dim fs-12">生成中 ${c.pending || 0} · 失败 ${c.failed || 0} · 无原始素材 ${c.unavailable || 0}</div>`;
             })()}
-            <small>按 700 kbps 估算，一条 15 秒短片约 1.3 MB；1000 条/天约 1.3 GB/天、30 天约 39 GB（仅示意，实际取决于码率与事件数量）。</small>
+            <small>「已核实占用」是对短片目录里真实文件的大小统计（分页、限速、只读，有缓存），未核实的记录不计入已核实占用；旧短片若未记录大小也在此核实。按 700 kbps 估算，一条 15 秒短片约 1.3 MB；1000 条/天约 1.3 GB/天、30 天约 39 GB（仅示意，实际取决于码率与事件数量）。</small>
           </div>
         </div>
       </div>
@@ -3105,8 +3105,9 @@ async function renderFace() {
           <p class="field-help">新事件会自动生成短片；历史事件若当时没有留下任何录像素材（例如智能录像待命时段），无法凭空补出短片，会如实标为「无可用原始素材」。补齐会按事件时间找真实覆盖它的录像段，用 <code>-c copy</code> 补切，不重新编码，不覆盖已有短片。每小时自动补一小批，这里可以先只读检查再手动补齐。</p>
           <div class="chips mt-3">
             <button class="btn" id="clDry">${icon("search")}看看缺多少</button>
-            <button class="btn primary" id="clGo">${icon("download")}开始补齐</button>
+            <button class="btn primary" id="clGo" disabled>${icon("download")}确认补齐所选范围</button>
           </div>
+          <div class="dim fs-12 mt-2" id="clPlan"></div>
           <div class="msg" id="clMsg"></div>
         </div>
       </div>
@@ -3247,18 +3248,61 @@ async function renderFace() {
     body.querySelector("#rcGo").onclick = () => rcRun(false);
     api("/api/maintenance/reconcile").then((r) => rcLine(r.last)).catch(() => {});
 
-    const clRun = async (dry) => {
-      const msg = body.querySelector("#clMsg");
-      const btns = [body.querySelector("#clDry"), body.querySelector("#clGo")];
-      btns.forEach((b) => { b.disabled = true; });
-      msg.className = "msg";
-      msg.textContent = dry ? "统计中…" : "补齐中…（按事件逐条切，可能要一会儿）";
+    // Real file inventory (KJ-R42-007): bounded, cached, read-only. The old
+    // aggregate showed "17585 段 · 0 B" because legacy rows have no byte size.
+    (async () => {
+      const line = body.querySelector("#sClipInv");
+      if (!line) return;
       try {
-        const r = await api("/api/maintenance/clips", { method: "POST", body: { dry_run: dry }, timeout: 300000 });
+        const r = await api("/api/maintenance/clips/inventory", { timeout: 60000 });
+        const inv = r.result || {};
+        const unverified = inv.unverified || 0;
+        const tail = unverified > 0 ? `（仍有 ${unverified} 条未核实）` : "（全部已核实）";
+        line.textContent = `已核实短片占用 ${fmtB(inv.known_bytes || 0)}（${inv.verified || 0} 个${tail}）`;
+        const sub = body.querySelector("#sClipInvSub");
+        if (sub) {
+          const extra = [];
+          if (inv.missing) extra.push(`文件缺失 ${inv.missing}`);
+          if (inv.unknown) extra.push(`状态未知 ${inv.unknown}`);
+          if (inv.failed) extra.push(`失败 ${inv.failed}`);
+          if (inv.blocked) extra.push(`策略阻止 ${inv.blocked}`);
+          if (inv.unavailable) extra.push(`无素材 ${inv.unavailable}`);
+          if (inv.pending) extra.push(`生成中 ${inv.pending}`);
+          if (inv.truncated) extra.push("扫描已截断");
+          const scanned = `扫描 ${inv.scanned || 0} 条引用${extra.length ? " · " + extra.join(" · ") : ""}`;
+          sub.textContent = sub.textContent + " · " + scanned;
+        }
+      } catch (e) {
+        line.textContent = "短片文件占用暂未核实（" + (e.message || "扫描失败") + "）";
+      }
+    })();
+
+    let clipPlan = "";
+    const clMsg = body.querySelector("#clMsg");
+    const clPlanEl = body.querySelector("#clPlan");
+    const clDryBtn = body.querySelector("#clDry");
+    const clGoBtn = body.querySelector("#clGo");
+    const clRun = async (dry) => {
+      if (!dry && !clipPlan) {
+        clMsg.className = "msg err";
+        clMsg.textContent = "请先点「看看缺多少」做只读预检，再确认补齐同一范围。";
+        return;
+      }
+      const btns = [clDryBtn, clGoBtn];
+      btns.forEach((b) => { b.disabled = true; });
+      clMsg.className = "msg";
+      clMsg.textContent = dry ? "只读预检中…" : "补齐中…（按事件逐条切，可能要一会儿）";
+      try {
+        const payload = dry ? { dry_run: true, limit: 200 } : { plan_id: clipPlan, limit: 200 };
+        const r = await api("/api/maintenance/clips", { method: "POST", body: payload, timeout: 300000 });
         const res = r.result || {};
-        msg.className = "msg ok";
+        clMsg.className = "msg ok";
         const parts = [];
         if (dry) {
+          clipPlan = res.plan_id || "";
+          clPlanEl.textContent = clipPlan
+            ? `预检计划 ${clipPlan}：扫描 ${res.scanned || 0} 条候选事件，其中可完整补切 ${res.recoverable || 0} 条、可部分补切 ${res.partial || 0} 条；确认后只对同一范围执行（计划 10 分钟内有效，只读预检不写入任何文件、不改变补齐进度）。`
+            : "没有需要补齐的候选事件。";
           parts.push(`待检查 ${res.candidates || 0} 条`);
           if (res.recoverable) parts.push(`可完整补切 ${res.recoverable} 条`);
           if (res.partial) parts.push(`可部分补切 ${res.partial} 条`);
@@ -3266,24 +3310,32 @@ async function renderFace() {
           if (res.unavailable) parts.push(`确认无原始素材 ${res.unavailable} 条`);
           if (res.unknown) parts.push(`状态未知 ${res.unknown} 条`);
           if (res.failed) parts.push(`查询失败 ${res.failed} 条`);
-          msg.textContent = parts.join("，") + "（只读检查，没有写入任何文件）。";
+          msg_finish(parts.join("，") + "（只读预检）。");
         } else {
+          clipPlan = "";
+          clPlanEl.textContent = "";
           parts.push(`补出完整短片 ${res.made || 0} 个、节选 ${res.partial || 0} 个（${fmtB(res.bytes || 0)}）`);
           if (res.failed) parts.push(`失败 ${res.failed} 条`);
           if (res.unavailable) parts.push(`无原始素材 ${res.unavailable} 条`);
           if (res.pending) parts.push(`等待中 ${res.pending} 条`);
-          msg.textContent = parts.join("，") + `，用时 ${((res.took_ms || 0) / 1000).toFixed(1)}s。`;
+          clMsg.textContent = parts.join("，") + `，用时 ${((res.took_ms || 0) / 1000).toFixed(1)}s。`;
         }
-        if (res.errors && res.errors.length) msg.textContent += ` 首个错误：${res.errors[0]}`;
+        if (res.errors && res.errors.length) clMsg.textContent += ` 首个错误：${res.errors[0]}`;
       } catch (e) {
-        msg.className = "msg err";
-        msg.textContent = e.message || "补齐失败";
+        clMsg.className = "msg err";
+        clMsg.textContent = e.message || "补齐失败";
+        if (e.code === "plan_expired" || (e.message || "").includes("过期")) {
+          clipPlan = "";
+          clPlanEl.textContent = "计划已过期，请重新点「看看缺多少」。";
+        }
       } finally {
-        btns.forEach((b) => { b.disabled = false; });
+        clDryBtn.disabled = false;
+        clGoBtn.disabled = !clipPlan;
       }
     };
-    body.querySelector("#clDry").onclick = () => clRun(true);
-    body.querySelector("#clGo").onclick = () => clRun(false);
+    const msg_finish = (text) => { clMsg.textContent = text; };
+    clDryBtn.onclick = () => clRun(true);
+    clGoBtn.onclick = () => clRun(false);
 
     const ptRun = async () => {
       const msg = body.querySelector("#ptMsg");

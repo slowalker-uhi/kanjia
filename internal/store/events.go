@@ -75,6 +75,11 @@ type Event struct {
 	ClipBytes           int64  `json:"clip_bytes,omitempty"`
 	ClipSource          string `json:"clip_source,omitempty"`
 	ClipUpdatedMS       int64  `json:"clip_updated_ms,omitempty"`
+	// ClipTaskGen is the generation of the latest clip task for this event.
+	// Every new task (live capture, retry, historical backfill) bumps it, and
+	// a worker may only publish results while its own generation is current
+	// (KJ-R42-005).
+	ClipTaskGen int64 `json:"clip_task_gen,omitempty"`
 	// Coverage is filled by the HTTP layer (not a column): how much of the
 	// policy-required pre + target + post window the readable index really
 	// covers (KJ-R38-006).
@@ -415,6 +420,166 @@ func (s *Store) SetEventClipStatus(ctx context.Context, id int64, status, errTex
 	return nil
 }
 
+// BumpEventClipGen starts a new clip task generation for an event and returns
+// the new generation. Every task entry (live capture, retry, historical
+// backfill) calls it once; a worker may only publish results while its own
+// generation is still the current one (KJ-R42-005).
+func (s *Store) BumpEventClipGen(ctx context.Context, id int64) (int64, error) {
+	var gen int64
+	err := s.writeTx(ctx, "bump clip gen", func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE events SET clip_task_gen = clip_task_gen + 1 WHERE id = ?`, id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return tx.QueryRowContext(ctx, `SELECT clip_task_gen FROM events WHERE id = ?`, id).Scan(&gen)
+	})
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return 0, err
+		}
+		return 0, fmt.Errorf("store: bump clip task generation: %w", err)
+	}
+	return gen, nil
+}
+
+// UpdateEventClipMetaGen writes the clip path and lifecycle metadata only while
+// generation gen is still current. It reports false when the event is gone or
+// a newer task owns it, so a stale worker cannot overwrite a newer result or a
+// good clip.
+func (s *Store) UpdateEventClipMetaGen(ctx context.Context, id, gen int64, path string, m EventClipMeta) (bool, error) {
+	if m.UpdatedMS == 0 {
+		m.UpdatedMS = time.Now().UnixMilli()
+	}
+	res, err := s.exec(ctx, `UPDATE events SET clip_path = ?, clip_status = ?, clip_error = ?,
+		clip_requested_from_ms = ?, clip_requested_to_ms = ?, clip_actual_from_ms = ?, clip_actual_to_ms = ?,
+		clip_anchor_ms = ?, clip_duration_ms = ?, clip_codec = ?, clip_width = ?, clip_height = ?,
+		clip_bytes = ?, clip_source = ?, clip_updated_ms = ? WHERE id = ? AND clip_task_gen = ?`,
+		path, m.Status, m.Error, m.RequestedFromMS, m.RequestedToMS, m.ActualFromMS, m.ActualToMS,
+		m.AnchorMS, m.DurationMS, m.Codec, m.Width, m.Height, m.Bytes, m.Source, m.UpdatedMS, id, gen)
+	if err != nil {
+		return false, fmt.Errorf("store: update event clip meta: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// SetEventClipStatusGen updates the lifecycle state only while generation gen
+// is current (KJ-R42-005).
+func (s *Store) SetEventClipStatusGen(ctx context.Context, id, gen int64, status, errText string) (bool, error) {
+	res, err := s.exec(ctx, `UPDATE events SET clip_status = ?, clip_error = ?, clip_updated_ms = ?
+		WHERE id = ? AND clip_task_gen = ?`,
+		status, errText, time.Now().UnixMilli(), id, gen)
+	if err != nil {
+		return false, fmt.Errorf("store: set event clip status: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// ClipRow is the light projection the inventory and backfill planning need:
+// no detection JSON, no zones, no thumbnails.
+type ClipRow struct {
+	ID            int64
+	LensID        string
+	Type          string
+	ClipPath      string
+	ClipStatus    string
+	ClipBytes     int64
+	ClipUpdatedMS int64
+	EndMS         int64
+	StartMS       int64
+}
+
+// ClipRows pages through all event rows by id for the read-only inventory.
+func (s *Store) ClipRows(ctx context.Context, afterID int64, limit int) ([]ClipRow, error) {
+	if limit <= 0 {
+		limit = 500
+	}
+	if limit > 2000 {
+		limit = 2000
+	}
+	rows, err := s.query(ctx, `SELECT id, lens_id, type, clip_path, clip_status, clip_bytes, clip_updated_ms, start_ms, end_ms
+		FROM events WHERE id > ? ORDER BY id ASC LIMIT ?`, afterID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: clip rows: %w", err)
+	}
+	defer rows.Close()
+	var out []ClipRow
+	for rows.Next() {
+		var r ClipRow
+		if err := rows.Scan(&r.ID, &r.LensID, &r.Type, &r.ClipPath, &r.ClipStatus, &r.ClipBytes,
+			&r.ClipUpdatedMS, &r.StartMS, &r.EndMS); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ClipQuery narrows clip candidates for the preview/confirm workflow
+// (KJ-R42-004). The same query object is used for preview and execution, so a
+// confirmed plan covers exactly the range the user saw.
+type ClipQuery struct {
+	BeforeMS int64 // only events already ended before this time (settled)
+	SinceMS  int64 // 0 = no lower bound on start_ms
+	AfterID  int64 // cursor: only events with id > AfterID
+	Limit    int
+	LensID   string
+	Types    []string
+}
+
+// EventsClipCandidates lists events that still need an independent clip:
+// rows without a path, and rows whose previous clip failed, is recoverable or
+// was marked missing while the pointer is still there. Confirmed no-source
+// (unavailable) and policy-blocked rows are not automatic candidates.
+func (s *Store) EventsClipCandidates(ctx context.Context, q ClipQuery) ([]Event, error) {
+	where := []string{
+		"end_ms < ?", "id > ?",
+		`(clip_path IS NULL OR clip_path = '' OR clip_status IN ('failed','recoverable','missing'))`,
+		`clip_status NOT IN ('pending','collecting','processing','queued','blocked')`,
+	}
+	args := []any{q.BeforeMS, q.AfterID}
+	if q.SinceMS > 0 {
+		where = append(where, "start_ms >= ?")
+		args = append(args, q.SinceMS)
+	}
+	if q.LensID != "" {
+		where = append(where, "lens_id = ?")
+		args = append(args, q.LensID)
+	}
+	if len(q.Types) > 0 {
+		where = append(where, "type IN ("+placeholders(len(q.Types))+")")
+		for _, t := range q.Types {
+			args = append(args, t)
+		}
+	}
+	limit := q.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	args = append(args, limit)
+	rows, err := s.query(ctx, eventColumns+" WHERE "+strings.Join(where, " AND ")+" ORDER BY id ASC LIMIT ?", args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: clip candidates: %w", err)
+	}
+	defer rows.Close()
+	var out []Event
+	for rows.Next() {
+		e, err := scanEvent(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 // RecoverPendingClips turns clip tasks that were in flight when the process
 // stopped into recoverable ones, so the backfill can retry them from real
 // source material instead of leaving them pending forever.
@@ -619,7 +784,8 @@ const eventColumns = `SELECT id, lens_id, type, level, start_ms, end_ms, score, 
 	zones, clip_path, thumb_path, detections, handled, handled_at, created_at, face_status, face_scan_ms,
 	first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms, policy_mode, policy_rev,
 	clip_status, clip_error, clip_requested_from_ms, clip_requested_to_ms, clip_actual_from_ms, clip_actual_to_ms,
-	clip_anchor_ms, clip_duration_ms, clip_codec, clip_width, clip_height, clip_bytes, clip_source, clip_updated_ms FROM events`
+	clip_anchor_ms, clip_duration_ms, clip_codec, clip_width, clip_height, clip_bytes, clip_source, clip_updated_ms,
+	clip_task_gen FROM events`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -633,7 +799,7 @@ func scanEvent(row rowScanner) (Event, error) {
 		&e.FaceScanMS, &e.FirstSeenMS, &e.ConfirmMS, &e.LastConfirmMS, &e.PolicyPreMS, &e.PolicyPostMS,
 		&e.PolicyMode, &e.PolicyRev, &e.ClipStatus, &e.ClipError, &e.ClipRequestedFromMS, &e.ClipRequestedToMS,
 		&e.ClipActualFromMS, &e.ClipActualToMS, &e.ClipAnchorMS, &e.ClipDurationMS, &e.ClipCodec,
-		&e.ClipWidth, &e.ClipHeight, &e.ClipBytes, &e.ClipSource, &e.ClipUpdatedMS)
+		&e.ClipWidth, &e.ClipHeight, &e.ClipBytes, &e.ClipSource, &e.ClipUpdatedMS, &e.ClipTaskGen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Event{}, ErrNotFound
 	}

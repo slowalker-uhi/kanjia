@@ -144,6 +144,10 @@ type Options struct {
 	// default; zero is a real value), ClipMax is its hard byte ceiling.
 	ClipPre time.Duration
 	ClipMax int64
+	// ClipRingDisabled stops the event clip ring from buffering when the event
+	// clip feature is turned off (KJ-R42-006): no frames are kept for clips and
+	// no snapshots are served. Zero value keeps the ring on.
+	ClipRingDisabled bool
 
 	// Audio asks for a second track in every segment. The track is written
 	// even before the first audio packet arrives: an empty audio track is

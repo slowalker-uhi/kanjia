@@ -61,7 +61,11 @@ func TestClipManagerWritesClipFromRingAndFeed(t *testing.T) {
 	}
 	ev.ID = id
 	anchor := time.UnixMicro(base + 5_000_000)
-	r.clips.register(ev, anchor, "motion")
+	gen, gerr := r.st.BumpEventClipGen(ctx, id)
+	if gerr != nil {
+		t.Fatalf("bump gen: %v", gerr)
+	}
+	r.clips.register(ev, anchor, "motion", gen)
 	// Post-roll frames until the deadline (anchor+5s).
 	for i := 5; i <= 10; i++ {
 		pts := base + int64(i)*1_000_000
@@ -122,7 +126,8 @@ func TestClipManagerResetLensFinalisesOpenSession(t *testing.T) {
 	mgr.Write(clipKey(base + 1_000_000))
 	id, _ := r.st.InsertEvent(ctx, store.Event{LensID: "cam#1", Type: "motion", Level: 1, StartMS: base / 1000, EndMS: base/1000 + 1000})
 	ev, _ := r.st.GetEvent(ctx, id)
-	r.clips.register(ev, time.UnixMicro(base+1_000_000), "motion")
+	gen, _ := r.st.BumpEventClipGen(ctx, id)
+	r.clips.register(ev, time.UnixMicro(base+1_000_000), "motion", gen)
 	// Reconnect: the session is closed with the frames captured so far.
 	r.clips.feed(clipInter(base + 1_500_000))
 	r.clips.resetLens("cam#1")

@@ -112,10 +112,10 @@
 | 事件短片自动生成（移动 / AI 目标 / 规则事件） | `internal/runtime/clipcapture.go`、`internal/recorder/clip.go`、`clip_status`/`clip_*` 字段 | 可用 | 事件发生即从同一镜头原始录像段或预缓冲环生成短片；空闲无事件不落盘，不改变原始录像规则与原生最高画质 | 单测 + 真实媒体 6 项 PASS + 生产验证 | `production/desktop/events*.png` |
 | 事件卡片短片优先状态 | `GET /api/events`（`clip_state`、`clip_duration_ms`、`clip_status`） | 可用 | 卡片优先显示「短片可播放 · 0:15」，无原始录像时显示「原始录像未保留」；状态含生成中 / 可播放（节选）/ 失败可重试 / 无可用原始素材 / 未开启录像 / 文件缺失 | E2E（LAB 69/69）+ 生产 BEFORE/AFTER | `production/desktop/events*.png`、`LAB/event-clip-detail-desktop.png` |
 | 点击事件卡片直接播放短片 | `GET /api/events/{id}/clip`（Range / `?codec=h264&h=720` 兼容转码） | 可用 | 事件详情直接显示短片播放器；浏览器不支持 HEVC/Opus 时按需转码 H.264 兼容播放，源短片与原始录像不变 | E2E（LAB）+ 生产验证 | `LAB/event-clip-detail-desktop.png` |
-| 短片生成中自动刷新 / 失败重试 / 补齐短片 | `POST /api/events/{id}/clip`、`clip_status` | 可用 | 详情轮询直到可播放并原地出现播放器；失败可重试；历史事件可按原始录像段重新生成 | E2E（LAB） | `LAB/event-clip-detail-desktop.png` |
+| 短片生成中自动刷新 / 失败重试 / 补齐短片 | `POST /api/events/{id}/clip`、`clip_status` | 可用 | 详情串行轮询直到可播放并原地替换为播放器（不关闭重开弹窗，KJ-R42-008）；失败可重试；历史事件按原始录像段重新生成（带 `.mp4` 临时文件与 `-f mp4`，KJ-R42-003） | 单测 + 真实 ffmpeg 回填（LAB）+ E2E | `LAB/event-clip-detail-desktop.png` |
 | 事件分组展开成员与逐个播放 | `GET /api/events`（成员 ID、各自状态） | 可用 | 分组保持紧凑；头部显示已加载 N 条与可播放/生成中/部分计数；展开后每个成员独立入口、可逐个播放 | E2E（LAB） | `LAB/events-*.png` |
 | 有切片 / 待补齐筛选（服务端完整分页） | `GET /api/events?clip=…` | 可用 | 「有切片」按真实可用短片状态过滤；新增「待补齐」；默认不隐藏任何事件 | E2E（LAB） | — |
-| 事件短片存储统计与策略 | `/api/settings`（`event_clip_enabled/pre/post`）、`/api/storage`（`clips`） | 可用 | 设置 → 录像与存储「事件短片」卡片：开关、前录 0–15 秒、收尾 5–30 秒、短片总段数/占用/24 小时/生成中/失败/无原始素材与容量估算示意 | E2E（LAB） | `LAB/settings-storage-desktop.png` |
+| 事件短片存储统计与策略 | `/api/settings`（`event_clip_enabled/pre/post`）、`/api/storage`（`clips`）、`GET /api/maintenance/clips/inventory` | 可用 | 设置 → 录像与存储「事件短片」卡片：开关、前录 0–15 秒、收尾 5–30 秒；占用改为真实文件核实「已核实短片占用 X（N 个；仍有 M 条未核实）」，缺失/未知/生成中/失败/策略阻止分别列出（KJ-R42-007） | E2E（LAB） | `LAB/settings-storage-desktop.png` |
 | 事件原始录像范围（raw_status / coverage） | `GET /api/events`（`raw_status`、`raw_coverage_ms`） | 可用 | 事件详情「原始录像（事件本体）」显示可用/部分/写入中/无；短片与原始录像分别显示 | E2E（LAB） | `LAB/events-*.png` |
 | 本次录像范围（策略窗口 vs 实际覆盖） | `GET /api/events/{id}`（`coverage`、`first_seen_ms`、`last_confirm_ms`、`policy_pre_ms`、`policy_post_ms`） | 可用 | 事件详情「本次录像范围」：要求窗口、完整/部分/写入中/无/未知、缺失区间、段数、前录/收尾秒数；有已保存前录时提供「从已保存的前录开始」；历史事件显示「历史策略窗口未知」 | E2E（LAB） | `LAB/event-detail-desktop.png` |
 | 可用区间与截断提示 | 同上（`coverage.first_available_ms`、`available_spans`、`missing_truncated`） | 可用 | 可用区间前 3 段；缺失区间最多显示前 8 处并注明截断；无对应录像时隐藏「跳转回放」 | E2E（LAB） | `LAB/event-detail-desktop.png` |

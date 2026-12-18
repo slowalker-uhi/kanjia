@@ -507,18 +507,32 @@ def check_recording(guard: Guard, probe: dict) -> None:
         guard.check(name, ok, value, warn=warn)
 
     clips = None
+    inventory = None
+    pipeline = None
     if runtime is not None:
         sdata, serr = guard.api_get("/api/storage")
         if sdata is not None and isinstance(sdata.get("clips"), dict):
             clips = sdata["clips"]
         elif sdata is None:
             guard.check("event clip usage", True, "UNKNOWN: storage: " + serr, warn=True)
-    for name, ok, value, warn in clip_verdicts(clips):
+        idata, ierr = guard.api_get("/api/maintenance/clips/inventory")
+        if idata is not None and isinstance(idata.get("result"), dict):
+            inventory = idata["result"]
+        elif idata is None:
+            guard.check("event clip inventory", True, "UNKNOWN: inventory: " + ierr, warn=True)
+        sysdata, syerr = guard.api_get("/api/system/info")
+        if sysdata is not None:
+            pipeline = sysdata.get("pipeline")
+        elif sysdata is None:
+            guard.check("pipeline heartbeat", True, "UNKNOWN: system info: " + syerr, warn=True)
+    for name, ok, value, warn in clip_verdicts(clips, inventory, pipeline, uptime_s):
         guard.check(name, ok, value, warn=warn)
 
 
-def clip_verdicts(clips: dict | None) -> list:
-    """Minimal event-clip queue/failure/storage checks (KJ-R41)."""
+def clip_verdicts(clips: dict | None, inventory: dict | None = None,
+                  pipeline: list | None = None, uptime_s: float | None = None) -> list:
+    """Event-clip queue/failure/storage checks plus real file inventory and the
+    per-lens pipeline heartbeat (KJ-R41, upgraded for KJ-R42-007/009)."""
     if clips is None:
         return [("event clip usage", True, "UNKNOWN: runtime does not expose clip usage", True)]
     out = []
@@ -533,6 +547,32 @@ def clip_verdicts(clips: dict | None) -> list:
     out.append(("event clip storage", True,
                 "24h %.1f MB, total %.1f MB" % (bytes_24h / 1048576.0,
                                                 int(clips.get("bytes") or 0) / 1048576.0), False))
+    if inventory is not None:
+        inv = inventory
+        truncated = bool(inv.get("truncated"))
+        out.append(("event clip files", not truncated,
+                    "verified=%d of %d refs, known %.1f MB, unverified=%d, missing=%d, unknown=%d"
+                    % (int(inv.get("verified") or 0), int(inv.get("ref_count") or 0),
+                       int(inv.get("known_bytes") or 0) / 1048576.0,
+                       int(inv.get("unverified") or 0), int(inv.get("missing") or 0),
+                       int(inv.get("unknown") or 0)), truncated))
+    if pipeline is not None and isinstance(pipeline, list):
+        total_frames = 0
+        stale = []
+        now_ms = time.time() * 1000
+        for st in pipeline:
+            if not isinstance(st, dict):
+                continue
+            total_frames += int(st.get("frames") or 0)
+            last = int(st.get("last_frame_ms") or 0)
+            if last > 0 and now_ms - last > 30000:
+                stale.append(str(st.get("lens_id") or "")[:8])
+        # A lens that has never delivered a frame is only suspicious once the
+        # process has been up long enough to connect (avoid startup noise).
+        warn = bool(stale) or (total_frames == 0 and (uptime_s or 0) > 300)
+        out.append(("pipeline heartbeat", True,
+                    "lenses=%d frames=%d stale=%s" % (len(pipeline), total_frames,
+                                                      ",".join(stale) or "none"), warn))
     return out
 
 

@@ -76,6 +76,9 @@ type systemInfo struct {
 	// Recorders answers "is this lens writing right now, and in which mode"
 	// without touching the filesystem.
 	Recorders []recorder.RecorderStats `json:"recorders,omitempty"`
+	// Pipeline is the cheap per-lens heartbeat of frames, motion analysis, AI
+	// inference, event writes and clip registration (KJ-R42-009).
+	Pipeline []runtime.LensPipelineStats `json:"pipeline,omitempty"`
 	// LastRestart explains the previous stop when the application planned it;
 	// absent means unexplained (crash, upgrade or host restart). KJ-R20-001.
 	LastRestart map[string]any `json:"last_restart,omitempty"`
@@ -142,6 +145,7 @@ func (s *Server) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 		info.Motion = s.d.Live.MotionStats()
 		info.Encoder = s.d.Live.Encoder()
 		info.Recorders = s.d.Live.RecorderStats()
+		info.Pipeline = s.d.Live.PipelineStats()
 	}
 	writeJSON(w, http.StatusOK, info)
 }

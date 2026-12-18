@@ -857,6 +857,7 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		}
 		a.failStreak.Store(0)
 		a.lastOKMS.Store(time.Now().UnixMilli())
+		r.pipeAI(a.lens)
 		a.statMu.Lock()
 		a.inFlight--
 		a.counts.inferOK.Add(1)
@@ -1170,6 +1171,7 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		return
 	}
 	ev.ID = id
+	r.pipeEvent(a.lens)
 	a.eventID.Store(id)
 	a.lastFire.Store(now)
 	a.eventStart.Store(now)
@@ -1333,6 +1335,7 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 			continue
 		}
 		ev.ID = id
+		r.pipeEvent(a.lens)
 		r.log.Info("rule event", "lens", a.lens, "id", id, "rule", t.Rule.ID,
 			"kind", t.Rule.Kind, "track", t.TrackID, "detail", t.Detail)
 		r.publishEvent(ev)

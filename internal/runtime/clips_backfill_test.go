@@ -94,7 +94,15 @@ func TestBackfillClipsDryRunPartialAndPending(t *testing.T) {
 	lens := "cam2#1"
 	// Event spans 20 s, the only segment covers its last 10 s → partial.
 	start := now - int64(30*time.Minute/time.Millisecond)
-	seedEvent(t, st, lens, start, start+20000)
+	// The trigger anchor (first seen) is inside the covered part, so the clip
+	// would contain the trigger and is partial; an anchor outside the source
+	// is not publishable anymore (KJ-R42-002).
+	if _, err := st.InsertEvent(context.Background(), store.Event{
+		LensID: lens, Type: "motion", StartMS: start, EndMS: start + 20000,
+		FirstSeenMS: start + 12000, Score: 0.5, ThumbPath: "/tmp/thumb.jpg",
+	}); err != nil {
+		t.Fatalf("insert event: %v", err)
+	}
 	segPath := filepath.Join(root, "cam2", "1", "20261201", "120100.mp4")
 	if err := os.MkdirAll(filepath.Dir(segPath), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)

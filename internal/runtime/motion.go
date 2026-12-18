@@ -467,6 +467,7 @@ func (r *Runtime) motionLoop(m *lensMotion) {
 		if m.ai != nil && planAllows(m.planAI.Load()) {
 			m.ai.offer(f, moved, gated)
 		}
+		r.pipeMotion(m.lens)
 	}
 }
 
@@ -500,6 +501,7 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 		return
 	}
 	ev.ID = id
+	r.pipeEvent(m.lens)
 	m.eventID.Store(id)
 	m.lastFire.Store(now)
 	r.log.Info("motion event", "lens", m.lens, "id", id, "score", score)
@@ -513,40 +515,18 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 // cut is stream-copied, so it costs a disk read rather than a transcode. When
 // the covering segment is still open the cut is deferred to persistSegment.
 func (r *Runtime) cutClip(eventID int64, lens string, startMS, endMS int64) {
-	if r.cfg.Storage.EventClipEnabled {
-		// Every new event is captured by the event clip manager (KJ-R41):
-		// the legacy segment-cut path would race for the same file name.
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-
-	seg, err := r.st.SegmentAt(ctx, lens, startMS)
-	if err != nil {
-		return // will be picked up when the segment closes
-	}
-	r.cutFromSegment(ctx, seg, eventID, startMS, endMS)
+	// Event clips are produced by the event clip manager (KJ-R41/R42). The
+	// legacy "wait for a raw segment and cut from it" path ran even when the
+	// clip switch was off and raced the new pipeline for the same file name;
+	// it is retired (KJ-R42-006).
 }
 
 // cutPending cuts every finished event of a lens that falls inside a segment
 // which just closed.
 func (r *Runtime) cutPending(lens string, startMS, endMS int64) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
-	events, err := r.st.ListEvents(ctx, store.EventFilter{LensID: lens, FromMS: startMS, ToMS: endMS, Limit: 200})
-	if err != nil {
-		return
-	}
-	for _, ev := range events {
-		if ev.ClipPath != "" || ev.ClipStatus != "" {
-			continue
-		}
-		seg, err := r.st.SegmentAt(ctx, lens, ev.StartMS)
-		if err != nil {
-			continue
-		}
-		r.cutFromSegment(ctx, seg, ev.ID, ev.StartMS, ev.EndMS)
-	}
+	// Retired with cutClip: a closed raw segment no longer silently produces
+	// clips. Missing clips are handled by the backfill candidate query, which
+	// respects the clip switch and the fair cursor (KJ-R42-006).
 }
 
 func (r *Runtime) cutFromSegment(ctx context.Context, seg store.Segment, eventID, startMS, endMS int64) {
@@ -587,11 +567,11 @@ func (r *Runtime) cutFromSegmentSize(ctx context.Context, seg store.Segment, eve
 		return 0, err
 	}
 	out := filepath.Join(dir, fmt.Sprintf("%d.mp4", eventID))
-	part := out + ".part"
+	part := out + ".part.mp4"
 	cmd := exec.CommandContext(ctx, r.cfg.FFmpegPath(),
 		"-hide_banner", "-loglevel", "error", "-nostdin",
 		"-ss", fmt.Sprintf("%.3f", offset), "-t", fmt.Sprintf("%.3f", dur),
-		"-i", seg.Path, "-c", "copy", "-movflags", "+faststart", "-y", part)
+		"-i", seg.Path, "-c", "copy", "-movflags", "+faststart", "-f", "mp4", "-y", part)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		os.Remove(part)
 		return 0, fmt.Errorf("%v: %s", err, strings.TrimSpace(string(b)))

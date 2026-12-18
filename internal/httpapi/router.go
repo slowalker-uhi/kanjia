@@ -255,6 +255,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/maintenance/reconcile", s.requireAuth(s.handleReconcileRecordings))
 	mux.HandleFunc("GET /api/maintenance/patrol", s.requireAuth(s.handlePatrolStorage))
 	mux.HandleFunc("POST /api/maintenance/clips", s.requireAuth(s.handleBackfillClips))
+	mux.HandleFunc("GET /api/maintenance/clips/inventory", s.requireAuth(s.handleClipInventory))
 	mux.HandleFunc("POST /api/maintenance/archive", s.requireAuth(s.handleArchive))
 	mux.HandleFunc("POST /api/webrtc/{lens}", s.requireAuth(s.handleWebRTC))
 	mux.HandleFunc("GET /api/webrtc/viewers", s.requireAuth(s.handleWebRTCViewers))

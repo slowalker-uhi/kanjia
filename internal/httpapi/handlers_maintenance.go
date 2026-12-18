@@ -88,21 +88,23 @@ func (s *Server) handlePatrolStorage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "result": rep})
 }
 
-// handleBackfillClips cuts clips for events that never got one. The default is
-// a dry run: cutting is a disk read per event, so the UI asks first.
+// handleBackfillClips drives the historical clip backfill (KJ-R42-004).
+// Without a plan_id it only previews a bounded candidate range and returns a
+// plan id; confirming calls it again with that plan_id, which executes exactly
+// the previewed query. Nothing is written without a plan.
 func (s *Server) handleBackfillClips(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		DryRun *bool `json:"dry_run"`
-		Limit  int   `json:"limit"`
+		DryRun     *bool    `json:"dry_run"`
+		Limit      int      `json:"limit"`
+		PlanID     string   `json:"plan_id"`
+		Lens       string   `json:"lens"`
+		Types      []string `json:"types"`
+		SinceHours int      `json:"since_hours"`
 	}
-	dry := true
 	if r.ContentLength != 0 {
 		if err := decodeJSON(w, r, &body); err != nil {
 			writeErr(w, err)
 			return
-		}
-		if body.DryRun != nil {
-			dry = *body.DryRun
 		}
 	}
 	if s.d.Live == nil {
@@ -111,18 +113,52 @@ func (s *Server) handleBackfillClips(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
-	rep, err := s.d.Live.BackfillClips(ctx, body.Limit, dry)
+	var rep runtime.BackfillReport
+	var err error
+	confirm := body.PlanID != ""
+	if confirm {
+		rep, err = s.d.Live.RunClipPlan(ctx, body.PlanID, body.Limit)
+	} else {
+		sinceMS := int64(0)
+		if body.SinceHours > 0 {
+			sinceMS = time.Now().Add(-time.Duration(body.SinceHours) * time.Hour).UnixMilli()
+		}
+		rep, err = s.d.Live.CreateClipPlan(ctx, sinceMS, body.Limit, body.Lens, body.Types)
+	}
 	if err != nil {
+		if errors.Is(err, runtime.ErrClipPlanExpired) {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"ok": false, "error": "补齐计划已过期或被别的请求使用了，请重新预览", "code": "plan_expired",
+			})
+			return
+		}
 		writeStorageErr(w, err)
 		return
 	}
-	if !dry && rep.Made+rep.Partial > 0 {
+	if confirm && rep.Made+rep.Partial > 0 {
 		_ = s.d.Store.Audit(r.Context(), "admin", "recordings.backfill_clips",
 			fmt.Sprintf("made=%d partial=%d failed=%d unavailable=%d pending=%d bytes=%d",
 				rep.Made, rep.Partial, rep.Failed, rep.Unavailable, rep.Pending, rep.Bytes),
 			clientIP(r, s.d.Cfg.HTTP.TrustProxy))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "result": rep})
+}
+
+// handleClipInventory reports what clip files actually exist on disk, bounded
+// and cached (KJ-R42-007). It is read-only.
+func (s *Server) handleClipInventory(w http.ResponseWriter, r *http.Request) {
+	if s.d.Live == nil {
+		writeErr(w, fmt.Errorf("runtime is not available"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	inv, err := s.d.Live.ClipInventory(ctx)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "result": inv})
 }
 
 // handleArchive copies (or moves) segments that aged past archive_after_days to

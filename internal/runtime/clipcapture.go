@@ -13,21 +13,39 @@ import (
 	"kanjia/internal/store"
 )
 
-// Event clip capture (KJ-R41).
+// Event clip capture (KJ-R41, reliability fixes KJ-R42-001/002/005/006).
 //
 // Every normal video event gets its own short clip: the runtime snapshots the
 // recorder's clip ring at the trigger (pre-roll), then collects the frames
 // that follow until the post-roll deadline and muxes them into a standalone
 // MP4 with the recorder's own fragment writer. It never touches the raw
 // recording rules, the target pre-roll ring or the hub/camera locks.
+//
+// Units are explicit everywhere: media PTS / anchor / from / to are
+// microseconds (int64, *US); SQLite columns are milliseconds (*MS); wall-clock
+// deadlines and tickers use time.Duration (nanoseconds). The post-roll unit
+// bug of KJ-R42-001 was a microseconds value cast straight to a Duration.
 const (
 	clipWorkers        = 1
-	clipQueueSize      = 32
+	clipQueueSize      = 8
 	clipSessionMaxWall = 4 * time.Second
 	clipMaxFrames      = 6000
 	clipMaxAudioFrames = 4000
 	clipTickInterval   = 500 * time.Millisecond
 	clipWriteTimeout   = 60 * time.Second
+	// clipSessionMaxBytes bounds one capture session's queued video+audio
+	// payload. When it is exceeded the session is finalised as a shorter
+	// (partial) clip instead of growing without limit (KJ-R42-005).
+	clipSessionMaxBytes = 48 << 20
+	// clipMaxSessionsPerLens bounds overlapping capture sessions of one lens.
+	// When a new event arrives on top of this many sessions the oldest one is
+	// finalised so its memory can be released.
+	clipMaxSessionsPerLens = 16
+	// clipPTSGapUS is the largest media-time gap between two consecutive
+	// frames that is still treated as continuous coverage. A longer gap means
+	// the stream broke or stalled: the clip can still be published as partial
+	// when the anchor is covered, but never as ready.
+	clipPTSGapUS = int64(1500_000)
 )
 
 type clipSession struct {
@@ -39,33 +57,49 @@ type clipSession struct {
 	toUS     int64
 	postUS   int64
 	preUS    int64
+	gen      int64
 	frames   []media.Frame
 	audio    []media.Frame
 	lastPTS  int64
+	audLast  int64
+	bytes    int64
 	done     bool
 	created  time.Time
 }
 
 type clipJob struct {
 	eventID   int64
+	gen       int64
 	lens      string
-	anchorMS  int64
+	anchorUS  int64
 	reqFromMS int64
 	reqToMS   int64
 	frames    []media.Frame
 	audio     []media.Frame
 }
 
+type clipStatusMsg struct {
+	eventID int64
+	gen     int64
+	status  string
+	errText string
+}
+
 type clipManager struct {
 	rt       *Runtime
 	mu       sync.Mutex
 	sessions map[string][]*clipSession
+	plans    map[string]*clipPlan
 	jobs     chan clipJob
+	statusCh chan clipStatusMsg
 	stop     chan struct{}
 	stopOnce sync.Once
 	wg       sync.WaitGroup
-	// backfillCursor is the last event ID the historical backfill processed;
-	// it walks the backlog id-ascending and wraps when a pass is short.
+	stopped  bool
+	// backfillCursor is the last event ID the automatic background backfill
+	// processed; only real (non-dry-run) automatic passes advance it
+	// (KJ-R42-004). Interactive preview/confirm runs keep their own cursor in
+	// the plan and never touch it.
 	backfillCursor int64
 }
 
@@ -73,13 +107,17 @@ func newClipManager(rt *Runtime) *clipManager {
 	cm := &clipManager{
 		rt:       rt,
 		sessions: make(map[string][]*clipSession),
+		plans:    make(map[string]*clipPlan),
 		jobs:     make(chan clipJob, clipQueueSize),
+		statusCh: make(chan clipStatusMsg, 64),
 		stop:     make(chan struct{}),
 	}
 	for i := 0; i < clipWorkers; i++ {
 		cm.wg.Add(1)
 		go cm.worker()
 	}
+	cm.wg.Add(1)
+	go cm.statusWriter()
 	cm.wg.Add(1)
 	go cm.ticker()
 	return cm
@@ -99,6 +137,13 @@ func (cm *clipManager) ticker() {
 	}
 }
 
+// postDeadlineMS converts the media-time post window (microseconds) into a
+// wall-clock Duration. The explicit multiplication is the fix for KJ-R42-001:
+// time.Duration(postUS) alone treats microseconds as nanoseconds.
+func clipPostWait(postUS int64) time.Duration {
+	return time.Duration(postUS)*time.Microsecond + clipSessionMaxWall
+}
+
 func (cm *clipManager) expire() {
 	now := time.Now()
 	var done []*clipSession
@@ -106,7 +151,7 @@ func (cm *clipManager) expire() {
 	for lens, list := range cm.sessions {
 		kept := list[:0]
 		for _, s := range list {
-			if !s.done && now.Sub(s.created) > time.Duration(s.postUS)+clipSessionMaxWall {
+			if !s.done && now.Sub(s.created) > clipPostWait(s.postUS) {
 				s.done = true
 			}
 			if s.done {
@@ -142,27 +187,37 @@ func (cm *clipManager) feed(f media.Frame) {
 			continue
 		}
 		if f.Audio {
+			if f.PTS <= s.audLast {
+				continue // already in the ring snapshot
+			}
 			if f.PTS >= s.fromUS-500_000 && f.PTS <= s.toUS+1_000_000 && len(s.audio) < clipMaxAudioFrames {
 				s.audio = append(s.audio, f)
+				s.audLast = f.PTS
+				s.bytes += int64(len(f.Data))
 			}
-			continue
-		}
-		if len(s.frames) == 0 {
-			// A clip must start on a keyframe to be decodable. When the ring
-			// was empty at the trigger the next keyframe starts the capture.
-			if !f.Keyframe {
-				continue
-			}
-			s.frames = append(s.frames, f)
-			s.lastPTS = f.PTS
 		} else {
-			if len(s.frames) >= clipMaxFrames {
-				s.done = true
-				done = append(done, s)
-				continue
+			if len(s.frames) == 0 {
+				// A clip must start on a keyframe to be decodable. When the ring
+				// was empty at the trigger the next keyframe starts the capture.
+				if !f.Keyframe {
+					continue
+				}
+				s.frames = append(s.frames, f)
+				s.lastPTS = f.PTS
+				s.bytes += int64(len(f.Data))
+			} else {
+				if f.PTS <= s.lastPTS {
+					continue // same frame as the ring snapshot or a duplicate tick
+				}
+				if len(s.frames) >= clipMaxFrames || s.bytes >= clipSessionMaxBytes {
+					s.done = true
+					done = append(done, s)
+					continue
+				}
+				s.frames = append(s.frames, f)
+				s.lastPTS = f.PTS
+				s.bytes += int64(len(f.Data))
 			}
-			s.frames = append(s.frames, f)
-			s.lastPTS = f.PTS
 		}
 		if s.lastPTS >= s.toUS {
 			s.done = true
@@ -201,9 +256,43 @@ func (cm *clipManager) resetLens(lens string) {
 	}
 }
 
+// dropLens discards capture sessions of a lens whose clip feature was turned
+// off or whose lens stopped recording: nothing that was captured before the
+// change is written (KJ-R42-006).
+func (cm *clipManager) dropLens(lens, reason string) {
+	cm.mu.Lock()
+	list := cm.sessions[lens]
+	delete(cm.sessions, lens)
+	cm.mu.Unlock()
+	for _, s := range list {
+		cm.enqueueStatus(clipStatusMsg{eventID: s.eventID, gen: s.gen, status: "blocked", errText: reason})
+	}
+}
+
+// dropAll discards every active capture session (the clip feature was turned
+// off globally, KJ-R42-006).
+func (cm *clipManager) dropAll(reason string) {
+	cm.mu.Lock()
+	all := cm.sessions
+	cm.sessions = make(map[string][]*clipSession)
+	cm.mu.Unlock()
+	for _, list := range all {
+		for _, s := range list {
+			cm.enqueueStatus(clipStatusMsg{eventID: s.eventID, gen: s.gen, status: "blocked", errText: reason})
+		}
+	}
+}
+
 // register starts a capture session for a new event: it snapshots the clip
 // ring (pre-roll) and collects frames until anchor+post.
-func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string) {
+//
+// The hand-off order is deliberate (KJ-R42-002): the task generation is
+// bumped and persisted first, then the session map lock is held while the
+// ring snapshot is taken and the session is put into the map. Every frame the
+// pump already wrote into the ring is in the snapshot; every frame written
+// after that finds the session in the map. Duplicates on the boundary are
+// dropped by PTS in feed(). No DB or file IO happens under the session lock.
+func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string, gen int64) {
 	rt := cm.rt
 	preUS := int64(rt.cfg.Storage.EventClipPreSec) * 1_000_000
 	postUS := int64(rt.cfg.Storage.EventClipPostSec) * 1_000_000
@@ -213,11 +302,13 @@ func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string) {
 	}
 	fromUS := anchorUS - preUS
 	toUS := anchorUS + postUS
-	video, audio := rt.rec.SnapshotClipRing(ev.LensID, anchorUS)
 	s := &clipSession{
 		eventID: ev.ID, lens: ev.LensID, kind: kind, anchorUS: anchorUS,
-		fromUS: fromUS, toUS: toUS, preUS: preUS, postUS: postUS, created: time.Now(),
+		fromUS: fromUS, toUS: toUS, preUS: preUS, postUS: postUS,
+		gen: gen, created: time.Now(),
 	}
+	cm.mu.Lock()
+	video, audio := rt.rec.SnapshotClipRing(ev.LensID, anchorUS)
 	for _, f := range video {
 		if f.Audio {
 			continue
@@ -225,33 +316,52 @@ func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string) {
 		if len(s.frames) == 0 && !f.Keyframe {
 			continue
 		}
+		if len(s.frames) > 0 && f.PTS <= s.lastPTS {
+			continue
+		}
 		s.frames = append(s.frames, f)
 		s.lastPTS = f.PTS
+		s.bytes += int64(len(f.Data))
 	}
 	for _, a := range audio {
 		if a.PTS >= fromUS-500_000 && a.PTS <= toUS+1_000_000 && len(s.audio) < clipMaxAudioFrames {
 			s.audio = append(s.audio, a)
+			if a.PTS > s.audLast {
+				s.audLast = a.PTS
+			}
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	_ = rt.st.UpdateEventClipMeta(ctx, ev.ID, "", store.EventClipMeta{
-		Status: "pending", RequestedFromMS: fromUS / 1000, RequestedToMS: toUS / 1000,
-		AnchorMS: anchorUS / 1000, Source: "live_ring", UpdatedMS: time.Now().UnixMilli(),
-	})
-	cancel()
 	if len(s.frames) > 0 && s.lastPTS >= toUS {
 		s.done = true
+		cm.mu.Unlock()
 		cm.submit(s)
 		return
 	}
-	cm.mu.Lock()
-	cm.sessions[ev.LensID] = append(cm.sessions[ev.LensID], s)
+	list := cm.sessions[ev.LensID]
+	// Overlapping events beyond the per-lens bound: finalise the oldest ones
+	// first so their memory is released instead of growing (KJ-R42-005).
+	var old []*clipSession
+	if len(list) >= clipMaxSessionsPerLens {
+		n := len(list) - clipMaxSessionsPerLens + 1
+		for i := 0; i < n; i++ {
+			list[i].done = true
+			old = append(old, list[i])
+		}
+		list = list[n:]
+	}
+	cm.sessions[ev.LensID] = append(list, s)
 	cm.mu.Unlock()
+	for _, o := range old {
+		cm.submit(o)
+	}
 }
 
 func (cm *clipManager) submit(s *clipSession) {
+	if s == nil || s.eventID <= 0 {
+		return
+	}
 	job := clipJob{
-		eventID: s.eventID, lens: s.lens, anchorMS: s.anchorUS / 1000,
+		eventID: s.eventID, gen: s.gen, lens: s.lens, anchorUS: s.anchorUS,
 		reqFromMS: s.fromUS / 1000, reqToMS: s.toUS / 1000,
 		frames: s.frames, audio: s.audio,
 	}
@@ -260,12 +370,40 @@ func (cm *clipManager) submit(s *clipSession) {
 	case <-cm.stop:
 	default:
 		// The queue is bounded on purpose: never block the camera pump on a
-		// clip job. Mark it recoverable so the backfill can retry later.
-		go func(id int64) {
+		// clip job. Mark it recoverable so a later task can retry it. The DB
+		// update goes through the single bounded status writer instead of one
+		// goroutine per dropped job (KJ-R42-005).
+		cm.enqueueStatus(clipStatusMsg{eventID: job.eventID, gen: job.gen, status: "recoverable", errText: "queue_full"})
+	}
+}
+
+// enqueueStatus hands a status update to the bounded writer. When the channel
+// is full the update is dropped: the existing DB state (pending) is recovered
+// on the next restart / backfill pass.
+func (cm *clipManager) enqueueStatus(m clipStatusMsg) {
+	select {
+	case cm.statusCh <- m:
+	default:
+		if cm.rt != nil && cm.rt.log != nil {
+			cm.rt.log.Warn("event clip status queue full, status update dropped", "event", m.eventID, "status", m.status)
+		}
+	}
+}
+
+func (cm *clipManager) statusWriter() {
+	defer cm.wg.Done()
+	for {
+		select {
+		case <-cm.stop:
+			return
+		case m := <-cm.statusCh:
+			if m.gen <= 0 {
+				continue
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			_ = cm.rt.st.SetEventClipStatus(ctx, id, "recoverable", "queue_full")
-		}(job.eventID)
+			_, _ = cm.rt.st.SetEventClipStatusGen(ctx, m.eventID, m.gen, m.status, m.errText)
+			cancel()
+		}
 	}
 }
 
@@ -281,6 +419,35 @@ func (cm *clipManager) worker() {
 	}
 }
 
+// clipContinuity inspects the media-time sequence of captured video frames.
+// It returns the largest gap found and the gap intervals, and whether the
+// anchor is covered by real continuous frames.
+func clipContinuity(frames []media.Frame, anchorUS int64) (gaps [][2]int64, maxGap int64, coverAnchor bool) {
+	if len(frames) == 0 {
+		return nil, 0, false
+	}
+	coverAnchor = anchorUS >= frames[0].PTS && anchorUS <= frames[len(frames)-1].PTS
+	prev := frames[0].PTS
+	for _, f := range frames[1:] {
+		if f.PTS <= prev {
+			// Backwards or duplicate timestamps break the timeline. Treat the
+			// whole remainder as unusable coverage.
+			return append(gaps, [2]int64{prev, f.PTS}), clipPTSGapUS + 1, false
+		}
+		if d := f.PTS - prev; d > clipPTSGapUS {
+			gaps = append(gaps, [2]int64{prev, f.PTS})
+			if d > maxGap {
+				maxGap = d
+			}
+			if anchorUS > prev && anchorUS < f.PTS {
+				coverAnchor = false
+			}
+		}
+		prev = f.PTS
+	}
+	return gaps, maxGap, coverAnchor
+}
+
 func (cm *clipManager) process(job clipJob) {
 	rt := cm.rt
 	if rt.Stopping() {
@@ -288,18 +455,35 @@ func (cm *clipManager) process(job clipJob) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), clipWriteTimeout)
 	defer cancel()
-	base := store.EventClipMeta{
-		RequestedFromMS: job.reqFromMS, RequestedToMS: job.reqToMS,
-		AnchorMS: job.anchorMS, Source: "live_ring",
-	}
 	fail := func(reason string) {
-		base.Status = "failed"
-		base.Error = reason
-		base.UpdatedMS = time.Now().UnixMilli()
-		_ = rt.st.UpdateEventClipMeta(ctx, job.eventID, "", base)
+		// SetEventClipStatusGen keeps the existing path/bytes of an older clip
+		// and only applies while this task generation is still current.
+		_, _ = rt.st.SetEventClipStatusGen(ctx, job.eventID, job.gen, "failed", reason)
 	}
 	if len(job.frames) == 0 {
 		fail("no_frames")
+		return
+	}
+	// Permission re-check at write time (KJ-R42-006): a capture that started
+	// before the feature switch or the lens recording was turned off must not
+	// produce a clip afterwards.
+	if !rt.cfg.Storage.EventClipEnabled {
+		_, _ = rt.st.SetEventClipStatusGen(ctx, job.eventID, job.gen, "blocked", "clip_disabled")
+		return
+	}
+	if rt.rec != nil && !rt.rec.LensEnabled(job.lens) {
+		_, _ = rt.st.SetEventClipStatusGen(ctx, job.eventID, job.gen, "blocked", "record_disabled")
+		return
+	}
+	// Anchor coverage and timeline continuity (KJ-R42-002): a clip that does
+	// not contain the trigger frame is never published as ready/partial.
+	if job.anchorUS < job.frames[0].PTS || job.anchorUS > job.frames[len(job.frames)-1].PTS {
+		fail("no_anchor")
+		return
+	}
+	gaps, maxGap, coverAnchor := clipContinuity(job.frames, job.anchorUS)
+	if !coverAnchor {
+		fail("no_anchor")
 		return
 	}
 	dir := filepath.Join(rt.cfg.ClipsDir(), sanitizeLens(job.lens))
@@ -308,7 +492,9 @@ func (cm *clipManager) process(job clipJob) {
 		return
 	}
 	final := filepath.Join(dir, fmt.Sprintf("%d.mp4", job.eventID))
-	part := final + ".part"
+	// Unique per-generation temp file: two workers (old generation finishing
+	// while a retry runs) never write the same file (KJ-R42-005).
+	part := fmt.Sprintf("%s.g%d.part", final, job.gen)
 	audioOn := rt.audioForLens(job.lens)
 	res, err := recorder.WriteClip(part, job.frames, job.audio, audioOn)
 	if err != nil {
@@ -322,34 +508,44 @@ func (cm *clipManager) process(job clipJob) {
 		fail("empty")
 		return
 	}
+	actualFromMS := res.StartUS / 1000
+	actualToMS := res.EndUS / 1000
+	anchorMS := job.anchorUS / 1000
+	status := "ready"
+	if actualFromMS > job.reqFromMS+1000 || actualToMS < job.reqToMS-1000 || maxGap > clipPTSGapUS {
+		status = "partial"
+	}
+	base := store.EventClipMeta{
+		RequestedFromMS: job.reqFromMS, RequestedToMS: job.reqToMS,
+		AnchorMS: anchorMS, Source: "live_ring",
+		Status: status, ActualFromMS: actualFromMS, ActualToMS: actualToMS,
+		DurationMS: res.DurationMS, Codec: res.Codec, Width: res.Width, Height: res.Height,
+		Bytes: res.Bytes, UpdatedMS: time.Now().UnixMilli(),
+	}
+	// Verify generation before publishing the file: if another task took over
+	// while we were muxing, our result is stale and must not replace anything.
+	cur, gerr := rt.st.GetEvent(ctx, job.eventID)
+	if gerr != nil || cur.ClipTaskGen != job.gen {
+		os.Remove(part)
+		return
+	}
 	if err := os.Rename(part, final); err != nil {
 		os.Remove(part)
 		fail("rename")
 		return
 	}
-	actualFromMS := res.StartUS / 1000
-	actualToMS := res.EndUS / 1000
-	status := "ready"
-	if actualFromMS > job.reqFromMS+1000 || actualToMS < job.reqToMS-1000 ||
-		job.anchorMS < actualFromMS || job.anchorMS > actualToMS {
-		status = "partial"
-	}
-	base.Status = status
-	base.Error = ""
-	base.ActualFromMS = actualFromMS
-	base.ActualToMS = actualToMS
-	base.DurationMS = res.DurationMS
-	base.Codec = res.Codec
-	base.Width = res.Width
-	base.Height = res.Height
-	base.Bytes = res.Bytes
-	base.UpdatedMS = time.Now().UnixMilli()
-	if err := rt.st.UpdateEventClipMeta(ctx, job.eventID, final, base); err != nil {
-		rt.log.Warn("event clip record failed", "event", job.eventID, "err", err)
+	ok, uerr := rt.st.UpdateEventClipMetaGen(ctx, job.eventID, job.gen, final, base)
+	if uerr != nil || !ok {
+		rt.log.Warn("event clip record failed", "event", job.eventID, "err", uerr)
+		// Only remove the file when the DB does not reference it (a newer task
+		// may have published its own result to the same final name).
+		if cur2, e2 := rt.st.GetEvent(ctx, job.eventID); e2 != nil || cur2.ClipPath != final {
+			os.Remove(final)
+		}
 		return
 	}
 	rt.log.Info("event clip", "event", job.eventID, "lens", job.lens, "status", status,
-		"ms", res.DurationMS, "bytes", res.Bytes, "frames", res.Frames)
+		"ms", res.DurationMS, "bytes", res.Bytes, "frames", res.Frames, "gaps", len(gaps), "anchor_ms", anchorMS)
 }
 
 func (cm *clipManager) close() {
@@ -357,6 +553,7 @@ func (cm *clipManager) close() {
 		close(cm.stop)
 	})
 	cm.mu.Lock()
+	cm.stopped = true
 	var pending []*clipSession
 	for lens, list := range cm.sessions {
 		pending = append(pending, list...)
@@ -366,7 +563,7 @@ func (cm *clipManager) close() {
 	if len(pending) > 0 && cm.rt != nil && cm.rt.st != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		for _, s := range pending {
-			_ = cm.rt.st.SetEventClipStatus(ctx, s.eventID, "recoverable", "shutdown")
+			_, _ = cm.rt.st.SetEventClipStatusGen(ctx, s.eventID, s.gen, "recoverable", "shutdown")
 		}
 		cancel()
 	}
@@ -391,5 +588,27 @@ func (r *Runtime) registerEventClip(ev store.Event, anchor time.Time, kind strin
 		cancel()
 		return
 	}
-	r.clips.register(ev, anchor, kind)
+	// Bump the task generation first so a stale worker from an earlier task
+	// cannot publish over this capture (KJ-R42-005).
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	gen, err := r.st.BumpEventClipGen(ctx, ev.ID)
+	if err != nil {
+		cancel()
+		r.log.Warn("event clip task start failed", "event", ev.ID, "err", err)
+		return
+	}
+	preUS := int64(r.cfg.Storage.EventClipPreSec) * 1_000_000
+	postUS := int64(r.cfg.Storage.EventClipPostSec) * 1_000_000
+	anchorUS := anchor.UnixMicro()
+	if anchorUS <= 0 {
+		anchorUS = time.Now().UnixMicro()
+	}
+	path := ev.ClipPath
+	_, _ = r.st.UpdateEventClipMetaGen(ctx, ev.ID, gen, path, store.EventClipMeta{
+		Status: "pending", RequestedFromMS: (anchorUS - preUS) / 1000, RequestedToMS: (anchorUS + postUS) / 1000,
+		AnchorMS: anchorUS / 1000, Source: "live_ring", UpdatedMS: time.Now().UnixMilli(),
+	})
+	cancel()
+	r.clips.register(ev, anchor, kind, gen)
+	r.pipeClip(ev.LensID)
 }

@@ -43,9 +43,12 @@ type Runtime struct {
 	// clips captures the short independent clip of every normal video event
 	// (KJ-R41). It reads the recorder's clip ring and the camera pump frames.
 	clips *clipManager
-	lib   *miotlib.Lib
-	aiDet *ai.Detector
-	aiErr string
+	// pipeMu guards pipe: the cheap per-lens pipeline heartbeat (KJ-R42-009).
+	pipeMu sync.Mutex
+	pipe   map[string]*LensPipelineStats
+	lib    *miotlib.Lib
+	aiDet  *ai.Detector
+	aiErr  string
 	// aiFloor bounds the low-frequency supplement passes so N lenses never turn
 	// into N concurrent forward passes. Motion-triggered inference does not use
 	// it: the supplement is the only caller that yields.
@@ -350,8 +353,9 @@ func (r *Runtime) Start(ctx context.Context) error {
 		OnSegment: func(info recorder.SegmentInfo) {
 			r.persistSegment(info)
 		},
-		ClipPre: time.Duration(r.cfg.Storage.EventClipPreSec) * time.Second,
-		ClipMax: 12 << 20,
+		ClipPre:          time.Duration(r.cfg.Storage.EventClipPreSec) * time.Second,
+		ClipMax:          12 << 20,
+		ClipRingDisabled: !r.cfg.Storage.EventClipEnabled,
 	})
 	// Clip tasks that were in flight when the process stopped become
 	// recoverable so the backfill can retry them from real source material.
@@ -858,6 +862,7 @@ func (r *Runtime) consume(c *cameraRun) {
 			continue
 		}
 		r.rec.Write(ev.Frame)
+		r.pipeFrame(ev.Frame.Lens)
 		if r.clips != nil {
 			r.clips.feed(ev.Frame)
 		}
@@ -953,6 +958,9 @@ func (r *Runtime) RecorderStats() []recorder.RecorderStats {
 func (r *Runtime) SetLensRecording(lensID string, on bool) {
 	if r.rec != nil {
 		r.rec.SetLens(lensID, on)
+	}
+	if !on && r.clips != nil {
+		r.clips.dropLens(lensID, "record_disabled")
 	}
 	r.refreshLensQualityPlan(lensID, on)
 }
@@ -1299,6 +1307,9 @@ func (r *Runtime) ApplyConfig(ctx context.Context, cfg config.Config) error {
 	r.mu.Lock()
 	r.cfg = cfg
 	r.mu.Unlock()
+	if r.clips != nil && !cfg.Storage.EventClipEnabled {
+		r.clips.dropAll("clip_disabled")
+	}
 	// Do not tear the camera sessions down and reopen them in the same process:
 	// the MIoT library's CS2 threads outlive miot_camera_free(), and re-opening a
 	// camera right after closing one has crashed the process (SIGSEGV inside the
