@@ -8,7 +8,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from deploy_guard import recording_verdicts  # noqa: E402
+from deploy_guard import recording_verdicts, clip_verdicts  # noqa: E402
 
 NOW = 1_800_000_000_000
 
@@ -292,6 +292,30 @@ class PolicyAndAlerts(unittest.TestCase):
         name, ok, value, warn = by_name(rows, "no open recording alerts")
         self.assertTrue(ok, value)
 
+
+class ClipChecks(unittest.TestCase):
+    def test_no_clip_usage_is_unknown_warn(self):
+        rows = clip_verdicts(None)
+        name, ok, value, warn = by_name(rows, "event clip usage")
+        self.assertIn("UNKNOWN", value)
+        self.assertTrue(warn)
+
+    def test_healthy_clip_usage_passes(self):
+        rows = clip_verdicts({"total": 12, "bytes": 15728640, "pending": 2, "failed": 0,
+                              "bytes_24h": 6553600})
+        self.assertTrue(all(ok for _, ok, _, _ in rows))
+        self.assertFalse(any(warn for *_, warn in rows))
+
+    def test_clip_failures_warn_and_queue_warns_when_long(self):
+        rows = clip_verdicts({"total": 500, "bytes": 0, "pending": 250, "failed": 3,
+                              "bytes_24h": 0})
+        name, ok, value, warn = by_name(rows, "event clip failures")
+        self.assertFalse(ok)
+        self.assertTrue(warn)
+        self.assertIn("failed=3", value)
+        name, ok, value, warn = by_name(rows, "event clip queue")
+        self.assertFalse(ok)
+        self.assertTrue(warn)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

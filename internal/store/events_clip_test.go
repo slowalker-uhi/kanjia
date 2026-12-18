@@ -52,13 +52,18 @@ func TestEventClipMetaAndUsage(t *testing.T) {
 	if err := st.SetEventClipStatus(ctx, unavailID, "unavailable", "no_source"); err != nil {
 		t.Fatalf("unavailable: %v", err)
 	}
+	// legacy clip from before clip_bytes existed: counted but its size is unknown
+	legacyID, _ := st.InsertEvent(ctx, Event{LensID: "cam#1", Type: "motion", StartMS: 900, EndMS: 950})
+	if err := st.UpdateEventClipMeta(ctx, legacyID, "/clips/cam/legacy.mp4", EventClipMeta{Status: "", Bytes: 0, UpdatedMS: 1000}); err != nil {
+		t.Fatalf("legacy: %v", err)
+	}
 
 	u, err := st.ClipUsage(ctx, 5000)
 	if err != nil {
 		t.Fatalf("usage: %v", err)
 	}
-	if u.Total != 2 || u.Bytes != 1500500 || u.Count24h != 1 || u.Bytes24h != 1500000 ||
-		u.Pending != 1 || u.Failed != 1 || u.Unavailable != 1 {
+	if u.Total != 3 || u.Bytes != 1500500 || u.Count24h != 1 || u.Bytes24h != 1500000 ||
+		u.Pending != 1 || u.Failed != 1 || u.Unavailable != 1 || u.Legacy != 1 {
 		t.Fatalf("usage = %+v", u)
 	}
 }

@@ -506,6 +506,35 @@ def check_recording(guard: Guard, probe: dict) -> None:
             global_pre_sec=global_pre_sec, uptime_s=uptime_s):
         guard.check(name, ok, value, warn=warn)
 
+    clips = None
+    if runtime is not None:
+        sdata, serr = guard.api_get("/api/storage")
+        if sdata is not None and isinstance(sdata.get("clips"), dict):
+            clips = sdata["clips"]
+        elif sdata is None:
+            guard.check("event clip usage", True, "UNKNOWN: storage: " + serr, warn=True)
+    for name, ok, value, warn in clip_verdicts(clips):
+        guard.check(name, ok, value, warn=warn)
+
+
+def clip_verdicts(clips: dict | None) -> list:
+    """Minimal event-clip queue/failure/storage checks (KJ-R41)."""
+    if clips is None:
+        return [("event clip usage", True, "UNKNOWN: runtime does not expose clip usage", True)]
+    out = []
+    pending = int(clips.get("pending") or 0)
+    failed = int(clips.get("failed") or 0)
+    total = int(clips.get("total") or 0)
+    bytes_24h = int(clips.get("bytes_24h") or 0)
+    out.append(("event clip queue", pending <= 100,
+                "pending=%d total=%d" % (pending, total), pending > 100))
+    out.append(("event clip failures", failed == 0,
+                "failed=%d" % failed if failed else "none", failed > 0))
+    out.append(("event clip storage", True,
+                "24h %.1f MB, total %.1f MB" % (bytes_24h / 1048576.0,
+                                                int(clips.get("bytes") or 0) / 1048576.0), False))
+    return out
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()

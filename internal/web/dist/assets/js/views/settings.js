@@ -467,7 +467,8 @@ export async function render(root) {
             ${(() => {
               const c = store && store.clips;
               if (!c) return '<div class="dim fs-12">还没有统计</div>';
-              return `<div class="fs-13">共 ${c.total || 0} 段 · ${fmtB(c.bytes || 0)} · 24 小时 ${c.count_24h || 0} 段 / ${fmtB(c.bytes_24h || 0)}</div>
+              const legacy = c.legacy > 0 ? `（其中 ${c.legacy} 段旧短片未记录大小）` : "";
+              return `<div class="fs-13">共 ${c.total || 0} 段 · ${fmtB(c.bytes || 0)}${legacy} · 24 小时 ${c.count_24h || 0} 段 / ${fmtB(c.bytes_24h || 0)}</div>
                 <div class="dim fs-12">生成中 ${c.pending || 0} · 失败 ${c.failed || 0} · 无原始素材 ${c.unavailable || 0}</div>`;
             })()}
             <small>按 700 kbps 估算，一条 15 秒短片约 1.3 MB；1000 条/天约 1.3 GB/天、30 天约 39 GB（仅示意，实际取决于码率与事件数量）。</small>

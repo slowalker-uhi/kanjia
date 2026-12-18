@@ -437,6 +437,7 @@ type ClipUsage struct {
 	Pending     int   `json:"pending"`
 	Failed      int   `json:"failed"`
 	Unavailable int   `json:"unavailable"`
+	Legacy      int   `json:"legacy"`
 }
 
 func (s *Store) ClipUsage(ctx context.Context, sinceMS int64) (ClipUsage, error) {
@@ -449,8 +450,9 @@ func (s *Store) ClipUsage(ctx context.Context, sinceMS int64) (ClipUsage, error)
 		  COALESCE(SUM(CASE WHEN clip_path <> '' AND clip_status IN ('ready','partial','') AND clip_updated_ms >= ? THEN clip_bytes ELSE 0 END), 0),
 		  COALESCE(SUM(CASE WHEN clip_status IN ('pending','collecting','processing','queued') THEN 1 ELSE 0 END), 0),
 		  COALESCE(SUM(CASE WHEN clip_status IN ('failed','recoverable') THEN 1 ELSE 0 END), 0),
-		  COALESCE(SUM(CASE WHEN clip_status = 'unavailable' THEN 1 ELSE 0 END), 0)
-		FROM events`, sinceMS, sinceMS).Scan(&u.Total, &u.Bytes, &u.Count24h, &u.Bytes24h, &u.Pending, &u.Failed, &u.Unavailable)
+		  COALESCE(SUM(CASE WHEN clip_status = 'unavailable' THEN 1 ELSE 0 END), 0),
+		  COALESCE(SUM(CASE WHEN clip_path <> '' AND clip_status IN ('ready','partial','') AND clip_bytes = 0 THEN 1 ELSE 0 END), 0)
+		FROM events`, sinceMS, sinceMS).Scan(&u.Total, &u.Bytes, &u.Count24h, &u.Bytes24h, &u.Pending, &u.Failed, &u.Unavailable, &u.Legacy)
 	if err != nil {
 		return ClipUsage{}, fmt.Errorf("store: clip usage: %w", err)
 	}
