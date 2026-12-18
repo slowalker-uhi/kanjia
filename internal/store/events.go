@@ -77,6 +77,17 @@ type EventCoverage struct {
 	PostMS         int64      `json:"policy_post_ms,omitempty"`
 	Historical     bool       `json:"historical,omitempty"`
 	Reason         string     `json:"reason,omitempty"`
+	// FirstAvailableMS is the earliest readable coverage inside the required
+	// window, and AvailableSpans lists the merged readable intervals there
+	// (bounded). The UI uses them to decide whether there really is saved
+	// pre-roll before the event start (KJ-R40-002).
+	FirstAvailableMS int64      `json:"first_available_ms,omitempty"`
+	AvailableSpans   [][2]int64 `json:"available_spans,omitempty"`
+	MissingTruncated bool       `json:"missing_truncated"`
+	// PendingUntilMS is set when the required window still extends into the
+	// future (post-roll not yet elapsed) or an open segment is expected to
+	// fill the remaining gaps: the status is pending until that time.
+	PendingUntilMS int64 `json:"pending_until_ms,omitempty"`
 }
 
 // EventFilter narrows ListEvents.

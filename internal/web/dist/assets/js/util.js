@@ -4,7 +4,7 @@ export const pad = (n, w = 2) => String(n).padStart(w, "0");
 
 export function fmtB(n) {
   n = Number(n) || 0;
-  const u = ["B", "KB", "MB", "GB", "TB", "PB"];
+  const u = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
   let i = 0;
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return (i ? n.toFixed(n < 10 ? 2 : 1) : n.toFixed(0)) + " " + u[i];

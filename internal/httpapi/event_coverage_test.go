@@ -233,3 +233,121 @@ func TestEventPolicyWindowCoverage(t *testing.T) {
 		t.Fatalf("historical coverage = %v", hist["coverage"])
 	}
 }
+
+// The coverage payload must expose where the earliest saved pre-roll actually
+// starts (available_spans / first_available_ms), truncate long gap lists
+// explicitly, and never call a gap "pending" when the open segment started
+// after the gap already ended (KJ-R40-002).
+func TestEventCoverageSpansAndTruncation(t *testing.T) {
+	h := newHarness(t)
+	seedLens(t, h)
+	token := h.login(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	writeFile := func(name string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, make([]byte, 64), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	base := time.Now().UnixMilli() - 10 * 60_000
+	mustSeg := func(name string, from, to int64) {
+		t.Helper()
+		if _, err := h.st.InsertSegment(ctx, store.Segment{
+			LensID: "cam1#1", Path: writeFile(name), StartMS: from, EndMS: to,
+			Bytes: 1 << 20, Codec: "h264", Width: 1280, Height: 720, Closed: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustSeg("a.mp4", base, base+10_000)
+	mustSeg("b.mp4", base+12_000, base+20_000)
+
+	// Required window base-2s..base+18s → spans base..base+10s, base+12s..base+18s.
+	id, err := h.st.InsertEvent(ctx, store.Event{
+		LensID: "cam1#1", Type: "person",
+		StartMS: base - 2_000, EndMS: base + 16_000,
+		FirstSeenMS: base + 3_000, ConfirmMS: base + 4_000, LastConfirmMS: base + 8_000,
+		PolicyPreMS: 5_000, PolicyPostMS: 10_000, PolicyMode: "ai_targets", PolicyRev: 1,
+		Detections: "[]",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, body := h.do(t, http.MethodGet,
+		fmt.Sprintf("/api/events?from=%d&to=%d&limit=20", base-10_000, base+60_000), token, nil)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("list events: %d %v", res.StatusCode, body)
+	}
+	var cov map[string]any
+	for _, raw := range body["events"].([]any) {
+		ev := raw.(map[string]any)
+		if fmt.Sprintf("%.0f", ev["id"].(float64)) == fmt.Sprintf("%d", id) {
+			cov, _ = ev["coverage"].(map[string]any)
+		}
+	}
+	if cov == nil {
+		t.Fatal("event has no coverage")
+	}
+	if cov["first_available_ms"].(float64) != float64(base) {
+		t.Fatalf("first_available_ms = %v, want base (%d)", cov["first_available_ms"], base)
+	}
+	spans, _ := cov["available_spans"].([]any)
+	if len(spans) != 2 {
+		t.Fatalf("available_spans = %v, want 2 spans", cov["available_spans"])
+	}
+	s0 := spans[0].([]any)
+	s1 := spans[1].([]any)
+	if s0[0].(float64) != float64(base) || s0[1].(float64) != float64(base+10_000) ||
+		s1[0].(float64) != float64(base+12_000) || s1[1].(float64) != float64(base+18_000) {
+		t.Fatalf("spans = %v", cov["available_spans"])
+	}
+	if cov["missing_truncated"] != false {
+		t.Fatalf("missing_truncated = %v, want false", cov["missing_truncated"])
+	}
+	if cov["status"] != "partial" {
+		t.Fatalf("status = %v, want partial", cov["status"])
+	}
+
+	// Many holes: 10 disjoint 1s segments → 11 gaps, reported as truncated.
+	h2 := newHarness(t)
+	seedLens(t, h2)
+	token2 := h2.login(t)
+	b2 := time.Now().UnixMilli() - 5 * 60_000
+	for i := 0; i < 10; i++ {
+		from := b2 + int64(i)*4_000
+		if _, err := h2.st.InsertSegment(ctx, store.Segment{
+			LensID: "cam1#1", Path: writeFile(fmt.Sprintf("c%d.mp4", i)), StartMS: from, EndMS: from + 1_000,
+			Bytes: 1 << 20, Codec: "h264", Width: 1280, Height: 720, Closed: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id2, err := h2.st.InsertEvent(ctx, store.Event{
+		LensID: "cam1#1", Type: "person",
+		StartMS: b2 - 2_000, EndMS: b2 + 45_000,
+		FirstSeenMS: b2 + 3_000, ConfirmMS: b2 + 3_500, LastConfirmMS: b2 + 35_000,
+		PolicyPreMS: 5_000, PolicyPostMS: 10_000, PolicyMode: "ai_targets", PolicyRev: 1,
+		Detections: "[]",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body2 := h2.do(t, http.MethodGet,
+		fmt.Sprintf("/api/events?from=%d&to=%d&limit=20", b2-10_000, b2+80_000), token2, nil)
+	var cov2 map[string]any
+	for _, raw := range body2["events"].([]any) {
+		ev := raw.(map[string]any)
+		if fmt.Sprintf("%.0f", ev["id"].(float64)) == fmt.Sprintf("%d", id2) {
+			cov2, _ = ev["coverage"].(map[string]any)
+		}
+	}
+	if cov2 == nil {
+		t.Fatal("second event has no coverage")
+	}
+	ms, _ := cov2["missing"].([]any)
+	if len(ms) != 8 || cov2["missing_truncated"] != true {
+		t.Fatalf("missing len=%d truncated=%v, want 8/true", len(ms), cov2["missing_truncated"])
+	}
+}

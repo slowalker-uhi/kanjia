@@ -18,6 +18,7 @@ export class Timeline {
     this.view = { from: 0, to: 0 };    // zoom window
     this.segments = [];
     this.events = [];
+    this.queryFailed = false;          // index query failed: gaps are unknown, not empty
     this.cursor = 0;                   // playhead
     this.hover = null;
     this.drag = null;                  // {x0, x1, moved}
@@ -40,9 +41,10 @@ export class Timeline {
     this.draw();
   }
 
-  setData(segments, events) {
+  setData(segments, events, opts = {}) {
     this.segments = (segments || []).slice().sort((a, b) => a.start_ms - b.start_ms);
     this.events = events || [];
+    this.queryFailed = !!opts.queryFailed;
     this.draw();
   }
 
@@ -173,6 +175,23 @@ export class Timeline {
 
     // recorded spans
     const segY = 24, segH = h - 34;
+    if (this.queryFailed) {
+      c.fillStyle = "rgba(139,148,158,.18)";
+      c.fillRect(0, segY, w, segH);
+      c.fillStyle = "#8b949e";
+      c.font = "11px -apple-system,Segoe UI,sans-serif";
+      c.fillText("索引查询失败：录像状态未知", 8, segY + 6);
+    }
+    // events without any saved recording: show the gap as "event only"
+    for (const e of this.events) {
+      const a = e.start_ms, b = Math.max(e.end_ms || 0, e.start_ms + 1000);
+      const covered = this.segments.some((s) => s.start_ms < b && s.end_ms > a);
+      if (covered) continue;
+      const x0 = Math.max(0, this.xOf(a)), x1 = Math.min(w, this.xOf(b));
+      if (x1 < 0 || x0 > w) continue;
+      c.fillStyle = "rgba(210,153,34,.85)";
+      c.fillRect(x0, segY + segH - 4, Math.max(2, x1 - x0), 3);
+    }
     for (const s of this.segments) {
       const x0 = this.xOf(s.start_ms), x1 = this.xOf(s.end_ms);
       if (x1 < 0 || x0 > w) continue;
@@ -239,8 +258,12 @@ export class Timeline {
     }
     const seg = this.segments.find((s) => s.start_ms <= t && s.end_ms >= t);
     const near = this.events.filter((ev) => Math.abs(ev.start_ms - t) < (this.view.to - this.view.from) / 60).slice(0, 2);
+    const evHere = this.events.some((ev) => ev.start_ms <= t && Math.max(ev.end_ms || 0, ev.start_ms + 1000) >= t);
     const lines = [`<b>${fmtHM(t)}</b>`];
-    lines.push(seg ? `录像中 · 剩余 ${fmtDur(seg.end_ms - t)}` : "无录像");
+    if (this.queryFailed) lines.push("索引查询失败，录像状态未知");
+    else if (seg) lines.push(`录像中 · 剩余 ${fmtDur(seg.end_ms - t)}`);
+    else if (evHere) lines.push("有事件记录，但未保存录像");
+    else lines.push("未保存录像");
     for (const ev of near) lines.push(`<span style="color:${colorOf(ev.type)}">●</span> ${labelOf(ev.type)} ${fmtHM(ev.start_ms)}`);
     this.tip.innerHTML = lines.join("<br>");
     const rect = this.canvas.getBoundingClientRect();

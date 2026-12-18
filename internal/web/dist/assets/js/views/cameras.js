@@ -259,26 +259,26 @@ export async function render(root) {
     if (q.observed_video_kbps) parts.push(fmtKbps(q.observed_video_kbps));
     return parts.join(" · ");
   }
-  function savedMediaText(q) {
+  function savedMediaText(q, prefix = "saved") {
     if (!q) return "";
     const parts = [];
-    if (q.saved_width && q.saved_height) parts.push(`${q.saved_width}×${q.saved_height}`);
-    if (q.saved_codec) parts.push(String(q.saved_codec).toUpperCase());
-    if (q.saved_fps) parts.push(`${Math.round(q.saved_fps)} fps`);
-    if (q.saved_video_kbps) parts.push(fmtKbps(q.saved_video_kbps));
+    if (q[prefix + "_width"] && q[prefix + "_height"]) parts.push(`${q[prefix + "_width"]}×${q[prefix + "_height"]}`);
+    if (q[prefix + "_codec"]) parts.push(String(q[prefix + "_codec"]).toUpperCase());
+    if (q[prefix + "_fps"]) parts.push(`${Math.round(q[prefix + "_fps"])} fps`);
+    if (q[prefix + "_video_kbps"]) parts.push(fmtKbps(q[prefix + "_video_kbps"]));
     return parts.join(" · ");
   }
   function qualityLineHTML(l) {
     const q = qualityStates[l.id];
     if (!q) return "";
     const label = recordQualityLabel(q.status);
-    const tone = q.status === "verified_max" ? "ok" : q.status === "not_max" ? "err" : (q.status === "native_unverified" || q.status === "starting") ? "warn" : "";
+    const tone = q.status === "verified_max" ? "ok" : q.status === "not_max" ? "err" : (q.status === "native_unverified" || q.status === "starting" || q.status === "source_stale") ? "warn" : "";
     const text = qualityMediaText(q);
     const saved = savedMediaText(q);
     const title = [q.reason, q.requested_label ? "请求：" + q.requested_label : ""].filter(Boolean).join("；");
     return `<div class="row tight" style="margin-top:6px" data-lens-quality-row="${esc(l.id)}">
       <span class="badge ${tone}" title="${esc(title)}">${esc(label)}</span>
-      ${text ? `<span class="faint fs-11" title="当前从摄像头上游实际收到的原生媒体">当前原生源 ${esc(text)}</span>` : ""}
+      ${text ? `<span class="faint fs-11" title="当前从摄像头上游实际收到的原生媒体">当前原生源 ${esc(text)}${q.observed_at_ms ? ` · 观察于 ${esc(fmtAgo(q.observed_at_ms))}` : ""}</span>` : ""}
       ${saved ? `<span class="faint fs-11" title="最近一次实际写入录像文件的媒体">最近实际录像 ${esc(saved)}</span>` : '<span class="faint fs-11">尚无本次会话实际录像</span>'}
       <span class="grow"></span>
       <button class="btn sm ghost" data-lens-quality-edit="${esc(l.id)}">画质说明</button>
@@ -292,6 +292,7 @@ export async function render(root) {
     const rows = [
       ["录像画质状态", status],
       ["请求档位", q.requested_label || "—"],
+      ["最高原生能力", q.capability_known && q.max_width ? `${q.max_width}×${q.max_height}` : (q.source === "rtsp" ? "手动 RTSP：未自动核验" : "未知（缺少该型号基准）")],
       ["当前原生源", qualityMediaText(q) || "尚未观察到原生视频帧"],
       ["最近实际录像", savedMediaText(q) ? `${savedMediaText(q)}${q.saved_media_ms ? " · 时长 " + (q.saved_media_ms / 1000).toFixed(1) + " 秒" : ""}${q.saved_at_ms ? " · " + fmtAgo(q.saved_at_ms) : ""}` : "尚无本次会话实际录像"],
       ["取流来源", sourceLabel],
@@ -304,6 +305,7 @@ export async function render(root) {
     else if (q.status === "native_unverified") tip = "已请求最高档位，但该型号没有可核验的分辨率基准；可在摄像头管理端确认主码流输出。";
     else if (q.status === "off") tip = "这个镜头没有开启录像；画质状态只在录像时统计。";
     else if (q.status === "starting") tip = "还没有观察到原生视频帧，稍后会自动刷新。";
+    else if (q.status === "source_stale") tip = "原生视频帧已经停止超过 15 秒：请检查摄像头在线、局域网与取流状态；最近实际录像显示的是上一次成功写入的片段，不代表现在还在录。";
     const m = modal({
       title: `录像画质 · ${l.name || "镜头 " + l.channel}`,
       html: `<div class="kv">${rows.map(([k, v]) => `<div><span class="faint">${esc(k)}</span><span>${esc(v)}</span></div>`).join("")}</div>

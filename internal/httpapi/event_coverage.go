@@ -9,11 +9,6 @@ import (
 	"kanjia/internal/store"
 )
 
-// eventCoveragePendingMS is how recent an event must be for an open recorder
-// segment to explain missing index coverage. Older events are judged strictly
-// by the closed index.
-const eventCoveragePendingMS = 10 * 60 * 1000
-
 // eventCoverageFreshMS is how recently an open segment must have received
 // video for "pending" to mean "still being written". An open file whose writer
 // stopped long ago is not evidence that coverage is on its way.
@@ -166,14 +161,12 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		// keep their raw status and say the policy window is unknown.
 		reqFrom, reqTo := policyWindow(*e)
 		hasPolicy := e.PolicyMode != "" && e.FirstSeenMS > 0 && e.LastConfirmMS > 0 && reqTo > reqFrom
-		var mergedReq [][2]int64
-		var segCount int
-		var reqCovered int64
 		if queryErr != nil {
 			e.RawStatus = "unknown"
 		} else {
 			iv := make([][2]int64, 0, 4)
 			reqIV := make([][2]int64, 0, 4)
+			segCount := 0
 			for _, sg := range byLens[e.LensID] {
 				if segReadable(sg.Path) {
 					iv = append(iv, [2]int64{sg.StartMS, sg.EndMS})
@@ -183,20 +176,21 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 					}
 				}
 			}
+			osg, hasOpen := open[e.LensID]
+			openFresh := hasOpen && osg.lastVideoMS > 0 && nowMS-osg.lastVideoMS <= eventCoverageFreshMS
+
+			// Raw coverage: how much of the event row's own window is readable.
+			// This is a different question from the policy window below and
+			// keeps its historical meaning (KJ-R40-002).
 			merged := mergeIntervals(iv, e.StartMS, e.EndMS)
 			covered := intervalCoverage(merged)
 			e.RawCoverageMS = covered
-			pending := false
-			if osg, ok := open[e.LensID]; ok {
-				recent := nowMS-e.EndMS <= eventCoveragePendingMS && nowMS-e.EndMS >= 0
-				fresh := osg.lastVideoMS > 0 && nowMS-osg.lastVideoMS <= eventCoverageFreshMS
-				overlaps := osg.startMS <= e.EndMS && e.EndMS > e.StartMS
-				pending = recent && fresh && overlaps
-			}
+			rawGaps, _ := missingIntervalsFull(merged, e.StartMS, e.EndMS)
+			rawPending := gapPending(rawGaps, osg, openFresh)
 			switch {
 			case covered >= span:
 				e.RawStatus = "full"
-			case pending:
+			case rawPending:
 				e.RawStatus = "pending"
 			case covered <= 0:
 				e.RawStatus = "none"
@@ -204,28 +198,44 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 				e.RawStatus = "partial"
 			}
 			if hasPolicy {
-				mergedReq = mergeIntervals(reqIV, reqFrom, reqTo)
-				reqCovered = intervalCoverage(mergedReq)
+				mergedReq := mergeIntervals(reqIV, reqFrom, reqTo)
+				reqCovered := intervalCoverage(mergedReq)
 				reqSpan := reqTo - reqFrom
+				gaps, truncated := missingIntervalsFull(mergedReq, reqFrom, reqTo)
+				pending := gapPending(gaps, osg, openFresh)
 				st := "partial"
+				var pendingUntil int64
 				switch {
 				case reqCovered >= reqSpan:
 					st = "full"
 				case pending:
 					st = "pending"
+					if reqTo > nowMS {
+						pendingUntil = reqTo
+					}
 				case reqCovered <= 0:
 					st = "none"
 				}
+				spans := mergedReq
+				if len(spans) > 12 {
+					spans = spans[:12]
+				}
 				cov := &store.EventCoverage{
-					Status:         st,
-					RequiredFromMS: reqFrom,
-					RequiredToMS:   reqTo,
-					CoveredMS:      reqCovered,
-					RequiredMS:     reqSpan,
-					Segments:       segCount,
-					PreMS:          e.PolicyPreMS,
-					PostMS:         e.PolicyPostMS,
-					Missing:        missingIntervals(mergedReq, reqFrom, reqTo),
+					Status:           st,
+					RequiredFromMS:   reqFrom,
+					RequiredToMS:     reqTo,
+					CoveredMS:        reqCovered,
+					RequiredMS:       reqSpan,
+					Segments:         segCount,
+					PreMS:            e.PolicyPreMS,
+					PostMS:           e.PolicyPostMS,
+					Missing:          gaps,
+					MissingTruncated: truncated,
+					AvailableSpans:   spans,
+					PendingUntilMS:   pendingUntil,
+				}
+				if len(mergedReq) > 0 {
+					cov.FirstAvailableMS = mergedReq[0][0]
 				}
 				e.Coverage = cov
 			}
@@ -266,17 +276,15 @@ func policyWindow(e store.Event) (from, to int64) {
 	return from, to
 }
 
-// missingIntervals returns the gaps inside [from,to] not covered by merged
-// (sorted, non-overlapping) intervals, bounded to the first 8 gaps.
-func missingIntervals(merged [][2]int64, from, to int64) [][2]int64 {
+// missingIntervalsFull returns the gaps inside [from,to] not covered by merged
+// (sorted, non-overlapping) intervals, plus whether the list was truncated to
+// the first 8 gaps (KJ-R40-002).
+func missingIntervalsFull(merged [][2]int64, from, to int64) ([][2]int64, bool) {
 	out := make([][2]int64, 0, 4)
 	cur := from
 	for _, x := range merged {
 		if x[0] > cur {
 			out = append(out, [2]int64{cur, x[0]})
-			if len(out) >= 8 {
-				return out
-			}
 		}
 		if x[1] > cur {
 			cur = x[1]
@@ -285,5 +293,27 @@ func missingIntervals(merged [][2]int64, from, to int64) [][2]int64 {
 	if cur < to {
 		out = append(out, [2]int64{cur, to})
 	}
-	return out
+	if len(out) > 8 {
+		return out[:8], true
+	}
+	return out, false
+}
+
+// gapPending reports whether a fresh open segment could still fill one of the
+// gaps: a gap is pending when it ends after the open segment started. A gap
+// that lies entirely before the open segment cannot be filled by it
+// (KJ-R40-002).
+func gapPending(gaps [][2]int64, osg openSegment, openFresh bool) bool {
+	if !openFresh {
+		return false
+	}
+	for _, g := range gaps {
+		if g[1] <= g[0] {
+			continue
+		}
+		if g[1] > osg.startMS {
+			return true
+		}
+	}
+	return false
 }

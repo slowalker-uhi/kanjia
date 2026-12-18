@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the mode-aware recording checks in deploy_guard.py (KJ-R39-003).
+"""Tests for the mode-aware recording checks in deploy_guard.py (KJ-R39-003, KJ-R40-003).
 
 Run: py -3 scripts/test_deploy_guard.py   (or python3 -m unittest scripts.test_deploy_guard)
 """
@@ -13,11 +13,13 @@ from deploy_guard import recording_verdicts  # noqa: E402
 NOW = 1_800_000_000_000
 
 
-def probe(lenses, lens_end=None, target=None):
+def probe(lenses, lens_end=None, target=None, recent_targets=None, recent_segments=None):
     return {
         "should_record": lenses,
         "lens_last_end_ms": lens_end or {},
         "last_target_confirm_ms": target or {},
+        "recent_targets": recent_targets or [],
+        "recent_target_segments": recent_segments or [],
     }
 
 
@@ -30,11 +32,25 @@ def by_name(rows, name):
     return [r for r in rows if r[0] == name][0]
 
 
+def ai_ready(**kw):
+    base = {"effective": "ai_targets", "applied": "ai_targets", "ai_healthy": True,
+            "fallback": False, "motion_ready": True, "policy_revision": 1,
+            "applied_policy_revision": 1}
+    base.update(kw)
+    return base
+
+
+def idle_rec(**kw):
+    base = {"buf_ms": 10_500, "src_last_ms": NOW - 1_000, "armed": False}
+    base.update(kw)
+    return base
+
+
 class ContinuousMode(unittest.TestCase):
     def test_fresh_segment_passes(self):
         rows = recording_verdicts(
             probe([lens(mode="continuous")], {"l1": NOW - 60_000}),
-            {"l1": {"effective": "continuous"}}, {}, [], "continuous", NOW, True)
+            {"l1": {"effective": "continuous", "applied": "continuous"}}, {}, [], "continuous", NOW, True)
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertTrue(ok, value)
         self.assertFalse(warn)
@@ -42,9 +58,16 @@ class ContinuousMode(unittest.TestCase):
     def test_stale_segment_fails(self):
         rows = recording_verdicts(
             probe([lens(mode="continuous")], {"l1": NOW - 20 * 60_000}),
-            {"l1": {"effective": "continuous"}}, {}, [], "continuous", NOW, True)
+            {"l1": {"effective": "continuous", "applied": "continuous"}}, {}, [], "continuous", NOW, True)
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertFalse(ok, value)
+
+    def test_open_fresh_video_passes(self):
+        rows = recording_verdicts(
+            probe([lens(mode="continuous")], {"l1": NOW - 20 * 60_000}),
+            {"l1": {"effective": "continuous", "applied": "continuous"}},
+            {"l1": {"open": True, "last_video_ms": NOW - 1_000}}, [], "continuous", NOW, True)
+        self.assertTrue(by_name(rows, "lens l1 is recording")[1])
 
     def test_global_mode_applies_when_lens_empty(self):
         rows = recording_verdicts(
@@ -61,16 +84,12 @@ class ContinuousMode(unittest.TestCase):
 
 class AITargetsMode(unittest.TestCase):
     def modes(self, **kw):
-        base = {"effective": "ai_targets", "ai_healthy": True, "fallback": False,
-                "motion_ready": True}
-        base.update(kw)
-        return {"l1": base}
+        return {"l1": ai_ready(**kw)}
 
     def test_idle_healthy_prebuffered_passes_idle(self):
         rows = recording_verdicts(
             probe([lens(mode="ai_targets")], {"l1": NOW - 30 * 60_000}),
-            self.modes(), {"l1": {"buf_ms": 10_500, "armed": False}}, [],
-            "continuous", NOW, True)
+            self.modes(), {"l1": idle_rec()}, [], "continuous", NOW, True)
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertTrue(ok, value)
         self.assertIn("PASS_IDLE", value)
@@ -79,16 +98,59 @@ class AITargetsMode(unittest.TestCase):
     def test_idle_without_prebuffer_fails(self):
         rows = recording_verdicts(
             probe([lens(mode="ai_targets")], {"l1": NOW - 30 * 60_000}),
-            self.modes(), {"l1": {"buf_ms": 0}}, [], "continuous", NOW, True)
+            self.modes(), {"l1": idle_rec(buf_ms=0)}, [], "continuous", NOW, True)
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertFalse(ok, value)
         self.assertIn("pre-buffer", value)
+
+    def test_insufficient_prebuffer_fails(self):
+        rows = recording_verdicts(
+            probe([lens(mode="ai_targets")], {"l1": NOW - 30 * 60_000}),
+            self.modes(), {"l1": idle_rec(buf_ms=2_000)}, [], "continuous", NOW, True,
+            global_pre_sec=5, uptime_s=600)
+        name, ok, value, warn = by_name(rows, "lens l1 is recording")
+        self.assertFalse(ok, value)
+        self.assertIn("pre-buffer", value)
+
+    def test_warming_up_prebuffer_passes(self):
+        rows = recording_verdicts(
+            probe([lens(mode="ai_targets")], {"l1": NOW - 30 * 60_000}),
+            self.modes(), {"l1": idle_rec(buf_ms=1_000)}, [], "continuous", NOW, True,
+            global_pre_sec=5, uptime_s=5)
+        name, ok, value, warn = by_name(rows, "lens l1 is recording")
+        self.assertTrue(ok, value)
+        self.assertIn("PASS_IDLE", value)
+
+    def test_stale_source_fails(self):
+        rows = recording_verdicts(
+            probe([lens(mode="ai_targets")], {"l1": NOW - 30 * 60_000}),
+            self.modes(), {"l1": idle_rec(src_last_ms=NOW - 30_000)}, [], "continuous", NOW, True)
+        name, ok, value, warn = by_name(rows, "lens l1 is recording")
+        self.assertFalse(ok, value)
+        self.assertIn("stale", value)
+
+    def test_applied_mode_mismatch_fails(self):
+        rows = recording_verdicts(
+            probe([lens(mode="ai_targets")], {"l1": NOW - 30 * 60_000}),
+            self.modes(applied="continuous"), {"l1": idle_rec()}, [], "continuous", NOW, True)
+        name, ok, value, warn = by_name(rows, "lens l1 is recording")
+        self.assertFalse(ok, value)
+        self.assertIn("applied", value)
+
+    def test_policy_revision_mismatch_fails(self):
+        rows = recording_verdicts(
+            probe([lens(mode="ai_targets")], {"l1": NOW - 30 * 60_000}),
+            self.modes(policy_revision=3, applied_policy_revision=2),
+            {"l1": idle_rec()}, [], "continuous", NOW, True)
+        name, ok, value, warn = by_name(rows, "lens l1 is recording")
+        self.assertFalse(ok, value)
+        self.assertIn("policy revision", value)
 
     def test_unhealthy_without_fallback_fails(self):
         rows = recording_verdicts(
             probe([lens(mode="ai_targets")], {}),
             self.modes(ai_healthy=False, ai_reason="no_frames"),
-            {"l1": {"buf_ms": 10_000}}, [], "continuous", NOW, True)
+            {"l1": idle_rec()}, [], "continuous", NOW, True)
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertFalse(ok, value)
         self.assertIn("no_frames", value)
@@ -97,36 +159,49 @@ class AITargetsMode(unittest.TestCase):
         rows = recording_verdicts(
             probe([lens(mode="ai_targets")], {}),
             self.modes(ai_healthy=False, ai_reason="inference_error",
-                       effective="motion", fallback=True),
+                       effective="motion", applied="motion", fallback=True),
             {"l1": {}}, [], "continuous", NOW, True)
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertTrue(ok, value)
         self.assertIn("FALLBACK", value)
         self.assertTrue(warn)
 
+    def test_fallback_without_motion_fails(self):
+        rows = recording_verdicts(
+            probe([lens(mode="ai_targets")], {}),
+            self.modes(ai_healthy=False, ai_reason="inference_error",
+                       effective="motion", applied="motion", fallback=True, motion_ready=False),
+            {"l1": {}}, [], "continuous", NOW, True)
+        name, ok, value, warn = by_name(rows, "lens l1 is recording")
+        self.assertFalse(ok, value)
+        self.assertIn("motion detection unavailable", value)
+
     def test_target_fail_fails(self):
         rows = recording_verdicts(
             probe([lens(mode="ai_targets")], {}),
-            self.modes(), {"l1": {"target_fail": "write_error"}}, [],
+            self.modes(), {"l1": idle_rec(target_fail="write_error")}, [],
             "continuous", NOW, True)
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertFalse(ok, value)
         self.assertIn("write_error", value)
 
-    def test_recent_target_without_segment_fails(self):
+    def test_recent_target_without_covering_segment_fails(self):
         rows = recording_verdicts(
             probe([lens(mode="ai_targets")], {"l1": NOW - 20 * 60_000},
-                  {"l1": NOW - 60_000}),
-            self.modes(), {"l1": {"buf_ms": 9_000}}, [], "continuous", NOW, True)
+                  recent_targets=[{"lens": "l1", "first_seen": NOW - 30_000,
+                                   "last_confirm": NOW - 15_000, "pre": 5_000, "post": 10_000}]),
+            self.modes(), {"l1": idle_rec()}, [], "continuous", NOW, True)
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertFalse(ok, value)
-        self.assertIn("no segment covers it", value)
+        self.assertIn("not fully covered", value)
 
     def test_recent_target_with_covering_segment_is_fine(self):
         rows = recording_verdicts(
             probe([lens(mode="ai_targets")], {"l1": NOW - 5_000},
-                  {"l1": NOW - 60_000}),
-            self.modes(), {"l1": {"buf_ms": 9_000}}, [], "continuous", NOW, True)
+                  recent_targets=[{"lens": "l1", "first_seen": NOW - 30_000,
+                                   "last_confirm": NOW - 15_000, "pre": 5_000, "post": 10_000}],
+                  recent_segments=[{"lens": "l1", "start_ms": NOW - 36_000, "end_ms": NOW - 1_000}]),
+            self.modes(), {"l1": idle_rec()}, [], "continuous", NOW, True)
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertTrue(ok, value)
 
@@ -164,7 +239,8 @@ class MotionMode(unittest.TestCase):
     def test_idle_motion_ready_passes_idle(self):
         rows = recording_verdicts(
             probe([lens(mode="motion")], {"l1": NOW - 30 * 60_000}),
-            {"l1": {"effective": "motion", "motion_ready": True, "ai_healthy": False}},
+            {"l1": {"effective": "motion", "applied": "motion", "motion_ready": True,
+                    "ai_healthy": False}},
             {"l1": {}}, [], "continuous", NOW, True)
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertTrue(ok, value)
@@ -173,7 +249,7 @@ class MotionMode(unittest.TestCase):
     def test_motion_unavailable_fails(self):
         rows = recording_verdicts(
             probe([lens(mode="motion")], {}),
-            {"l1": {"effective": "motion", "motion_ready": False}},
+            {"l1": {"effective": "motion", "applied": "motion", "motion_ready": False}},
             {"l1": {}}, [], "continuous", NOW, True)
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertFalse(ok, value)
@@ -200,8 +276,8 @@ class PolicyAndAlerts(unittest.TestCase):
     def test_open_recording_alert_fails(self):
         rows = recording_verdicts(
             probe([lens(mode="ai_targets")], {}),
-            {"l1": {"effective": "ai_targets", "ai_healthy": True}},
-            {"l1": {"buf_ms": 9_000}},
+            {"l1": ai_ready()},
+            {"l1": idle_rec()},
             [{"kind": "record_gap", "subject": "l1"}], "ai_targets", NOW, True)
         name, ok, value, warn = by_name(rows, "no open recording alerts")
         self.assertFalse(ok, value)
@@ -210,8 +286,8 @@ class PolicyAndAlerts(unittest.TestCase):
     def test_camera_offline_alert_does_not_fail_recording_check(self):
         rows = recording_verdicts(
             probe([lens(mode="ai_targets")], {}),
-            {"l1": {"effective": "ai_targets", "ai_healthy": True}},
-            {"l1": {"buf_ms": 9_000}},
+            {"l1": ai_ready()},
+            {"l1": idle_rec()},
             [{"kind": "camera_offline", "subject": "cam"}], "ai_targets", NOW, True)
         name, ok, value, warn = by_name(rows, "no open recording alerts")
         self.assertTrue(ok, value)

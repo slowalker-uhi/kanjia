@@ -576,16 +576,16 @@ type Recorder struct {
 	// dimensions of the frames arriving right now, plus fps/kbps over a short
 	// sliding window. It comes from the same frames the recorder consumes, so
 	// it needs no extra connection, no transcode and no ffprobe.
-	srcCodec    string
-	srcWidth    int
-	srcHeight   int
-	srcLastMS   int64
-	srcKeyMS    int64
-	srcWinStart int64
+	srcCodec     string
+	srcWidth     int
+	srcHeight    int
+	srcLastMS    int64
+	srcKeyMS     int64
+	srcWinStart  int64
 	srcWinFrames int64
-	srcWinBytes int64
-	srcFPS      float64
-	srcKbps     int64
+	srcWinBytes  int64
+	srcFPS       float64
+	srcKbps      int64
 
 	// audio packets that arrived while no segment was open, or with sound
 	// switched off; reported so a silent recording is explainable
@@ -1431,8 +1431,8 @@ func (r *Recorder) Stats() RecorderStats {
 		// WaitingKey means "a segment is due to start and its decodable start
 		// frame has not arrived". For motion / AI target modes that is a
 		// triggered wait, not the normal idle state (KJ-R35-005).
-		WaitingKey: r.seg == nil && NormalizeMode(r.mode) == ModeContinuous,
-		Mode:       NormalizeMode(r.mode),
+		WaitingKey:   r.seg == nil && NormalizeMode(r.mode) == ModeContinuous,
+		Mode:         NormalizeMode(r.mode),
 		Idle:         r.idle,
 		Armed:        r.armed,
 		TargetMS:     r.targetUS / 1000,

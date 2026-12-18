@@ -11,6 +11,7 @@ import (
 
 	"kanjia/internal/recorder"
 	"kanjia/internal/runtime"
+	"kanjia/internal/store"
 )
 
 // storageTarget is one directory the UI cares about: where recordings go, where
@@ -98,11 +99,16 @@ type storageSummary struct {
 	// last 24 hours: the full file size of every segment that intersects the
 	// window. Bytes24hEst apportions boundary-crossing segments to the part of
 	// the window they actually cover and is labelled as an estimate (KJ-R37-004).
-	Bytes24h    int64          `json:"bytes_24h"`
-	Count24h    int64          `json:"count_24h"`
-	Bytes24hEst int64          `json:"bytes_24h_estimate"`
-	StatsError  string         `json:"stats_error,omitempty"`
-	Lenses      []lensUsageRow `json:"lenses"`
+	Bytes24h    int64  `json:"bytes_24h"`
+	Count24h    int64  `json:"count_24h"`
+	Bytes24hEst int64  `json:"bytes_24h_estimate"`
+	StatsError  string `json:"stats_error,omitempty"`
+	// RecordingEnabled counts lenses that are enabled and have recording on;
+	// EstimateContinuous24hBytes is a hypothetical (not measured) continuous
+	// 24h size at the currently observed native video bitrate (KJ-R40-004).
+	RecordingEnabled           int            `json:"recording_enabled"`
+	EstimateContinuous24hBytes int64          `json:"estimate_continuous_24h_bytes,omitempty"`
+	Lenses                     []lensUsageRow `json:"lenses"`
 }
 
 type lensUsageRow struct {
@@ -130,6 +136,43 @@ type lensUsageRow struct {
 	// shows; Distribution is the real mix of media found in the 24h window.
 	Quality      *runtime.RecordQualityState `json:"quality,omitempty"`
 	Distribution []qualityBucket             `json:"distribution,omitempty"`
+	// ModeState and Health carry the effective mode/fallback/AI state and the
+	// recorder's own health counters so the storage panel can tell "正常待命"
+	// apart from "写段停滞" or "检测不可用" (KJ-R40-004).
+	ModeState *runtime.RecordModeState `json:"mode_state,omitempty"`
+	Health    *recorderHealthRow       `json:"health,omitempty"`
+	// Latest is the newest retained segment in the index (any age): the
+	// storage panel links to it and shows it when this session saved nothing.
+	Latest *segmentBrief `json:"latest,omitempty"`
+}
+
+type recorderHealthRow struct {
+	Open          bool   `json:"open"`
+	Armed         bool   `json:"armed"`
+	TargetActive  bool   `json:"target_active"`
+	WaitingStart  bool   `json:"waiting_start"`
+	BufMS         int64  `json:"buf_ms"`
+	PreMS         int64  `json:"pre_ms"`
+	PostRemainMS  int64  `json:"post_remain_ms"`
+	TargetFail    string `json:"target_fail,omitempty"`
+	TargetKind    string `json:"target_kind,omitempty"`
+	IdleFrames    int64  `json:"idle_frames"`
+	LastWriteMS   int64  `json:"last_write_ms"`
+	LastVideoMS   int64  `json:"last_video_ms"`
+	SrcLastMS     int64  `json:"src_last_ms"`
+	SrcKeyMS      int64  `json:"src_key_ms"`
+	Dropped       int64  `json:"dropped"`
+	SegmentErrors int64  `json:"segment_errors"`
+}
+
+type segmentBrief struct {
+	ID      int64  `json:"id"`
+	StartMS int64  `json:"start_ms"`
+	EndMS   int64  `json:"end_ms"`
+	Bytes   int64  `json:"bytes"`
+	Codec   string `json:"codec"`
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
 }
 
 type openSegmentRow struct {
@@ -315,8 +358,13 @@ func (s *Server) buildStorageSummary(ctx context.Context) storageSummary {
 			if uerr != nil {
 				out.StatsError = uerr.Error()
 			}
+			if l.Record && l.Enabled {
+				out.RecordingEnabled++
+			}
 			if ms, ok := modeStates[l.ID]; ok {
 				row.Mode = ms.Effective
+				mm := ms
+				row.ModeState = &mm
 			}
 			row.Gap24hMS = windowMS - row.Coverage24hMS
 			if row.Coverage24hMS > 0 {
@@ -327,24 +375,52 @@ func (s *Server) buildStorageSummary(ctx context.Context) storageSummary {
 			// open. Open means a segment is being written right now, nothing
 			// else: a truthy pointer here made an idle AI-target lens show
 			// "正在写入 0 B · 0 帧 · 最近视频 —".
-			if st, ok := recStats[l.ID]; ok && st.Open {
-				row.Open = &openSegmentRow{
-					Path:        st.Path,
-					StartMS:     st.StartMS,
-					Bytes:       st.Bytes,
-					Frames:      st.Frames,
-					LastWriteMS: st.LastWriteMS,
-					LastVideoMS: st.LastVideoMS,
-					VideoKbps:   st.VideoKbps,
-					FPS:         st.FPS,
-					Codec:       st.Codec,
-					Width:       st.Width,
-					Height:      st.Height,
+			if st, ok := recStats[l.ID]; ok {
+				if st.Open {
+					row.Open = &openSegmentRow{
+						Path:        st.Path,
+						StartMS:     st.StartMS,
+						Bytes:       st.Bytes,
+						Frames:      st.Frames,
+						LastWriteMS: st.LastWriteMS,
+						LastVideoMS: st.LastVideoMS,
+						VideoKbps:   st.VideoKbps,
+						FPS:         st.FPS,
+						Codec:       st.Codec,
+						Width:       st.Width,
+						Height:      st.Height,
+					}
+				}
+				row.Health = &recorderHealthRow{
+					Open: st.Open, Armed: st.Armed, TargetActive: st.TargetActive,
+					WaitingStart: st.WaitingStart, BufMS: st.BufMS, PreMS: st.PreMS,
+					PostRemainMS: st.PostRemainMS, TargetFail: st.TargetFail,
+					TargetKind: st.TargetKind, IdleFrames: st.Idle,
+					LastWriteMS: st.LastWriteMS, LastVideoMS: st.LastVideoMS,
+					SrcLastMS: st.SrcLastMS, SrcKeyMS: st.SrcKeyMS,
+					Dropped: st.Dropped, SegmentErrors: st.SegErrors,
+				}
+				// Hypothetical continuous size at the current native bitrate.
+				if l.Record && l.Enabled {
+					kbps := st.SrcVideoKbps
+					if kbps <= 0 {
+						kbps = st.VideoKbps
+					}
+					if kbps > 0 {
+						out.EstimateContinuous24hBytes += kbps * 1000 / 8 * 86400
+					}
 				}
 			}
 			if q, ok := qualityStates[l.ID]; ok {
 				qq := q
 				row.Quality = &qq
+			}
+			if segs, lerr := s.d.Store.ListSegments(ctx, store.SegmentRange{LensID: l.ID, Limit: 1}); lerr == nil && len(segs) > 0 {
+				sg := segs[0]
+				row.Latest = &segmentBrief{
+					ID: sg.ID, StartMS: sg.StartMS, EndMS: sg.EndMS,
+					Bytes: sg.Bytes, Codec: sg.Codec, Width: sg.Width, Height: sg.Height,
+				}
 			}
 			for key, b := range buckets[l.ID] {
 				cp := *b

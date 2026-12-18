@@ -22,6 +22,7 @@ export const RECORD_QUALITY_LABEL = {
   native_unverified: "录像：原始源（最高未验证）",
   not_max: "录像：未达最高",
   starting: "录像：等待媒体",
+  source_stale: "录像：原生源已停止",
   off: "未录制",
 };
 

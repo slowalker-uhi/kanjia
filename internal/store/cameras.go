@@ -531,6 +531,40 @@ func (s *Store) ListSegments(ctx context.Context, r SegmentRange) ([]Segment, er
 	return out, rows.Err()
 }
 
+// SegmentNeighbors returns the segment ending at or before tMS (prev), the
+// first segment starting at or after tMS (next), the newest and oldest
+// segments for the lens, and the total count. Every lookup is a bounded index
+// query so the playback page can offer "previous/next recording day" and
+// "latest saved recording" without loading the whole index (KJ-R40-001).
+func (s *Store) SegmentNeighbors(ctx context.Context, lensID string, tMS int64) (prev, next, latest, oldest *Segment, count int64, err error) {
+	one := func(q string, args ...any) (*Segment, error) {
+		seg, e := scanSegment(s.db.QueryRowContext(ctx, q, args...))
+		if errors.Is(e, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if e != nil {
+			return nil, fmt.Errorf("store: segment neighbors: %w", e)
+		}
+		return &seg, nil
+	}
+	if prev, err = one(`SELECT `+segmentCols+` FROM segments WHERE lens_id = ? AND end_ms <= ? ORDER BY start_ms DESC LIMIT 1`, lensID, tMS); err != nil {
+		return
+	}
+	if next, err = one(`SELECT `+segmentCols+` FROM segments WHERE lens_id = ? AND start_ms >= ? ORDER BY start_ms ASC LIMIT 1`, lensID, tMS); err != nil {
+		return
+	}
+	if latest, err = one(`SELECT `+segmentCols+` FROM segments WHERE lens_id = ? ORDER BY start_ms DESC LIMIT 1`, lensID); err != nil {
+		return
+	}
+	if oldest, err = one(`SELECT `+segmentCols+` FROM segments WHERE lens_id = ? ORDER BY start_ms ASC LIMIT 1`, lensID); err != nil {
+		return
+	}
+	if err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM segments WHERE lens_id = ?`, lensID).Scan(&count); err != nil {
+		err = fmt.Errorf("store: segment neighbors count: %w", err)
+	}
+	return
+}
+
 // GetSegment loads one segment by id.
 func (s *Store) GetSegment(ctx context.Context, id int64) (Segment, error) {
 	seg, err := scanSegment(s.db.QueryRowContext(ctx, `SELECT `+segmentCols+` FROM segments WHERE id = ?`, id))

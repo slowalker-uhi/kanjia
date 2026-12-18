@@ -8,9 +8,9 @@
 
 import { api, mediaURL, download, token } from "../api.js";
 import { S, loadCameras, lensName } from "../store.js";
-import { esc, fmtAgo, fmtB, fmtDate, fmtDur } from "../util.js";
+import { esc, fmtAgo, fmtB, fmtDate, fmtDur, dayKey } from "../util.js";
 import { toast, confirmDialog, modal, icon, copyText } from "../ui.js";
-import { recordQualityLabel } from "../lensstate.js";
+import { recordQualityLabel, aiReasonText, targetFailText } from "../lensstate.js";
 
 const COCO = {
   0: "人", 1: "自行车", 2: "汽车", 3: "摩托车", 4: "飞机", 5: "公交车", 6: "火车",
@@ -202,35 +202,69 @@ export async function render(root) {
     const tone = q.status === "verified_max" ? "ok" : q.status === "not_max" ? "err" : (q.status === "native_unverified" || q.status === "starting") ? "warn" : "";
     return `<span class="badge ${tone}" title="${esc(q.reason || "")}">${esc(recordQualityLabel(q.status))}</span>`;
   }
+  function storageHealthText(l) {
+    const h = l.health || {};
+    const ms = l.mode_state || {};
+    if (!l.recording) return "未开启录像";
+    if (ms.schedule_paused) return "按计划暂停";
+    if (l.mode === "ai_targets" && ms.fallback) {
+      return "故障回退：AI 不可用，已改用移动录像" + (ms.motion_ready === false ? "（移动检测也不可用）" : "");
+    }
+    if (l.open) {
+      const stale = h.last_video_ms && Date.now() - h.last_video_ms > 90000;
+      return stale ? `写入停滞：最近视频 ${fmtAgo(h.last_video_ms)}` : "正在写入";
+    }
+    if (l.mode === "ai_targets") {
+      if (ms.ai_healthy === false) return "检测不可用" + (ms.ai_reason ? "：" + aiReasonText(ms.ai_reason) : "");
+      if (h.target_fail) return "目标未录成：" + targetFailText(h.target_fail);
+      if (h.buf_ms > 0) return `AI 目标待命中 · 预录可用 ${Math.floor(h.buf_ms / 1000)} 秒`;
+      return "缓冲尚未建立";
+    }
+    if (l.mode === "motion") return ms.motion_ready === false ? "移动检测不可用" : (h.armed ? "等待动静" : "缓冲尚未建立");
+    return "当前没有在写段";
+  }
   function storageLensCard(l) {
     const q = l.quality;
     const srcMedia = qualityMediaText(q, "observed");
+    const maxText = q && q.capability_known && q.max_width ? `最高 ${q.max_width}×${q.max_height}` : "";
     const savedMedia = qualityMediaText(q, "saved");
     const savedLine = savedMedia
       ? `最近实际录像 ${q.saved_media_ms ? fmtDur(q.saved_media_ms) : "—"} · ${savedMedia}${q.saved_at_ms ? " · " + fmtAgo(q.saved_at_ms) : ""}`
       : "尚无本次会话实际录像";
+    const lat = l.latest;
+    const latLine = lat
+      ? `最近保留的录像（索引）：${fmtB(lat.bytes)} · ${String(lat.codec || "").toUpperCase()} ${lat.width}×${lat.height} · ${fmtAgo(lat.end_ms)}`
+      : "还没有保留的录像";
     const bytesText = l.unknown ? "未知" : (l.count_24h ? `${fmtB(l.bytes_24h)}（${l.count_24h} 段）` : (l.recording ? "无录像" : "未录像"));
     const covText = l.coverage_ms_24h > 0 ? fmtDur(l.coverage_ms_24h) : "0 分钟";
     const gapNote = l.coverage_ms_24h > 0 && l.gap_ms_24h > 0 ? ` · 无保存 ${fmtDur(l.gap_ms_24h)}` : "";
-    const idleMode = l.mode === "ai_targets" || l.mode === "motion";
+    const dist = l.distribution || [];
+    const distTotal = dist.reduce((a, d) => a + (d.bytes || 0), 0) || 1;
+    const distHtml = dist.map((d) => `<div class="row tight fs-11" style="gap:6px;align-items:center">
+        <span class="mono" style="min-width:92px">${d.width}×${d.height} ${esc(String(d.codec || "").toUpperCase())}</span>
+        <span style="flex:1;height:6px;background:var(--line);border-radius:3px;overflow:hidden"><i style="display:block;height:100%;width:${Math.max(2, Math.round(100 * (d.bytes || 0) / distTotal))}%;background:var(--blue)"></i></span>
+        <span class="faint">${d.count} 段 · ${fmtB(d.bytes)} · ${fmtDur(d.coverage_ms)}</span></div>`).join("");
     const openText = l.open
       ? `正在写入：${fmtB(l.open.bytes || 0)} · ${l.open.frames || 0} 帧 · 最近视频 ${l.open.last_video_ms ? fmtAgo(l.open.last_video_ms) : "—"}（未计入上面的 24 小时闭合统计）`
-      : (!l.recording ? "未开启录像" : (idleMode ? "正常待命，暂无写入（等待目标或动静）" : "当前没有在写段"));
-    const dist = (l.distribution || []).map((d) => `${d.width}×${d.height} ${String(d.codec || "").toUpperCase()} · ${d.count} 段 · ${fmtB(d.bytes)} · 覆盖 ${fmtDur(d.coverage_ms)}`).join("；");
+      : "";
+    const playLink = lat ? `<a class="fs-12" href="#/playback?lens=${encodeURIComponent(l.lens)}&day=${dayKey(lat.start_ms)}&t=${lat.start_ms}" title="在回放页打开这个镜头最近保留的录像">查看已保存录像</a>` : "";
     return `<div class="card" style="margin:0;padding:12px" data-store-lens="${esc(l.lens)}">
       <div class="row tight" style="flex-wrap:wrap">
         <b>${esc(lensName(l.lens))}</b>
         <span class="badge">${esc(MODE_LABEL[l.mode] || l.mode || "—")}</span>
         ${qualityBadge(q)}
-        ${srcMedia ? `<span class="faint fs-11">当前原生源 ${esc(srcMedia)}</span>` : ""}
         <span class="grow"></span>
+        ${playLink}
         <a class="fs-12" href="#/cameras?lens=${encodeURIComponent(l.lens)}" title="到相机页查看或调整这个镜头">到相机页</a>
       </div>
+      <div class="fs-12" style="margin-top:4px">当前原生源：${srcMedia ? esc(srcMedia) : "等待原生视频帧"}${maxText ? `（${esc(maxText)}）` : ""}${q && q.observed_at_ms ? ` · 观察于 ${fmtAgo(q.observed_at_ms)}` : ""}</div>
       <div class="faint fs-11" style="margin-top:4px">${esc(savedLine)}</div>
       ${q && q.reason ? `<div class="faint fs-11" style="margin-top:4px">${esc(q.reason)}</div>` : ""}
+      <div class="faint fs-11" style="margin-top:4px">${esc(latLine)}</div>
+      <div class="fs-12" style="margin-top:6px">${esc(storageHealthText(l))}</div>
       <div class="fs-12" style="margin-top:6px">24 小时已闭合：${esc(bytesText)} · 索引覆盖 ${esc(covText)}${esc(gapNote)} · 平均码率 ${esc(fmtKbps(l.bitrate_kbps))}</div>
-      <div class="faint fs-11">${esc(openText)}</div>
-      ${dist ? `<div class="faint fs-11" style="margin-top:4px">窗口内画质分布：${esc(dist)}</div>` : ""}
+      ${openText ? `<div class="faint fs-11">${esc(openText)}</div>` : ""}
+      ${distHtml ? `<div style="margin-top:6px">${distHtml}<div class="faint fs-11">窗口内画质分布（按文件字节；不同分辨率的覆盖时长可能重叠，不能相加当总时长）</div></div>` : ""}
     </div>`;
   }
 
@@ -361,16 +395,23 @@ export async function render(root) {
             <div class="dim fs-12">过去 24 小时已闭合录像</div>
             <div class="big">${store && store.stats_error ? "统计失败" : (store && store.count_24h ? fmtB(store.bytes_24h || 0) : "数据不足")}</div>
             <div class="dim fs-12">${store && store.stats_error ? esc(store.stats_error) : (store && store.count_24h ? `${store.count_24h} 段 · 与 24 小时窗口相交的闭合分段整文件字节（含跨窗口段，不含正在写的段）` : "还没有可用的 24 小时样本")}</div>
+            ${store && store.lenses ? `<div class="dim fs-12">已开启录像 ${store.recording_enabled || 0} 路 / 共 ${store.lenses.length} 路镜头</div>` : ""}
             ${store && store.bytes_24h_estimate ? `<div class="dim fs-12">窗口内估计 ${fmtB(store.bytes_24h_estimate)}（跨窗口段按时长分摊）</div>` : ""}
+            ${store && store.estimate_continuous_24h_bytes ? `<div class="dim fs-12">假设这 ${store.recording_enabled || 0} 路 24 小时连续录制约 ${fmtB(store.estimate_continuous_24h_bytes)}/天（按当前原生码率估算，非实测）</div>` : ""}
           </div>
           <div class="disk-card">
-            <div class="dim fs-12">写入速度 / 可录天数</div>
+            <div class="dim fs-12">近期写入速度（历史估算）</div>
             <div class="big">${fmtB((store && store.bytes_per_day) || 0)}<span class="dim fs-13">/天</span></div>
-            <div class="dim fs-12">按当前码率约还能录 ${store && store.days_left ? Math.floor(store.days_left) : "—"} 天</div>
+            <div class="dim fs-12">按近期写入速度约还能录 ${store && store.days_left ? Math.floor(store.days_left) : "—"} 天（保留天数在下方单独设置）</div>
           </div>
         </div>
-        ${store && store.lenses && store.lenses.length ? `<div class="set-grid" style="margin-top:12px">${store.lenses.map(storageLensCard).join("")}</div>
-        <div class="faint fs-11" style="margin-top:8px">“24 小时已闭合”只统计已闭合且仍在保留中的分段；正在写入的段单独列出，不计入该数字。“索引覆盖”是录像索引中的区间在窗口内的并集（重叠只算一次，未逐文件校验可读性）；“无保存”里可能包含目标模式待命、计划暂停或历史模式未知，不一定是故障。非连续录像模式没有触发时不录像，属正常策略。</div>` : ""}
+        ${store && store.lenses && store.lenses.length ? (() => {
+          const recL = store.lenses.filter((l) => l.recording);
+          const offL = store.lenses.filter((l) => !l.recording);
+          return `${recL.length ? `<div class="section-title" style="margin-top:14px">已开启录像（${recL.length} 路）</div><div class="set-grid" style="margin-top:6px">${recL.map(storageLensCard).join("")}</div>` : ""}
+            ${offL.length ? `<div class="section-title" style="margin-top:14px">未开启录像（${offL.length} 路）</div><div class="set-grid" style="margin-top:6px">${offL.map(storageLensCard).join("")}</div>` : ""}
+            <div class="faint fs-11" style="margin-top:8px">“24 小时已闭合”只统计已闭合且仍在保留中的分段；正在写入的段单独列出，不计入该数字。“索引覆盖”是录像索引中的区间在窗口内的并集（重叠只算一次，未逐文件校验可读性）；“无保存”里可能包含目标模式待命、计划暂停或历史模式未知，不一定是故障。非连续录像模式没有触发时不录像，属正常策略。“最近保留的录像”来自索引（未逐帧解码）；“最近实际录像”来自本次会话已闭合段的统计。</div>`;
+        })() : ""}
         ${rec.writable === false ? `<div class="msg err">目录当前不可写：${esc(rec.message || "")}</div>` : ""}
       </div>
 

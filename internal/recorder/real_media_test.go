@@ -285,9 +285,9 @@ func TestRealMediaAITargetsAdjacentTargets(t *testing.T) {
 	frameUS := int64(50_000)
 	frames := realFrames(media.CodecH264, aus, base, frameUS)
 	at := func(i int) time.Time { return time.UnixMicro(base + int64(i)*frameUS) }
-	t1 := 200 // 10.0s first seen
+	t1 := 200     // 10.0s first seen
 	t1Last := 230 // 11.5s last confirm
-	t2 := 440 // 22.0s first seen (0.5s after the first segment closed at 21.55s)
+	t2 := 440     // 22.0s first seen (0.5s after the first segment closed at 21.55s)
 	t2Last := 460 // 23.0s last confirm
 	for i, f := range frames {
 		switch {

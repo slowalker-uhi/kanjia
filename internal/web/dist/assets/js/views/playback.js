@@ -2,7 +2,7 @@
 
 import { api, mediaURL, download } from "../api.js";
 import { S, lensList } from "../store.js";
-import { esc, fmtB, fmtDur, fmtHM, fmtHMS, fmtT, labelOf, colorOf, dayStart, dayKey, pad, TYPE_LABEL } from "../util.js";
+import { esc, fmtB, fmtDur, fmtHM, fmtHMS, fmtT, fmtDate, fmtAgo, labelOf, colorOf, dayStart, dayKey, pad, TYPE_LABEL } from "../util.js";
 import { confirmDialog, modal, toast, empty, icon } from "../ui.js";
 import { DualVideo, snapshot, supportsHEVC } from "../player.js";
 import { Timeline } from "../timeline.js";
@@ -46,6 +46,8 @@ export async function render(root, query = {}, opts = {}) {
   let speed = 1;
   let loop = false;
   let autoNext = true;
+  let autoSkip = false;   // "自动跳过无录像": jump across long gaps without asking
+  let neighbors = null;   // last /api/recordings/neighbors answer for an empty day
   let cursorMS = 0;
   let clockBase = 0;      // wall-clock ms that maps to video.currentTime === 0
   let seekMS = Number(query.t) || 0;
@@ -132,6 +134,7 @@ export async function render(root, query = {}, opts = {}) {
         <section class="pb-summary-sec">
           <h4>当天</h4>
           <div id="pbSummary" class="dim"></div>
+          <div id="pbQuick" class="row tight" style="margin-top:6px;flex-wrap:wrap"></div>
         </section>
       </aside>
 
@@ -178,6 +181,7 @@ export async function render(root, query = {}, opts = {}) {
             <button class="btn sm ghost" id="pbZoomHour">1 小时</button>
             <span class="grow"></span>
             <label class="inline fs-12"><input type="checkbox" id="pbAuto" checked> 自动连播</label>
+            <label class="inline fs-12" title="跨过没有录像的时间段时直接跳到下一段，不再询问"><input type="checkbox" id="pbSkip"> 自动跳过无录像</label>
             <button class="btn sm ghost" id="pbNow">→ 最新</button>
           </div>
           <canvas class="tl-canvas" id="pbTl"></canvas>
@@ -191,6 +195,8 @@ export async function render(root, query = {}, opts = {}) {
             <span><i style="background:#2f81f7"></i>录像</span>
             <span><i style="background:${colorOf("person")}"></i>人</span>
             <span><i style="background:${colorOf("motion")}"></i>移动</span>
+            <span><i style="background:#d29922"></i>有事件未保存</span>
+            <span><i style="background:#8b949e"></i>查询未知/异常</span>
             <span class="faint pb-tl-hint">滚轮缩放 · 拖动选择 · 双击全天</span>
           </div>
         </div>
@@ -372,6 +378,75 @@ export async function render(root, query = {}, opts = {}) {
     toast(msg, "warn");
   }
 
+  // 空日期不是错误：说明为什么没有，并给出可执行的动作（最近一段 / 前后有录像的日期）。
+  async function loadEmptyState(myGen, from) {
+    const box = $("pbEmpty");
+    box.classList.remove("hide");
+    box.textContent = "这一天没有录像";
+    let nb = null;
+    try {
+      nb = await api(`/api/recordings/neighbors?lens=${encodeURIComponent(lens)}&t=${from}`, { signal: loadAbort ? loadAbort.signal : undefined });
+    } catch (e) {
+      if (myGen !== gen) return;
+      box.innerHTML = `<div>这一天没有录像</div><div class="hint">无法确认其他日期是否有录像：${esc(e.message)}</div>`;
+      return;
+    }
+    if (myGen !== gen) return;
+    neighbors = nb;
+    const shortDay = (ms) => fmtDate(ms).slice(5);
+    let head = "这一天没有录像";
+    if (!nb.count) head = "这个镜头还没有已保存的录像";
+    let note = "";
+    const m = nb.mode || null;
+    const op = nb.open || null;
+    if (op && op.open) {
+      note = `当前正在写入一段录像（尚未闭合，索引里暂不可见）${op.last_video_ms ? ` · 最近画面 ${fmtAgo(op.last_video_ms)}` : ""}`;
+    } else if (op && m && m.effective === "ai_targets" && op.buf_ms > 0) {
+      note = `AI 目标待命中：预缓冲已覆盖 ${Math.round(op.buf_ms / 1000)} 秒，确认目标后才保存。`;
+    } else if (m) {
+      if (m.schedule_paused) note = "当前处于录像计划暂停时段，恢复后才会保存。";
+      else if (m.fallback) note = "AI 检测不可用，已回退到动静录像；正在等待动静。";
+      else if (m.effective === "ai_targets" && m.ai_healthy === false) note = `AI 检测不可用（${m.ai_reason || "未就绪"}），AI 目标录像不会触发。`;
+      else if (m.effective === "ai_targets") note = "当前为 AI 目标录像：待命中不落盘，只有确认目标时才保存。";
+      else if (m.effective === "motion") note = "当前为动静录像：只有画面变化时才保存。";
+    }
+    const btns = [];
+    if (nb.latest) btns.push(`<button class="btn sm" data-empty="latest">播放最近已保存录像 · ${esc(shortDay(nb.latest.start_ms))} ${esc(fmtHMS(nb.latest.start_ms))}</button>`);
+    if (nb.prev) btns.push(`<button class="btn sm subtle" data-empty="prev">前一个有录像的日期 · ${esc(shortDay(nb.prev.start_ms))}</button>`);
+    if (nb.next) btns.push(`<button class="btn sm subtle" data-empty="next">后一个有录像的日期 · ${esc(shortDay(nb.next.start_ms))}</button>`);
+    box.innerHTML = `<div>${esc(head)}</div>${note ? `<div class="hint">${esc(note)}</div>` : ""}${
+      btns.length ? `<div class="row tight" style="justify-content:center;flex-wrap:wrap">${btns.join("")}</div>` : ""}`;
+    box.querySelectorAll("[data-empty]").forEach((b) => {
+      b.onclick = () => {
+        const seg = b.dataset.empty === "latest" ? nb.latest : nb[b.dataset.empty];
+        if (seg) goToSegment(seg);
+      };
+    });
+  }
+
+  // 跳到某段录像所在的日期，并直接定位到它的开头。
+  function goToSegment(seg) {
+    day = dayKey(seg.start_ms);
+    const di = $("pbDate");
+    if (di) di.value = day;
+    renderDays();
+    seekMS = seg.start_ms;
+    loadDay();
+  }
+
+  // 当天有录像时：给最早/最近两段一个一键入口，不必在时间轴上找。
+  function renderQuick() {
+    const q = $("pbQuick");
+    if (!q) return;
+    if (!segments.length) { q.innerHTML = ""; return; }
+    const first = segments[0], last = segments[segments.length - 1];
+    q.innerHTML = `<button class="btn sm ghost" data-q="first">最早 ${esc(fmtHMS(first.start_ms))}</button>
+      <button class="btn sm ghost" data-q="last">最近 ${esc(fmtHMS(last.start_ms))}</button>`;
+    q.querySelectorAll("[data-q]").forEach((b) => {
+      b.onclick = () => startAt((b.dataset.q === "first" ? first : last).start_ms);
+    });
+  }
+
   // Land the event's own time on the same lens, or say precisely why it
   // cannot: never silently slide onto an unrelated segment or another lens.
   // Deep links without an event source keep the old seek behaviour.
@@ -496,6 +571,7 @@ export async function render(root, query = {}, opts = {}) {
     loadError = "";
     jumpNotice = false;
     pendingNote = "";
+    neighbors = null;
     setJumpState(wantJump ? "正在定位事件时间…" : "");
     $("pbSummary").textContent = "加载中…";
     let recs = null, evs = null;
@@ -525,7 +601,7 @@ export async function render(root, query = {}, opts = {}) {
     const hd = $("pbHeadDay");
     if (hd) hd.textContent = `${dayName} · ${day}`;
     tl.day = { from, to };
-    tl.setData(segments, events);
+    tl.setData(segments, events, { queryFailed: !!loadError });
     tl.setView(from, to);
     $("pbRange").textContent = rangeLabel(from, to);
     idx = -1;
@@ -534,11 +610,18 @@ export async function render(root, query = {}, opts = {}) {
     if (loadError) $("pbEmpty").textContent = `录像数据加载失败：${loadError}`;
     if (wantJump && !loadError) $("pbEmpty").textContent = "正在定位事件时间…";
     renderList();
+    renderQuick();
     detItems = [];
     detPoints = [];
     if (pane === "detect") loadDetections();
     if (!wantJump) {
-      loadStrip(from, to, myGen);
+      if (loadError) {
+        $("pbStrip").classList.add("hide");
+        $("pbStripHint").classList.remove("hide");
+        $("pbStripHint").textContent = "索引查询失败，录像状态未知";
+      } else {
+        loadStrip(from, to, myGen);
+      }
       // No target: park the clock on the first segment so it does not read
       // --:--:-- while the page sits idle waiting for a click.
       if (segments.length) {
@@ -546,6 +629,8 @@ export async function render(root, query = {}, opts = {}) {
         dual.preload(segURL(first, 0), first.start_ms);
         $("pbClock").textContent = fmtClockLabel(first.start_ms);
         $("pbClock").title = fmtT(first.start_ms);
+      } else if (!loadError) {
+        await loadEmptyState(myGen, from);
       }
     } else {
       // Target-first: nothing is preloaded or transcoded for the first segment
@@ -615,19 +700,31 @@ export async function render(root, query = {}, opts = {}) {
     tip.classList.remove("hide");
   }
 
+  // 每段录像里出现过的检测类别（只统计与片段区间相交的事件），用于在列表里
+  // 直接判断哪段值得看。没有事件就留空，不写"无事件"占位。
+  function segEvents(s) {
+    const counts = {};
+    for (const e of events) {
+      if (e.end_ms > s.start_ms && e.start_ms < s.end_ms) counts[e.type] = (counts[e.type] || 0) + 1;
+    }
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([t, n]) => `${labelOf(t)}×${n}`).join(" ");
+  }
+
   function renderList() {
     const box = $("pbList");
-    box.innerHTML = segments.length ? `<table><thead><tr>
+    box.innerHTML = segments.length ? `<div class="table-wrap"><table><thead><tr>
         <th style="width:34px"><input type="checkbox" id="pbAll" title="全选当天" ${selected.size && selected.size === segments.length ? "checked" : ""}></th>
-        <th>开始</th><th>时长</th><th>大小</th><th>分辨率</th><th></th></tr></thead><tbody>
+        <th>开始</th><th>时长</th><th>大小</th><th>分辨率</th><th>事件</th><th></th></tr></thead><tbody>
       ${segments.map((s, i) => `<tr class="${selected.has(s.id) ? "sel" : ""}">
         <td><input type="checkbox" data-pick="${s.id}" ${selected.has(s.id) ? "checked" : ""}></td>
         <td>${fmtHM(s.start_ms)}</td><td>${fmtDur(s.end_ms - s.start_ms)}</td><td>${fmtB(s.bytes)}</td>
         <td>${s.width}×${s.height} ${esc(s.codec)}</td>
-        <td style="text-align:right"><button class="btn sm" data-play="${i}">播放</button>
+        <td class="fs-12">${esc(segEvents(s))}</td>
+        <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-play="${i}">播放</button>
           <a class="btn sm ghost" href="${mediaURL("/media/" + s.id)}" download>下载</a>
           <button class="btn sm danger" data-del="${s.id}">删除</button></td></tr>`).join("")}
-      </tbody></table>` : empty("这一天没有录像");
+      </tbody></table></div>` : empty("这一天没有已保存的录像");
 
     box.querySelectorAll("[data-play]").forEach((b) => b.addEventListener("click", () => {
       const s = segments[Number(b.dataset.play)];
@@ -932,16 +1029,28 @@ export async function render(root, query = {}, opts = {}) {
     }
   }
 
+  // 下一段开始时间：两段区间重叠时（共享前录/尾段），从上一段已经播到的位置之后
+  // 接上，避免把同一段画面再放一遍；完全被覆盖的段会自然跳到再下一段。
+  function nextStart(i) {
+    const prev = i > 0 ? segments[i - 1] : null;
+    let at = segments[i].start_ms;
+    if (prev && prev.end_ms > at) at = prev.end_ms;
+    return at;
+  }
+
   function preloadNext() {
     if (!autoNext) return;
-    const next = segments[idx + 1];
+    const i = idx + 1;
+    const next = segments[i];
     if (!next) return;
-    dual.preload(segURL(next, 0), next.start_ms);
+    const at = nextStart(i);
+    if (at >= next.end_ms && i < segments.length - 1) return; // 完全被覆盖，等 onEnded 再算
+    dual.preload(segURL(next, Math.max(0, (at - next.start_ms) / 1000)), at);
   }
 
   function playIndex(i) {
     if (i < 0 || i >= segments.length) return;
-    startAt(segments[i].start_ms);
+    startAt(nextStart(i));
   }
 
   dual.onEnded = () => {
@@ -952,6 +1061,7 @@ export async function render(root, query = {}, opts = {}) {
     if (!autoNext) { setPlay(false); return; }
     const gap = next.start_ms - (cur ? cur.end_ms : Date.now());
     if (gap > GAP_SKIP) {
+      if (autoSkip) { toast(`已跳过未保存的 ${fmtDur(gap)}`, "", 2200); playIndex(idx + 1); return; }
       $("pbEmpty").classList.remove("hide");
       $("pbEmpty").innerHTML = `距下一段还有 ${fmtDur(gap)}<br><button class="btn sm" id="pbJump">跳到下一段</button>`;
       const jump = root.querySelector("#pbJump");
@@ -959,6 +1069,7 @@ export async function render(root, query = {}, opts = {}) {
       setPlay(false);
       return;
     }
+    if (gap > 1000) toast(`已跳过未保存的 ${fmtDur(gap)}`, "", 1600);
     playIndex(idx + 1);
   };
 
@@ -1191,6 +1302,7 @@ export async function render(root, query = {}, opts = {}) {
     tl.setCursor(last.start_ms);
   };
   $("pbAuto").onchange = (e) => { autoNext = e.target.checked; };
+  $("pbSkip").onchange = (e) => { autoSkip = e.target.checked; };
   $("pbTabs").onclick = (e) => {
     const b = e.target.closest("[data-tab]");
     if (b) setPane(b.dataset.tab);
@@ -1329,7 +1441,6 @@ export async function render(root, query = {}, opts = {}) {
   } else {
     await loadDay();
     if (disposed) return cleanup;
-    if (!segments.length && !loadError && !jumpNotice) $("pbEmpty").textContent = "这一天没有录像";
   }
   return cleanup;
 }

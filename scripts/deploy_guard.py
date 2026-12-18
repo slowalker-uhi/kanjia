@@ -45,7 +45,7 @@ CONTAINER = "kanjia"
 # Read-only database probe. It is shipped to the host base64-encoded so quoting
 # never has to survive two shells.
 DB_PROBE = r'''
-import json, os, sqlite3, sys
+import json, os, sqlite3, sys, time
 db = sys.argv[1]
 out = {"exists": os.path.exists(db), "integrity": "", "error": ""}
 if not out["exists"]:
@@ -83,6 +83,21 @@ try:
                 r[0]: r[1] for r in c.execute(
                     "SELECT lens_id, MAX(COALESCE(NULLIF(last_confirm_ms, 0), end_ms)) FROM events "
                     "WHERE policy_mode <> '' AND type IN ('person','vehicle','pet') GROUP BY lens_id")}
+        if {"first_seen_ms","last_confirm_ms","policy_pre_ms","policy_post_ms","policy_mode"} <= cols:
+            since = int(time.time() * 1000) - 15 * 60 * 1000
+            out["recent_targets"] = [
+                {"lens": r[0], "first_seen": r[1], "last_confirm": r[2],
+                 "pre": r[3], "post": r[4], "mode": r[5], "start_ms": r[6], "end_ms": r[7]}
+                for r in c.execute(
+                    "SELECT lens_id, first_seen_ms, last_confirm_ms, policy_pre_ms, policy_post_ms, "
+                    "policy_mode, start_ms, end_ms FROM events WHERE policy_mode = 'ai_targets' "
+                    "AND type IN ('person','vehicle','pet') AND last_confirm_ms > ? "
+                    "ORDER BY last_confirm_ms DESC LIMIT 50", (since,))]
+            out["recent_target_segments"] = [
+                {"lens": r[0], "start_ms": r[1], "end_ms": r[2]}
+                for r in c.execute(
+                    "SELECT lens_id, start_ms, end_ms FROM segments WHERE end_ms > ?",
+                    (since - 60 * 1000,))]
 except Exception as exc:  # a probe must never mask the real state
     out["error"] = "%s: %s" % (type(exc).__name__, exc)
 print(json.dumps(out))
@@ -235,21 +250,61 @@ def config_record_mode(guard: Guard) -> str:
     return mode if mode in ("continuous", "motion", "ai_targets") else "continuous"
 
 
+def lens_policy_pre(lens: dict, global_pre_sec: float) -> float:
+    """Configured pre-roll seconds for a lens (per-lens policy or global)."""
+    try:
+        settings = json.loads(lens.get("settings") or "{}")
+    except Exception:
+        settings = {}
+    pol = settings.get("record_policy") if isinstance(settings, dict) else None
+    if isinstance(pol, dict):
+        try:
+            return float(pol.get("pre_sec", global_pre_sec))
+        except (TypeError, ValueError):
+            pass
+    return float(global_pre_sec)
+
+
+def window_gaps(intervals: list[tuple[float, float]], a: float, b: float) -> list[tuple[float, float]]:
+    """Uncovered sub-intervals of [a,b] given segment intervals (sorted union)."""
+    merged: list[list[float]] = []
+    for x, y in sorted(intervals):
+        x, y = max(a, x), min(b, y)
+        if y <= x:
+            continue
+        if merged and x <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], y)
+        else:
+            merged.append([x, y])
+    gaps: list[tuple[float, float]] = []
+    cur = a
+    for x, y in merged:
+        if x > cur:
+            gaps.append((cur, x))
+        cur = max(cur, y)
+    if cur < b:
+        gaps.append((cur, b))
+    return gaps
+
+
 def recording_verdicts(probe: dict, modes: dict, recorders: dict, alerts: list,
                        global_mode: str, now_ms: float,
-                       runtime_ok: bool) -> list[tuple[str, bool, str, bool]]:
+                       runtime_ok: bool, global_pre_sec: float = 5.0,
+                       uptime_s: float | None = None) -> list[tuple[str, bool, str, bool]]:
     """Pure decision table for recording health: (name, ok, value, warn).
 
-    continuous: a fresh closed segment is expected.
+    continuous: a fresh closed segment (or fresh open write) is expected.
     motion / ai_targets: idle without a file is normal; the failure is a target
     that should have been recorded and was not, a dead detection pipeline, a
-    stalled open segment or a recorder error. When runtime_ok is False the idle
-    checks report UNKNOWN (WARN) instead of failing or pretending to pass.
+    stalled open segment, a stale source or a recorder error. When runtime_ok
+    is False the idle checks report UNKNOWN (WARN) instead of failing or
+    pretending to pass (KJ-R39-003, KJ-R40-003).
     """
     out: list[tuple[str, bool, str, bool]] = []
     per_lens_end = probe.get("lens_last_end_ms") or {}
-    last_target = probe.get("last_target_confirm_ms") or {}
     continuous_lenses = 0
+    recent_targets = probe.get("recent_targets") or []
+    recent_segments = probe.get("recent_target_segments") or []
 
     for lens in probe.get("should_record") or []:
         lid = lens.get("lens")
@@ -267,8 +322,32 @@ def recording_verdicts(probe: dict, modes: dict, recorders: dict, alerts: list,
         eff = (rm.get("effective") or configured) if runtime_ok else configured
         rs = recorders.get(lid) or {}
 
+        if runtime_ok:
+            applied = rm.get("applied") or ""
+            if applied and applied != eff:
+                out.append((name, False,
+                            "effective mode %s but recorder applied %s" % (eff, applied), False))
+                continue
+            prev_rev = rm.get("policy_revision") or 0
+            app_rev = rm.get("applied_policy_revision") or 0
+            if prev_rev and app_rev != prev_rev:
+                out.append((name, False,
+                            "policy revision %s not applied (recorder has %s)" % (prev_rev, app_rev),
+                            False))
+                continue
+            if rm.get("fallback") and rm.get("motion_ready") is False:
+                out.append((name, False,
+                            "fallback active (%s) but motion detection unavailable"
+                            % (rm.get("ai_reason") or "?"), False))
+                continue
+
         if eff == "continuous":
             continuous_lenses += 1
+            lv = rs.get("last_video_ms") or 0
+            if rs.get("open") and lv and (now_ms - lv) < 90_000:
+                out.append((name, True, "open segment, last video %.0fs ago (continuous)"
+                            % ((now_ms - lv) / 1000), False))
+                continue
             end = per_lens_end.get(lid) or 0
             gap_min = (now_ms - end) / 60000 if end else 999
             out.append((name, gap_min < 15,
@@ -286,13 +365,37 @@ def recording_verdicts(probe: dict, modes: dict, recorders: dict, alerts: list,
         if tf:
             out.append((name, False, "target_fail=%s" % tf, False))
             continue
-        tc = last_target.get(lid) or 0
-        end = per_lens_end.get(lid) or 0
-        if tc and (now_ms - tc) < 15 * 60_000 and end < tc:
-            out.append((name, False,
-                        "target confirmed %.1f min ago, no segment covers it (last end %.1f min ago)"
-                        % ((now_ms - tc) / 60000, ((now_ms - end) / 60000 if end else 999)), False))
-            continue
+
+        # Recent target windows: every confirmed target's required pre/post
+        # window must be covered by real closed segments (or by a fresh open
+        # segment still filling the gap). MAX(end_ms) alone is not coverage.
+        mine = [t for t in recent_targets if t.get("lens") == lid]
+        if mine and runtime_ok:
+            segs = [(s.get("start_ms") or 0, s.get("end_ms") or 0)
+                    for s in recent_segments if s.get("lens") == lid]
+            bad = []
+            for t in mine:
+                a = (t.get("first_seen") or 0) - (t.get("pre") or 0)
+                b = (t.get("last_confirm") or 0) + (t.get("post") or 0)
+                if b <= a:
+                    continue
+                gaps = window_gaps(segs, a, b)
+                if not gaps:
+                    continue
+                osg = rs.get("open") and (rs.get("last_video_ms") or 0) > 0 and \
+                    (now_ms - (rs.get("last_video_ms") or 0)) < 60_000
+                if osg and rs.get("start_ms") and any(g[1] > rs.get("start_ms") for g in gaps):
+                    continue  # still being written
+                bad.append((a, b, gaps))
+            if bad:
+                a, b, gaps = bad[0]
+                out.append((name, False,
+                            "target confirmed %.1f min ago: required window not fully covered "
+                            "(%d gap(s), first %.1fs)"
+                            % ((now_ms - (mine[0].get("last_confirm") or now_ms)) / 60000,
+                               len(gaps), (gaps[0][1] - gaps[0][0]) / 1000), False))
+                continue
+
         if not runtime_ok:
             out.append((name, True,
                         "UNKNOWN: idle %s mode, runtime state unavailable" % configured, True))
@@ -308,17 +411,38 @@ def recording_verdicts(probe: dict, modes: dict, recorders: dict, alerts: list,
                             "AI target detection unhealthy: %s" % (rm.get("ai_reason") or "unknown"),
                             False))
                 continue
-            buf_ms = rs.get("buf_ms") or 0
-            if buf_ms <= 0:
+            src_last = rs.get("src_last_ms") or 0
+            if src_last <= 0 or (now_ms - src_last) > 15_000:
                 out.append((name, False,
-                            "AI target ready but pre-buffer empty (no decodable frames)", False))
+                            "AI target ready but native source is stale (last frame %s)"
+                            % ("never" if src_last <= 0 else "%.0fs ago" % ((now_ms - src_last) / 1000)),
+                            False))
                 continue
+            pre_sec = lens_policy_pre(lens, global_pre_sec)
+            buf_ms = rs.get("buf_ms") or 0
+            if pre_sec > 0:
+                warming = uptime_s is not None and uptime_s < (pre_sec + 15)
+                if buf_ms <= 0:
+                    out.append((name, False,
+                                "AI target ready but pre-buffer empty (no decodable frames)", False))
+                    continue
+                if not warming and buf_ms < pre_sec * 1000 - 1500:
+                    out.append((name, False,
+                                "AI target pre-buffer %.1fs < configured %.0fs"
+                                % (buf_ms / 1000, pre_sec), False))
+                    continue
             out.append((name, True, "PASS_IDLE: AI target idle, pre-buffer %.1fs" % (buf_ms / 1000),
                         False))
             continue
         # motion mode
         if rm.get("motion_ready") is False:
             out.append((name, False, "motion detection unavailable", False))
+            continue
+        src_last = rs.get("src_last_ms") or 0
+        if src_last > 0 and (now_ms - src_last) > 15_000:
+            out.append((name, False,
+                        "motion mode idle but native source is stale (last frame %.0fs ago)"
+                        % ((now_ms - src_last) / 1000), False))
             continue
         out.append((name, True, "PASS_IDLE: motion mode idle", False))
 
@@ -354,17 +478,32 @@ def check_recording(guard: Guard, probe: dict) -> None:
     recorders = {r.get("lens"): r for r in ((runtime or {}).get("recorders") or [])
                  if isinstance(r, dict)}
     alerts: list = []
+    global_pre_sec = 5.0
+    uptime_s = None
     if runtime is not None:
         adata, aerr = guard.api_get("/api/alerts?open=1")
         if adata is None:
             runtime_err = runtime_err or ("alerts: " + aerr)
         else:
             alerts = adata.get("alerts") or []
+        sdata, serr = guard.api_get("/api/settings")
+        if sdata is not None:
+            try:
+                global_pre_sec = float(sdata.get("ai_target_pre_sec", 5))
+            except (TypeError, ValueError):
+                pass
+        hdata, herr = guard.api_get("/api/health")
+        if hdata is not None:
+            try:
+                uptime_s = float(hdata.get("uptime_s", 0))
+            except (TypeError, ValueError):
+                uptime_s = None
     if runtime is None:
         guard.check("runtime state", True, "UNKNOWN: " + runtime_err, warn=True)
 
     for name, ok, value, warn in recording_verdicts(
-            probe, modes, recorders, alerts, global_mode, now_ms, runtime is not None):
+            probe, modes, recorders, alerts, global_mode, now_ms, runtime is not None,
+            global_pre_sec=global_pre_sec, uptime_s=uptime_s):
         guard.check(name, ok, value, warn=warn)
 
 

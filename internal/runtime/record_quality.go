@@ -41,6 +41,8 @@ type lensQualityInfo struct {
 // cameras page and the storage summary. Status values:
 //   - "off"                lens is not recording (record off or disabled)
 //   - "starting"           no media observed yet in this generation
+//   - "source_stale"       the native source stopped sending frames: the last
+//     observation is older than recordQualityStaleMS (KJ-R40-003)
 //   - "verified_max"       requested tier is verified highest and observed
 //     media matches the model's native dimensions
 //   - "not_max"            observed media is below the known native tier
@@ -104,10 +106,15 @@ func qualityRequestedLabel(plan sourceQualityPlan) string {
 	}
 }
 
+// recordQualityStaleMS is how old the last observed native frame may be before
+// the source is reported as stopped instead of healthy (KJ-R40-003).
+const recordQualityStaleMS = 15 * 1000
+
 // evaluateRecordQuality merges the request plan, the lens switch state and the
 // recorder's observed media into one honest state. It is pure so the rules can
-// be unit tested without a running camera.
-func evaluateRecordQuality(info lensQualityInfo, plan sourceQualityPlan, st recorder.RecorderStats, hasStats bool) RecordQualityState {
+// be unit tested without a running camera. nowMS is the wall clock in epoch
+// milliseconds; the source observation is only trusted while it is fresh.
+func evaluateRecordQuality(info lensQualityInfo, plan sourceQualityPlan, st recorder.RecorderStats, hasStats bool, nowMS int64) RecordQualityState {
 	out := RecordQualityState{
 		LensID:          info.lensID,
 		Source:          plan.Source,
@@ -147,6 +154,14 @@ func evaluateRecordQuality(info lensQualityInfo, plan sourceQualityPlan, st reco
 	out.ObservedFPS = math.Round(st.SrcFPS*100) / 100
 	out.ObservedVideoKbps = st.SrcVideoKbps
 	out.ObservedAtMS = st.SrcLastMS
+	// Freshness: a source that stopped sending frames must not stay green on
+	// the strength of an old observation (KJ-R40-003). The last saved media
+	// evidence above stays visible as history.
+	if nowMS > 0 && st.SrcLastMS > 0 && nowMS-st.SrcLastMS > recordQualityStaleMS {
+		out.Status = "source_stale"
+		out.Reason = fmt.Sprintf("原生源已停止：最后观察到画面是 %d 秒前", (nowMS-st.SrcLastMS)/1000)
+		return out
+	}
 	// The status judges the source against the requested tier. Saved media is
 	// reported separately: a lens that never triggered has no SavedCodec.
 	if plan.Source == "rtsp" {
@@ -289,9 +304,10 @@ func (r *Runtime) RecordQualityStates() map[string]RecordQualityState {
 		}
 	}
 	out := make(map[string]RecordQualityState, len(infos))
+	nowMS := time.Now().UnixMilli()
 	for lensID, info := range infos {
 		st, ok := stats[lensID]
-		out[lensID] = evaluateRecordQuality(info, plans[info.cameraID], st, ok)
+		out[lensID] = evaluateRecordQuality(info, plans[info.cameraID], st, ok, nowMS)
 	}
 	return out
 }

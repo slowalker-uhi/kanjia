@@ -244,6 +244,15 @@ type lensAI struct {
 	presenceAt   time.Time
 	lastPresence *aiFrame
 	wake         chan struct{}
+	// eventPol* snapshot the applied recording policy of the open event row.
+	// When the rule or mode changes mid-event the next confirmed frame starts
+	// a new row instead of extending a window that no longer matches the
+	// recorder's policy (KJ-R40-002).
+	eventPolHas  atomic.Bool
+	eventPolRev  atomic.Int64
+	eventPolPre  atomic.Int64
+	eventPolPost atomic.Int64
+	eventPolMode atomic.Value
 }
 
 // aiEventMaxSpan caps how long one row may be extended. Continuous presence is
@@ -1082,20 +1091,56 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		gap = 20_000
 	}
 	cur := trackIDs(dets)
+	// Snapshot the applied policy for this frame. Only confirmed target frames
+	// carry one; other frames of the same row keep the row's snapshot.
+	var (
+		pol     RecordPolicyView
+		polMode string
+		polPre  int64
+		polPost int64
+	)
+	if targetKind != "" {
+		pol = r.RecordPolicy(a.lens)
+		polMode = r.RecordModeState(a.lens).Effective
+		if polMode == "" {
+			polMode = recorder.ModeAITargets
+		}
+		polPre = int64(pol.Applied.PreSec) * 1000
+		polPost = int64(pol.Applied.PostSec) * 1000
+	}
 	if a.extendOpen(now, kind, cur, gap) {
-		openID := a.eventID.Load()
-		openTracks, _ := a.eventTracks.Load().(idSet)
-		a.eventTracks.Store(openTracks.with(cur))
-		a.lastFire.Store(now)
-		if err := r.st.ExtendEventConfirm(ctx, openID, now+8000, f.At.UnixMilli()); err != nil {
-			r.log.Warn("ai: event extend failed", "lens", a.lens, "err", err)
+		polSame := true
+		if targetKind != "" && a.eventPolHas.Load() {
+			storedMode, _ := a.eventPolMode.Load().(string)
+			polSame = a.eventPolRev.Load() == pol.AppliedRevision && storedMode == polMode &&
+				a.eventPolPre.Load() == polPre && a.eventPolPost.Load() == polPost
 		}
-		if r.cfg.Face.Enabled && hasPerson && now-a.lastFaceMS.Load() >= faceExtendEveryMS {
-			a.lastFaceMS.Store(now)
-			fr := decode.Frame{RGB: append([]byte(nil), f.RGB...), W: f.W, H: f.H, At: f.At}
-			go r.recognizeEvent(openID, a.lens, fr, dets)
+		if polSame {
+			openID := a.eventID.Load()
+			openTracks, _ := a.eventTracks.Load().(idSet)
+			a.eventTracks.Store(openTracks.with(cur))
+			a.lastFire.Store(now)
+			// Only a confirmed target frame moves the last-confirm anchor; an
+			// unconfirmed frame of the same row extends the row's display end
+			// but must not stretch the policy window (KJ-R40-002).
+			var err error
+			if targetKind != "" {
+				err = r.st.ExtendEventConfirm(ctx, openID, now+8000, f.At.UnixMilli())
+			} else {
+				err = r.st.ExtendEvent(ctx, openID, now+8000)
+			}
+			if err != nil {
+				r.log.Warn("ai: event extend failed", "lens", a.lens, "err", err)
+			}
+			if r.cfg.Face.Enabled && hasPerson && now-a.lastFaceMS.Load() >= faceExtendEveryMS {
+				a.lastFaceMS.Store(now)
+				fr := decode.Frame{RGB: append([]byte(nil), f.RGB...), W: f.W, H: f.H, At: f.At}
+				go r.recognizeEvent(openID, a.lens, fr, dets)
+			}
+			return
 		}
-		return
+		// Policy or mode changed mid-event: fall through and start a new row
+		// so each event keeps one honest snapshot.
 	}
 
 	thumb := r.writeThumb(a.lens, f, dets)
@@ -1111,17 +1156,12 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		ThumbPath:  thumb,
 	}
 	if targetKind != "" {
-		pol := r.RecordPolicy(a.lens)
-		mode := r.RecordModeState(a.lens).Effective
-		if mode == "" {
-			mode = recorder.ModeAITargets
-		}
 		ev.FirstSeenMS = targetFirst.UnixMilli()
 		ev.ConfirmMS = f.At.UnixMilli()
 		ev.LastConfirmMS = f.At.UnixMilli()
-		ev.PolicyPreMS = int64(pol.Applied.PreSec) * 1000
-		ev.PolicyPostMS = int64(pol.Applied.PostSec) * 1000
-		ev.PolicyMode = mode
+		ev.PolicyPreMS = polPre
+		ev.PolicyPostMS = polPost
+		ev.PolicyMode = polMode
 		ev.PolicyRev = pol.AppliedRevision
 	}
 	id, err := r.st.InsertEvent(ctx, ev)
@@ -1135,6 +1175,13 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	a.eventStart.Store(now)
 	a.eventKind.Store(kind)
 	a.eventTracks.Store(cur)
+	a.eventPolHas.Store(targetKind != "")
+	if targetKind != "" {
+		a.eventPolRev.Store(pol.AppliedRevision)
+		a.eventPolPre.Store(polPre)
+		a.eventPolPost.Store(polPost)
+		a.eventPolMode.Store(polMode)
+	}
 	r.log.Info("ai event", "lens", a.lens, "id", id, "kind", kind, "objects", len(dets), "tracks", len(cur), "score", score)
 	r.publishEvent(ev)
 	r.notifyEvent(ev)

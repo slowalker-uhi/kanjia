@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.49`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-39/KANJIA-UI-ROUND-39-v0.36.49.zip`（生产 BEFORE/AFTER）
+- 本版对应：`v0.36.50`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-40/KANJIA-UI-ROUND-40-v0.36.50.zip`（生产 BEFORE/AFTER）
 
 ## 1. 状态词表
 
@@ -87,6 +87,8 @@
 | 先拿目标画面（target-first） | `GET /api/recordings`、`/media/{id}`、`/api/thumbs/strip` | 可用 | 事件/深链接进入时只取目标段；首帧后才补缩略图与下一段预载 | E2E（LAB）+ 真实媒体集成 | `AFTER/*/playback-from-event*.png` |
 | 切换/离开取消旧请求 | 路由 `AbortController`、`loadDay` 代次、`DualVideo` epoch | 可用 | 切镜头/日期/时间/离开页面自动取消 | E2E（LAB）+ 真实媒体集成 | — |
 | 定位状态与无录像说明（准确版） | `/api/recordings`、`/api/recordings/stats` | 可用 | 「正在定位→正在加载→已定位(首帧后)」；查询失败/无录像/早于最早/尚无该时刻/找不到镜头分别说明 | E2E（LAB 1440/390/320） | `AFTER/*/playback-from-event*.png` |
+| 空日/空窗导航 | `GET /api/recordings/neighbors?lens=&t=` | 可用 | 「这一天没有录像」时显示最近已保存录像 / 前一个、后一个有录像的日期，并说明待命/暂停/回退/检测不可用；有录像时提供「最早 / 最近」 | E2E（LAB） | `LAB/playback-empty-day.png` |
+| 已保存片段与智能跳段 | `GET /api/recordings`、`GET /api/events` | 可用 | 片段列表「事件」列；时间轴区分已保存/仅有事件未保存/查询失败；「自动跳过无录像」选项（默认关闭）；重叠前录不重复播放 | E2E（LAB） | `LAB/playback-segments.png` |
 
 ### 4.4 多镜头 `#/sync`
 
@@ -108,6 +110,7 @@
 | 返回上下文隐私边界 | `evctx.js`（sessionStorage，v2） | 可用 | 账号绑定、30 分钟有效；不持久保存搜索词与人物名；登出/401/切换账号清除 | E2E（LAB） | — |
 | 事件卡片类别、时长与可回放状态 | `GET /api/events`（`raw_status`、`raw_coverage_ms`、`clip_state`） | 可用 | 卡片副标题显示时长、「原始录像可用/部分覆盖/写入中/当前无对应录像」与「事件切片可回放/文件缺失/无事件切片」 | E2E（LAB） | `LAB/events-*.png` |
 | 本次录像范围（策略窗口 vs 实际覆盖） | `GET /api/events/{id}`（`coverage`、`first_seen_ms`、`last_confirm_ms`、`policy_pre_ms`、`policy_post_ms`） | 可用 | 事件详情「本次录像范围」：要求窗口、完整/部分/写入中/无/未知、缺失区间、段数、前录/收尾秒数；有已保存前录时提供「从已保存的前录开始」；历史事件显示「历史策略窗口未知」 | E2E（LAB） | `LAB/event-detail-desktop.png` |
+| 可用区间与截断提示 | 同上（`coverage.first_available_ms`、`available_spans`、`missing_truncated`） | 可用 | 可用区间前 3 段；缺失区间最多显示前 8 处并注明截断；无对应录像时隐藏「跳转回放」 | E2E（LAB） | `LAB/event-detail-desktop.png` |
 
 ### 4.6 相机 `#/cameras`
 
@@ -124,6 +127,7 @@
 | 录像状态与最近触发 | `GET /api/cameras`（`recorders`、`ai`、`record_modes`、`record_policies`）、`GET /api/cameras/health` | 可用 | 镜头卡片状态徽标（预缓冲/等待起始帧/目标触发录制/收尾中/故障回退/检测不可用/AI 不可用/按计划暂停/未录像/目标未录成）与最近确认类别/时间，每 5 秒刷新 | E2E（LAB）+ 真实模型 LAB | `LAB/cameras-*.png` |
 | 每镜头录像画质状态（最高原始已验证 / 原始源（最高未验证） / 未达最高 / 未录制）与画质说明 | `GET /api/cameras`（`record_quality`、`recorders`）、`PATCH /api/cameras/{id}`（host/source）、`PATCH /api/lenses/{id}`（预览档位） | 可用 | 镜头卡片画质行（编码、分辨率、帧率、视频码率）+「画质说明」弹窗（请求档位/实际媒体/取流来源/原因；RTSP 相机提供「编辑 RTSP 地址」） | E2E（LAB 102 项）+ 真实 RTSP 媒体 LAB | `LAB/cameras-quality-*.png`、`LAB/quality-modal-*.png` |
 | 当前原生源与最近实际录像 | `GET /api/cameras`（`recorders.src_*`、`record_quality.saved_*`） | 可用 | 镜头卡片画质行与「画质说明」：当前原生源（来自真实帧/预缓冲环的编码、分辨率、帧率、码率、最近观察时间）与最近实际录像（时长、分辨率、时间），本代尚未写段显示「尚无本次会话实际录像」 | E2E（LAB）+ 生产 | `production/after/desktop/cameras.png` |
+| 原生源停止状态 | 同上（`src_last_ms` 超过 15 秒） | 可用 | 画质行显示「录像：原生源已停止」；「画质说明」显示最高原生能力与观察时间 | E2E（LAB） | `LAB/cameras-desktop.png` |
 
 ### 4.7 运维 `#/ops`
 
@@ -138,6 +142,7 @@
 | 分区 | 关键能力 | 后端 | 状态 | 验证 | 截图 |
 | --- | --- | --- | --- | --- | --- |
 | 录像与存储 | 分段时长、保留、存储路径、音频开关、录像模式（连续/移动/AI 目标）、公共 AI 目标规则（全局连续时也可展开编辑，显示当前已开启目标录像 N 路 + 已配置未开启 M 路、公共/自定义规则路数，按镜头调整到相机页）、AI 故障回退开关与状态；过去 24 小时已闭合录像（整文件字节 + 窗口内估计）、逐镜头有效覆盖/无保存时长/平均码率/写入中段/画质分布与质量徽标；空闲待命镜头显示「正常待命，暂无写入」，「到相机页」定位并展开对应镜头；查询失败显示统计失败 | `/api/settings`、`/api/storage`、`/api/ai/status`、`/api/cameras`（`record_quality`、`recorders`） | 可用 | E2E（LAB）+ 生产 | `desktop/settings-rec.png` |
+| 存储解释面板 | `GET /api/storage`（`recording_enabled`、`estimate_continuous_24h_bytes`、`lenses[].mode_state/health/latest`） | 可用 | 镜头卡三层信息（当前原生源 / 最近实际录像 / 最近保留的录像索引）、健康状态、24 小时画质分布条、已开启/未开启录像分组、假设 24 小时连续录制估算（非实测）、「查看已保存录像」直达回放 | E2E（LAB） | `LAB/settings-storage-desktop.png` |
 | 运动检测 | 灵敏度、排除区、实时分数 | `/api/motion/*` | 可用 | E2E | `desktop/settings-motion.png` |
 | 计划与保留 | 时间段计划、动静模式 | `/api/schedules` | 可用 | E2E | `desktop/settings-plan.png` |
 | AI 检测 | 模型、阈值、类别 | `/api/ai/*` | 可用 | E2E | `desktop/settings-ai.png` |

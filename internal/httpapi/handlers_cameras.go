@@ -876,3 +876,59 @@ func (s *Server) handleSegmentStats(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, st)
 }
+
+// handleRecordingNeighbors answers the playback page's "is there any saved
+// recording around this time" questions without loading the index: the last
+// segment ending at/before t, the first starting at/after t, the newest and
+// oldest segment of the lens, the total count, the recorder's current open
+// segment and the lens' effective mode state (KJ-R40-001).
+func (s *Server) handleRecordingNeighbors(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	lensID := q.Get("lens")
+	if lensID == "" {
+		writeErr(w, errBadRequest("lens is required"))
+		return
+	}
+	t, _ := strconv.ParseInt(q.Get("t"), 10, 64)
+	if t <= 0 {
+		t = time.Now().UnixMilli()
+	}
+	prev, next, latest, oldest, count, err := s.d.Store.SegmentNeighbors(r.Context(), lensID, t)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	segView := func(sg *store.Segment) any {
+		if sg == nil {
+			return nil
+		}
+		return map[string]any{
+			"id": sg.ID, "start_ms": sg.StartMS, "end_ms": sg.EndMS,
+			"bytes": sg.Bytes, "codec": sg.Codec, "width": sg.Width, "height": sg.Height,
+		}
+	}
+	var open any
+	var mode any
+	if s.d.Live != nil {
+		for _, rs := range s.d.Live.RecorderStats() {
+			if rs.Lens == lensID {
+				open = map[string]any{
+					"open": rs.Open, "start_ms": rs.StartMS, "last_video_ms": rs.LastVideoMS,
+					"frames": rs.Frames, "bytes": rs.Bytes, "target_fail": rs.TargetFail,
+					"buf_ms": rs.BufMS, "target_active": rs.TargetActive,
+				}
+			}
+		}
+		if ms, ok := s.d.Live.RecordModeStates()[lensID]; ok {
+			mode = map[string]any{
+				"configured": ms.Configured, "effective": ms.Effective, "fallback": ms.Fallback,
+				"ai_healthy": ms.AIHealthy, "ai_reason": ms.AIReason, "schedule_paused": ms.SchedulePaused,
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"lens": lensID, "t": t, "count": count,
+		"prev": segView(prev), "next": segView(next), "latest": segView(latest), "oldest": segView(oldest),
+		"open": open, "mode": mode,
+	})
+}

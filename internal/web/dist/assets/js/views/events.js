@@ -418,15 +418,25 @@ export function render(root, query = {}, opts = {}) {
         <div class="hint">历史策略窗口未知：这条事件记录时还没有保存策略窗口与目标锚点，仅能显示上方「原始录像」状态。</div></div>`;
     }
     const missing = (c.missing || []).map(([a, b]) => `${fmtClockLabel(a)}–${fmtClockLabel(b)}`).join("、");
+    const known = c.status === "full" || c.status === "partial" || c.status === "pending";
+    const req = c.required_from_ms && c.required_to_ms
+      ? `${fmtT(c.required_from_ms)} – ${fmtClockLabel(c.required_to_ms)}（前录 ${Math.round((c.policy_pre_ms || 0) / 1000)} 秒 + 目标 + 收尾 ${Math.round((c.policy_post_ms || 0) / 1000)} 秒）`
+      : "未知";
+    const cover = known && c.required_ms > 0
+      ? `${esc(coverageLabel(c))}，约 ${fmtDur(c.covered_ms)} / ${fmtDur(c.required_ms)}${c.segments ? `（${c.segments} 个录像段，重叠不重复计）` : ""}`
+      : esc(coverageLabel(c));
+    const spans = (c.available_spans || []).slice(0, 3).map(([a, b]) => `${fmtClockLabel(a)}–${fmtClockLabel(b)}`).join("、");
     return `<div class="ev-cover"><div class="section-title">本次录像范围</div>
       <dl class="kv">
-        <dt>要求窗口</dt><dd>${fmtT(c.required_from_ms)} – ${fmtClockLabel(c.required_to_ms)}（前录 ${Math.round((c.policy_pre_ms || 0) / 1000)} 秒 + 目标 + 收尾 ${Math.round((c.policy_post_ms || 0) / 1000)} 秒）</dd>
-        <dt>实际覆盖</dt><dd>${esc(coverageLabel(c))}${c.required_ms ? `，约 ${fmtDur(c.covered_ms)} / ${fmtDur(c.required_ms)}` : ""}${c.segments ? `（${c.segments} 个录像段，重叠不重复计）` : ""}</dd>
+        <dt>要求窗口</dt><dd>${esc(req)}</dd>
+        <dt>实际覆盖</dt><dd>${cover}</dd>
         <dt>首次发现</dt><dd>${e.first_seen_ms ? fmtT(e.first_seen_ms) : "—"}</dd>
         <dt>最后确认</dt><dd>${e.last_confirm_ms ? fmtT(e.last_confirm_ms) : "—"}</dd>
-        ${missing ? `<dt>缺失区间</dt><dd>${esc(missing)}</dd>` : ""}
+        ${spans ? `<dt>可用区间</dt><dd>${esc(spans)}</dd>` : ""}
+        ${missing ? `<dt>缺失区间</dt><dd>${esc(missing)}${c.missing_truncated ? "（仅显示前 8 处）" : ""}</dd>` : ""}
         ${c.reason ? `<dt>说明</dt><dd>${esc(c.reason)}</dd>` : ""}
-      </dl></div>`;
+      </dl>
+      <div class="hint">「实际覆盖」按要求窗口（前录 + 目标 + 收尾）对照索引里可读的录像段；上方「原始录像」只看事件本体时间。索引可读不等于逐帧解码验证。</div></div>`;
   }
 
   // Always renders the whole list from state.items. Re-rendering everything is
@@ -520,11 +530,15 @@ export function render(root, query = {}, opts = {}) {
       const who = [...new Set((e.faces || []).filter((f) => f.name).map((f) => f.name))];
       if (who.length) m.setTitle(`${who.join("、")} 出现在 ${lensName(e.lens_id)}`);
       const clipReady = e.clip_state === "ready";
-      // 已保存的前录起点：缺失区间从要求窗口起点开始的话，从缺失结束处起算。
+      // 已保存的前录起点由服务端给出（索引里真实可读、且落在要求窗口内的最早时刻），
+      // 不能用「缺失区间补完后」的推算值：那会在索引未知时造出一个不存在的按钮。
       const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
-      let preStart = cov && cov.required_from_ms ? cov.required_from_ms : 0;
-      if (cov && (cov.missing || []).length && cov.missing[0][0] <= preStart) preStart = cov.missing[0][1];
-      const hasPre = preStart > 0 && preStart < e.start_ms - 500;
+      const preStart = cov && cov.first_available_ms ? cov.first_available_ms : 0;
+      const covKnown = !!(cov && (cov.status === "full" || cov.status === "partial" || cov.status === "pending"));
+      const noMedia = e.raw_status === "none" && (!cov || cov.status === "none" || cov.status === "unknown" || cov.historical);
+      const hasPre = !noMedia && preStart > 0 && preStart < e.start_ms - 500;
+      const mediaHint = noMedia ? '<div class="hint">该时段没有可播放的录像。</div>'
+        : (!covKnown && e.raw_status === "unknown" ? '<div class="hint">录像状态未知：点「跳转回放」后会在回放页说明能否播放。</div>' : "");
       const media = clipReady
         ? `<video id="evClip" controls autoplay playsinline src="${mediaURL(`/api/events/${id}/clip`)}"></video>`
         : `<div class="ev-shot big"><img src="${mediaURL(`/api/events/${id}/thumb`)}" alt="事件快照"
@@ -545,10 +559,11 @@ export function render(root, query = {}, opts = {}) {
               <dt>时间</dt><dd>${fmtT(e.start_ms)}</dd>
               <dt>持续</dt><dd class="num">${fmtDur(dur)}</dd>
               <dt>分数</dt><dd class="num">${e.score ? e.score.toFixed(2) : "—"}</dd>
-              <dt>原始录像</dt><dd>${esc(rawLabel(e))}${e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : ""}</dd>
+              <dt>原始录像（事件本体）</dt><dd>${esc(rawLabel(e))}${e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : ""}</dd>
               <dt>事件切片</dt><dd>${esc(clipLabel(e))}</dd>
             </dl>
             ${coverageBlock(e)}
+            ${mediaHint}
             ${(e.faces || []).length ? `<div><div class="section-title">识别到的人</div><div class="chips">${
               (e.faces || []).map((f) => f.name
                 ? `<span class="badge ok">${icon("user")}${esc(f.name)} <span class="num">${(f.score || 0).toFixed(2)}</span></span>`
@@ -563,7 +578,7 @@ export function render(root, query = {}, opts = {}) {
 
       m.foot.innerHTML = `
         <button class="btn" data-act="handled">${e.handled ? "标记未处理" : "标记已处理"}</button>
-        <button class="btn" data-act="jump">跳转回放</button>
+        ${noMedia ? "" : `<button class="btn" data-act="jump">跳转回放</button>`}
         ${hasPre ? `<button class="btn" data-act="jump-pre">从已保存的前录开始</button>` : ""}
         ${clipReady ? `<button class="btn" data-act="dl">下载切片</button>` : ""}
         <button class="btn danger" data-act="del">删除</button>`;
@@ -574,7 +589,8 @@ export function render(root, query = {}, opts = {}) {
           load(true);
         } catch (err) { toast(err.message, "err"); }
       };
-      m.foot.querySelector('[data-act="jump"]').onclick = () => {
+      const jb = m.foot.querySelector('[data-act="jump"]');
+      if (jb) jb.onclick = () => {
         m.close();
         // The event is carried as bounded in-tab state; the URL keeps only the
         // lens/day/time deep-link parameters that already existed.
