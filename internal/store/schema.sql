@@ -152,6 +152,8 @@ CREATE TABLE IF NOT EXISTS events (
     clip_source TEXT NOT NULL DEFAULT '',         -- live_ring | segment | backfill
     clip_updated_ms INTEGER NOT NULL DEFAULT 0,
     clip_task_gen INTEGER NOT NULL DEFAULT 0,     -- ownership generation of the latest clip task (KJ-R42-005)
+    motion_quality TEXT NOT NULL DEFAULT '',      -- motion event classification: confirmed_motion | environment_change | static_suspect | low_area_noise | needs_review
+    motion_reason TEXT NOT NULL DEFAULT '',       -- machine-readable reason of the classification
     handled     INTEGER NOT NULL DEFAULT 0,
     handled_at  INTEGER NOT NULL DEFAULT 0,
     created_at  INTEGER NOT NULL

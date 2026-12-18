@@ -42,6 +42,15 @@ type lensMotion struct {
 	events      atomic.Int64
 	lastScore   atomic.Uint64 // math.Float64bits
 	lastChanged atomic.Int64  // popcount of the last moved mask
+	// Classification counters (KJ-R45): every motion event is kept, these
+	// only make the "why" visible in diagnostics.
+	qConfirmed  atomic.Int64
+	qEnv        atomic.Int64
+	qLowArea    atomic.Int64
+	qStatic     atomic.Int64
+	qReview     atomic.Int64
+	lastHash    atomic.Uint64
+	lastHashAt  atomic.Int64
 	lastFrame   atomic.Pointer[frameSnap]
 	lastFrameMS atomic.Int64 // wall clock of the last decoded frame (KJ-R35-003)
 	startedMS   int64        // when this decode pipeline was created (startup grace)
@@ -66,6 +75,18 @@ type MotionStat struct {
 	// of 0 with a live frame count means "nothing is moving", not "detector is
 	// dead"; the two look identical in the UI otherwise.
 	LastChanged int `json:"last_changed"`
+	// Classification counters since the pipeline started (KJ-R45).
+	Confirmed   int64 `json:"confirmed"`
+	EnvChanges  int64 `json:"env_changes"`
+	LowArea     int64 `json:"low_area"`
+	Static      int64 `json:"static_suspect"`
+	NeedsReview int64 `json:"needs_review"`
+	// Effective thresholds of this lens (per-lens overrides applied).
+	Threshold     float64 `json:"threshold,omitempty"`
+	ConfirmFrames int     `json:"confirm_frames,omitempty"`
+	CooldownSec   int     `json:"cooldown_sec,omitempty"`
+	MinArea       int     `json:"min_area,omitempty"`
+	EnvLuma       float64 `json:"env_luma,omitempty"`
 }
 
 // motionConfig converts the user configuration into a detector config.
@@ -88,6 +109,8 @@ type LensOverrides struct {
 		Enabled     *bool    `json:"enabled"`
 		Threshold   *float64 `json:"threshold"`
 		CooldownSec *int     `json:"cooldown_sec"`
+		MinArea     *int     `json:"min_area"`
+		EnvLuma     *float64 `json:"env_luma"`
 	} `json:"motion"`
 	AI struct {
 		Enabled *bool `json:"enabled"`
@@ -179,6 +202,26 @@ func (r *Runtime) motionConfigFor(ov LensOverrides) motion.Config {
 	}
 	if ov.Motion.CooldownSec != nil {
 		c.Cooldown = time.Duration(*ov.Motion.CooldownSec) * time.Second
+	}
+	if ov.Motion.MinArea != nil {
+		v := *ov.Motion.MinArea
+		if v < 1 {
+			v = 1
+		}
+		if v > 64 {
+			v = 64
+		}
+		c.MinArea = v
+	}
+	if ov.Motion.EnvLuma != nil {
+		v := *ov.Motion.EnvLuma
+		if v < 0 {
+			v = 0
+		}
+		if v > 128 {
+			v = 128
+		}
+		c.EnvLuma = v
 	}
 	return c
 }
@@ -455,10 +498,33 @@ func (r *Runtime) motionLoop(m *lensMotion) {
 				m.lastChanged.Store(int64(moved.Count()))
 				if fired {
 					m.events.Add(1)
+					quality, reason := motion.Classify(m.det.Metrics(), m.det.Config())
+					// A scene whose 8x8 hash repeats within ten minutes is
+					// likely a static object / light flicker at the same spot.
+					h := motion.Hash(gray, 160, 90)
+					atMS := f.At.UnixMilli()
+					if h == m.lastHash.Load() && atMS-m.lastHashAt.Load() < 10*60*1000 {
+						quality, reason = "static_suspect", "same_scene"
+					} else {
+						m.lastHash.Store(h)
+						m.lastHashAt.Store(atMS)
+					}
+					switch quality {
+					case "confirmed_motion":
+						m.qConfirmed.Add(1)
+					case "environment_change":
+						m.qEnv.Add(1)
+					case "low_area_noise":
+						m.qLowArea.Add(1)
+					case "static_suspect":
+						m.qStatic.Add(1)
+					default:
+						m.qReview.Add(1)
+					}
 					// Motion mode records around movement, so the recorder has
 					// to hear about it before the segment decision is made.
 					r.NoteMotion(m.lens, f.At)
-					r.recordMotionEvent(m, f, score)
+					r.recordMotionEvent(m, f, score, quality, reason)
 				}
 			} else if n := m.frames.Load(); n%120 == 0 {
 				r.log.Warn("motion: gray is empty", "lens", m.lens, "rgb", len(f.RGB), "w", f.W, "h", f.H)
@@ -471,7 +537,7 @@ func (r *Runtime) motionLoop(m *lensMotion) {
 	}
 }
 
-func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64) {
+func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64, quality, reason string) {
 	now := time.Now().UnixMilli()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -488,12 +554,14 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 
 	thumb := r.writeThumb(m.lens, f, nil)
 	ev := store.Event{
-		LensID:    m.lens,
-		Type:      "motion",
-		StartMS:   now - 2000,
-		EndMS:     now + 8000,
-		Score:     score,
-		ThumbPath: thumb,
+		LensID:        m.lens,
+		Type:          "motion",
+		StartMS:       now - 2000,
+		EndMS:         now + 8000,
+		Score:         score,
+		ThumbPath:     thumb,
+		MotionQuality: quality,
+		MotionReason:  reason,
 	}
 	id, err := r.st.InsertEvent(ctx, ev)
 	if err != nil {
@@ -504,7 +572,7 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 	r.pipeEvent(m.lens)
 	m.eventID.Store(id)
 	m.lastFire.Store(now)
-	r.log.Info("motion event", "lens", m.lens, "id", id, "score", score)
+	r.log.Info("motion event", "lens", m.lens, "id", id, "score", score, "quality", quality, "reason", reason)
 	r.publishEvent(ev)
 	r.notifyEvent(ev)
 	go r.cutClip(id, m.lens, now-2000, now+8000)
@@ -692,13 +760,24 @@ func (r *Runtime) MotionStats() []MotionStat {
 	var out []MotionStat
 	for _, c := range runs {
 		for _, m := range c.motions {
+			cfg := m.det.Config()
 			out = append(out, MotionStat{
-				Lens:        m.lens,
-				Frames:      m.frames.Load(),
-				Events:      m.events.Load(),
-				LastScore:   math.Float64frombits(m.lastScore.Load()),
-				LastChanged: int(m.lastChanged.Load()),
-				LastFireMS:  m.lastFire.Load(),
+				Lens:          m.lens,
+				Frames:        m.frames.Load(),
+				Events:        m.events.Load(),
+				LastScore:     math.Float64frombits(m.lastScore.Load()),
+				LastChanged:   int(m.lastChanged.Load()),
+				LastFireMS:    m.lastFire.Load(),
+				Confirmed:     m.qConfirmed.Load(),
+				EnvChanges:    m.qEnv.Load(),
+				LowArea:       m.qLowArea.Load(),
+				Static:        m.qStatic.Load(),
+				NeedsReview:   m.qReview.Load(),
+				Threshold:     cfg.Threshold,
+				ConfirmFrames: cfg.ConfirmFrames,
+				CooldownSec:   int(cfg.Cooldown / time.Second),
+				MinArea:       cfg.MinArea,
+				EnvLuma:       cfg.EnvLuma,
 			})
 		}
 	}

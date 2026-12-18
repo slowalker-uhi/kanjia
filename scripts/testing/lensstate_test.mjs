@@ -109,7 +109,7 @@ test("waiting for a keyframe is said out loud", () => {
 test("motion recording that has not triggered waits for an event", () => {
   const st = lensState(lens({ record_mode: "motion" }), health({ recording: false, mode: "motion" }), ctx());
   assert.equal(st.key, LENS_STATE.EVENT);
-  assert.equal(st.text, "等待事件");
+  assert.equal(st.text, "等待动静");
 });
 
 test("continuous recording with nothing written yet waits for valid video", () => {

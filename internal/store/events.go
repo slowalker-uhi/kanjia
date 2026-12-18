@@ -80,6 +80,11 @@ type Event struct {
 	// a worker may only publish results while its own generation is current
 	// (KJ-R42-005).
 	ClipTaskGen int64 `json:"clip_task_gen,omitempty"`
+	// MotionQuality / MotionReason classify motion events without removing
+	// or rewriting the event itself (KJ-R45): confirmed_motion,
+	// environment_change, static_suspect, low_area_noise or needs_review.
+	MotionQuality string `json:"motion_quality,omitempty"`
+	MotionReason  string `json:"motion_reason,omitempty"`
 	// Coverage is filled by the HTTP layer (not a column): how much of the
 	// policy-required pre + target + post window the readable index really
 	// covers (KJ-R38-006).
@@ -131,6 +136,9 @@ type EventFilter struct {
 	HasClip *bool
 	// PersonID keeps only events where that person was recognised.
 	PersonID int64
+	// MotionQuality keeps only events whose classification is one of these
+	// values (or '' = unclassified). Empty slice means no restriction.
+	MotionQualities []string
 }
 
 // InsertEvent stores an event and returns its id.
@@ -148,12 +156,12 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 		INSERT INTO events (lens_id, type, level, start_ms, end_ms, score, has_person,
 		                    zones, clip_path, thumb_path, detections, handled, handled_at, created_at, face_status,
 		                    face_scan_ms, first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms,
-		                    policy_mode, policy_rev)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		                    policy_mode, policy_rev, motion_quality, motion_reason)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.LensID, e.Type, e.Level, e.StartMS, e.EndMS, e.Score, boolInt(e.HasPerson),
 		e.Zones, e.ClipPath, e.ThumbPath, e.Detections, boolInt(e.Handled), e.HandledAt, e.CreatedAt, e.FaceStatus,
 		e.FaceScanMS, e.FirstSeenMS, e.ConfirmMS, e.LastConfirmMS, e.PolicyPreMS, e.PolicyPostMS,
-		e.PolicyMode, e.PolicyRev)
+		e.PolicyMode, e.PolicyRev, e.MotionQuality, e.MotionReason)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert event: %w", err)
 	}
@@ -266,6 +274,44 @@ func (s *Store) CountEvents(ctx context.Context, f EventFilter) (int, error) {
 	return n, nil
 }
 
+// MotionQualityStat is one bucket of the motion governance diagnostics.
+type MotionQualityStat struct {
+	Quality string `json:"quality"`
+	Events  int    `json:"events"`
+	Clips   int    `json:"clips"` // events whose clip is ready or partial
+}
+
+// MotionQualityCounts buckets events since fromMS: motion rows by their
+// classification (” becomes unclassified) and other event types by type, so
+// the diagnostics can show the motion classifier next to AI detections.
+// It only reads and never changes any row (KJ-R45).
+func (s *Store) MotionQualityCounts(ctx context.Context, lensID string, fromMS int64) ([]MotionQualityStat, error) {
+	q := `SELECT CASE WHEN type = 'motion' THEN COALESCE(NULLIF(motion_quality,''),'unclassified') ELSE type END AS bucket,
+	             COUNT(*),
+	             SUM(CASE WHEN clip_path <> '' AND clip_status IN ('ready','partial','') THEN 1 ELSE 0 END)
+	      FROM events WHERE start_ms >= ?`
+	args := []any{fromMS}
+	if lensID != "" {
+		q += " AND lens_id = ?"
+		args = append(args, lensID)
+	}
+	q += " GROUP BY bucket ORDER BY 2 DESC, 1"
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: motion quality counts: %w", err)
+	}
+	defer rows.Close()
+	var out []MotionQualityStat
+	for rows.Next() {
+		var st MotionQualityStat
+		if err := rows.Scan(&st.Quality, &st.Events, &st.Clips); err != nil {
+			return nil, fmt.Errorf("store: scan motion quality counts: %w", err)
+		}
+		out = append(out, st)
+	}
+	return out, rows.Err()
+}
+
 // eventWhere builds the shared WHERE clause for listing and counting.
 func eventWhere(f EventFilter) (string, []any) {
 	var where []string
@@ -312,6 +358,14 @@ func eventWhere(f EventFilter) (string, []any) {
 	if f.PersonID > 0 {
 		where = append(where, `EXISTS (SELECT 1 FROM event_faces ef WHERE ef.event_id = events.id AND ef.person_id = ?)`)
 		args = append(args, f.PersonID)
+	}
+	if len(f.MotionQualities) > 0 {
+		ph := make([]string, len(f.MotionQualities))
+		for i, q := range f.MotionQualities {
+			ph[i] = "?"
+			args = append(args, q)
+		}
+		where = append(where, "motion_quality IN ("+strings.Join(ph, ",")+")")
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		// One box, three things worth searching: who was recognised, which rule
@@ -785,7 +839,7 @@ const eventColumns = `SELECT id, lens_id, type, level, start_ms, end_ms, score, 
 	first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms, policy_mode, policy_rev,
 	clip_status, clip_error, clip_requested_from_ms, clip_requested_to_ms, clip_actual_from_ms, clip_actual_to_ms,
 	clip_anchor_ms, clip_duration_ms, clip_codec, clip_width, clip_height, clip_bytes, clip_source, clip_updated_ms,
-	clip_task_gen FROM events`
+	clip_task_gen, motion_quality, motion_reason FROM events`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -799,7 +853,8 @@ func scanEvent(row rowScanner) (Event, error) {
 		&e.FaceScanMS, &e.FirstSeenMS, &e.ConfirmMS, &e.LastConfirmMS, &e.PolicyPreMS, &e.PolicyPostMS,
 		&e.PolicyMode, &e.PolicyRev, &e.ClipStatus, &e.ClipError, &e.ClipRequestedFromMS, &e.ClipRequestedToMS,
 		&e.ClipActualFromMS, &e.ClipActualToMS, &e.ClipAnchorMS, &e.ClipDurationMS, &e.ClipCodec,
-		&e.ClipWidth, &e.ClipHeight, &e.ClipBytes, &e.ClipSource, &e.ClipUpdatedMS, &e.ClipTaskGen)
+		&e.ClipWidth, &e.ClipHeight, &e.ClipBytes, &e.ClipSource, &e.ClipUpdatedMS, &e.ClipTaskGen,
+		&e.MotionQuality, &e.MotionReason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Event{}, ErrNotFound
 	}

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"kanjia/internal/motion"
 	"kanjia/internal/rules"
 	"kanjia/internal/runtime"
 	"kanjia/internal/store"
@@ -24,6 +25,11 @@ type lensMotionBlock struct {
 	Enabled     *bool    `json:"enabled,omitempty"`
 	Threshold   *float64 `json:"threshold,omitempty"`
 	CooldownSec *int     `json:"cooldown_sec,omitempty"`
+	// MinArea / EnvLuma are the motion classifications knobs added in Round 45:
+	// the smallest connected changed blob (in 16x16 cells) that proves a real
+	// object, and the full-frame luma jump that means an IR/exposure switch.
+	MinArea *int     `json:"min_area,omitempty"`
+	EnvLuma *float64 `json:"env_luma,omitempty"`
 }
 
 type lensAIBlock struct {
@@ -58,9 +64,22 @@ func (s *Server) handleGetLensSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	threshold := s.d.Cfg.Motion.Threshold
 	cooldown := s.d.Cfg.Motion.CooldownSec
+	minArea := motion.Default().MinArea
+	envLuma := motion.Default().EnvLuma
 	source := "global"
 	if s.d.Live != nil {
 		threshold, cooldown, source = s.d.Live.EffectiveLens(lens.Settings)
+	}
+	// The classification knobs inherit the detector defaults unless the lens
+	// overrides them (Round 45).
+	{
+		ov := runtime.ParseLensOverrides(lens.Settings)
+		if ov.Motion.MinArea != nil {
+			minArea = *ov.Motion.MinArea
+		}
+		if ov.Motion.EnvLuma != nil {
+			envLuma = *ov.Motion.EnvLuma
+		}
 	}
 	// Detection switches resolve lens -> camera -> global; the UI shows all
 	// three levels so "继承" is never a guess.
@@ -73,7 +92,8 @@ func (s *Server) handleGetLensSettings(w http.ResponseWriter, r *http.Request) {
 		"lens_id":   lens.ID,
 		"camera_id": lens.CameraID,
 		"settings":  out,
-		"effective": map[string]any{"threshold": threshold, "cooldown_sec": cooldown, "source": source},
+		"effective": map[string]any{"threshold": threshold, "cooldown_sec": cooldown, "source": source,
+			"min_area": minArea, "env_luma": envLuma},
 		"detection": st,
 		"camera":    camDet.Detect,
 		"global":    map[string]any{"motion": s.d.Cfg.Motion.Enabled, "ai": s.d.Cfg.AI.Enabled},
@@ -115,15 +135,29 @@ func (s *Server) handlePutLensSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.Motion.Threshold != nil {
 		if v := *p.Motion.Threshold; v < 0.002 || v > 0.5 {
-			writeErr(w, &apiError{Status: http.StatusBadRequest, Code: "invalid_setting",
+			writeErr(w, apiError{Status: http.StatusBadRequest, Code: "invalid_setting",
 				Msg: "motion.threshold 必须在 0.002 到 0.50 之间"})
 			return
 		}
 	}
 	if p.Motion.CooldownSec != nil {
 		if v := *p.Motion.CooldownSec; v < 0 || v > 3600 {
-			writeErr(w, &apiError{Status: http.StatusBadRequest, Code: "invalid_setting",
+			writeErr(w, apiError{Status: http.StatusBadRequest, Code: "invalid_setting",
 				Msg: "motion.cooldown_sec 必须在 0 到 3600 之间"})
+			return
+		}
+	}
+	if p.Motion.MinArea != nil {
+		if v := *p.Motion.MinArea; v < 1 || v > 64 {
+			writeErr(w, apiError{Status: http.StatusBadRequest, Code: "invalid_setting",
+				Msg: "motion.min_area 必须在 1 到 64 之间"})
+			return
+		}
+	}
+	if p.Motion.EnvLuma != nil {
+		if v := *p.Motion.EnvLuma; v < 1 || v > 120 {
+			writeErr(w, apiError{Status: http.StatusBadRequest, Code: "invalid_setting",
+				Msg: "motion.env_luma 必须在 1 到 120 之间"})
 			return
 		}
 	}
@@ -274,7 +308,7 @@ func (s *Server) handleGetLensRules(w http.ResponseWriter, r *http.Request) {
 	rs, perr := rules.Parse(lens.Settings)
 	if perr != nil {
 		// Stored rules that no longer validate must not look like "no rules".
-		writeErr(w, &apiError{Status: http.StatusInternalServerError, Code: "invalid_rules",
+		writeErr(w, apiError{Status: http.StatusInternalServerError, Code: "invalid_rules",
 			Msg: "已保存的区域规则无法解析：" + perr.Error()})
 		return
 	}

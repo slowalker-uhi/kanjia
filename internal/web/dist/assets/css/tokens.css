@@ -1,7 +1,14 @@
 /* kanjia design tokens — the only file allowed to hold raw colors.
-   Everything else references these variables. */
+   Everything else references these variables.
+
+   Themes: dark is the default in :root; :root[data-theme="light"] overrides
+   the palette for the light theme. index.html sets data-theme before the
+   stylesheets load (no flash of the wrong theme). Canvas code must read the
+   variables through util.themePalette(), never hardcode colors. */
 
 :root{
+  color-scheme:dark;
+
   /* ---- spacing: 4px grid ---- */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px;
   --sp-5:20px; --sp-6:24px; --sp-8:32px; --sp-10:40px;
@@ -35,8 +42,22 @@
   --info-soft:#cfe3ff; --info-edge:#2b5791; --info-tint:rgba(68,147,248,.10);
   --purple:#a371f7; --pink:#db61a2;
 
+  /* ---- event type colors (DOM + canvas) ---- */
+  --type-person:#f85149; --type-vehicle:#4493f8; --type-pet:#d29922;
+  --type-motion:#a371f7; --type-object:#8b949e; --type-line:#38bdf8; --type-dwell:#fbbf24;
+
+  /* ---- timeline / canvas ---- */
+  --tl-track:#141a23; --tl-tick:#232c39; --tl-label:#7b8899;
+  --tl-failed:rgba(139,148,158,.18); --tl-failed-text:#8b949e;
+  --tl-event-only:rgba(210,153,34,.85); --tl-segment:#2f81f7;
+  --tl-sel:rgba(68,147,248,.22); --tl-sel-edge:rgba(68,147,248,.9);
+  --tl-playhead:#e7edf5; --tl-hover:rgba(231,237,245,.22);
+  --tl-span:rgba(47,129,247,.30);
+  --media-matte:#0b0e13;
+
   /* ---- misc surfaces ---- */
   --zone-off:#1b232e; --zone-hover:#26313f; --zone-on:#7a2b25;
+  --zone-line:rgba(255,255,255,.18); --zone-draw:rgba(255,86,86,.36); --zone-draw-edge:rgba(255,120,120,.95);
   --skeleton-1:#151b24; --skeleton-2:#1b222d; --row-alt:rgba(255,255,255,.015);
   --scrim:rgba(4,6,9,.66);
   --overlay:rgba(11,14,19,.82); --overlay-ctl:rgba(10,13,18,.7); --overlay-soft:rgba(10,13,18,.6);
@@ -57,4 +78,47 @@
   --radius:12px; --radius-sm:8px;
   --accent:#3fb950; --accent-dim:#2ea043; --blue:#4493f8;
   --tap:44px;
+}
+
+:root[data-theme="light"]{
+  color-scheme:light;
+
+  --black:#000;
+  --bg:#f3f1ec; --bg-glow:#e7edf5; --bg-elev:#ffffff;
+  --surface:#ffffff; --surface-2:#f6f4ef; --surface-3:#ebe8e1; --surface-hover:#f0eee8;
+  --line:#d9d6cf; --line-2:#c7c4bc; --line-3:#a9a69e; --line-invert:rgba(0,0,0,.08);
+
+  --text:#1a1d22; --text-soft:#33383f; --dim:#58616d; --faint:#6b7480;
+
+  --ok:#1a7f37; --ok-hover:#156a2e; --ok-line:#9ed1aa; --ok-bg:#e8f5ec; --accent-ink:#ffffff;
+  --warn:#8f5d00; --warn-line:#e0c58a; --warn-bg:#fbf3dc; --warn-soft:#7a5200;
+  --warn-tint:rgba(143,93,0,.10); --warn-edge:rgba(143,93,0,.50);
+  --danger:#c9252d; --danger-line:#e6a3a3; --danger-bg:#fbeaea; --danger-hover:#f5d5d5;
+  --danger-soft:#8c1c24; --danger-tint:rgba(201,37,45,.10); --danger-edge:rgba(201,37,45,.50);
+  --info:#0b5cd5; --info-line:#9ec3ef; --info-bg:#e7f1fb; --info-chip:#dbeafb;
+  --info-soft:#0a3d7a; --info-edge:#5b93d6; --info-tint:rgba(11,92,213,.10);
+  --purple:#6e40c9; --pink:#b93a7b;
+
+  --type-person:#c9252d; --type-vehicle:#0b5cd5; --type-pet:#8f5d00;
+  --type-motion:#6e40c9; --type-object:#5c6672; --type-line:#0369a1; --type-dwell:#9a6700;
+
+  --tl-track:#e7e5df; --tl-tick:#cbc9c2; --tl-label:#58616d;
+  --tl-failed:rgba(88,97,109,.16); --tl-failed-text:#58616d;
+  --tl-event-only:rgba(143,93,0,.85); --tl-segment:#0b5cd5;
+  --tl-sel:rgba(11,92,213,.16); --tl-sel-edge:rgba(11,92,213,.85);
+  --tl-playhead:#1a1d22; --tl-hover:rgba(26,29,34,.22);
+  --tl-span:rgba(11,92,213,.24);
+  --media-matte:#1c2027;
+
+  --zone-off:#e4e2dc; --zone-hover:#d4d2cb; --zone-on:#e8a29a;
+  --zone-line:rgba(0,0,0,.22); --zone-draw:rgba(201,37,45,.30); --zone-draw-edge:rgba(201,37,45,.95);
+  --skeleton-1:#ecebe7; --skeleton-2:#e3e1dc; --row-alt:rgba(0,0,0,.025);
+  --scrim:rgba(20,24,30,.42);
+  --overlay:rgba(250,250,248,.90); --overlay-ctl:rgba(250,250,248,.80); --overlay-soft:rgba(250,250,248,.72);
+  --topbar-bg:rgba(255,255,255,.88);
+
+  --shadow-soft:rgba(30,30,40,.14); --shadow-strong:rgba(30,30,40,.26);
+  --ring:0 0 0 2px var(--bg), 0 0 0 4px var(--info);
+
+  --accent:#1a7f37; --accent-dim:#156a2e; --blue:#0b5cd5;
 }

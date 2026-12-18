@@ -782,10 +782,38 @@ func (s *Server) handleTokenRefresh(w http.ResponseWriter, r *http.Request) {
 
 // ---------- recordings ----------
 
+// maxRecordingQuerySpanMS bounds one index query. A local calendar day can be
+// 23–25 h around a DST change, so 26 h accepts every real day while rejecting
+// accidental multi-day (or fixed 86400 s times N) spans with a clear error.
+const maxRecordingQuerySpanMS = int64(26 * time.Hour / time.Millisecond)
+
+// parseRecordingRange validates the from/to query pair. Zero means "open
+// bound" for callers that only have one side; a full pair must be ordered and
+// within one day (KJ-R45).
+func parseRecordingRange(fromS, toS string) (from, to int64, err error) {
+	from = queryInt64(fromS)
+	to = queryInt64(toS)
+	if from < 0 || to < 0 {
+		return 0, 0, errBadRequest("时间范围不是有效的时间戳")
+	}
+	if from > 0 && to > 0 {
+		if to <= from {
+			return 0, 0, errBadRequest("时间范围无效：结束时间必须晚于开始时间")
+		}
+		if to-from > maxRecordingQuerySpanMS {
+			return 0, 0, errBadRequest("时间范围过大：一次最多查询 26 小时")
+		}
+	}
+	return from, to, nil
+}
+
 func (s *Server) handleListRecordings(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	from, _ := strconv.ParseInt(q.Get("from"), 10, 64)
-	to, _ := strconv.ParseInt(q.Get("to"), 10, 64)
+	from, to, rerr := parseRecordingRange(q.Get("from"), q.Get("to"))
+	if rerr != nil {
+		writeErr(w, rerr)
+		return
+	}
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	segs, err := s.d.Store.ListSegments(r.Context(), store.SegmentRange{
 		LensID: q.Get("lens"), FromMS: from, ToMS: to, Limit: limit,
@@ -804,11 +832,15 @@ type span struct {
 
 func (s *Server) handleTimeline(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	from, _ := strconv.ParseInt(q.Get("from"), 10, 64)
-	to, _ := strconv.ParseInt(q.Get("to"), 10, 64)
+	from, to, rerr := parseRecordingRange(q.Get("from"), q.Get("to"))
+	if rerr != nil {
+		writeErr(w, rerr)
+		return
+	}
+	lensID := q.Get("lens")
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	segs, err := s.d.Store.ListSegments(r.Context(), store.SegmentRange{
-		LensID: q.Get("lens"), FromMS: from, ToMS: to, Limit: limit,
+		LensID: lensID, FromMS: from, ToMS: to, Limit: limit,
 	})
 	if err != nil {
 		writeErr(w, err)
@@ -827,7 +859,43 @@ func (s *Server) handleTimeline(w http.ResponseWriter, r *http.Request) {
 		}
 		spans = append(spans, span{StartMS: seg.StartMS, EndMS: seg.EndMS})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"spans": spans, "segments": len(segs)})
+	resp := map[string]any{"spans": spans, "segments": len(segs)}
+	// The playback page needs three distinct times (KJ-R45): the newest
+	// closed/indexed recording, what the open segment has been written up to
+	// (not yet in the index), and when the last video frame actually arrived.
+	// Plus the lens' effective recording mode so an empty moment can say
+	// "policy idle" instead of a vague "no recording".
+	if lensID != "" && s.d.Live != nil {
+		now := time.Now().UnixMilli()
+		if _, _, latest, _, _, err := s.d.Store.SegmentNeighbors(r.Context(), lensID, now); err == nil && latest != nil {
+			resp["index_newest_ms"] = latest.EndMS
+		}
+		for _, rs := range s.d.Live.RecorderStats() {
+			if rs.Lens != lensID {
+				continue
+			}
+			resp["open"] = map[string]any{
+				"open": rs.Open, "start_ms": rs.StartMS, "last_video_ms": rs.LastVideoMS,
+				"last_write_ms": rs.LastWriteMS, "frames": rs.Frames, "bytes": rs.Bytes,
+				"mode": rs.Mode, "armed": rs.Armed, "buf_ms": rs.BufMS,
+				"target_active": rs.TargetActive, "target_fail": rs.TargetFail,
+			}
+		}
+		for _, ps := range s.d.Live.PipelineStats() {
+			if ps.LensID == lensID {
+				resp["last_frame_ms"] = ps.LastFrameMS
+				break
+			}
+		}
+		if ms, ok := s.d.Live.RecordModeStates()[lensID]; ok {
+			resp["mode"] = map[string]any{
+				"configured": ms.Configured, "effective": ms.Effective, "applied": ms.Applied,
+				"fallback": ms.Fallback, "ai_healthy": ms.AIHealthy, "ai_reason": ms.AIReason,
+				"schedule_paused": ms.SchedulePaused, "motion_ready": ms.MotionReady,
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleDeleteRecording(w http.ResponseWriter, r *http.Request) {

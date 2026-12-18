@@ -17,11 +17,18 @@ type Config struct {
 	Cooldown      time.Duration
 	MinLuma       float64 // frames darker than this are treated as no-signal
 	MinDelta      int     // per-cell luma change that counts as movement (0-255)
+	// MinArea is the smallest 4-connected changed blob (in 16x16 cells) that
+	// counts as a real object for classification. Isolated cells below it are
+	// tagged low_area_noise instead of being silenced (KJ-R45).
+	MinArea int
+	// EnvLuma is the frame-to-frame mean brightness jump that flags an
+	// exposure/IR-switch style environment change. 0 disables the check.
+	EnvLuma float64
 }
 
 // Default returns a usable configuration.
 func Default() Config {
-	return Config{Threshold: 0.008, ConfirmFrames: 2, Cooldown: 30 * time.Second, MinLuma: 18, MinDelta: 6}
+	return Config{Threshold: 0.008, ConfirmFrames: 2, Cooldown: 30 * time.Second, MinLuma: 18, MinDelta: 6, MinArea: 4, EnvLuma: 20}
 }
 
 // GridN is the detector's cell grid. 16x16 gives each cell 1/256 of the frame:
@@ -107,6 +114,90 @@ type Detector struct {
 	// AI path reads it right after Update (same goroutine) so a detection can be
 	// required to sit on something that actually moved.
 	changed Bits
+	// Classification metrics from the last Update (KJ-R45). They never change
+	// what Update returns; they only explain a fired event afterwards.
+	lastChanged   int
+	lastConnected int
+	lastLuma      float64
+	prevLuma      float64
+	hasPrevLuma   bool
+	envHold       int
+}
+
+// Metrics is the explanation of the last Update for event classification.
+type Metrics struct {
+	Changed   int     // unmasked cells that moved
+	Connected int     // size of the largest 4-connected changed blob (cells)
+	Luma      float64 // mean brightness of the measured frame
+	EnvChange bool    // a mean-brightness jump happened in the last few frames
+	Score     float64 // changed / unmasked cells
+}
+
+// Metrics returns the classification metrics of the last Update.
+func (d *Detector) Metrics() Metrics {
+	return Metrics{Changed: d.lastChanged, Connected: d.lastConnected, Luma: d.lastLuma, EnvChange: d.envHold > 0}
+}
+
+// Config returns the detector's current configuration (per-lens overrides
+// included) so callers can explain thresholds in diagnostics.
+func (d *Detector) Config() Config { return d.cfg }
+
+// Classify names one fired motion observation. Labels are additive: the event
+// row keeps the original motion event and adds why it looked like motion.
+func Classify(m Metrics, cfg Config) (quality, reason string) {
+	if m.EnvChange {
+		return "environment_change", "luma_jump"
+	}
+	minArea := cfg.MinArea
+	if minArea <= 0 {
+		minArea = 1
+	}
+	if m.Connected >= minArea && m.Changed >= 6 {
+		return "confirmed_motion", "connected_region"
+	}
+	if m.Connected <= 2 {
+		return "low_area_noise", "isolated_cells"
+	}
+	return "needs_review", "ambiguous_area"
+}
+
+// largestComponent returns the size of the largest 4-connected blob of changed
+// cells, ignoring masked cells.
+func largestComponent(bits Bits, mask uint64) int {
+	var seen Bits
+	best := 0
+	var queue [gridCells]int
+	for i := 0; i < gridCells; i++ {
+		if !bits.Test(i) || Masked(mask, i) || seen.Test(i) {
+			continue
+		}
+		head, tail := 0, 0
+		queue[tail] = i
+		tail++
+		seen.Set(i)
+		for head < tail {
+			cur := queue[head]
+			head++
+			row, col := cur/GridN, cur%GridN
+			for _, nb := range [4][2]int{{row - 1, col}, {row + 1, col}, {row, col - 1}, {row, col + 1}} {
+				r, c := nb[0], nb[1]
+				if r < 0 || r >= GridN || c < 0 || c >= GridN {
+					continue
+				}
+				j := r*GridN + c
+				if !bits.Test(j) || Masked(mask, j) || seen.Test(j) {
+					continue
+				}
+				seen.Set(j)
+				queue[tail] = j
+				tail++
+			}
+		}
+		if tail > best {
+			best = tail
+		}
+	}
+	return best
 }
 
 // Changed returns the cells that moved by at least MinDelta during the last
@@ -271,6 +362,25 @@ func (d *Detector) Update(cells Grid, luma float64, now time.Time) (fired bool, 
 	d.changed = changedBits
 	d.prev = cells
 	score = float64(changed) / float64(total)
+	d.lastChanged = changed
+	d.lastConnected = largestComponent(changedBits, d.mask)
+	d.lastLuma = luma
+	if d.cfg.EnvLuma > 0 && d.hasPrevLuma {
+		diff := luma - d.prevLuma
+		if diff < 0 {
+			diff = -diff
+		}
+		if diff >= d.cfg.EnvLuma {
+			// Hold the flag a few updates: an exposure/IR change fires its big
+			// diff on one frame and the confirmation frames may land after it.
+			d.envHold = 3
+		}
+	}
+	if d.envHold > 0 {
+		d.envHold--
+	}
+	d.prevLuma = luma
+	d.hasPrevLuma = true
 
 	if luma < d.cfg.MinLuma {
 		d.streak = 0

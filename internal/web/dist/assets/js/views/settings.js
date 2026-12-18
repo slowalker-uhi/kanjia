@@ -11,6 +11,7 @@ import { S, loadCameras, lensName } from "../store.js";
 import { esc, fmtAgo, fmtB, fmtDate, fmtDur, dayKey } from "../util.js";
 import { toast, confirmDialog, modal, icon, copyText } from "../ui.js";
 import { recordQualityLabel, aiReasonText, targetFailText } from "../lensstate.js";
+import { getThemePref, setThemePref, currentResolvedTheme } from "../theme.js";
 
 const COCO = {
   0: "人", 1: "自行车", 2: "汽车", 3: "摩托车", 4: "飞机", 5: "公交车", 6: "火车",
@@ -41,6 +42,7 @@ export async function render(root) {
     { sec: "ai", label: "AI 检测", ic: "search" },
     { sec: "face", label: "人脸识别", ic: "user" },
     { sec: "stream", label: "播放与码流", ic: "play", g: "媒体与集成" },
+    { sec: "look", label: "外观", ic: "sun" },
     { sec: "rtsp", label: "RTSP 取流", ic: "export" },
     { sec: "hook", label: "通知与 MQTT", ic: "alert" },
     { sec: "share", label: "共享与接入", ic: "live" },
@@ -80,6 +82,7 @@ export async function render(root) {
 
   const sections = {
     rec: renderRec, motion: renderMotion, plan: renderPlan, ai: renderAI, face: renderFace, stream: renderStream,
+    look: renderLook,
     rtsp: renderRTSP, hook: renderHook, share: renderShare, maint: renderMaint,
     xiaomi: renderXiaomi, acct: renderAcct, about: renderAbout,
   };
@@ -1197,6 +1200,12 @@ export async function render(root) {
             <input id="lmTh" type="number" step="0.001" min="0.002" max="0.5" value="${mo.threshold ?? ""}" placeholder="继承"></label>
           <label class="set-field"><span>冷却秒（留空继承全局 ${eff.cooldown_sec}）</span>
             <input id="lmCd" type="number" min="0" max="3600" value="${mo.cooldown_sec ?? ""}" placeholder="继承"></label>
+          <label class="set-field"><span>最小连通格数（留空继承默认 4）</span>
+            <input id="lmArea" type="number" min="1" max="64" value="${mo.min_area ?? ""}" placeholder="继承">
+            <small>变化区域连成一片至少这么多格才算「确认移动」；否则标为小面积噪声，不删除事件。</small></label>
+          <label class="set-field"><span>亮度突跳阈值（留空继承默认 20）</span>
+            <input id="lmEnv" type="number" min="1" max="120" step="1" value="${mo.env_luma ?? ""}" placeholder="继承">
+            <small>整幅画面亮度突跳超过该值时，事件标为「疑似环境变化」（红外/曝光切换）。</small></label>
         </div>
         <div class="hint">关掉运动检测但保留 AI 时，解码器仍会运行、只跳过运动事件；两个都关才会释放解码管线。保存后该镜头会在 3–5 秒内重建。</div>`,
       footer: `<button class="btn ghost" data-close>取消</button><button class="btn primary" id="lmSave">保存</button>`,
@@ -1205,6 +1214,8 @@ export async function render(root) {
     m.foot.querySelector("#lmSave").onclick = async () => {
       const thRaw = m.body.querySelector("#lmTh").value.trim();
       const cdRaw = m.body.querySelector("#lmCd").value.trim();
+      const areaRaw = m.body.querySelector("#lmArea").value.trim();
+      const envRaw = m.body.querySelector("#lmEnv").value.trim();
       const mode = (sel) => {
         const v = m.body.querySelector(sel).value;
         return v === "inherit" ? undefined : v === "on";
@@ -1216,6 +1227,8 @@ export async function render(root) {
           ...(mv === undefined ? {} : { enabled: mv }),
           ...(thRaw === "" ? {} : { threshold: Number(thRaw) }),
           ...(cdRaw === "" ? {} : { cooldown_sec: Number(cdRaw) }),
+          ...(areaRaw === "" ? {} : { min_area: Number(areaRaw) }),
+          ...(envRaw === "" ? {} : { env_luma: Number(envRaw) }),
         },
         ai: { ...(av === undefined ? {} : { enabled: av }) },
       };
@@ -1559,6 +1572,26 @@ export async function render(root) {
           </tbody></table></div>`;
       } catch (e) { msg.textContent = "失败：" + e.message; }
     });
+  }
+
+  // ---------------- 外观：浅色 / 深色 / 跟随系统 ----------------
+  function renderLook() {
+    const pref = getThemePref();
+    const resolved = currentResolvedTheme();
+    body.innerHTML = `<div class="card">
+      <h3>外观</h3>
+      <p class="sub">选择界面主题，立即生效（与右上角主题按钮同步，不需要点保存）。</p>
+      <div class="seg" id="lookTheme" role="group" aria-label="界面主题">
+        <button data-pref="light" class="${pref === "light" ? "on" : ""}" aria-pressed="${pref === "light"}">浅色</button>
+        <button data-pref="dark" class="${pref === "dark" ? "on" : ""}" aria-pressed="${pref === "dark"}">深色</button>
+        <button data-pref="system" class="${pref === "system" ? "on" : ""}" aria-pressed="${pref === "system"}">跟随系统</button>
+      </div>
+      <p class="faint fs-12" style="margin-top:10px">当前显示：${resolved === "light" ? "浅色" : "深色"}${pref === "system" ? "（跟随系统）" : ""}</p>
+    </div>`;
+    body.querySelectorAll("#lookTheme button").forEach((b) => b.addEventListener("click", () => {
+      setThemePref(b.dataset.pref);
+      renderLook();
+    }));
   }
 
   // ---------------- 4. streaming / HLS ----------------

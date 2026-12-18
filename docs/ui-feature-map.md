@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.56`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-43/KANJIA-UI-ROUND-43-v0.36.55.zip`（生产 BEFORE/AFTER）
+- 本版对应：`v0.36.57`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-45/KANJIA-UI-ROUND-45-v0.36.57.zip`（生产 BEFORE/AFTER）
 
 ## 1. 状态词表
 
@@ -90,12 +90,18 @@
 | 空日/空窗导航 | `GET /api/recordings/neighbors?lens=&t=` | 可用 | 「这一天没有录像」时显示最近已保存录像 / 前一个、后一个有录像的日期，并说明待命/暂停/回退/检测不可用；有录像时提供「最早 / 最近」 | E2E（LAB） | `LAB/playback-empty-day.png` |
 | 已保存片段与智能跳段 | `GET /api/recordings`、`GET /api/events` | 可用 | 片段列表「事件」列；时间轴区分已保存/仅有事件未保存/查询失败；「自动跳过无录像」选项（默认关闭）；重叠前录不重复播放 | E2E（LAB） | `LAB/playback-segments.png` |
 | 回放画质说明 | `GET /api/recordings`（分段 `codec/width/height/bytes`） | 可用 | 画质菜单「480p/720p/1080p 兼容转码」「原画（原始文件不转码）」；时间轴栏显示所选分段实际编码/分辨率/码率与播放方式 | E2E（LAB） | `LAB/playback-segments.png` |
+| 外观主题（浅色/深色/跟随系统） | 前端 `theme.js`（`localStorage kanjia_theme`、`data-theme`、`theme-color`） | 可用 | 顶栏右侧主题按钮循环切换；设置 → 外观 三选一，立即生效并记住 | E2E（LAB）+ 生产 BEFORE/AFTER 双主题 | `production/after/*/theme-*.png` |
+| 回放页状态条与片源比例 | `GET /api/timeline`（`index_newest_ms`、`last_frame_ms`、`open`、`mode`） | 可用 | 顶部状态条显示镜头/日期/索引最新到/正在写入到/最后收到视频帧；主播放区按片源真实比例显示，控制条「原比例 / 填满裁切」切换并记住 | E2E（LAB）+ 生产 | `production/after/desktop/playback*.png` |
+| 回放页空档说明与策略结果说明 | `GET /api/timeline`（`spans`、`open`、`mode`） | 可用 | 空档显示空档时长 + 上一段/下一段按钮；AI 目标模式无目标时显示「策略结果，不是故障」；正在写入段提示尚未闭合进索引 | E2E（LAB）+ 生产 | `production/after/desktop/playback-gap*.png` |
+| 移动事件分类与分组治理 | `GET /api/events`（`motion_quality`、`motion_reason`）、`GET /api/motion/diagnostics` | 可用 | 事件页分类徽标、分类筛选（全部运动/确认移动/疑似环境变化）、「仅有切片/无切片」选择、分组显示（组内次数/首末/最高分/代表缩略图，可展开）、页内最近 60 分钟移动诊断表 | 单测 + E2E（LAB）+ 生产 | `production/after/desktop/events*.png` |
+| 每镜头移动检测参数覆盖 | `PUT /api/lenses/{id}/settings`（`motion.min_area` 1–64、`motion.env_luma` 1–120） | 可用 | 设置 → 相机 → 镜头设置弹窗 | 单测（httpapi/motion） | — |
 
 ### 4.4 多镜头 `#/sync`
 
 | 功能 | 后端 | 状态 | 入口 | 验证 | 截图 |
 | --- | --- | --- | --- | --- | --- |
-| 多路同屏对时回看 | `GET /api/recordings/stream` ×N | 可用 | 勾选镜头 + 时间 | E2E | `desktop/sync.png` |
+| 多路同屏对时回看 | `GET /api/recordings`、`GET /api/events` | 可用 | 勾选镜头（最多 6）+ 时间；1/2/4/6 分屏、平板 2×N、手机聚焦主镜头 + 横向镜头条 | E2E（LAB）+ 生产 | `production/after/desktop/sync*.png` |
+| 多镜头同步可靠性（PlaybackCoordinator） | `internal/web/dist/assets/js/coordinator.js` | 可用 | 每次跳转带请求代号，先 `loadedmetadata` 再 seek；同段点击只 seek 不重开 `src`；HEVC 转码流按 `from` 重载不重复 seek；主时钟对齐、只纠正漂移镜头；单镜头失败不阻塞其他镜头并显示「该时刻没有此镜头录像」+ 下一段；顶部同步播放/暂停、速度、±10 秒、下一个事件、时间输入 | 单测（coordinator 13 项）+ E2E（LAB）+ 生产 | `production/after/desktop/sync*.png` |
 
 ### 4.5 事件 `#/events`
 

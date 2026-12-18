@@ -97,6 +97,11 @@ export async function render(root, query = {}, opts = {}) {
     { h: 0, label: "原画（原始文件不转码）" },
   ];
   let playHeight = Number(localStorage.getItem("kanjia_play_height") ?? ((S.cfg && S.cfg.playback_height) || 720));
+  // Stage display: contain (原比例) by default, cover (填满裁切) when the
+  // viewer picks it; the stage aspect follows the source metadata, never a
+  // fixed 16:9 (KJ-R45).
+  let fitMode = localStorage.getItem("kanjia_pb_fit") === "cover" ? "cover" : "contain";
+  let dayMeta = null; // /api/timeline summary: spans, open, index_newest_ms, last_frame_ms, mode
 
   root.innerHTML = `
     <div class="page-head">
@@ -139,11 +144,24 @@ export async function render(root, query = {}, opts = {}) {
       </aside>
 
       <div class="pb-main">
+        <div class="pb-status" id="pbStatus" role="status">
+          <span id="pbStatLens" class="mono"></span>
+          <span id="pbStatDay" class="faint"></span>
+          <span class="grow"></span>
+          <span id="pbStatTimes" class="faint fs-12"></span>
+        </div>
         <div class="pb-player">
           <div class="pb-stage" id="pbStage">
             <video id="pbA" playsinline muted></video>
             <video id="pbB" playsinline muted></video>
             <div class="pb-empty" id="pbEmpty">选择时间轴上的位置开始播放</div>
+            <div class="pb-gap hide" id="pbGap">
+              <div id="pbGapText"></div>
+              <div class="row tight" style="justify-content:center;margin-top:8px">
+                <button class="btn sm" id="pbGapPrev">上一段</button>
+                <button class="btn sm" id="pbGapNext">下一段</button>
+              </div>
+            </div>
             <div class="pb-buf hide" id="pbBuf"><span class="spin"></span>缓冲中…</div>
           </div>
           <div class="pctl">
@@ -156,6 +174,7 @@ export async function render(root, query = {}, opts = {}) {
               ${SPEEDS.map((s) => `<option value="${s}" ${s === 1 ? "selected" : ""}>${s}×</option>`).join("")}
             </select>
             <span class="grow"></span>
+            <button class="btn sm subtle" id="pbFit" title="画面填充方式">${fitMode === "cover" ? "填满裁切" : "原比例"}</button>
             <button class="btn sm subtle pctl-morebtn" id="pbMore" aria-expanded="false" aria-controls="pbMorePanel" title="更多播放操作">更多</button>
             <span class="pctl-more" id="pbMorePanel">
               <button class="btn sm" id="pbFrameBack" title="上一帧（,）">‹帧</button>
@@ -247,6 +266,76 @@ export async function render(root, query = {}, opts = {}) {
     releaseStrip();
   };
   const fmtClockLabel = (ms) => (dayKey(ms) === day ? fmtHMS(ms) : fmtT(ms));
+  // status bar: lens / day + the three distinct times the page must not blur
+  // (indexed newest closed segment, open segment being written, last video frame).
+  function paintDayMeta() {
+    const ln = (lenses.find((l) => l.id === lens) || {}).name || lens;
+    $("pbStatLens").textContent = ln;
+    $("pbStatDay").textContent = day;
+    const m = dayMeta;
+    if (!m) { $("pbStatTimes").textContent = ""; return; }
+    const parts = [];
+    if (m.index_newest_ms) parts.push(`索引最新 ${fmtT(m.index_newest_ms)}`);
+    else parts.push("索引暂无录像");
+    if (m.open) {
+      if (m.open.open) {
+        const upto = Math.max(m.open.last_video_ms || 0, m.open.last_write_ms || 0);
+        parts.push(`正在写入至 ${fmtT(upto || Date.now())}`);
+      } else if (m.day === undefined) {
+        parts.push("当前未在写入");
+      }
+    }
+    if (m.last_frame_ms) parts.push(`最后收到视频帧 ${fmtT(m.last_frame_ms)}`);
+    const mode = m.mode && (m.mode.effective || m.mode.configured);
+    if (mode === "ai_targets") parts.push("录像模式：AI 目标（仅在确认的目标前后保存）");
+    $("pbStatTimes").textContent = parts.join(" · ");
+    $("pbStatTimes").title = parts.join("\n");
+  }
+  // When today's window holds no segment yet, say WHY honestly: policy idle
+  // (ai_targets waits for a confirmed person/vehicle/pet), open segment still
+  // being written, or index not closed yet. Never claim "no recording" without
+  // evidence.
+  function idleReason(from, to) {
+    const m = dayMeta;
+    const open = m && m.open;
+    if (m && open && open.open) return `录像正在写入（${fmtHMS(open.start_ms || Date.now())} 开始，尚未闭合进索引）`;
+    const mode = m && m.mode && (m.mode.effective || m.mode.configured);
+    if (mode === "ai_targets") return "这段时间没有保存录像：AI 目标录像模式下，没有确认的人/车/宠物目标，属于策略结果，不是故障";
+    if (mode === "schedule" || (m && m.mode && m.mode.schedule_paused)) return "这一刻处于录像计划之外，没有保存录像";
+    if (m && m.last_frame_ms) return "这一刻没有索引录像；画面仍在输入，录像按当前模式尚未产生可播片段";
+    return "这一天没有录像";
+  }
+  // Stage ratio follows the source video's metadata (not a fixed 16:9).
+  function syncStageAR(v) {
+    if (!v || !v.videoWidth || !v.videoHeight) return;
+    const st = $("pbStage");
+    if (st) st.style.setProperty("--stage-ar", `${v.videoWidth}/${v.videoHeight}`);
+  }
+  function setFit(mode) {
+    fitMode = mode === "cover" ? "cover" : "contain";
+    localStorage.setItem("kanjia_pb_fit", fitMode);
+    $("pbStage").classList.toggle("fit-cover", fitMode === "cover");
+    $("pbFit").textContent = fitMode === "cover" ? "填满裁切" : "原比例";
+  }
+  $("pbFit").onclick = () => setFit(fitMode === "cover" ? "contain" : "cover");
+  setFit(fitMode);
+  function showGap(text, prevSeg, nextSeg) {
+    const g = $("pbGap");
+    if (!g) return;
+    $("pbGapText").textContent = text || "";
+    g.classList.toggle("hide", !text);
+    const p = $("pbGapPrev"), n = $("pbGapNext");
+    p.classList.toggle("hide", !prevSeg); p.onclick = prevSeg ? () => startAt(prevSeg.start_ms) : null;
+    n.classList.toggle("hide", !nextSeg); n.onclick = nextSeg ? () => startAt(nextSeg.start_ms) : null;
+  }
+  function gapAround(ms) {
+    let prevSeg = null, nextSeg = null;
+    for (const s of segments) {
+      if (s.end_ms <= ms) prevSeg = s;
+      else if (s.start_ms > ms && !nextSeg) nextSeg = s;
+    }
+    return { prevSeg, nextSeg };
+  }
   function setJumpState(text) {
     const el = $("pbJumpState");
     if (el) el.textContent = text || "";
@@ -283,6 +372,7 @@ export async function render(root, query = {}, opts = {}) {
       targetReady(v);
     });
     v.addEventListener("pause", () => { if (v === dual.current) setPlay(false); });
+    v.addEventListener("loadedmetadata", () => { if (v === dual.current) syncStageAR(v); });
     v.addEventListener("canplay", () => { if (v === dual.current) showBuf(false); });
     v.addEventListener("error", () => {
       if (v !== dual.current) return;
@@ -575,11 +665,12 @@ export async function render(root, query = {}, opts = {}) {
     neighbors = null;
     setJumpState(wantJump ? "正在定位事件时间…" : "");
     $("pbSummary").textContent = "加载中…";
-    let recs = null, evs = null;
+    let recs = null, evs = null, tli = null;
     try {
-      [recs, evs] = await Promise.all([
+      [recs, evs, tli] = await Promise.all([
         api(`/api/recordings?lens=${encodeURIComponent(lens)}&from=${from}&to=${to}&limit=2000`, { signal: sig }),
         api(`/api/events?lens=${encodeURIComponent(lens)}&from=${from}&to=${to}&limit=500`, { signal: sig }).catch(() => ({ events: [] })),
+        api(`/api/timeline?lens=${encodeURIComponent(lens)}&from=${from}&to=${to}&limit=2000`, { signal: sig }).catch(() => null),
       ]);
     } catch (e) {
       if (myGen !== gen) return;
@@ -588,8 +679,10 @@ export async function render(root, query = {}, opts = {}) {
       recs = { segments: [] }; evs = { events: [] };
     }
     if (myGen !== gen) return;
+    dayMeta = tli || null;
     segments = ((recs && recs.segments) || []).slice().sort((a, b) => a.start_ms - b.start_ms);
     events = (evs && evs.events) || [];
+    paintDayMeta();
     const bytes = segments.reduce((s, x) => s + (x.bytes || 0), 0);
     const limitHit = segments.length >= 2000;
     const dayName = (lenses.find((l) => l.id === lens) || {}).name || lens;
@@ -602,13 +695,13 @@ export async function render(root, query = {}, opts = {}) {
     const hd = $("pbHeadDay");
     if (hd) hd.textContent = `${dayName} · ${day}`;
     tl.day = { from, to };
-    tl.setData(segments, events, { queryFailed: !!loadError });
+    tl.setData(segments, events, { queryFailed: !!loadError, spans: (dayMeta && dayMeta.spans) || [], open: (dayMeta && dayMeta.open) || null });
     tl.setView(from, to);
     $("pbRange").textContent = rangeLabel(from, to);
     idx = -1;
     $("pbSegInfo").textContent = "";
     $("pbEmpty").classList.remove("hide");
-    $("pbEmpty").textContent = segments.length ? "选择时间轴上的位置开始播放" : "这一天没有录像";
+    $("pbEmpty").textContent = segments.length ? "选择时间轴上的位置开始播放" : idleReason(from, to);
     if (loadError) $("pbEmpty").textContent = `录像数据加载失败：${loadError}`;
     if (wantJump && !loadError) $("pbEmpty").textContent = "正在定位事件时间…";
     renderList();
@@ -988,9 +1081,16 @@ export async function render(root, query = {}, opts = {}) {
     let at = ms;
     if (at < s.start_ms) {
       // The requested moment is in a gap; findIndex returned the next segment.
-      // Say where we actually land instead of claiming the gap was played.
+      // Say where we actually land instead of claiming the gap was played, and
+      // show how long the gap is with previous/next segment buttons.
+      const g = gapAround(ms);
+      const gFrom = g.prevSeg ? g.prevSeg.end_ms : (tl.day && tl.day.from) || s.start_ms;
+      const gapSec = Math.max(0, Math.round((s.start_ms - Math.min(ms, gFrom)) / 1000));
       at = s.start_ms;
+      showGap(`该时刻没有录像（空档约 ${fmtDur(gapSec * 1000)}），已从下一段 ${fmtHMS(s.start_ms)} 开始`, g.prevSeg, s);
       toast(`该时刻没有录像，从下一段 ${fmtHMS(s.start_ms)} 开始`, "", 2200);
+    } else {
+      showGap("");
     }
     jumpNotice = false;
     const offset = Math.max(0, (at - s.start_ms) / 1000);

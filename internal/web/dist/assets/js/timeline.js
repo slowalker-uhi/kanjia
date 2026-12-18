@@ -1,7 +1,9 @@
-// timeline.js — canvas timeline: recorded spans, event markers, drag-select,
-// wheel zoom, hover tooltip. All times are epoch milliseconds.
+// timeline.js — canvas timeline: day coverage spans, recorded segments, open
+// (still writing) tail, event markers, drag-select, wheel zoom, hover tooltip.
+// All times are epoch milliseconds. Colors come from themePalette() so the
+// canvas follows the current light/dark theme.
 
-import { fmtHM, fmtDur, labelOf, colorOf, clamp } from "./util.js";
+import { fmtHM, fmtDur, labelOf, colorOf, themePalette, clamp } from "./util.js";
 
 const STEPS = [60e3, 300e3, 900e3, 1800e3, 3600e3, 7200e3, 6 * 3600e3];
 
@@ -17,12 +19,17 @@ export class Timeline {
     this.day = { from: 0, to: 0 };     // full extent (one day)
     this.view = { from: 0, to: 0 };    // zoom window
     this.segments = [];
+    this.spans = [];                   // day coverage summary from /api/timeline
+    this.open = null;                  // {open,start_ms,...} open segment hint
     this.events = [];
     this.queryFailed = false;          // index query failed: gaps are unknown, not empty
     this.cursor = 0;                   // playhead
     this.hover = null;
     this.drag = null;                  // {x0, x1, moved}
     this.tip = null;
+
+    this._onTheme = () => this.draw();
+    document.addEventListener("kanjia:theme", this._onTheme);
 
     this.bind();
     this.resize();
@@ -45,6 +52,14 @@ export class Timeline {
     this.segments = (segments || []).slice().sort((a, b) => a.start_ms - b.start_ms);
     this.events = events || [];
     this.queryFailed = !!opts.queryFailed;
+    this.spans = (opts.spans || []).slice().sort((a, b) => a.start_ms - b.start_ms);
+    this.open = opts.open || null;
+    this.draw();
+  }
+
+  setSpans(spans, open) {
+    this.spans = (spans || []).slice().sort((a, b) => a.start_ms - b.start_ms);
+    if (open !== undefined) this.open = open;
     this.draw();
   }
 
@@ -147,11 +162,31 @@ export class Timeline {
     const c = this.ctx;
     if (!c) return;
     const { w, h } = this;
+    const P = themePalette();
     c.clearRect(0, 0, w, h);
 
     // track background
-    c.fillStyle = "#141a23";
+    c.fillStyle = P.track;
     c.fillRect(0, 18, w, h - 22);
+
+    // day coverage spans (from /api/timeline): draw subtly so a day with many
+    // segments still reads as "recorded / not recorded / writing".
+    const segY = 24, segH = h - 34;
+    for (const s of this.spans) {
+      const x0 = this.xOf(s.start_ms), x1 = this.xOf(s.end_ms);
+      if (x1 < 0 || x0 > w) continue;
+      c.fillStyle = P.span;
+      c.fillRect(Math.max(0, x0), segY, Math.max(1, Math.min(w, x1) - Math.max(0, x0)), segH);
+    }
+    if (this.open && this.open.open) {
+      const x0 = this.xOf(this.open.start_ms), x1 = w;
+      if (x1 > 0 && x0 < w) {
+        c.fillStyle = P.eventOnly;
+        c.globalAlpha = 0.45;
+        c.fillRect(Math.max(0, x0), segY, Math.max(1, Math.min(w, x1) - Math.max(0, x0)), segH);
+        c.globalAlpha = 1;
+      }
+    }
 
     // ruler ticks
     const span = this.view.to - this.view.from;
@@ -163,22 +198,20 @@ export class Timeline {
     c.textBaseline = "top";
     for (let t = first; t <= this.view.to; t += step) {
       const x = Math.round(this.xOf(t)) + 0.5;
-      c.strokeStyle = "#232c39";
+      c.strokeStyle = P.tick;
       c.beginPath();
       c.moveTo(x, 14);
       c.lineTo(x, h - 4);
       c.stroke();
-      c.fillStyle = "#7b8899";
+      c.fillStyle = P.label;
       const label = step >= 3600e3 ? fmtHM(t) : fmtHM(t) + ":" + String(new Date(t).getSeconds()).padStart(2, "0");
       c.fillText(label, x + 3, 1);
     }
 
-    // recorded spans
-    const segY = 24, segH = h - 34;
     if (this.queryFailed) {
-      c.fillStyle = "rgba(139,148,158,.18)";
+      c.fillStyle = P.failed;
       c.fillRect(0, segY, w, segH);
-      c.fillStyle = "#8b949e";
+      c.fillStyle = P.failedText;
       c.font = "11px -apple-system,Segoe UI,sans-serif";
       c.fillText("索引查询失败：录像状态未知", 8, segY + 6);
     }
@@ -189,14 +222,14 @@ export class Timeline {
       if (covered) continue;
       const x0 = Math.max(0, this.xOf(a)), x1 = Math.min(w, this.xOf(b));
       if (x1 < 0 || x0 > w) continue;
-      c.fillStyle = "rgba(210,153,34,.85)";
+      c.fillStyle = P.eventOnly;
       c.fillRect(x0, segY + segH - 4, Math.max(2, x1 - x0), 3);
     }
     for (const s of this.segments) {
       const x0 = this.xOf(s.start_ms), x1 = this.xOf(s.end_ms);
       if (x1 < 0 || x0 > w) continue;
       const left = Math.max(0, x0), right = Math.min(w, x1);
-      c.fillStyle = "#2f81f7";
+      c.fillStyle = P.segment;
       c.fillRect(left, segY, Math.max(1.5, right - left), segH);
     }
 
@@ -213,9 +246,9 @@ export class Timeline {
     // selection
     if (this.drag && this.drag.moved) {
       const a = Math.min(this.drag.x0, this.drag.x1), b = Math.max(this.drag.x0, this.drag.x1);
-      c.fillStyle = "rgba(68,147,248,.22)";
+      c.fillStyle = P.sel;
       c.fillRect(a, 18, b - a, h - 22);
-      c.strokeStyle = "rgba(68,147,248,.9)";
+      c.strokeStyle = P.selEdge;
       c.strokeRect(a + 0.5, 18.5, b - a - 1, h - 23);
     }
 
@@ -223,13 +256,13 @@ export class Timeline {
     if (this.cursor) {
       const x = this.xOf(this.cursor);
       if (x >= 0 && x <= w) {
-        c.strokeStyle = "#e7edf5";
+        c.strokeStyle = P.playhead;
         c.lineWidth = 1;
         c.beginPath();
         c.moveTo(x + 0.5, 14);
         c.lineTo(x + 0.5, h - 2);
         c.stroke();
-        c.fillStyle = "#e7edf5";
+        c.fillStyle = P.playhead;
         c.beginPath();
         c.moveTo(x, 14);
         c.lineTo(x - 4, 9);
@@ -242,7 +275,7 @@ export class Timeline {
     // hover line
     if (this.hover && !this.drag) {
       const x = this.xOf(this.hover);
-      c.strokeStyle = "rgba(231,237,245,.22)";
+      c.strokeStyle = P.hover;
       c.beginPath();
       c.moveTo(x + 0.5, 18);
       c.lineTo(x + 0.5, h - 4);
@@ -263,6 +296,7 @@ export class Timeline {
     if (this.queryFailed) lines.push("索引查询失败，录像状态未知");
     else if (seg) lines.push(`录像中 · 剩余 ${fmtDur(seg.end_ms - t)}`);
     else if (evHere) lines.push("有事件记录，但未保存录像");
+    else if (this.open && this.open.open && t >= this.open.start_ms) lines.push("正在写入（尚未闭合）");
     else lines.push("未保存录像");
     for (const ev of near) lines.push(`<span style="color:${colorOf(ev.type)}">●</span> ${labelOf(ev.type)} ${fmtHM(ev.start_ms)}`);
     this.tip.innerHTML = lines.join("<br>");
@@ -283,5 +317,6 @@ export class Timeline {
   destroy() {
     this.hideTip();
     if (this.ro) this.ro.disconnect();
+    document.removeEventListener("kanjia:theme", this._onTheme);
   }
 }

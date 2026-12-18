@@ -2,7 +2,7 @@
 
 import { api, mediaURL, download } from "../api.js";
 import { S, lensList, lensName } from "../store.js";
-import { esc, fmtT, fmtHM, fmtWhen, fmtDayLabel, fmtAgo, labelOf, colorOf, fmtDur, fmtB, dayKey } from "../util.js";
+import { esc, fmtT, fmtHM, fmtWhen, fmtDayLabel, fmtAgo, labelOf, colorOf, fmtDur, fmtB, dayKey, motionQualityOf, motionQualityLabel, MOTION_QUALITY_LABEL, MOTION_REASON_LABEL } from "../util.js";
 import { confirmDialog, modal, toast, empty, icon } from "../ui.js";
 import { navigate } from "../router.js";
 import { saveEventList, readEventList, saveEventSource } from "../evctx.js";
@@ -39,7 +39,8 @@ export function render(root, query = {}, opts = {}) {
     type: query.type || (saved && saved.type) || "",
     lens: query.lens || (saved && saved.lens && lenses.some((l) => l.id === saved.lens) ? saved.lens : ""),
     handled: (saved && saved.handled) || "",
-    clip: (saved && saved.clip) || "",
+    clip: query.clip || (saved && saved.clip) || "",
+    quality: query.motion_quality || (saved && saved.quality) || "",
     q: (saved && saved.q) || "",
     person: (saved && saved.person) || 0,
     personName: (saved && saved.personName) || "",
@@ -99,6 +100,11 @@ export function render(root, query = {}, opts = {}) {
       <div class="chips" id="evTypes" role="group" aria-label="事件类型">
         ${TYPES.map((t) => `<button class="chip-btn ${t.k === state.type ? "on" : ""}" data-type="${t.k}">${t.label}</button>`).join("")}
       </div>
+      <div class="chips" id="evQual" role="group" aria-label="移动分类">
+        <button class="chip-btn ${state.quality === "" ? "on" : ""}" data-quality="">全部运动</button>
+        <button class="chip-btn ${state.quality === "confirmed_motion" ? "on" : ""}" data-quality="confirmed_motion">确认移动</button>
+        <button class="chip-btn ${state.quality === "environment_change" ? "on" : ""}" data-quality="environment_change">疑似环境变化</button>
+      </div>
       <label class="toolbar-field"><span>时间</span>
         <select id="evRange">
           <option value="1d" ${state.range === "1d" ? "selected" : ""}>今天</option>
@@ -113,7 +119,13 @@ export function render(root, query = {}, opts = {}) {
           <label class="toolbar-field grow"><span>搜索</span>
             <input id="evQ" type="search" placeholder="车 昨天 / 人名 / 规则名" autocomplete="off" value="${esc(state.q)}">
           </label>
-          <button class="chip-btn ${state.clip ? "on" : ""}" id="evClipFilter" title="只看已经生成短片的事件">有短片</button>
+          <label class="toolbar-field"><span>短片</span>
+            <select id="evClipSel">
+              <option value="">全部</option>
+              <option value="1" ${state.clip === "1" ? "selected" : ""}>仅有切片</option>
+              <option value="0" ${state.clip === "0" ? "selected" : ""}>无切片</option>
+            </select>
+          </label>
           <span class="chip-btn ${state.person ? "" : "hide"}" id="evPersonChip" title="点击取消">
             <span id="evPersonName">${esc(state.personName)}</span> ${icon("x")}
           </span>
@@ -149,6 +161,11 @@ export function render(root, query = {}, opts = {}) {
         </div>
         <canvas id="evDenCanvas" height="64" role="img" aria-label="事件密度"></canvas>
       </div>
+    </details>
+
+    <details class="ev-den-wrap" id="evDiagWrap">
+      <summary class="ev-den-sum">移动诊断<span class="dim">最近 60 分钟：分类计数、最后分数与变化格数</span></summary>
+      <div class="card" id="evDiag"><div class="dim">加载中…</div></div>
     </details>
 
     <div class="row hide" id="evBatch">
@@ -222,6 +239,7 @@ export function render(root, query = {}, opts = {}) {
     if (state.lens) q.set("lens", state.lens);
     if (state.handled) q.set("handled", state.handled);
     if (state.clip) q.set("clip", state.clip);
+    if (state.quality) q.set("motion_quality", state.quality);
     if (state.q) q.set("q", state.q);
     if (state.person) q.set("person", String(state.person));
     if (state.hour != null) {
@@ -246,6 +264,7 @@ export function render(root, query = {}, opts = {}) {
       updateBatchBar();
       setWindow();
       grid.innerHTML = skeleton();
+      loadMotionDiag();
     }
     state.loading = true;
     try {
@@ -296,7 +315,7 @@ export function render(root, query = {}, opts = {}) {
     const out = [];
     for (const e of items) {
       const prev = out[out.length - 1];
-      if (prev && prev.lens_id === e.lens_id && prev.type === e.type && Math.abs(prev.start_ms - e.start_ms) <= GROUP_GAP_MS) {
+      if (prev && prev.lens_id === e.lens_id && prev.type === e.type && (prev.motion_quality || "") === (e.motion_quality || "") && Math.abs(prev.start_ms - e.start_ms) <= GROUP_GAP_MS) {
         prev._members.push(e);
         prev._n = prev._members.length;
         prev._last = Math.min(prev._last || prev.start_ms, e.start_ms);
@@ -383,11 +402,11 @@ export function render(root, query = {}, opts = {}) {
       <div class="ev-shot"><img loading="lazy" decoding="async" src="${mediaURL(`/api/events/${e.id}/thumb?w=480`)}" srcset="${mediaURL(`/api/events/${e.id}/thumb?w=480`)} 480w, ${mediaURL(`/api/events/${e.id}/thumb`)} 960w" sizes="(max-width: 720px) 45vw, 232px" alt=""
         onerror="this.parentNode.classList.add('missing')"><span class="ev-shot-ph">无快照</span></div>
       <div class="meta">
-        <span class="ev-type"><i style="background:${colorOf(e.type)}"></i><b>${esc(labelOf(e.type))}</b> · ${esc(lensName(e.lens_id))}${e._n > 1 ? ` <button class="badge ev-group-btn" data-members="${e.id}" title="展开这组事件">×${e._n} 展开</button>` : ""}${faceButtons(e)}${faceWhy(e)}</span>
+        <span class="ev-type"><i style="background:${colorOf(e.type)}"></i><b>${esc(labelOf(e.type))}</b>${e.type === "motion" && motionQualityLabel(e) ? ` <span class="badge ${e.motion_quality === "confirmed_motion" ? "ok" : (e.motion_quality === "environment_change" ? "warn" : "")}" title="${esc(MOTION_REASON_LABEL[e.motion_reason] || e.motion_reason || "")}">${esc(motionQualityLabel(e))}</span>` : ""} · ${esc(lensName(e.lens_id))}${e._n > 1 ? ` <button class="badge ev-group-btn" data-members="${e.id}" title="展开这组事件">组内 ${e._n} 次 · 展开</button>` : ""}${faceButtons(e)}${faceWhy(e)}</span>
         <span title="${esc(fmtT(e.start_ms))}">${when}</span>
       </div>
       <div class="ev-sub">
-        <span>${e.score ? "分数 " + e.score.toFixed(2) : "无分数"}</span>
+        <span>${e._n > 1 ? `组内 ${e._n} 次 · 最高分 ${(e._score || 0).toFixed(2)}` : (e.score ? "分数 " + e.score.toFixed(2) : "无分数")}</span>
         <span>${durText}</span>
         <span class="ev-clip-state ${clipPlayable(e) ? "ok" : ""}">${clipPlayable(e) ? "▶ " : ""}${esc(clipText)}</span>
         <span class="ev-raw-state">${esc(rawText)}</span>${e.handled ? " · 已处理" : ""}
@@ -615,6 +634,7 @@ export function render(root, query = {}, opts = {}) {
               <dt>时间</dt><dd>${fmtT(e.start_ms)}</dd>
               <dt>持续</dt><dd class="num">${fmtDur(dur)}</dd>
               <dt>分数</dt><dd class="num">${e.score ? e.score.toFixed(2) : "—"}</dd>
+              ${e.type === "motion" ? `<dt>移动分类</dt><dd>${esc(motionQualityLabel(e))}${e.motion_reason ? `（${esc(MOTION_REASON_LABEL[e.motion_reason] || e.motion_reason)}）` : ""}<span class="hint"> 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。</span></dd>` : ""}
               <dt>事件短片</dt><dd>${esc(clipLabel(e))}${clipInfo ? `（${esc(clipInfo)}）` : ""}</dd>
               <dt>原始录像（事件本体）</dt><dd>${esc(rawLabel(e))}${e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : ""}</dd>
             </dl>
@@ -877,9 +897,12 @@ export function render(root, query = {}, opts = {}) {
   };
   $("evLens").onchange = (e) => { state.lens = e.target.value; drawDensity(); load(true); };
   $("evHandled").onchange = (e) => { state.handled = e.target.value; load(true); };
-  $("evClipFilter").onclick = () => {
-    state.clip = state.clip ? "" : "1";
-    $("evClipFilter").classList.toggle("on", !!state.clip);
+  $("evClipSel").onchange = (e) => { state.clip = e.target.value; load(true); };
+  $("evQual").onclick = (e) => {
+    const b = e.target.closest("[data-quality]");
+    if (!b) return;
+    state.quality = b.dataset.quality;
+    root.querySelectorAll("#evQual .chip-btn").forEach((x) => x.classList.toggle("on", x === b));
     load(true);
   };
   $("evPersonChip").onclick = () => setPerson(0, "");
@@ -887,6 +910,33 @@ export function render(root, query = {}, opts = {}) {
     const sel = e.target;
     setPerson(Number(sel.value) || 0, sel.selectedOptions[0]?.textContent || "");
   };
+  async function loadMotionDiag() {
+    const box = $("evDiag");
+    if (!box) return;
+    try {
+      const q = state.lens ? `?minutes=60&lens=${encodeURIComponent(state.lens)}` : "?minutes=60";
+      const d = await api("/api/motion/diagnostics" + q);
+      if (disposed) return;
+      const ls = d.lenses || [];
+      if (!ls.length) { box.innerHTML = '<div class="dim">没有启用了移动检测的镜头。</div>'; return; }
+      box.innerHTML = `<div class="table-wrap"><table class="tbl tight">
+        <thead><tr><th>镜头</th><th class="num">帧</th><th class="num">事件</th><th class="num">最后分数</th><th class="num">变化格</th>
+        <th class="num">确认</th><th class="num">环境</th><th class="num">小面积</th><th class="num">静态</th><th class="num">待复核</th>
+        <th class="num">阈值</th><th>60 分钟事件（有切片/总数）</th></tr></thead><tbody>
+        ${ls.map((l) => {
+          const cnt = (l.counts || []).map((c) => `${esc(MOTION_QUALITY_LABEL[c.quality] || c.quality || "未分类")} ${c.clips || 0}/${c.events || 0}`).join("，") || "—";
+          return `<tr><td>${esc(lensName(l.lens))}</td><td class="num">${l.frames || 0}</td><td class="num">${l.events || 0}</td>
+            <td class="num">${(l.last_score || 0).toFixed(3)}</td><td class="num">${l.last_changed || 0}</td>
+            <td class="num">${l.confirmed || 0}</td><td class="num">${l.env_changes || 0}</td><td class="num">${l.low_area || 0}</td>
+            <td class="num">${l.static_suspect || 0}</td><td class="num">${l.needs_review || 0}</td>
+            <td class="num mono">${l.threshold || 0} / ${l.min_area || 0} / ${l.env_luma || 0}</td><td class="fs-13">${cnt}</td></tr>`;
+        }).join("")}
+        </tbody></table></div>
+        <div class="hint">「阈值」为 变化面积阈值 / 最小连通格数 / 亮度突跳阈值（本镜头实际生效值）。分类在事件写入时计算，旧事件为「未分类」。</div>`;
+    } catch (e) {
+      if (!disposed) box.innerHTML = `<div class="dim">读取失败：${esc(e.message)}</div>`;
+    }
+  }
   loadPersons();
   // Typing fires on every keystroke; wait for a pause so the server sees one
   // query instead of one per character.
@@ -911,7 +961,7 @@ export function render(root, query = {}, opts = {}) {
     $("evDenWrap").open = true;
   }
   function updateMoreState() {
-    const n = [state.q, state.lens, state.handled, state.clip, state.person ? "1" : ""].filter(Boolean).length;
+    const n = [state.q, state.lens, state.handled, state.clip, state.quality, state.person ? "1" : ""].filter(Boolean).length;
     const el = $("evMoreState");
     if (el) el.textContent = n ? ` · ${n} 项已设` : "";
   }
@@ -1014,8 +1064,14 @@ export function render(root, query = {}, opts = {}) {
     if (state.handled === "0" && e.handled) return false;
     if (state.handled === "1" && !e.handled) return false;
     if (state.clip) {
-      if (e.clip_state !== undefined) { if (e.clip_state !== "ready" && e.clip_state !== "partial") return false; }
-      else if (!e.clip_path) return false;
+      const playable = e.clip_state !== undefined
+        ? (e.clip_state === "ready" || e.clip_state === "partial")
+        : !!e.clip_path;
+      if (state.clip === "1" && !playable) return false;
+      if (state.clip === "0" && playable) return false;
+    }
+    if (state.quality) {
+      if (e.type !== "motion" || motionQualityOf(e) !== state.quality) return false;
     }
     // A text query or a person filter is a server-side judgement; guessing here
     // would show a card that the filter says should be hidden.

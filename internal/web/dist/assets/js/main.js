@@ -14,6 +14,7 @@ import * as sync from "./views/sync.js";
 import * as cameras from "./views/cameras.js";
 import * as settings from "./views/settings.js";
 import * as ops from "./views/ops.js";
+import { initTheme, toggleTheme, currentResolvedTheme } from "./theme.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -215,5 +216,20 @@ if ("serviceWorker" in navigator) {
   const url = "/sw.js" + (tag ? "?v=" + encodeURIComponent(tag) : "");
   navigator.serviceWorker.register(url).catch(() => {});
 }
+
+function syncThemeButton() {
+  const dark = currentResolvedTheme() === "dark";
+  const use = document.getElementById("themeIcon");
+  if (use) use.setAttribute("href", dark ? "#i-sun" : "#i-moon");
+  const btn = $("themeBtn");
+  if (btn) {
+    btn.title = dark ? "切换到浅色主题" : "切换到深色主题";
+    btn.setAttribute("aria-label", btn.title);
+  }
+}
+initTheme();
+syncThemeButton();
+document.addEventListener("kanjia:theme", syncThemeButton);
+$("themeBtn").addEventListener("click", () => { toggleTheme(); });
 
 boot();

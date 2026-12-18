@@ -27,6 +27,21 @@ func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
 		Type:   q.Get("type"),
 		Types:  parseTypesCSV(q.Get("types")),
 	}
+	if v := strings.TrimSpace(q.Get("motion_quality")); v != "" {
+		for _, part := range strings.Split(v, ",") {
+			switch p := strings.TrimSpace(part); p {
+			case "":
+			case "confirmed":
+				f.MotionQualities = append(f.MotionQualities, "confirmed_motion")
+			case "env":
+				f.MotionQualities = append(f.MotionQualities, "environment_change")
+			case "unclassified":
+				f.MotionQualities = append(f.MotionQualities, "")
+			default:
+				f.MotionQualities = append(f.MotionQualities, p)
+			}
+		}
+	}
 	if v := q.Get("min_score"); v != "" {
 		if fv, err := strconv.ParseFloat(v, 64); err == nil && fv > 0 {
 			f.MinScore = fv
