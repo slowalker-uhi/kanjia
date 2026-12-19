@@ -458,8 +458,22 @@ export class DualVideo {
     this.onTime = null;
     this.onState = null;
     this.onPlayError = null;
-    a.addEventListener("ended", () => this.handleEnded(0));
-    b.addEventListener("ended", () => this.handleEnded(1));
+    // A video element with no decoded frame must never paint over the stage
+    // (both elements start with visibility:visible and an empty src shows a
+    // black box). Visibility follows: active element AND has a frame.
+    this.videos.forEach((v) => {
+      v.addEventListener("ended", () => this.handleEnded(v === a ? 0 : 1));
+      v.addEventListener("loadeddata", () => {
+        if (!v.videoWidth || !v.videoHeight) return;
+        v.dataset.frame = "1";
+        this.syncStyles();
+      });
+      v.addEventListener("emptied", () => {
+        delete v.dataset.frame;
+        this.syncStyles();
+      });
+    });
+    this.syncStyles();
   }
 
   get current() { return this.videos[this.active]; }
@@ -475,25 +489,44 @@ export class DualVideo {
   preload(url, baseMS) {
     const v = this.idle;
     if (baseMS != null) v.dataset.base = String(baseMS);
-    if (!url) { v.removeAttribute("src"); v.dataset.url = ""; return; }
+    if (!url) { v.removeAttribute("src"); v.dataset.url = ""; delete v.dataset.frame; return; }
     if (v.dataset.url === url) return;
     v.dataset.url = url;
+    delete v.dataset.frame;
     v.src = url;
     v.preload = "auto";
     v.load();
+    this.syncStyles();
   }
 
   // play swaps to the idle element (already preloaded) and starts playback.
+  // If the current element already decodes exactly this URL, seek it in place:
+  // a repeated click on the same moment must not open a second media request.
   play(url, offset = 0, { autoplay = true } = {}) {
-    const v = this.idle;
+    const cur = this.current;
+    const reuse = !!(cur && cur.dataset.url === url && cur.dataset.frame === "1" && cur.readyState >= 2);
+    const v = reuse ? cur : this.idle;
     const epoch = ++this.epoch;
-    if (v.dataset.url !== url) { v.src = url; v.dataset.url = url; }
+    if (!reuse) {
+      if (v.dataset.url !== url) { v.src = url; v.dataset.url = url; delete v.dataset.frame; }
+      const old = cur;
+      this.active = 1 - this.active;
+      this.syncStyles();
+      if (old) {
+        old.pause();
+        old.dataset.url = "";
+        // Detach the retiring element only if it is still retired: a second swap
+        // within the delay makes it current again, and clearing its src then leaves
+        // the player stuck at networkState 0.
+        setTimeout(() => {
+          if (old === this.current || old.dataset.url) return;
+          try { old.removeAttribute("src"); old.dataset.base = ""; delete old.dataset.frame; old.load(); } catch {}
+        }, 1500);
+      }
+    }
     v.currentTime = offset || 0;
     v.playbackRate = this.rate;
     v.muted = true;
-    const old = this.current;
-    this.active = 1 - this.active;
-    this.syncStyles();
     if (autoplay) {
       v.play().catch((err) => {
         // A newer play()/stop() supersedes this attempt; its rejection is not
@@ -502,20 +535,17 @@ export class DualVideo {
         if (this.onPlayError) this.onPlayError(err, v);
       });
     }
-    old.pause();
-    old.dataset.url = "";
-    // Detach the retiring element only if it is still retired: a second swap
-    // within the delay makes it current again, and clearing its src then leaves
-    // the player stuck at networkState 0.
-    setTimeout(() => {
-      if (old === this.current || old.dataset.url) return;
-      try { old.removeAttribute("src"); old.dataset.base = ""; old.load(); } catch {}
-    }, 1500);
     return v;
   }
 
+  // Only the active element that has actually decoded a frame is visible.
+  // While a new segment loads, the stage shows its own state card instead of
+  // an empty black video box.
   syncStyles() {
-    this.videos.forEach((v, i) => { v.style.visibility = i === this.active ? "visible" : "hidden"; });
+    this.videos.forEach((v, i) => {
+      const visible = i === this.active && v.dataset.frame === "1";
+      v.style.visibility = visible ? "visible" : "hidden";
+    });
   }
 
   setRate(r) {
@@ -531,9 +561,11 @@ export class DualVideo {
         v.removeAttribute("src");
         v.dataset.url = "";
         v.dataset.base = "";
+        delete v.dataset.frame;
         v.load();
       } catch {}
     });
+    this.syncStyles();
   }
 }
 

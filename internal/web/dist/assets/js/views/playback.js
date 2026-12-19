@@ -8,6 +8,7 @@ import { DualVideo, snapshot, supportsHEVC } from "../player.js";
 import { Timeline } from "../timeline.js";
 import { navigate } from "../router.js";
 import { readEventSource, clearEventSource } from "../evctx.js";
+import { densitySegHTML, bindDensitySeg, loadDensity } from "../workbench.js";
 
 const SPEEDS = [0.5, 1, 2, 4, 8, 16];
 const GAP_JOIN = 5e3;      // segments closer than this play through
@@ -105,11 +106,14 @@ export async function render(root, query = {}, opts = {}) {
 
   root.innerHTML = `
     <div class="page-head">
-      <div><h2>回放</h2><p class="sub pb-sub">按天回看；时间轴拖选一段可直接导出，空格播放，<kbd>,</kbd>/<kbd>.</kbd> 逐帧。</p></div>
+      <div><h2>回放工作台</h2><p class="sub pb-sub">按天回看；时间轴拖选一段可直接导出，空格播放，<kbd>,</kbd>/<kbd>.</kbd> 逐帧。</p></div>
       <div class="page-actions">
         <div class="seg" id="pbMode" role="group" aria-label="回放模式">
           <button data-mode="single" class="on" aria-pressed="true">单镜头</button>
           <button data-mode="multi" aria-pressed="false">多镜头</button>
+        </div>
+        <div class="seg" id="pbDensity" role="group" aria-label="布局密度">
+          ${densitySegHTML()}
         </div>
         <span class="badge" id="pbHeadDay">${esc(day)}</span>
         <button class="btn sm subtle" id="pbHeadToday">${icon("refresh")}回到今天</button>
@@ -147,6 +151,7 @@ export async function render(root, query = {}, opts = {}) {
         <div class="pb-status" id="pbStatus" role="status">
           <span id="pbStatLens" class="mono"></span>
           <span id="pbStatDay" class="faint"></span>
+          <span id="pbStatFrame" class="pb-frame-state faint fs-12"></span>
           <span class="grow"></span>
           <span id="pbStatTimes" class="faint fs-12"></span>
         </div>
@@ -187,8 +192,8 @@ export async function render(root, query = {}, opts = {}) {
               <button class="btn sm" id="pbLoop" title="循环当前段">${icon("refresh")}循环</button>
               <button class="btn sm subtle" id="pbSnap" title="抓拍当前帧">${icon("snap")}抓拍</button>
               <button class="btn sm subtle" id="pbSave" title="下载当前段">${icon("download")}下载</button>
+              <button class="btn sm subtle" id="pbExport" title="导出时间轴选区（未选则导出当天）">${icon("export")}导出</button>
             </span>
-            <button class="btn sm subtle" id="pbExport" title="导出时间轴选区（未选则导出当天）">${icon("export")}导出</button>
             <button class="btn sm icon" id="pbFs" title="全屏" aria-label="全屏">${icon("expand")}</button>
           </div>
         </div>
@@ -255,12 +260,38 @@ export async function render(root, query = {}, opts = {}) {
   const dual = new DualVideo($("pbA"), $("pbB"));
   const setPlay = (on) => { $("pbPlay").innerHTML = on ? icon("pause") + "暂停" : icon("play") + "播放"; };
   const showBuf = (on) => { const n = $("pbBuf"); if (n) n.classList.toggle("hide", !on); };
+  // Density: 聚焦 / 同屏 / 专注时间轴. It only changes how much room the media
+  // takes; lens and day stay whatever the deep link or the user chose.
+  let density = loadDensity();
+  function applyDensity(v) {
+    root.dataset.density = v;
+    // 专注时间轴 opens the segment list so the timeline and list own the screen.
+    if (v === "timeline") {
+      const list = $("pbList");
+      if (list && list.classList.contains("hide")) {
+        list.classList.remove("hide");
+        $("pbToggleList").textContent = "隐藏列表";
+      }
+    }
+  }
+  applyDensity(density);
+  bindDensitySeg($("pbDensity"), (v) => { density = v; applyDensity(v); });
+  // The stage only shows a video that has decoded a frame. Everything else —
+  // empty stage before the first frame, gap, error — is a state card, never a
+  // black rectangle that looks broken.
+  const setStageFrame = (on) => {
+    const st = $("pbStage");
+    if (st) st.classList.toggle("has-frame", !!on);
+    const f = $("pbStatFrame");
+    if (f) f.textContent = on ? "已收到视频帧" : "";
+  };
   dual.onPlayError = (err, v) => {
     if (v !== dual.current) return;
     if (err && err.name === "AbortError") return;
     clearTimeout(targetTimer);
     preloadPending = false;
     setPlay(false);
+    setStageFrame(false);
     setJumpState("播放启动失败");
     toast("播放启动失败：" + ((err && err.message) || "浏览器拒绝播放"), "err");
     releaseStrip();
@@ -369,15 +400,19 @@ export async function render(root, query = {}, opts = {}) {
       if (v !== dual.current) return;
       showBuf(false);
       setPlay(true);
+      syncStageAR(v);
+      setStageFrame(true);
       targetReady(v);
     });
     v.addEventListener("pause", () => { if (v === dual.current) setPlay(false); });
     v.addEventListener("loadedmetadata", () => { if (v === dual.current) syncStageAR(v); });
+    v.addEventListener("resize", () => { if (v === dual.current) syncStageAR(v); });
     v.addEventListener("canplay", () => { if (v === dual.current) showBuf(false); });
     v.addEventListener("error", () => {
       if (v !== dual.current) return;
       showBuf(false);
       setPlay(false);
+      setStageFrame(false);
       if (!v.currentSrc) return;
       clearTimeout(targetTimer);
       preloadPending = false;
@@ -391,6 +426,8 @@ export async function render(root, query = {}, opts = {}) {
     // may be the one holding that frame.
     v.addEventListener("loadeddata", () => {
       if (v !== dual.current || !v.videoWidth) return;
+      syncStageAR(v);
+      setStageFrame(true);
       if (!jumpNotice) $("pbEmpty").classList.add("hide");
       targetReady(v);
     });
@@ -448,6 +485,7 @@ export async function render(root, query = {}, opts = {}) {
   function jumpProblem(msg, kind) {
     jumpNotice = true;
     pendingNote = "";
+    setStageFrame(false);
     const box = $("pbEmpty");
     box.classList.remove("hide");
     box.textContent = msg;
@@ -459,6 +497,7 @@ export async function render(root, query = {}, opts = {}) {
   function jumpOffer(msg, seg) {
     jumpNotice = true;
     pendingNote = "";
+    setStageFrame(false);
     const box = $("pbEmpty");
     box.classList.remove("hide");
     box.innerHTML = `${esc(msg)}<br><button class="btn sm" id="pbJumpEv">跳到最近一段 ${esc(fmtHMS(seg.start_ms))}</button>`;
@@ -655,6 +694,7 @@ export async function render(root, query = {}, opts = {}) {
     const sig = loadAbort.signal;
     clearTimeout(stripTimer);
     cancelPlayback();
+    setStageFrame(false);
     const { from, to } = dayBounds();
     const wantJump = !!seekMS;
     selected.clear();
@@ -1109,11 +1149,19 @@ export async function render(root, query = {}, opts = {}) {
     // carries the offset. A transcoded response is rebased to zero at the
     // offset the server started from, so the base has to include it.
     clockBase = s.start_ms + (seek > 0 ? 0 : offset * 1000);
+    setStageFrame(false);
     const v = dual.play(segURL(s, offset), seek, { autoplay });
     v.dataset.base = String(clockBase);
     dual.setRate(speed);
     updateClock();
     setJumpState(source ? "正在加载目标录像…" : "正在加载…");
+    // The swapped-in element may already hold the preloaded frame (loadeddata
+    // fires before the visibility swap for a preloaded segment).
+    if (v.readyState >= 2 && v.videoWidth) {
+      setStageFrame(true);
+      if (!jumpNotice) $("pbEmpty").classList.add("hide");
+      showBuf(false);
+    }
     if (autoplay) {
       // The play button follows real playback (playing/pause events), not the
       // mere request to play.
@@ -1350,6 +1398,9 @@ export async function render(root, query = {}, opts = {}) {
     clockTitle: $("pbClock").title,
     jumpState: $("pbJumpState") && $("pbJumpState").textContent,
     empty: $("pbEmpty").classList.contains("hide") ? "" : $("pbEmpty").textContent,
+    density: root.dataset.density || "",
+    hasFrame: $("pbStage") ? $("pbStage").classList.contains("has-frame") : false,
+    stageAr: $("pbStage") ? ($("pbStage").style.getPropertyValue("--stage-ar") || "") : "",
   });
   $("pbExport").onclick = async () => {
     const { from: base, to: dayEnd } = dayBounds();

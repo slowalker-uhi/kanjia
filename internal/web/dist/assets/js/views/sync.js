@@ -1,10 +1,11 @@
-// views/sync.js — multi-camera synchronous playback (Round 45 rewrite).
+// views/sync.js — multi-camera synchronous playback (Round 48 workbench).
 //
-// The wall is driven by PlaybackCoordinator (coordinator.js): one master clock
-// per wall, a generation per jump, explicit pane states, and "wait for
-// loadedmetadata before setting currentTime". Clicking the same segment again
-// only seeks the existing media element; a source is reopened only when the
-// segment/lens/quality changes.
+// Part of the "回放工作台" with #/playback: the same page head (mode + density),
+// the same date strip and the same control bar. The wall is driven by
+// PlaybackCoordinator (coordinator.js): one master clock per wall, a generation
+// per jump, explicit pane states, and "wait for loadedmetadata before setting
+// currentTime". Pane elements are created once and moved between layouts, so a
+// layout/density/focus change never reopens a media connection.
 
 import { api, mediaURL } from "../api.js";
 import { S, lensList } from "../store.js";
@@ -12,6 +13,7 @@ import { esc, fmtHM, fmtHMS, fmtT, fmtDate, fmtDur, dayStart, dayKey, pad } from
 import { toast, icon, modal } from "../ui.js";
 import { PlaybackCoordinator, PANE, isReadyState } from "../coordinator.js";
 import { navigate } from "../router.js";
+import { densitySegHTML, bindDensitySeg, loadDensity, saveDensity } from "../workbench.js";
 
 const LAYOUTS = [1, 2, 4, 6];
 const SPEEDS = [0.5, 1, 2, 4, 8];
@@ -48,7 +50,8 @@ export async function render(root, query = {}) {
   if (!sel.size) for (const l of lenses.slice(0, 4)) sel.add(l.id);
   let layout = Number(localStorage.getItem("kanjia_sync_layout")) || Math.min(LAYOUTS[LAYOUTS.length - 1], Math.max(2, sel.size));
   if (!LAYOUTS.includes(layout)) layout = 2;
-  let mode = localStorage.getItem("kanjia_sync_mode") === "focus" ? "focus" : "grid";
+  let density = loadDensity();
+  let mode = density === "focus" ? "focus" : "grid";
   let speed = 1;
   let playing = false;
   let clock = 0;
@@ -66,29 +69,43 @@ export async function render(root, query = {}) {
 
   const coord = new PlaybackCoordinator({ lenses: [...sel], from, to });
   const panes = new Map(); // lens -> {el, video, state, guard timer, gen, loadedGen}
-  const timers = new Map();
 
   root.innerHTML = `
     <div class="page-head">
-      <div><h2>多镜头回放</h2><p class="sub">同一时间点对照多路画面：点时间轴或某一行，所有镜头一起跳到那一秒。</p></div>
+      <div><h2>回放工作台</h2><p class="sub pb-sub">同一时间点对照多路画面：点时间轴或某一行，所有镜头一起跳到那一秒。</p></div>
       <div class="page-actions">
+        <div class="seg" id="syMode" role="group" aria-label="回放模式">
+          <button data-mode="single" aria-pressed="false">单镜头</button>
+          <button data-mode="multi" class="on" aria-pressed="true">多镜头</button>
+        </div>
+        <div class="seg" id="syDensity" role="group" aria-label="布局密度">
+          ${densitySegHTML()}
+        </div>
         <span class="badge" id="syHeadDay">${esc(day)}</span>
-        <button class="btn sm subtle" id="syToPlayback">${icon("playback")}单镜头回放</button>
+        <button class="btn sm subtle" id="syToday">${icon("refresh")}回到今天</button>
       </div>
     </div>
-    <div class="card">
+    <div class="card pb-bar">
       <div class="row tight wrap" id="syBar">
         <button class="btn sm" id="syPlay">${icon("play")}同步播放</button>
         <button class="btn sm icon" id="syBack" title="后退 10 秒" aria-label="后退 10 秒">${icon("stepback")}</button>
         <button class="btn sm icon" id="syFwd" title="前进 10 秒" aria-label="前进 10 秒">${icon("stepfwd")}</button>
         <span class="time mono" id="syClock">--:--:--</span>
         <select id="sySpeed" title="速度">${SPEEDS.map((s) => `<option value="${s}" ${s === speed ? "selected" : ""}>${s}×</option>`).join("")}</select>
-        <button class="btn sm" id="syNext" title="下一个事件">下一个事件</button>
-        <input type="date" id="syDate" value="${esc(day)}" title="日期">
-        <input type="time" id="syTime" step="1" title="跳到指定时间">
-        <select id="syLayout" title="布局">${LAYOUTS.map((n) => `<option value="${n}" ${n === layout ? "selected" : ""}>${n} 画面</option>`).join("")}</select>
         <span class="grow"></span>
+        <select id="syLayout" title="布局">${LAYOUTS.map((n) => `<option value="${n}" ${n === layout ? "selected" : ""}>${n} 画面</option>`).join("")}</select>
         <button class="btn sm subtle" id="syLenses">选择镜头</button>
+        <button class="btn sm subtle" id="syMoreBtn" aria-expanded="false" aria-controls="syMorePanel" title="更多操作">更多</button>
+        <span class="pctl-more" id="syMorePanel">
+          <button class="btn sm" id="syNext" title="下一个事件">下一个事件</button>
+          <input type="time" id="syTime" step="1" title="跳到指定时间">
+        </span>
+      </div>
+      <div class="row tight pb-days-row">
+        <div class="daystrip" id="syDays"></div>
+        <input type="date" id="syDate" value="${esc(day)}" title="日期">
+        <button class="btn sm icon" id="syPrev" title="前一天" aria-label="前一天">${icon("prev")}</button>
+        <button class="btn sm icon" id="syNextDay" title="后一天" aria-label="后一天">${icon("next")}</button>
       </div>
       <div class="chips" id="sySelRow" style="margin-top:8px"></div>
     </div>
@@ -97,14 +114,33 @@ export async function render(root, query = {}) {
       <div class="sw-focus hide" id="syFocus"></div>
       <div class="sw-strip" id="syStrip" aria-label="其它镜头"></div>
     </div>
-    <div class="card sync-tl">
+    <div class="card sync-tl" id="syTlCard">
       <div class="row tight"><b>当天时间轴</b><span class="faint fs-12">每行一个镜头；点击任意位置把整面墙跳到那一秒</span></div>
       <canvas id="syCanvas" class="tl-canvas"></canvas>
     </div>`;
 
+  root.dataset.density = density;
   const $ = (id) => root.querySelector("#" + id);
   let canvas = $("syCanvas");
   let ctx2d = canvas.getContext("2d");
+
+  function paintDensitySeg() {
+    const seg = $("syDensity");
+    if (!seg) return;
+    seg.querySelectorAll("button[data-density]").forEach((b) => {
+      const on = b.dataset.density === density;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  bindDensitySeg($("syDensity"), (v) => {
+    density = v;
+    root.dataset.density = v;
+    mode = v === "focus" ? "focus" : "grid";
+    if (mode === "focus" && !focusLens) focusLens = (activeLenses()[0] || {}).id || "";
+    renderPanes();
+    paintTimeline();
+  });
 
   function saveSel() { try { localStorage.setItem("kanjia_sync_sel", JSON.stringify([...sel])); } catch {} }
   function activeLenses() { return lenses.filter((l) => sel.has(l.id)); }
@@ -131,6 +167,7 @@ export async function render(root, query = {}) {
       </div>
       <figcaption>
         <b>${esc(l.name)}</b>
+        <span class="sw-clock mono faint fs-12" data-role="clock"></span>
         <span class="grow"></span>
         <span class="faint fs-12" data-role="cap"></span>
         <button class="btn sm ghost sw-mute" title="静音/有声">静音</button>
@@ -149,6 +186,7 @@ export async function render(root, query = {}) {
     const retry = figure.querySelector(".sw-retry");
     const nextseg = figure.querySelector(".sw-nextseg");
     const cap = figure.querySelector('[data-role="cap"]');
+    const clockEl = figure.querySelector('[data-role="clock"]');
 
     function setState(state, text) {
       p.state = state;
@@ -156,19 +194,27 @@ export async function render(root, query = {}) {
       if (ps) ps.state = state;
       stateEl.textContent = text || STATE_TEXT[state] || state;
       figure.dataset.state = state;
+      const live = state === PANE.PLAYING || state === PANE.READY || state === PANE.PAUSED;
       const blocked = state === PANE.GAP || state === PANE.NO_RECORDING || state === PANE.ERROR;
-      off.classList.toggle("hide", !blocked);
-      if (blocked) {
-        offText.textContent = text || STATE_TEXT[state];
+      // A loading / idle / gap / error pane shows its state card instead of an
+      // empty black video box.
+      off.classList.toggle("hide", live);
+      if (!live) {
+        offText.textContent = text || STATE_TEXT[state] || state;
         retry.classList.toggle("hide", state !== PANE.ERROR);
         const g = coord.gapAround(l.id, clock);
         nextseg.classList.toggle("hide", !(state === PANE.GAP || state === PANE.ERROR) || !g.next);
         nextseg.onclick = g.next ? () => jumpTo(g.next.start_ms) : null;
+        delete figure.dataset.frame;
       }
       retry.onclick = () => { if (p.current) p.current(); };
     }
     p.setState = setState;
     p.setCaption = (t) => { cap.textContent = t || ""; };
+    p.setClock = (ms) => {
+      if (!clockEl) return;
+      clockEl.textContent = ms ? (dayKey(ms) === day ? fmtHMS(ms) : fmtT(ms)) : "";
+    };
     p.diag = () => {
       const ps = coord.panes.get(l.id) || {};
       toast(`${l.name}：状态 ${p.state}，原因 ${ps.error || ps.reason || "-"}，分段 ${ps.segId || "-"}，媒体时钟 ${ps.baseMS ? fmtT(ps.baseMS) : "-"}`, "", 4000);
@@ -192,6 +238,7 @@ export async function render(root, query = {}) {
       if (!req) return;
       clearTimeout(p.guard);
       p.loadedGen = req.gen;
+      if (video.videoWidth) figure.dataset.frame = "1";
       coord.markLoaded(l.id, req.gen, !video.paused && playing);
       p.setState(playing ? PANE.PLAYING : PANE.READY, playing ? "播放中" : "已加载");
       p.setCaption(`${fmtHM(req.seg.start_ms)}–${fmtHM(req.seg.end_ms)}`);
@@ -225,61 +272,92 @@ export async function render(root, query = {}) {
       video.muted = !video.muted;
       e.currentTarget.textContent = video.muted ? "静音" : "有声";
     };
-    figure.querySelector(".sw-zoom").onclick = () => {
-      focusLens = l.id;
-      setMode("focus");
-      renderPanes();
-    };
+    figure.querySelector(".sw-zoom").onclick = () => setFocus(l.id);
+    // Clicking a pane enters focus mode on that lens; the figures are moved, not
+    // rebuilt, so the media element keeps playing without a new request.
+    figure.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      if (mode !== "focus" || focusLens !== l.id) setFocus(l.id);
+    });
   }
 
-  // Build the pane elements for the active lenses and wire them.
+  function setFocus(lensID) {
+    if (!lensID) return;
+    focusLens = lensID;
+    density = "focus";
+    saveDensity(density);
+    root.dataset.density = density;
+    paintDensitySeg();
+    mode = "focus";
+    renderPanes();
+  }
+
+  // Move the existing pane elements into the active layout. Nothing here sets
+  // video.src, so switching layout/density/focus keeps every connection and
+  // playback position.
   function renderPanes() {
     const list = activeLenses();
-    if (focusLens && !sel.has(focusLens)) focusLens = list[0] ? list[0].id : "";
+    if (focusLens && !sel.has(focusLens)) focusLens = "";
     if (mode === "focus" && !focusLens && list.length) focusLens = list[0].id;
     const all = $("syAll"), focus = $("syFocus"), strip = $("syStrip");
-    const prevVideos = new Map();
-    for (const [id, p] of panes) prevVideos.set(id, { src: p.video.getAttribute("src") || "", ct: p.video.currentTime, pending: p.pending });
-    panes.clear();
+    // Drop panes for lenses no longer selected.
+    for (const [id, p] of [...panes]) {
+      if (sel.has(id)) continue;
+      clearGuard(p);
+      try { p.video.pause(); p.video.removeAttribute("src"); p.video.load(); } catch {}
+      p.el.remove();
+      panes.delete(id);
+    }
+    // Create figures for newly selected lenses once; existing figures are reused.
+    for (const l of list) {
+      if (panes.has(l.id)) continue;
+      const holder = document.createElement("div");
+      holder.innerHTML = paneHTML(l);
+      const fig = holder.firstElementChild;
+      bindPane(l, fig);
+      // First paint before any media request lands: show the loading card.
+      panes.get(l.id).setState(PANE.LOADING, "加载中…");
+    }
     all.classList.toggle("hide", mode === "focus");
     focus.classList.toggle("hide", mode !== "focus");
     strip.classList.toggle("hide", mode !== "focus");
     if (mode === "grid") {
       all.className = `sw-all sw-n${layout}`;
-      all.innerHTML = list.map(paneHTML).join("");
-      all.querySelectorAll(".sync-pane").forEach((fig) => bindPane(list.find((l) => l.id === fig.dataset.lens), fig));
-      focus.innerHTML = ""; strip.innerHTML = "";
+      for (const l of list) all.appendChild(panes.get(l.id).el);
+      focus.innerHTML = "";
+      strip.innerHTML = "";
     } else {
       const main = list.find((l) => l.id === focusLens) || list[0];
-      all.innerHTML = "";
-      focus.innerHTML = main ? paneHTML(main) : "";
-      if (main) bindPane(main, focus.querySelector(".sync-pane"));
+      all.className = "sw-all hide";
+      if (main) {
+        focus.appendChild(panes.get(main.id).el);
+        for (const l of list) if (l.id !== main.id) all.appendChild(panes.get(l.id).el);
+      }
       strip.innerHTML = list.filter((l) => l.id !== (main && main.id)).map((l) =>
-        `<button class="sw-strip-btn" data-lens="${esc(l.id)}">${esc(l.name)}</button>`).join("");
+        `<button class="sw-strip-btn ${l.id === focusLens ? "on" : ""}" data-lens="${esc(l.id)}">${esc(l.name)}</button>`).join("");
       strip.querySelectorAll(".sw-strip-btn").forEach((b) => {
         b.onclick = () => { focusLens = b.dataset.lens; renderPanes(); };
       });
     }
     renderChips();
-    // Re-attach same media elements that already play the same src: a layout
-    // change must not reopen connections.
-    for (const [id, p] of panes) {
-      const old = prevVideos.get(id);
-      if (old && old.src && old.pending && p.video.getAttribute("src") !== old.src) {
-        p.video.src = old.src;
-        p.pending = old.pending;
-        p.video.currentTime = old.ct || 0;
-      }
-    }
+    paintClock();
   }
 
   function setMode(m) {
     mode = m === "focus" ? "focus" : "grid";
-    localStorage.setItem("kanjia_sync_mode", mode);
-    if (mode === "focus" && !focusLens) {
-      const list = activeLenses();
-      focusLens = list[0] ? list[0].id : "";
+    if (mode === "focus") {
+      density = "focus";
+      if (!focusLens) {
+        const list = activeLenses();
+        focusLens = list[0] ? list[0].id : "";
+      }
+    } else if (density === "focus") {
+      density = "screen";
     }
+    saveDensity(density);
+    root.dataset.density = density;
+    paintDensitySeg();
+    localStorage.setItem("kanjia_sync_mode", mode);
   }
 
   // ---------------- media plumbing ----------------
@@ -386,6 +464,7 @@ export async function render(root, query = {}) {
       const d = new Date(clock);
       t.value = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
     }
+    for (const p of panes.values()) if (p.setClock) p.setClock(clock);
   }
 
   function setPlaying(on) {
@@ -538,6 +617,7 @@ export async function render(root, query = {}) {
     clock = Math.min(Math.max(clock || from, from), to - 1);
     $("syHeadDay").textContent = day;
     $("syDate").value = day;
+    renderDays();
     const list = activeLenses();
     coord.setLenses(list.map((l) => l.id));
     const evs = new Map();
@@ -564,8 +644,20 @@ export async function render(root, query = {}) {
     paintTimeline();
   }
 
+  function renderDays() {
+    const base = dayStart(day);
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(base);
+      d.setDate(d.getDate() - i);
+      days.push({ key: dayKey(d.getTime()), label: `${d.getMonth() + 1}/${d.getDate()}`, wd: "日一二三四五六"[d.getDay()] });
+    }
+    $("syDays").innerHTML = days.map((d) => `
+      <button data-day="${d.key}" class="${d.key === day ? "on" : ""}">${d.wd}<b>${d.label}</b></button>`).join("");
+    $("syDays").querySelectorAll("[data-day]").forEach((b) => b.onclick = () => setDay(b.dataset.day));
+  }
+
   function nextEvent() {
-    const start = clock + 500;
     let best = null;
     for (const e of coord.events) {
       if (e.start_ms >= clock && (!best || e.start_ms < best.start_ms)) best = e;
@@ -604,10 +696,19 @@ export async function render(root, query = {}) {
   }
 
   // ---------------- wiring ----------------
+  $("syMode").onclick = (e) => {
+    const b = e.target.closest("button[data-mode]");
+    if (b && b.dataset.mode === "single") navigate(`/playback?day=${day}`);
+  };
+  $("syToday").onclick = () => setDay(dayKey(Date.now()));
   $("syPlay").onclick = () => setPlaying(!playing);
   $("syBack").onclick = () => jumpTo(clock - 10000);
   $("syFwd").onclick = () => jumpTo(clock + 10000);
   $("syNext").onclick = nextEvent;
+  $("syMoreBtn").onclick = () => {
+    const open = $("syMorePanel").classList.toggle("open");
+    $("syMoreBtn").setAttribute("aria-expanded", open ? "true" : "false");
+  };
   $("sySpeed").onchange = (e) => {
     speed = Number(e.target.value) || 1;
     for (const p of panes.values()) p.video.playbackRate = speed;
@@ -615,6 +716,10 @@ export async function render(root, query = {}) {
   $("syLayout").onchange = (e) => {
     layout = Number(e.target.value) || 2;
     localStorage.setItem("kanjia_sync_layout", String(layout));
+    if (density !== "timeline") density = "screen";
+    saveDensity(density);
+    root.dataset.density = density;
+    paintDensitySeg();
     setMode("grid");
     renderPanes();
   };
@@ -626,8 +731,9 @@ export async function render(root, query = {}) {
     jumpTo(Math.min(Math.max(d.getTime(), from), to - 1));
   };
   $("syLenses").onclick = openPicker;
-  $("syToPlayback").onclick = () => navigate(`/playback?day=${day}`);
   $("syDate").onchange = (e) => { const nd = normDay(e.target.value); if (nd) { day = nd; clock = dayStart(day); loadDay(); } };
+  $("syPrev").onclick = () => shiftDay(-1);
+  $("syNextDay").onclick = () => shiftDay(1);
 
   const onVis = () => { if (document.hidden && playing) setPlaying(false); };
   document.addEventListener("visibilitychange", onVis);
