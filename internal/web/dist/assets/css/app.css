@@ -473,9 +473,11 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
 .pb-stage.fit-cover video{object-fit:cover}
 .pb-frame-state{white-space:nowrap}
 /* 回放工作台密度：聚焦 / 同屏 / 专注时间轴 */
-.view-pane[data-density="focus"] .pb{grid-template-columns:minmax(0,1fr)}
-.view-pane[data-density="focus"] .pb-side{display:none}
-.view-pane[data-density="focus"] .pb-stage{max-height:calc(100dvh - 190px)}
+@media (min-width: 901px) {
+  .view-pane[data-density="focus"] .pb{grid-template-columns:minmax(0,1fr)}
+  .view-pane[data-density="focus"] .pb-side{display:none}
+  .view-pane[data-density="focus"] .pb-stage{max-height:calc(100dvh - 190px)}
+}
 .view-pane[data-density="timeline"] .pb-stage{max-height:min(34vh,320px)}
 .view-pane[data-density="timeline"] .tl-wrap{margin-top:0}
 .view-pane[data-density="timeline"] .tl-canvas{height:120px}
