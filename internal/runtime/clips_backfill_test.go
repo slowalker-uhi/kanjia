@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -139,5 +140,113 @@ func TestBackfillClipsIgnoresFreshEvents(t *testing.T) {
 	}
 	if rep.Candidates != 0 {
 		t.Fatalf("expected fresh events to be ignored, got %+v", rep)
+	}
+}
+
+func TestRetryEventClipRejections(t *testing.T) {
+	root := t.TempDir()
+	rt, st := reconcileRuntime(t, root)
+	ctx := context.Background()
+	old := time.Now().Add(-time.Hour).UnixMilli()
+
+	// Unknown event.
+	if _, err := rt.RetryEventClip(ctx, 99999); err == nil || !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("unknown event err = %v, want ErrNotFound", err)
+	}
+	// Blocked and unavailable events are terminal for the retry action.
+	blocked := seedEvent(t, st, "cam1#1", old, old+3000)
+	if err := st.SetEventClipStatus(ctx, blocked, "blocked", "record_disabled"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.RetryEventClip(ctx, blocked); !errors.Is(err, ErrClipBlocked) {
+		t.Fatalf("blocked err = %v, want ErrClipBlocked", err)
+	}
+	unavail := seedEvent(t, st, "cam1#1", old, old+3000)
+	if err := st.SetEventClipStatus(ctx, unavail, "unavailable", "no_source"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.RetryEventClip(ctx, unavail); !errors.Is(err, ErrClipNoSource) {
+		t.Fatalf("unavailable err = %v, want ErrClipNoSource", err)
+	}
+	// Pending is reported as pending without starting a second job.
+	pend := seedEvent(t, st, "cam1#1", old, old+3000)
+	if err := st.SetEventClipStatus(ctx, pend, "pending", ""); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := rt.RetryEventClip(ctx, pend); err != nil || status != "pending" {
+		t.Fatalf("pending = %q, %v", status, err)
+	}
+	// Ready with a real file on disk is returned as-is.
+	dir := t.TempDir()
+	ready := seedEvent(t, st, "cam1#1", old, old+3000)
+	clip := filepath.Join(dir, "ready.mp4")
+	if err := os.WriteFile(clip, []byte("bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateEventClipMeta(ctx, ready, clip, store.EventClipMeta{Status: "ready", Bytes: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if status, err := rt.RetryEventClip(ctx, ready); err != nil || status != "ready" {
+		t.Fatalf("ready = %q, %v", status, err)
+	}
+}
+
+func TestRetryEventClipNoSourceAndInFlight(t *testing.T) {
+	rt, st := reconcileRuntime(t, t.TempDir())
+	ctx := context.Background()
+	old := time.Now().Add(-time.Hour).UnixMilli()
+
+	// Old event with no readable segment: honest terminal verdict, no fake success.
+	id := seedEvent(t, st, "cam5#1", old, old+3000)
+	if _, err := rt.RetryEventClip(ctx, id); !errors.Is(err, ErrClipNoSource) {
+		t.Fatalf("no source err = %v, want ErrClipNoSource", err)
+	}
+	ev, err := st.GetEvent(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.ClipStatus != "unavailable" || ev.ClipError != "no_source" {
+		t.Fatalf("event after no-source retry = %s/%s", ev.ClipStatus, ev.ClipError)
+	}
+
+	// A second retry while one is in flight is rejected, not duplicated.
+	busy := seedEvent(t, st, "cam5#2", old, old+3000)
+	if !rt.beginClipRetry(busy) {
+		t.Fatal("beginClipRetry refused a fresh event")
+	}
+	if _, err := rt.RetryEventClip(ctx, busy); !errors.Is(err, ErrClipRetryInProgress) {
+		rt.endClipRetry(busy)
+		t.Fatalf("in-flight err = %v, want ErrClipRetryInProgress", err)
+	}
+	rt.endClipRetry(busy)
+}
+
+func TestRetryEventClipCutFailureIsTerminalFailed(t *testing.T) {
+	root := t.TempDir()
+	rt, st := reconcileRuntime(t, root)
+	ctx := context.Background()
+	old := time.Now().Add(-time.Hour).UnixMilli()
+	id := seedEvent(t, st, "cam6#1", old, old+4000)
+	segPath := filepath.Join(root, "cam6", "1", "20261201", "120000.mp4")
+	if err := os.MkdirAll(filepath.Dir(segPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(segPath, []byte("not-a-real-mp4"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.InsertSegment(ctx, store.Segment{
+		LensID: "cam6#1", Path: segPath, StartMS: old - 2000, EndMS: old + 20000, Closed: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.RetryEventClip(ctx, id); !errors.Is(err, ErrClipCutFailed) {
+		t.Fatalf("cut err = %v, want ErrClipCutFailed", err)
+	}
+	ev, err := st.GetEvent(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.ClipStatus != "failed" || ev.ClipError != "cut_failed" {
+		t.Fatalf("event after cut failure = %s/%s", ev.ClipStatus, ev.ClipError)
 	}
 }

@@ -621,6 +621,43 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
 .ev-den-head{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);
   color:var(--dim);margin-bottom:6px;flex-wrap:wrap}
 #evDenCanvas{display:block;width:100%;height:64px;cursor:pointer}
+/* short-clip status band: one tap filters the list to that bucket (same
+   clip_state parameter as the old dropdown). Counts come from the server. */
+.ev-band{display:flex;align-items:stretch;gap:var(--sp-2);margin-bottom:var(--sp-3);
+  overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px;scrollbar-width:thin}
+.ev-band-item{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-start;gap:2px;
+  min-width:96px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-md);
+  background:var(--surface);color:var(--dim);font:inherit;font-size:var(--fs-xs);cursor:pointer;
+  text-align:left;line-height:1.25}
+.ev-band-item b{font-size:var(--fs-lg);color:var(--text);font-variant-numeric:tabular-nums}
+.ev-band-item span{white-space:nowrap}
+.ev-band-item:hover{border-color:var(--line-3)}
+.ev-band-item.on{border-color:var(--info);box-shadow:0 0 0 1px var(--info) inset}
+.ev-band-item.ok b{color:var(--ok)}
+.ev-band-item.info b{color:var(--info)}
+.ev-band-item.warn b{color:var(--warn)}
+.ev-band-item.err b{color:var(--danger)}
+.ev-band-item.total b{color:var(--text)}
+/* one primary state + one primary action per card */
+.ev-main{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);
+  padding:0 10px var(--sp-2) var(--sp-3);font-size:var(--fs-xs)}
+.ev-main-state{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
+.ev-main-state.ok{color:var(--ok)}
+.ev-main-state.info{color:var(--info)}
+.ev-main-state.warn{color:var(--warn)}
+.ev-main-state.err{color:var(--danger)}
+.ev-main-acts{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.ev-main-acts .btn{padding:2px 8px;min-height:26px;font-size:var(--fs-xs)}
+.ev-shot-ph{flex-direction:column;gap:4px;padding:6px 10px;text-align:center}
+.ev-shot-ph-type{display:inline-flex;align-items:center;gap:6px;color:var(--text-soft);font-size:var(--fs-xs);letter-spacing:0}
+.ev-shot-ph-type i{width:6px;height:6px;border-radius:50%;flex:0 0 auto}
+.ev-shot-ph-time{font-size:var(--fs-xs);color:var(--dim);font-variant-numeric:tabular-nums}
+.ev-shot-ph-state{font-size:var(--fs-xs);color:var(--dim)}
+.ev-shot-ph-state.ok{color:var(--ok)}
+.ev-shot-ph-state.info{color:var(--info)}
+.ev-shot-ph-state.warn{color:var(--warn)}
+.ev-shot-ph-state.err{color:var(--danger)}
+.ev-retry-info{overflow-wrap:anywhere}
 
 /* ============================== 11. settings ============================== */
 .set{display:grid;grid-template-columns:212px 1fr;gap:var(--sp-4);align-items:start}

@@ -538,12 +538,22 @@ def clip_verdicts(clips: dict | None, inventory: dict | None = None,
     out = []
     pending = int(clips.get("pending") or 0)
     failed = int(clips.get("failed") or 0)
+    recoverable = int(clips.get("recoverable") or 0)
+    # `failed` is the historical total (failed + recoverable). Keep the hard
+    # failures separate from rows the user can still retry (KJ-R46).
+    hard = max(failed - recoverable, 0)
     total = int(clips.get("total") or 0)
     bytes_24h = int(clips.get("bytes_24h") or 0)
     out.append(("event clip queue", pending <= 100,
                 "pending=%d total=%d" % (pending, total), pending > 100))
-    out.append(("event clip failures", failed == 0,
-                "failed=%d" % failed if failed else "none", failed > 0))
+    if failed == 0:
+        out.append(("event clip failures", True, "none", False))
+    else:
+        out.append(("event clip failures", hard == 0,
+                    "hard=%d recoverable=%d total_failed=%d" % (hard, recoverable, failed),
+                    hard > 0))
+        out.append(("event clip recoverable", recoverable == 0,
+                    "recoverable=%d" % recoverable, recoverable > 0))
     out.append(("event clip storage", True,
                 "24h %.1f MB, total %.1f MB" % (bytes_24h / 1048576.0,
                                                 int(clips.get("bytes") or 0) / 1048576.0), False))

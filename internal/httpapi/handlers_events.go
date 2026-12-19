@@ -59,6 +59,15 @@ func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
 		b := v == "1" || strings.EqualFold(v, "true")
 		f.HasClip = &b
 	}
+	if v := strings.TrimSpace(q.Get("clip_state")); v != "" {
+		switch v {
+		case "playable", "generating", "recoverable", "unavailable", "none":
+			f.ClipState = v
+		default:
+			writeErr(w, errBadRequest("clip_state 必须是 playable、generating、recoverable、unavailable 或 none"))
+			return
+		}
+	}
 	if v := q.Get("person"); v != "" {
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil && id > 0 {
 			f.PersonID = id
@@ -98,6 +107,11 @@ func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	clipSummary, err := s.d.Store.EventClipSummary(r.Context(), f)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	if events == nil {
 		events = []store.Event{}
 	}
@@ -125,9 +139,10 @@ func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
 		chips = []string{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"events": events,
-		"count":  len(events),
-		"total":  total,
+		"events":       events,
+		"count":        len(events),
+		"total":        total,
+		"clip_summary": clipSummary,
 		"parsed": map[string]any{
 			"types": types,
 			"from":  parsed.FromMS,
@@ -278,11 +293,20 @@ func (s *Server) handleEventClipRetry(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	status, err := s.d.Live.RetryEventClip(ctx, id)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
 			writeErr(w, errNotFound("event not found"))
-			return
+		case errors.Is(err, runtime.ErrClipRetryInProgress):
+			writeErr(w, apiError{Status: http.StatusConflict, Code: "clip_retry_in_progress", Msg: "该事件的短片正在生成中，请稍候"})
+		case errors.Is(err, runtime.ErrClipBlocked):
+			writeErr(w, apiError{Status: http.StatusConflict, Code: "clip_blocked", Msg: "该事件未开启录像，无法生成短片"})
+		case errors.Is(err, runtime.ErrClipNoSource):
+			writeErr(w, apiError{Status: http.StatusConflict, Code: "clip_no_source", Msg: "该事件没有可用的原始录像素材，无法生成短片"})
+		case errors.Is(err, runtime.ErrClipCutFailed):
+			writeErr(w, apiError{Status: http.StatusBadGateway, Code: "clip_cut_failed", Msg: "短片生成失败，可再次重试"})
+		default:
+			writeErr(w, err)
 		}
-		writeErr(w, err)
 		return
 	}
 	_ = s.d.Store.Audit(r.Context(), "admin", "events.clip_retry",

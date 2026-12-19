@@ -652,6 +652,15 @@ func (r *Runtime) backfillRecent(ctx context.Context) {
 	}
 }
 
+// Errors returned by RetryEventClip so the HTTP layer can answer with a
+// stable reason instead of a generic 500 (KJ-R46).
+var (
+	ErrClipRetryInProgress = errors.New("clip retry is already in progress")
+	ErrClipBlocked         = errors.New("event recording was blocked by policy")
+	ErrClipNoSource        = errors.New("event has no usable source recording")
+	ErrClipCutFailed       = errors.New("clip cut failed")
+)
+
 // RetryEventClip re-runs clip extraction for one event from the readable
 // segments that intersect it. It is the 「补齐短片」 action in the event detail:
 // a real result or an honest state back to the caller.
@@ -660,11 +669,25 @@ func (r *Runtime) RetryEventClip(ctx context.Context, eventID int64) (string, er
 	if err != nil {
 		return "", err
 	}
+	switch ev.ClipStatus {
+	case "blocked":
+		return "blocked", ErrClipBlocked
+	case "unavailable":
+		return "unavailable", ErrClipNoSource
+	case "pending", "collecting", "processing", "queued":
+		// A clip is already being made for this event; do not start a second
+		// one. The caller polls the event until the state settles.
+		return "pending", nil
+	}
 	if (ev.ClipStatus == "ready" || ev.ClipStatus == "partial") && ev.ClipPath != "" {
 		if fi, serr := os.Stat(ev.ClipPath); serr == nil && fi.Size() > 0 {
 			return ev.ClipStatus, nil
 		}
 	}
+	if !r.beginClipRetry(eventID) {
+		return "", ErrClipRetryInProgress
+	}
+	defer r.endClipRetry(eventID)
 	segs, err := r.clipSourceSegments(ctx, ev)
 	if err != nil {
 		return "", err
@@ -674,15 +697,35 @@ func (r *Runtime) RetryEventClip(ctx context.Context, eventID int64) (string, er
 			return "pending", nil
 		}
 		r.setClipStatus(ctx, ev.ID, "unavailable", "no_source")
-		return "unavailable", nil
+		return "unavailable", ErrClipNoSource
 	}
+	r.setClipStatus(ctx, ev.ID, "processing", "")
 	cctx, cancel := context.WithTimeout(ctx, clipCutTimeout)
 	defer cancel()
 	size, status, cerr := r.cutClipFromSegments(cctx, ev, segs)
 	if cerr != nil {
 		r.setClipStatus(ctx, ev.ID, "failed", "cut_failed")
-		return "", cerr
+		return "", fmt.Errorf("%w: %v", ErrClipCutFailed, cerr)
 	}
 	r.log.Info("event clip retry", "event", ev.ID, "status", status, "bytes", size)
 	return status, nil
+}
+
+func (r *Runtime) beginClipRetry(eventID int64) bool {
+	r.clipRetryMu.Lock()
+	defer r.clipRetryMu.Unlock()
+	if r.clipRetry == nil {
+		r.clipRetry = make(map[int64]struct{})
+	}
+	if _, busy := r.clipRetry[eventID]; busy {
+		return false
+	}
+	r.clipRetry[eventID] = struct{}{}
+	return true
+}
+
+func (r *Runtime) endClipRetry(eventID int64) {
+	r.clipRetryMu.Lock()
+	delete(r.clipRetry, eventID)
+	r.clipRetryMu.Unlock()
 }

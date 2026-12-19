@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.57`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-45/KANJIA-UI-ROUND-45-v0.36.57.zip`（生产 BEFORE/AFTER）
+- 本版对应：`v0.36.58`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-46/KANJIA-UI-ROUND-46-v0.36.58.zip`（生产 BEFORE/AFTER）
 
 ## 1. 状态词表
 
@@ -119,6 +119,10 @@
 | 事件卡片短片优先状态 | `GET /api/events`（`clip_state`、`clip_duration_ms`、`clip_status`） | 可用 | 卡片优先显示「短片可播放 · 0:15」，无原始录像时显示「原始录像未保留」；状态含生成中 / 可播放（节选）/ 失败可重试 / 无可用原始素材 / 未开启录像 / 文件缺失 | E2E（LAB 69/69）+ 生产 BEFORE/AFTER | `production/desktop/events*.png`、`LAB/event-clip-detail-desktop.png` |
 | 点击事件卡片直接播放短片 | `GET /api/events/{id}/clip`（Range / `?codec=h264&h=720` 兼容转码） | 可用 | 事件详情直接显示短片播放器；浏览器不支持 HEVC/Opus 时按需转码 H.264 兼容播放，源短片与原始录像不变 | E2E（LAB）+ 生产验证 | `LAB/event-clip-detail-desktop.png` |
 | 短片生成中自动刷新 / 失败重试 / 补齐短片 | `POST /api/events/{id}/clip`、`clip_status` | 可用 | 详情串行轮询直到可播放并原地替换为播放器（不关闭重开弹窗，KJ-R42-008）；失败可重试；历史事件按原始录像段重新生成（带 `.mp4` 临时文件与 `-f mp4`，KJ-R42-003） | 单测 + 真实 ffmpeg 回填（LAB）+ E2E | `LAB/event-clip-detail-desktop.png` |
+| 事件页短片状态汇总条与 `clip_state` 过滤 | `GET /api/events`（`clip_summary`、`clip_state`） | 可用 | 顶部状态条：可播放 / 生成中 / 可恢复失败 / 无可用源素材或策略阻止 / 当前筛选命中总数；点击按状态过滤，再点取消；数字随现有筛选变化，窄屏单行横向滚动 | E2E（LAB 32/32）+ 生产 AFTER | `production/desktop/events*.png` |
+| 卡片一状态一动作 | 同上（`clip_state`、`clip_duration_ms`、`raw_status`） | 可用 | 每卡只显示一个主状态与主动作：可播放/播放短片、正在生成/查看进度、生成失败可重试/重试此事件、当前无法恢复/查看原因（有原始录像时给「跳转原始录像」）、未生成短片/查看详情 | E2E（LAB）+ 生产 AFTER | `production/desktop/events*.png` |
+| 缩略图缺失占位（KJ-UI-R21-001） | 前端占位 | 可用 | 无缩略图时显示事件类型、镜头名、时间、短片状态，深浅主题与 390/320 可读，不遮挡状态徽标 | E2E（LAB 1440/390/320） | `LAB/events-390-light.png` |
+| 事件详情原地重试与防重复提交 | `POST /api/events/{id}/clip`（409 `clip_retry_in_progress`/`clip_blocked`/`clip_no_source`、502 `clip_cut_failed`） | 可用 | 重试不关闭不重开弹窗，按钮「正在重试…」防连点，串行轮询后原地替换为播放器；失败保留事件 ID、请求时间、后端状态与「再次重试」；无源给出说明 | E2E（LAB 32/32） | `LAB/events-*.png` |
 | 事件分组展开成员与逐个播放 | `GET /api/events`（成员 ID、各自状态） | 可用 | 分组保持紧凑；头部显示已加载 N 条与可播放/生成中/部分计数；展开后每个成员独立入口、可逐个播放 | E2E（LAB） | `LAB/events-*.png` |
 | 有切片 / 待补齐筛选（服务端完整分页） | `GET /api/events?clip=…` | 可用 | 「有切片」按真实可用短片状态过滤；新增「待补齐」；默认不隐藏任何事件 | E2E（LAB） | — |
 | 事件短片存储统计与策略 | `/api/settings`（`event_clip_enabled/pre/post`）、`/api/storage`（`clips`）、`GET /api/maintenance/clips/inventory` | 可用 | 设置 → 录像与存储「事件短片」卡片：开关、前录 0–15 秒、收尾 5–30 秒；占用改为真实文件核实「已核实短片占用 X（N 个；仍有 M 条未核实）」，缺失/未知/生成中/失败/策略阻止分别列出（KJ-R42-007） | E2E（LAB） | `LAB/settings-storage-desktop.png` |

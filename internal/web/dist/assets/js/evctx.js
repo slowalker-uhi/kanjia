@@ -12,6 +12,7 @@ const MAX_LOADED = 2000;
 const MAX_SCROLL = 1e7;
 const RANGES = ["1d", "7d", "30d", "all"];
 const BUCKETS = [3600e3, 86400e3];
+const CLIP_STATES = ["playable", "generating", "recoverable", "unavailable"];
 
 // Same-document memory: survives view switches, never a reload.
 let mem = { user: "", q: "", personName: "" };
@@ -63,7 +64,8 @@ export function saveEventList(s) {
     type: str(s.type, 20),
     lens: str(s.lens, 64),
     handled: ["", "0", "1"].includes(s.handled) ? s.handled : "",
-    clip: s.clip ? "1" : "",
+    clip: ["", "0", "1"].includes(s.clip) ? s.clip : "",
+    clipState: CLIP_STATES.includes(s.clipState) ? s.clipState : "",
     person: int(s.person, 0, 1e12, 0),
     range: RANGES.includes(s.range) ? s.range : "7d",
     hour: s.hour == null ? null : num(s.hour, null),
@@ -85,7 +87,8 @@ export function readEventList(user) {
     type: str(v.type, 20),
     lens: str(v.lens, 64),
     handled: ["", "0", "1"].includes(v.handled) ? v.handled : "",
-    clip: v.clip ? "1" : "",
+    clip: ["", "0", "1"].includes(v.clip) ? v.clip : "",
+    clipState: CLIP_STATES.includes(v.clipState) ? v.clipState : "",
     person: int(v.person, 0, 1e12, 0),
     personName: same ? mem.personName : "",
     q: same ? mem.q : "",

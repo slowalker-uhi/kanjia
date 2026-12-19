@@ -139,6 +139,67 @@ type EventFilter struct {
 	// MotionQuality keeps only events whose classification is one of these
 	// values (or '' = unclassified). Empty slice means no restriction.
 	MotionQualities []string
+	// ClipState narrows to one clip lifecycle bucket: playable, generating,
+	// recoverable, unavailable or none. Empty means no restriction.
+	ClipState string
+}
+
+// Clip bucket SQL fragments shared by the filter, the summary and the tests.
+// Each event lands in exactly one bucket, in this order:
+//
+//	generating  pending/collecting/processing/queued
+//	recoverable failed/recoverable
+//	unavailable missing/unavailable/blocked
+//	playable    clip_path <> '' AND clip_status IN ('ready','partial','')
+//	none        everything else
+const (
+	clipGeneratingSQL  = "clip_status IN ('pending','collecting','processing','queued')"
+	clipRecoverableSQL = "clip_status IN ('failed','recoverable')"
+	clipUnavailableSQL = "clip_status IN ('missing','unavailable','blocked')"
+	clipPlayableSQL    = "clip_path <> '' AND clip_status IN ('ready','partial','')"
+)
+
+// EventClipSummary counts events per clip lifecycle bucket for the current
+// filters, so the events page can show real numbers above the list.
+type EventClipSummary struct {
+	Total       int `json:"total"`
+	Playable    int `json:"playable"`
+	Generating  int `json:"generating"`
+	Recoverable int `json:"recoverable"`
+	Unavailable int `json:"unavailable"`
+	None        int `json:"none"`
+}
+
+// EventClipSummary counts clip buckets over the filter with the clip-state
+// narrowing removed: the band must keep showing the full distribution while
+// the list is narrowed to one bucket. Other filters (type, lens, window, the
+// legacy has-clip switch) stay applied, so the numbers match the list.
+func (s *Store) EventClipSummary(ctx context.Context, f EventFilter) (EventClipSummary, error) {
+	f.ClipState = ""
+	where, args := eventWhere(f)
+	q := `SELECT COUNT(*),
+		COALESCE(SUM(CASE WHEN ` + clipPlayableSQL + ` THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN ` + clipGeneratingSQL + ` THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN ` + clipRecoverableSQL + ` THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN ` + clipUnavailableSQL + ` THEN 1 ELSE 0 END), 0)
+		FROM events`
+	if where != "" {
+		q += " WHERE " + where
+	}
+	var out EventClipSummary
+	var playable, generating, recoverable, unavailable int
+	if err := s.db.QueryRowContext(ctx, q, args...).Scan(&out.Total, &playable, &generating, &recoverable, &unavailable); err != nil {
+		return EventClipSummary{}, fmt.Errorf("store: event clip summary: %w", err)
+	}
+	out.Playable = playable
+	out.Generating = generating
+	out.Recoverable = recoverable
+	out.Unavailable = unavailable
+	out.None = out.Total - playable - generating - recoverable - unavailable
+	if out.None < 0 {
+		out.None = 0
+	}
+	return out, nil
 }
 
 // InsertEvent stores an event and returns its id.
@@ -347,6 +408,23 @@ func eventWhere(f EventFilter) (string, []any) {
 	if f.Handled != nil {
 		where = append(where, "handled = ?")
 		args = append(args, boolInt(*f.Handled))
+	}
+	if f.ClipState != "" {
+		switch f.ClipState {
+		case "playable":
+			where = append(where, "("+clipPlayableSQL+")")
+		case "generating":
+			where = append(where, "("+clipGeneratingSQL+")")
+		case "recoverable":
+			where = append(where, "("+clipRecoverableSQL+")")
+		case "unavailable":
+			where = append(where, "("+clipUnavailableSQL+")")
+		case "none":
+			where = append(where, "NOT (("+clipPlayableSQL+") OR ("+clipGeneratingSQL+") OR ("+clipRecoverableSQL+") OR ("+clipUnavailableSQL+"))")
+		default:
+			// Unknown values are rejected by the HTTP layer; the store treats
+			// them as no restriction so direct callers cannot build bad SQL.
+		}
 	}
 	if f.HasClip != nil {
 		if *f.HasClip {
@@ -654,7 +732,8 @@ type ClipUsage struct {
 	Count24h    int   `json:"count_24h"`
 	Bytes24h    int64 `json:"bytes_24h"`
 	Pending     int   `json:"pending"`
-	Failed      int   `json:"failed"`
+	Failed      int   `json:"failed"`      // historical total: failed + recoverable
+	Recoverable int   `json:"recoverable"` // retryable subset of Failed
 	Unavailable int   `json:"unavailable"`
 	Legacy      int   `json:"legacy"`
 }
@@ -669,9 +748,10 @@ func (s *Store) ClipUsage(ctx context.Context, sinceMS int64) (ClipUsage, error)
 		  COALESCE(SUM(CASE WHEN clip_path <> '' AND clip_status IN ('ready','partial','') AND clip_updated_ms >= ? THEN clip_bytes ELSE 0 END), 0),
 		  COALESCE(SUM(CASE WHEN clip_status IN ('pending','collecting','processing','queued') THEN 1 ELSE 0 END), 0),
 		  COALESCE(SUM(CASE WHEN clip_status IN ('failed','recoverable') THEN 1 ELSE 0 END), 0),
+		  COALESCE(SUM(CASE WHEN clip_status = 'recoverable' THEN 1 ELSE 0 END), 0),
 		  COALESCE(SUM(CASE WHEN clip_status = 'unavailable' THEN 1 ELSE 0 END), 0),
 		  COALESCE(SUM(CASE WHEN clip_path <> '' AND clip_status IN ('ready','partial','') AND clip_bytes = 0 THEN 1 ELSE 0 END), 0)
-		FROM events`, sinceMS, sinceMS).Scan(&u.Total, &u.Bytes, &u.Count24h, &u.Bytes24h, &u.Pending, &u.Failed, &u.Unavailable, &u.Legacy)
+		FROM events`, sinceMS, sinceMS).Scan(&u.Total, &u.Bytes, &u.Count24h, &u.Bytes24h, &u.Pending, &u.Failed, &u.Recoverable, &u.Unavailable, &u.Legacy)
 	if err != nil {
 		return ClipUsage{}, fmt.Errorf("store: clip usage: %w", err)
 	}

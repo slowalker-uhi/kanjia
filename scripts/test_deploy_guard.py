@@ -317,5 +317,27 @@ class ClipChecks(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(warn)
 
+    def test_historical_recoverable_failures_are_split_from_hard(self):
+        rows = clip_verdicts({"total": 20136, "bytes": 0, "pending": 0, "failed": 139,
+                              "recoverable": 139, "bytes_24h": 0})
+        name, ok, value, warn = by_name(rows, "event clip failures")
+        self.assertTrue(ok, value)
+        self.assertFalse(warn)
+        self.assertIn("hard=0", value)
+        self.assertIn("recoverable=139", value)
+        self.assertIn("total_failed=139", value)
+        name, ok, value, warn = by_name(rows, "event clip recoverable")
+        self.assertFalse(ok)
+        self.assertTrue(warn)
+        self.assertIn("recoverable=139", value)
+
+    def test_hard_failure_still_warns(self):
+        rows = clip_verdicts({"total": 10, "bytes": 0, "pending": 0, "failed": 5,
+                              "recoverable": 2, "bytes_24h": 0})
+        name, ok, value, warn = by_name(rows, "event clip failures")
+        self.assertFalse(ok)
+        self.assertTrue(warn)
+        self.assertIn("hard=3", value)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

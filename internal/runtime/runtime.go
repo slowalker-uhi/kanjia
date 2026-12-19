@@ -43,6 +43,10 @@ type Runtime struct {
 	// clips captures the short independent clip of every normal video event
 	// (KJ-R41). It reads the recorder's clip ring and the camera pump frames.
 	clips *clipManager
+	// clipRetryMu guards clipRetry: one in-flight single-event retry per
+	// event, so a double click cannot cut the same clip twice (KJ-R46).
+	clipRetryMu sync.Mutex
+	clipRetry   map[int64]struct{}
 	// pipeMu guards pipe: the cheap per-lens pipeline heartbeat (KJ-R42-009).
 	pipeMu sync.Mutex
 	pipe   map[string]*LensPipelineStats

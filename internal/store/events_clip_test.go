@@ -57,14 +57,95 @@ func TestEventClipMetaAndUsage(t *testing.T) {
 	if err := st.UpdateEventClipMeta(ctx, legacyID, "/clips/cam/legacy.mp4", EventClipMeta{Status: "", Bytes: 0, UpdatedMS: 1000}); err != nil {
 		t.Fatalf("legacy: %v", err)
 	}
+	// recoverable is part of the historical failed total, but reported on its own
+	recID, _ := st.InsertEvent(ctx, Event{LensID: "cam#1", Type: "motion", StartMS: 960, EndMS: 980})
+	if err := st.SetEventClipStatus(ctx, recID, "recoverable", "restart"); err != nil {
+		t.Fatalf("recoverable: %v", err)
+	}
 
 	u, err := st.ClipUsage(ctx, 5000)
 	if err != nil {
 		t.Fatalf("usage: %v", err)
 	}
 	if u.Total != 3 || u.Bytes != 1500500 || u.Count24h != 1 || u.Bytes24h != 1500000 ||
-		u.Pending != 1 || u.Failed != 1 || u.Unavailable != 1 || u.Legacy != 1 {
+		u.Pending != 1 || u.Failed != 2 || u.Recoverable != 1 || u.Unavailable != 1 || u.Legacy != 1 {
 		t.Fatalf("usage = %+v", u)
+	}
+}
+
+func TestEventClipSummaryAndClipStateFilter(t *testing.T) {
+	st := openTemp(t)
+	ctx := context.Background()
+	insert := func(start int64) int64 {
+		t.Helper()
+		id, err := st.InsertEvent(ctx, Event{LensID: "cam#1", Type: "motion", StartMS: start, EndMS: start + 10})
+		if err != nil {
+			t.Fatalf("insert: %v", err)
+		}
+		return id
+	}
+	// playable
+	readyID := insert(100)
+	if err := st.UpdateEventClipMeta(ctx, readyID, "/clips/cam/r.mp4", EventClipMeta{Status: "ready"}); err != nil {
+		t.Fatal(err)
+	}
+	// generating
+	pendID := insert(200)
+	if err := st.SetEventClipStatus(ctx, pendID, "pending", ""); err != nil {
+		t.Fatal(err)
+	}
+	// recoverable
+	recID := insert(300)
+	if err := st.SetEventClipStatus(ctx, recID, "recoverable", "restart"); err != nil {
+		t.Fatal(err)
+	}
+	// unavailable + blocked share the unavailable bucket
+	unavailID := insert(400)
+	if err := st.SetEventClipStatus(ctx, unavailID, "unavailable", "no_source"); err != nil {
+		t.Fatal(err)
+	}
+	blockedID := insert(500)
+	if err := st.SetEventClipStatus(ctx, blockedID, "blocked", "record_disabled"); err != nil {
+		t.Fatal(err)
+	}
+	// none: no clip attempted
+	noneID := insert(600)
+	_ = noneID
+
+	want := EventClipSummary{Total: 6, Playable: 1, Generating: 1, Recoverable: 1, Unavailable: 2, None: 1}
+	sum, err := st.EventClipSummary(ctx, EventFilter{LensID: "cam#1"})
+	if err != nil {
+		t.Fatalf("summary: %v", err)
+	}
+	if sum != want {
+		t.Fatalf("summary = %+v, want %+v", sum, want)
+	}
+	// The summary ignores the clip narrowing so the band stays stable while a
+	// bucket is selected.
+	sum, err = st.EventClipSummary(ctx, EventFilter{LensID: "cam#1", ClipState: "playable"})
+	if err != nil {
+		t.Fatalf("summary narrowed: %v", err)
+	}
+	if sum != want {
+		t.Fatalf("summary with clip_state = %+v, want %+v", sum, want)
+	}
+	// The list narrowing matches the bucket counts one for one.
+	for state, n := range map[string]int{"playable": 1, "generating": 1, "recoverable": 1, "unavailable": 2, "none": 1} {
+		got, err := st.CountEvents(ctx, EventFilter{LensID: "cam#1", ClipState: state})
+		if err != nil {
+			t.Fatalf("count %s: %v", state, err)
+		}
+		if got != n {
+			t.Fatalf("count %s = %d, want %d", state, got, n)
+		}
+	}
+	// Other filters still apply to the summary.
+	sum, err = st.EventClipSummary(ctx, EventFilter{LensID: "cam#1", FromMS: 450})
+	if err != nil {
+		t.Fatalf("summary range: %v", err)
+	}
+	if sum.Total != 2 || sum.Unavailable != 1 || sum.None != 1 {
+		t.Fatalf("summary range = %+v", sum)
 	}
 }
 
