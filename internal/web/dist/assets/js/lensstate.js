@@ -287,3 +287,229 @@ export function healthById(body) {
   for (const l of (body && body.lenses) || []) if (l && l.lens && !map.has(l.lens)) map.set(l.lens, l);
   return map;
 }
+
+// ---------------------------------------------------------------------------
+// Overview: one truthful state per lens, from ONE /api/cameras/health snapshot.
+//
+// The overview used to mix two clocks: the live-session counters from
+// /api/system/info and the per-lens recording health from /api/cameras/health
+// (KJ-UI-R33-006). The band counted camera sessions while the table described
+// lenses, so a healthy AI target lens waiting for its next target could show
+// as not having a picture. These helpers take their answer only from the
+// health snapshot: the same camera row, the same lens row, the same at_ms.
+// ---------------------------------------------------------------------------
+
+export const MEDIA_STALE_MS = 15000;
+
+export const OVERVIEW_STATE = {
+  PICTURE: "picture",
+  STALLED: "stalled",
+  OFFLINE: "offline",
+  UNKNOWN: "unknown",
+  IDLE: "idle",
+};
+
+export const OVERVIEW_KEYS = ["picture", "stalled", "offline", "unknown", "idle"];
+
+export const OVERVIEW_LABEL = {
+  picture: "有画面",
+  stalled: "画面停滞",
+  offline: "离线",
+  unknown: "状态未知",
+  idle: "录像策略等待目标",
+};
+
+export function clockText(ms) {
+  if (!(ms > 0)) return "--:--";
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, "0");
+  return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+
+export function elapsedText(ms) {
+  if (!(ms > 0)) return "0 秒";
+  if (ms < 60e3) return Math.max(1, Math.floor(ms / 1000)) + " 秒";
+  if (ms < 3600e3) return Math.floor(ms / 60e3) + " 分钟";
+  if (ms < 86400e3) return Math.floor(ms / 3600e3) + " 小时";
+  return Math.floor(ms / 86400e3) + " 天";
+}
+
+function recordHint(lens, health, now) {
+  const recordOn = lens ? lens.record !== false : health.record !== false;
+  if (!recordOn) return " · 录像：未开启（只预览）";
+  const st = lensState(lens || { record: true }, health, { loaded: true, storageOk: true, now });
+  return " · 录像：" + st.text;
+}
+
+// overviewState(lens, cam, health, ctx) -> { key, text, tone, detail, lastFrameMS, lastOnlineMS? }
+//
+//   lens    one entry of /api/cameras .lenses[]  (id, enabled, record, record_mode)
+//   cam     one entry of report.cameras[]         (online, running, stalled, last_online_ms, lenses)
+//   health  that camera's lens row (report.cameras[].lenses[]) or null
+//   ctx     { loaded, now, atMS }  — loaded:false when the health request failed
+//
+// The main state is about the picture and the recording policy. Recording is
+// said in the detail, never as the main state, so "录像中" can no longer hide
+// that the picture stopped, and a healthy AI target pre-buffer reads
+// 「等待目标（策略）」 instead of a recording fault.
+export function overviewState(lens, cam, health, ctx) {
+  const opt = ctx || {};
+  const now = typeof opt.now === "number" ? opt.now : Date.now();
+  const atMS = Number(opt.atMS || 0);
+  const at = atMS > 0 ? `（采样 ${clockText(atMS)}）` : "";
+  const cfg = lens || null;
+
+  if (opt.loaded === false) {
+    return { key: OVERVIEW_STATE.UNKNOWN, text: "状态未知", tone: "",
+      detail: "尚未取得足够证据：没有取得健康报告" + at, lastFrameMS: 0 };
+  }
+  if (!cam || !health) {
+    return { key: OVERVIEW_STATE.UNKNOWN, text: "状态未知", tone: "",
+      detail: "尚未取得足够证据：这一路没有出现在健康报告里" + at, lastFrameMS: 0 };
+  }
+  const lastFrame = Number(health.last_frame_ms || 0);
+  const lastOnline = Number(cam.last_online_ms || 0);
+  if ((cfg && cfg.enabled === false) || cam.enabled === false) {
+    return { key: OVERVIEW_STATE.UNKNOWN, text: "状态未知", tone: "",
+      detail: "设备或镜头已停用，不取流也不录像" + at, lastFrameMS: lastFrame };
+  }
+  if (cam.online === false) {
+    const last = lastOnline > 0 ? `最后在线 ${clockText(lastOnline)}` : "本次启动以来没有上线";
+    return { key: OVERVIEW_STATE.OFFLINE, text: "离线", tone: "err",
+      detail: last + " · 该设备的直播、录像与检测都不可用", lastFrameMS: lastFrame, lastOnlineMS: lastOnline };
+  }
+  if (cam.stalled) {
+    const why = lastFrame > 0
+      ? `会话仍在，但已经 ${elapsedText(now - lastFrame)}没有新画面（最后画面 ${clockText(lastFrame)}）`
+      : "会话已经停滞，没有收到这一代的画面";
+    return { key: OVERVIEW_STATE.STALLED, text: "画面停滞", tone: "err",
+      detail: why + recordHint(cfg, health, now), lastFrameMS: lastFrame };
+  }
+  if (cam.running === false) {
+    return { key: OVERVIEW_STATE.UNKNOWN, text: "状态未知", tone: "",
+      detail: "尚未取得足够证据：设备在线，但当前没有取流" + at, lastFrameMS: lastFrame };
+  }
+  if (!(lastFrame > 0)) {
+    return { key: OVERVIEW_STATE.UNKNOWN, text: "状态未知", tone: "",
+      detail: "尚未取得足够证据：这一代还没有收到画面" + at, lastFrameMS: 0 };
+  }
+  const age = now - lastFrame;
+  if (age > MEDIA_STALE_MS) {
+    return { key: OVERVIEW_STATE.STALLED, text: "画面停滞", tone: "err",
+      detail: `已经 ${elapsedText(age)}没有新画面（最后画面 ${clockText(lastFrame)}）` + recordHint(cfg, health, now),
+      lastFrameMS: lastFrame };
+  }
+
+  const recordOn = cfg ? cfg.record !== false : health.record !== false;
+  if (!recordOn) {
+    return { key: OVERVIEW_STATE.PICTURE, text: "在线 · 最近有画面", tone: "ok",
+      detail: `最后画面 ${clockText(lastFrame)}（${elapsedText(age)}前） · 录像：未开启（只预览）`, lastFrameMS: lastFrame };
+  }
+  const aiMode = health.mode === "ai_targets" || health.effective === "ai_targets" || health.configured === "ai_targets";
+  const st = lensState(cfg || { record: true }, health, { loaded: true, storageOk: true, now });
+  const idle = aiMode && health.ai_healthy !== false && !health.schedule_paused && !health.fallback &&
+    !health.target_fail && !health.open && !health.waiting_start && st.key === LENS_STATE.WAITING;
+  if (idle) {
+    const covered = health.buf_ms > 0 ? `，预缓冲 ${(health.buf_ms / 1000).toFixed(1)} 秒` : "，缓冲尚未建立";
+    return { key: OVERVIEW_STATE.IDLE, text: "等待目标（策略）", tone: "",
+      detail: `最后画面 ${clockText(lastFrame)}（${elapsedText(age)}前） · 录像：AI 目标模式等待确认的目标${covered}`,
+      lastFrameMS: lastFrame };
+  }
+  return { key: OVERVIEW_STATE.PICTURE, text: "在线 · 最近有画面", tone: "ok",
+    detail: `最后画面 ${clockText(lastFrame)}（${elapsedText(age)}前） · 录像：${st.text}`, lastFrameMS: lastFrame };
+}
+
+// overviewCounts(states) -> { picture, stalled, offline, unknown, idle }
+export function overviewCounts(states) {
+  const out = { picture: 0, stalled: 0, offline: 0, unknown: 0, idle: 0 };
+  for (const st of states || []) {
+    if (st && out[st.key] !== undefined) out[st.key] += 1;
+  }
+  return out;
+}
+
+// overviewAction(key, lensID) -> { label, path, query } — one main action per
+// overview state. The live wall is for a lens with a fresh picture; every
+// other state leads to the camera page's per-lens diagnostics / policy editor.
+export function overviewAction(key, lensID) {
+  if (key === OVERVIEW_STATE.PICTURE) return { label: "查看实时画面", path: "/live", query: { lens: lensID } };
+  if (key === OVERVIEW_STATE.IDLE) return { label: "查看录像策略", path: "/cameras", query: { lens: lensID } };
+  if (key === OVERVIEW_STATE.OFFLINE) return { label: "查看相机诊断", path: "/cameras", query: { lens: lensID } };
+  if (key === OVERVIEW_STATE.STALLED) return { label: "查看相机", path: "/cameras", query: { lens: lensID } };
+  return { label: "查看诊断", path: "/cameras", query: { lens: lensID } };
+}
+
+// overviewIssues(entries, openAlerts, opts) -> [{ key, kind, tone, text, path, query }]
+//
+// The overview shows ONE summary of things that need attention. Two sources
+// describe the same facts — the health snapshot (offline cameras, stalled
+// pictures) and the open alerts table (camera_offline, record_gap, target_fail,
+// disk_*) — so they are merged here by object: a camera offline is one entry
+// no matter how many alerts and lenses mention it, and one lens appears once
+// with its reasons listed. Healthy lenses, idle AI target lenses and closed
+// alerts produce no entry at all: they belong to the state band and the lens
+// table, not to the banner area (KJ-UI-R33-006).
+//
+//   entries    [{ id, camID, key, detail }] — from overviewState, one per lens
+//   openAlerts .alerts[] of /api/alerts?open=1
+//   opts       { lensName(id), camName(id) }
+export function overviewIssues(entries, openAlerts, opts) {
+  const o = opts || {};
+  const ln = typeof o.lensName === "function" ? o.lensName : (id) => id;
+  const cn = typeof o.camName === "function" ? o.camName : (id) => id;
+  const issues = new Map();
+  const ensure = (key, init) => {
+    let it = issues.get(key);
+    if (!it) {
+      it = Object.assign({ key, reasons: [], detail: "", path: "/cameras", query: {} }, init);
+      issues.set(key, it);
+    }
+    return it;
+  };
+  const pushReason = (it, reason) => {
+    if (reason && !it.reasons.includes(reason)) it.reasons.push(reason);
+  };
+
+  for (const e of entries || []) {
+    if (e.key === OVERVIEW_STATE.OFFLINE) {
+      const it = ensure("offline|" + e.camID, { kind: "offline", tone: "err", subject: e.camID });
+      if (!it.detail) it.detail = e.detail || "";
+      pushReason(it, "离线");
+    } else if (e.key === OVERVIEW_STATE.STALLED) {
+      const it = ensure("lens|" + e.id, { kind: "lens", tone: "err", subject: e.id, query: { lens: e.id } });
+      if (!it.detail) it.detail = e.detail || "";
+      pushReason(it, "画面停滞");
+    }
+  }
+
+  for (const a of openAlerts || []) {
+    if (!a || !a.kind || !a.subject) continue;
+    if (a.kind === "camera_offline") {
+      const it = ensure("offline|" + a.subject, { kind: "offline", tone: "err", subject: a.subject });
+      if (!it.detail) it.detail = a.detail || "";
+      pushReason(it, "离线告警");
+    } else if (a.kind === "record_gap" || a.kind === "target_fail") {
+      const it = ensure("lens|" + a.subject, { kind: "lens", tone: "err", subject: a.subject, query: { lens: a.subject } });
+      if (!it.detail) it.detail = a.detail || "";
+      pushReason(it, a.kind === "record_gap" ? "停录告警" : "目标未录成");
+    } else if (a.kind === "disk_low" || a.kind === "disk_failing") {
+      const it = ensure("disk", { kind: "disk", tone: a.kind === "disk_failing" ? "err" : "warn", subject: a.subject || "disk", path: "/settings", query: { sec: "rec" } });
+      if (!it.detail) it.detail = a.detail || "";
+      pushReason(it, a.kind === "disk_failing" ? "存储设备异常" : "磁盘空间不足");
+    }
+  }
+
+  const out = [];
+  for (const it of issues.values()) {
+    let text = "";
+    if (it.kind === "offline") {
+      text = `设备离线：${cn(it.subject)}` + (it.detail ? ` — ${it.detail}` : "");
+    } else if (it.kind === "lens") {
+      text = `录像异常：${ln(it.subject)}（${it.reasons.join("、")}）` + (it.detail ? ` — ${it.detail}` : "");
+    } else {
+      text = `存储告警：${it.reasons.join("、")}` + (it.detail ? ` — ${it.detail}` : "");
+    }
+    out.push({ key: it.key, kind: it.kind, tone: it.tone, text, path: it.path, query: it.query });
+  }
+  return out;
+}

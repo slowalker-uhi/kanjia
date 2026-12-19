@@ -1212,3 +1212,42 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
   .face-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .face-pick .face-item { min-width: 0; }
 }
+
+/* --- overview: truthful camera health (Round 47) ------------------------ */
+.ov-alerts:empty{display:none}
+.ov-band{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-3);max-width:100%}
+.ov-band-item{
+  display:inline-flex;align-items:baseline;gap:6px;padding:7px 12px;min-height:36px;
+  border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--surface);
+  color:var(--text-soft);cursor:pointer;font:inherit;white-space:nowrap;
+}
+.ov-band-item:hover{border-color:var(--line-3);background:var(--surface-2)}
+.ov-band-item b{font-size:var(--fs-lg);font-variant-numeric:tabular-nums;color:var(--text)}
+.ov-band-item span{font-size:var(--fs-sm)}
+.ov-band-item.ok b{color:var(--ok)}
+.ov-band-item.err b{color:var(--danger)}
+.ov-band-item.on{border-color:var(--info);box-shadow:inset 0 0 0 1px var(--info);background:var(--info-soft)}
+.ov-band-item:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+#ovBandMeta{white-space:normal}
+.ov-lens-list{display:flex;flex-direction:column;min-width:0}
+.ov-lens{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px var(--sp-3);
+  padding:12px var(--sp-3);border-top:1px solid var(--line);min-width:0;
+}
+.ov-lens:first-child{border-top:0}
+.ov-lens-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--sp-2);min-width:0}
+.ov-lens-name b{font-size:var(--fs-md)}
+.ov-lens-name .dim{font-size:var(--fs-xs);min-width:0;overflow-wrap:anywhere}
+.ov-lens-state{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:4px var(--sp-2);min-width:0}
+.ov-lens-detail{font-size:var(--fs-sm);color:var(--dim);line-height:1.5;min-width:0;overflow-wrap:anywhere}
+.ov-lens-act{grid-column:2;grid-row:1;justify-self:end}
+.ov-lens-act .btn{white-space:nowrap}
+.ov-lens-empty{padding:var(--sp-4)}
+@media (max-width:560px){
+  .ov-band{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:2px}
+  .ov-band-item{flex:0 0 auto;min-height:34px;padding:6px 10px}
+  .ov-lens{grid-template-columns:minmax(0,1fr);align-items:start;padding:10px var(--sp-3)}
+  .ov-lens-act{grid-column:1;grid-row:auto;justify-self:start}
+  .ov-lens-act .btn{min-height:36px}
+  .ov-lens-detail{font-size:var(--fs-xs)}
+}

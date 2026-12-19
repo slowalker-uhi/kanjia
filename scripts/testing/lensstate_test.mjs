@@ -10,7 +10,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { LENS_STATE, WRITING_WINDOW_MS, agoText, healthById, lensState, tally, MEDIA_STATE, mediaState } from "../../internal/web/dist/assets/js/lensstate.js";
+import {
+  LENS_STATE, WRITING_WINDOW_MS, agoText, healthById, lensState, tally,
+  MEDIA_STATE, mediaState,
+  OVERVIEW_STATE, overviewState, overviewCounts, overviewAction, overviewIssues, clockText, elapsedText,
+} from "../../internal/web/dist/assets/js/lensstate.js";
 
 const NOW = 1797215515908;
 
@@ -207,4 +211,186 @@ test("mediaState: a just-started session with no frame yet is starting, not live
   const ms = mediaState("cam#1", live, { now: NOW });
   assert.equal(ms.key, MEDIA_STATE.UNKNOWN);
   assert.equal(ms.text, "连接中");
+});
+
+// --- Overview states (KJ-UI-R33-006) -------------------------------------
+
+function ovCam(over) {
+  return Object.assign({
+    id: "cam1", enabled: true, online: true, running: true, stalled: false,
+    frames: 100, lenses: [], last_online_ms: NOW - 30e3,
+  }, over);
+}
+
+function ovHealth(over) {
+  return Object.assign({
+    lens: "L1", mode: "ai_targets", configured: "ai_targets", effective: "ai_targets",
+    record: true, recording: true, open: false, ai_healthy: true, motion_ready: true,
+    last_frame_ms: NOW - 500, buf_ms: 11000, pre_ms: 5000,
+  }, over);
+}
+
+const ovCtx = (over) => Object.assign({ loaded: true, now: NOW, atMS: NOW - 1000 }, over);
+
+test("overview: a healthy AI target lens waiting for its next target is 等待目标（策略）", () => {
+  const st = overviewState(lens(), ovCam(), ovHealth(), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.IDLE);
+  assert.equal(st.text, "等待目标（策略）");
+  assert.match(st.detail, /最后画面/);
+  assert.match(st.detail, /预缓冲 11\.0 秒/);
+  assert.doesNotMatch(st.detail, /不可用|失败|停写/);
+});
+
+test("overview: an active AI target recording keeps the picture as main state and recording as detail", () => {
+  const st = overviewState(lens(), ovCam(), ovHealth({ open: true, target_active: true, last_video_ms: NOW - 500 }), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.PICTURE);
+  assert.equal(st.text, "在线 · 最近有画面");
+  assert.match(st.detail, /录像：目标录制中/);
+});
+
+test("overview: a continuous recording shows 正在录像 in the detail", () => {
+  const st = overviewState(lens(), ovCam(), ovHealth({ mode: "continuous", configured: "continuous", effective: "continuous", open: true, last_video_ms: NOW - 500 }), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.PICTURE);
+  assert.match(st.detail, /录像：正在录像/);
+});
+
+test("overview: an offline camera says 离线 with the last online time and the impact", () => {
+  const cam = ovCam({ online: false, running: false });
+  const st = overviewState(lens(), cam, ovHealth(), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.OFFLINE);
+  assert.equal(st.text, "离线");
+  assert.match(st.detail, /最后在线/);
+  assert.match(st.detail, /直播、录像与检测都不可用/);
+  const never = overviewState(lens(), ovCam({ online: false, running: false, last_online_ms: 0 }), ovHealth(), ovCtx());
+  assert.match(never.detail, /本次启动以来没有上线/);
+});
+
+test("overview: a stalled session and a stale per-lens frame both read 画面停滞 and keep recording visible", () => {
+  const stalled = overviewState(lens(), ovCam({ stalled: true }), ovHealth({ last_frame_ms: NOW - 90e3 }), ovCtx());
+  assert.equal(stalled.key, OVERVIEW_STATE.STALLED);
+  assert.equal(stalled.text, "画面停滞");
+  assert.match(stalled.detail, /已经 1 分钟没有新画面/);
+  assert.match(stalled.detail, /录像：/);
+
+  const stale = overviewState(lens(), ovCam(), ovHealth({ last_frame_ms: NOW - 20e3 }), ovCtx());
+  assert.equal(stale.key, OVERVIEW_STATE.STALLED);
+  const fresh = overviewState(lens(), ovCam(), ovHealth({ last_frame_ms: NOW - 500 }), ovCtx());
+  assert.equal(fresh.key, OVERVIEW_STATE.IDLE);
+});
+
+test("overview: a running session without a frame yet is 状态未知, not stalled and not live", () => {
+  const st = overviewState(lens(), ovCam(), ovHealth({ last_frame_ms: 0 }), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.UNKNOWN);
+  assert.equal(st.text, "状态未知");
+  assert.match(st.detail, /尚未取得足够证据/);
+  const notRunning = overviewState(lens(), ovCam({ running: false }), ovHealth({ last_frame_ms: NOW - 500 }), ovCtx());
+  assert.equal(notRunning.key, OVERVIEW_STATE.UNKNOWN);
+});
+
+test("overview: a failed or missing health report stays 状态未知 with the sampling time", () => {
+  const failed = overviewState(lens(), ovCam(), ovHealth(), ovCtx({ loaded: false }));
+  assert.equal(failed.key, OVERVIEW_STATE.UNKNOWN);
+  assert.match(failed.detail, /尚未取得足够证据/);
+  const missing = overviewState(lens(), null, ovHealth(), ovCtx());
+  assert.equal(missing.key, OVERVIEW_STATE.UNKNOWN);
+});
+
+test("overview: a disabled device is 状态未知, not 离线", () => {
+  const st = overviewState(lens(), ovCam({ enabled: false, online: false, running: false }), ovHealth(), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.UNKNOWN);
+  assert.match(st.detail, /已停用/);
+});
+
+test("overview: a preview-only lens with a fresh picture is 有画面 with recording off in the detail", () => {
+  const st = overviewState(lens({ record: false }), ovCam(), ovHealth({ record: false, mode: "" }), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.PICTURE);
+  assert.match(st.detail, /录像：未开启/);
+});
+
+test("overview: an AI target lens in schedule pause is not a fault", () => {
+  const st = overviewState(lens(), ovCam(), ovHealth({ schedule_paused: true }), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.PICTURE);
+  assert.match(st.detail, /录像：按计划暂停/);
+});
+
+test("overview: counts and actions cover every state once", () => {
+  const states = [
+    overviewState(lens(), ovCam(), ovHealth(), ovCtx()),
+    overviewState(lens(), ovCam(), ovHealth({ open: true, target_active: true, last_video_ms: NOW - 500 }), ovCtx()),
+    overviewState(lens(), ovCam({ online: false, running: false }), ovHealth(), ovCtx()),
+    overviewState(lens(), ovCam({ stalled: true }), ovHealth({ last_frame_ms: NOW - 90e3 }), ovCtx()),
+    overviewState(lens(), ovCam(), ovHealth({ last_frame_ms: 0 }), ovCtx()),
+  ];
+  const counts = overviewCounts(states);
+  assert.deepEqual(counts, { picture: 1, stalled: 1, offline: 1, unknown: 1, idle: 1 });
+  for (const key of Object.keys(OVERVIEW_STATE).map((k) => OVERVIEW_STATE[k])) {
+    const a = overviewAction(key, "cam1#1");
+    assert.ok(a.label && a.path, key + " must have an action");
+    assert.equal(a.query.lens, "cam1#1");
+  }
+  assert.equal(overviewAction(OVERVIEW_STATE.PICTURE, "cam1#1").path, "/live");
+  assert.equal(overviewAction(OVERVIEW_STATE.IDLE, "cam1#1").label, "查看录像策略");
+});
+
+test("overview: clock and elapsed texts are stable", () => {
+  assert.equal(clockText(0), "--:--");
+  assert.match(clockText(NOW), /^\d\d:\d\d:\d\d$/);
+  assert.equal(elapsedText(0), "0 秒");
+  assert.equal(elapsedText(20e3), "20 秒");
+  assert.equal(elapsedText(2 * 60e3), "2 分钟");
+  assert.equal(elapsedText(2 * 3600e3), "2 小时");
+});
+
+test("overviewIssues: healthy and idle AI target lenses produce no alert entry", () => {
+  const names = { lensName: (id) => `镜头${id}`, camName: (id) => `设备${id}` };
+  const issues = overviewIssues([
+    { id: "L1", camID: "C1", key: OVERVIEW_STATE.PICTURE, detail: "最后画面 12:00:00 · 录像：正在录像" },
+    { id: "L2", camID: "C1", key: OVERVIEW_STATE.IDLE, detail: "最后画面 12:00:00 · 录像：AI 目标模式等待确认的目标" },
+    { id: "L3", camID: "C1", key: OVERVIEW_STATE.UNKNOWN, detail: "尚未取得足够证据" },
+  ], [], names);
+  assert.equal(issues.length, 0);
+});
+
+test("overviewIssues: a stalled lens and its alert merge into one entry with name, duration and reason", () => {
+  const names = { lensName: () => "门口", camName: () => "前门" };
+  const entries = [{ id: "L1", camID: "C1", key: OVERVIEW_STATE.STALLED, detail: "已经 2 分钟没有新画面（最后画面 12:00:00） · 录像：停写 2 分钟" }];
+  const alerts = [{ kind: "record_gap", subject: "L1", detail: "镜头 门口 已经 2 分钟 没有写入画面" }];
+  const issues = overviewIssues(entries, alerts, names);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].kind, "lens");
+  assert.match(issues[0].text, /门口/);
+  assert.match(issues[0].text, /画面停滞/);
+  assert.match(issues[0].text, /停录告警/);
+  assert.equal(issues[0].query.lens, "L1");
+  assert.equal((issues[0].text.match(/画面停滞/g) || []).length, 1);
+});
+
+test("overviewIssues: one offline entry per camera even if both lenses and an alert report it", () => {
+  const names = { lensName: () => "x", camName: (id) => (id === "C9" ? "院子" : id) };
+  const entries = [
+    { id: "L9a", camID: "C9", key: OVERVIEW_STATE.OFFLINE, detail: "最后在线 11:00:00 · 该设备的直播、录像与检测都不可用" },
+    { id: "L9b", camID: "C9", key: OVERVIEW_STATE.OFFLINE, detail: "最后在线 11:00:00 · 该设备的直播、录像与检测都不可用" },
+  ];
+  const alerts = [
+    { kind: "camera_offline", subject: "C9", detail: "相机 院子 已离线 10 分钟" },
+    { kind: "camera_offline", subject: "C9", detail: "相机 院子 已离线 10 分钟" },
+  ];
+  const issues = overviewIssues(entries, alerts, names);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].kind, "offline");
+  assert.match(issues[0].text, /院子/);
+  assert.match(issues[0].text, /最后在线/);
+  assert.equal((issues[0].text.match(/离线/g) || []).length, 1);
+});
+
+test("overviewIssues: disk alerts merge into one storage entry", () => {
+  const issues = overviewIssues([], [
+    { kind: "disk_low", subject: "recordings", detail: "录像卷剩余 2%" },
+    { kind: "disk_failing", subject: "recordings", detail: "录像卷读写错误" },
+  ], {});
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].kind, "disk");
+  assert.match(issues[0].text, /磁盘空间不足/);
+  assert.match(issues[0].text, /存储设备异常/);
+  assert.equal(issues[0].path, "/settings");
 });

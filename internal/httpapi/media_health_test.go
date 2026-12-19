@@ -30,9 +30,11 @@ func TestMediaHealthReportsTheTimestamps(t *testing.T) {
 			ID: "cam1", Name: "front", Source: "rtsp", Transport: "tcp", Enabled: true, Online: true,
 			Codec: "h264", Running: true, Subs: 2, Frames: 4321, Reconnects: 3, Resets: 4,
 			LastFrameMS: 1700000000000, LastKeyMS: 1699999998000, FirstFrameMS: 412,
+			LastOnlineMS: 1699999995000,
 			Lenses: []runtime.LensHealth{{
 				Lens: "cam1#1", Recording: true, Open: true, Bytes: 2048, Segments: 7,
 				SegErrors: 1, LastEndMS: 1699999990000, Mode: "continuous",
+				LastFrameMS: 1700000001000,
 			}},
 		}},
 	}}
@@ -58,6 +60,9 @@ func TestMediaHealthReportsTheTimestamps(t *testing.T) {
 	if c["codec"] != "h264" || c["online"] != true {
 		t.Fatalf("codec/online lost: %v", c)
 	}
+	if c["last_online_ms"].(float64) != 1699999995000 {
+		t.Fatalf("last online time lost: %v", c)
+	}
 	lenses, _ := c["lenses"].([]any)
 	if len(lenses) != 1 {
 		t.Fatalf("lenses = %v", c["lenses"])
@@ -65,6 +70,9 @@ func TestMediaHealthReportsTheTimestamps(t *testing.T) {
 	l := lenses[0].(map[string]any)
 	if l["recording"] != true || l["segment_errors"].(float64) != 1 {
 		t.Fatalf("recording state lost: %v", l)
+	}
+	if l["last_frame_ms"].(float64) != 1700000001000 {
+		t.Fatalf("per-lens last frame time lost: %v", l)
 	}
 	st, _ := rep["storage"].(map[string]any)
 	if st["ok"] != true || st["volume"] == "" {

@@ -199,7 +199,11 @@ type Runtime struct {
 	// camStatus holds the last MIoT status code per camera id. The alert loop
 	// reads it to tell "offline" from "never connected".
 	camStatus map[string]int
-	alerts    alertWatch
+	// camLastOnline is the last time each camera was seen online (status 4).
+	// The overview's offline row needs a "last online" time, which the status
+	// code alone cannot give: a 0 overwrites the code it replaced (KJ-R47).
+	camLastOnline map[string]int64
+	alerts        alertWatch
 	// alertEnds remembers the newest segment end per lens so a stale read from
 	// one pooled SQLite connection cannot raise a gap alert (KJ-R07-009).
 	alertEndMu sync.Mutex
@@ -812,7 +816,13 @@ func (r *Runtime) setCameraStatus(id string) func(int) {
 		if r.camStatus == nil {
 			r.camStatus = make(map[string]int)
 		}
+		if r.camLastOnline == nil {
+			r.camLastOnline = make(map[string]int64)
+		}
 		r.camStatus[id] = st
+		if st == 4 {
+			r.camLastOnline[id] = time.Now().UnixMilli()
+		}
 		r.mu.Unlock()
 	}
 }

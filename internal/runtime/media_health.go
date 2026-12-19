@@ -18,6 +18,10 @@ type MediaHealth struct {
 	Transport string `json:"transport"`
 	Enabled   bool   `json:"enabled"`
 	Online    bool   `json:"online"`
+	// LastOnlineMS is the last time this camera was seen online (status 4).
+	// The overview shows it on an offline row as 「最后在线时间」; 0 means the
+	// process has not seen the camera online since it started.
+	LastOnlineMS int64 `json:"last_online_ms,omitempty"`
 
 	Codec        string `json:"codec,omitempty"`
 	Running      bool   `json:"running"`
@@ -88,7 +92,13 @@ type LensHealth struct {
 	// LastVideoMS is when a *picture* last reached the open segment. Audio keeps
 	// arriving after a camera loses its video, so LastWriteMS alone can call a
 	// blind camera "recording" - the UI must read this one (KJ-R12-003).
-	LastVideoMS int64  `json:"last_video_ms"`
+	LastVideoMS int64 `json:"last_video_ms"`
+	// LastFrameMS is the last video frame the hub delivered for this lens in
+	// its current generation (the same field the live wall reads from
+	// /api/system/info .live[].lens_last_frame_ms). The overview needs a
+	// per-lens "how long since the last picture" answer from the same health
+	// snapshot the rest of the row uses (KJ-UI-R33-006).
+	LastFrameMS int64  `json:"last_frame_ms,omitempty"`
 	WaitingKey  bool   `json:"waiting_keyframe"`
 	Mode        string `json:"mode"`
 	LastError   string `json:"last_error,omitempty"`
@@ -154,8 +164,9 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 				frames: st.Frames, resets: st.Resets, reconnects: st.Reconnects, drops: st.Drops,
 				lastFrameMS: st.LastFrameMS, lastKeyMS: st.LastKeyMS,
 				firstFrameMS: st.FirstFrameMS, lastError: st.LastError,
-				firstKeyMS: st.FirstKeyMS,
-				recordSubs: st.RecordSubs, viewers: st.Viewers,
+				firstKeyMS:      st.FirstKeyMS,
+				lensLastFrameMS: st.LensLastFrameMS,
+				recordSubs:      st.RecordSubs, viewers: st.Viewers,
 				viewersStalled: st.ViewersStalled, viewerWaitMS: st.ViewerWaitMS,
 				viewersExpired: st.ViewersExpired,
 				downMS:         st.DownMS, outageMS: st.OutageMS,
@@ -176,6 +187,7 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 		}
 		r.mu.Lock()
 		h.Online = r.camStatus[c.ID] == 4
+		h.LastOnlineMS = r.camLastOnline[c.ID]
 		r.mu.Unlock()
 
 		if hs, ok := byID[c.ID]; ok {
@@ -219,6 +231,9 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 				lh.MotionReady = mode.MotionReady
 				lh.PolicySource = mode.PolicySource
 				lh.PolicyRevision = mode.PolicyRevision
+				if hs, ok := byID[c.ID]; ok {
+					lh.LastFrameMS = hs.lensLastFrameMS[l.ID]
+				}
 				if st, ok := recs[l.ID]; ok {
 					lh.Recording = true
 					lh.Open = st.Open
@@ -250,19 +265,20 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 }
 
 type mediaHubStats struct {
-	codec        string
-	running      bool
-	stalled      bool
-	subs         int
-	frames       int64
-	resets       int64
-	reconnects   int64
-	drops        int64
-	lastFrameMS  int64
-	lastKeyMS    int64
-	firstFrameMS int64
-	firstKeyMS   int64
-	lastError    string
+	codec           string
+	running         bool
+	stalled         bool
+	subs            int
+	frames          int64
+	resets          int64
+	reconnects      int64
+	drops           int64
+	lastFrameMS     int64
+	lastKeyMS       int64
+	firstFrameMS    int64
+	firstKeyMS      int64
+	lastError       string
+	lensLastFrameMS map[string]int64
 
 	recordSubs     int
 	viewers        int
