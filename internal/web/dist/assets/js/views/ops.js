@@ -291,7 +291,12 @@ export function render(root, query = {}) {
     for (const c of cams) {
       const camBadges = [
         c.online ? `<span class="badge dot ok">在线</span>` : `<span class="badge dot err">离线</span>`,
-        c.stalled ? `<span class="badge dot warn">上游卡住</span>` : "",
+        c.recovery_stage === "recovery_failed"
+          ? `<span class="badge dot err">画面恢复失败</span>`
+          : c.recovery_stage === "recovering"
+            ? `<span class="badge dot warn">正在恢复画面（第 ${c.recovery_attempt || 0} 次）</span>`
+            : (c.stalled || c.video_stalled) ? `<span class="badge dot warn">视频画面停滞</span>` : "",
+        c.audio_active ? `<span class="dim" style="font-size:11px">音频仍在到达</span>` : "",
         c.reconnects ? `<span class="dim" style="font-size:11px">重连 ${c.reconnects}</span>` : "",
       ].join(" ");
       const lenses = c.lenses || [];

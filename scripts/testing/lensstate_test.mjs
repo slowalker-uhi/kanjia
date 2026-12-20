@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 
 import {
   LENS_STATE, WRITING_WINDOW_MS, agoText, healthById, lensState, tally,
-  MEDIA_STATE, mediaState,
+  MEDIA_STATE, mediaState, recoveryReasonText,
   OVERVIEW_STATE, overviewState, overviewCounts, overviewAction, overviewIssues, clockText, elapsedText,
 } from "../../internal/web/dist/assets/js/lensstate.js";
 
@@ -175,7 +175,7 @@ test("mediaState: a stalled camera is unavailable for every lens", () => {
   const live = { running: true, stalled: true, frames: 0, lenses: [] };
   const ms = mediaState("cam#1", live, { now: NOW });
   assert.equal(ms.key, MEDIA_STATE.UNAVAILABLE);
-  assert.equal(ms.text, "媒体不可用");
+  assert.equal(ms.text, "视频画面停滞");
 });
 
 test("mediaState: a running camera with a fresh per-lens frame is live", () => {
@@ -236,7 +236,7 @@ test("overview: a healthy AI target lens waiting for its next target is 等待�
   const st = overviewState(lens(), ovCam(), ovHealth(), ovCtx());
   assert.equal(st.key, OVERVIEW_STATE.IDLE);
   assert.equal(st.text, "等待目标（策略）");
-  assert.match(st.detail, /最后画面/);
+  assert.match(st.detail, /最后视频帧/);
   assert.match(st.detail, /预缓冲 11\.0 秒/);
   assert.doesNotMatch(st.detail, /不可用|失败|停写/);
 });
@@ -244,7 +244,7 @@ test("overview: a healthy AI target lens waiting for its next target is 等待�
 test("overview: an active AI target recording keeps the picture as main state and recording as detail", () => {
   const st = overviewState(lens(), ovCam(), ovHealth({ open: true, target_active: true, last_video_ms: NOW - 500 }), ovCtx());
   assert.equal(st.key, OVERVIEW_STATE.PICTURE);
-  assert.equal(st.text, "在线 · 最近有画面");
+  assert.equal(st.text, "有画面");
   assert.match(st.detail, /录像：目标录制中/);
 });
 
@@ -268,8 +268,8 @@ test("overview: an offline camera says 离线 with the last online time and the 
 test("overview: a stalled session and a stale per-lens frame both read 画面停滞 and keep recording visible", () => {
   const stalled = overviewState(lens(), ovCam({ stalled: true }), ovHealth({ last_frame_ms: NOW - 90e3 }), ovCtx());
   assert.equal(stalled.key, OVERVIEW_STATE.STALLED);
-  assert.equal(stalled.text, "画面停滞");
-  assert.match(stalled.detail, /已经 1 分钟没有新画面/);
+  assert.equal(stalled.text, "视频画面停滞");
+  assert.match(stalled.detail, /已经 1 分钟没有新视频帧/);
   assert.match(stalled.detail, /录像：/);
 
   const stale = overviewState(lens(), ovCam(), ovHealth({ last_frame_ms: NOW - 20e3 }), ovCtx());
@@ -322,7 +322,7 @@ test("overview: counts and actions cover every state once", () => {
     overviewState(lens(), ovCam(), ovHealth({ last_frame_ms: 0 }), ovCtx()),
   ];
   const counts = overviewCounts(states);
-  assert.deepEqual(counts, { picture: 1, stalled: 1, offline: 1, unknown: 1, idle: 1 });
+  assert.deepEqual(counts, { picture: 1, stalled: 1, recovering: 0, recovery_failed: 0, offline: 1, unknown: 1, idle: 1 });
   for (const key of Object.keys(OVERVIEW_STATE).map((k) => OVERVIEW_STATE[k])) {
     const a = overviewAction(key, "cam1#1");
     assert.ok(a.label && a.path, key + " must have an action");
@@ -393,4 +393,130 @@ test("overviewIssues: disk alerts merge into one storage entry", () => {
   assert.match(issues[0].text, /磁盘空间不足/);
   assert.match(issues[0].text, /存储设备异常/);
   assert.equal(issues[0].path, "/settings");
+});
+
+// --- Video-frame stall and recovery (KJ-R47-001, Round 49) ----------------
+
+test("mediaState: audio still arriving does not make a stalled video live", () => {
+  const live = {
+    running: true, stalled: true, video_stalled: true, frames: 100,
+    last_video_ms: NOW - 30e3, last_audio_ms: NOW - 500, audio_active: true,
+  };
+  const ms = mediaState("cam#1", live, { now: NOW });
+  assert.equal(ms.key, MEDIA_STATE.UNAVAILABLE);
+  assert.equal(ms.text, "视频画面停滞");
+  assert.match(ms.detail, /没有新视频帧/);
+  assert.match(ms.detail, /最后视频帧/);
+  assert.match(ms.detail, /音频仍在到达/);
+});
+
+test("mediaState: a recovery episode reads 正在恢复画面 with attempt, start and last video frame", () => {
+  const live = {
+    running: true, stalled: true, video_stalled: true, frames: 100,
+    last_video_ms: NOW - 30e3, last_audio_ms: NOW - 500, audio_active: true,
+    recovery_stage: "recovering", recovery_reason: "video_stalled", recovery_attempt: 2,
+    recovery_start_ms: NOW - 5e3, recovery_shared: true,
+    recovery_affected_lenses: ["cam#1", "cam#2"],
+  };
+  const ms = mediaState("cam#1", live, { now: NOW });
+  assert.equal(ms.key, MEDIA_STATE.UNAVAILABLE);
+  assert.equal(ms.text, "正在恢复画面");
+  assert.match(ms.detail, /第 2 次恢复/);
+  assert.match(ms.detail, /最后视频帧/);
+  assert.match(ms.detail, /其他镜头也受影响/);
+});
+
+test("mediaState: recovery_failed names the reason instead of pretending to be live", () => {
+  const live = {
+    running: true, stalled: true, video_stalled: true,
+    last_video_ms: NOW - 60e3, last_audio_ms: NOW - 60e3, audio_active: false,
+    recovery_stage: "recovery_failed", recovery_reason: "video_stalled", recovery_attempt: 3,
+  };
+  const ms = mediaState("cam#1", live, { now: NOW });
+  assert.equal(ms.key, MEDIA_STATE.UNAVAILABLE);
+  assert.equal(ms.text, "画面恢复失败");
+  assert.match(ms.detail, /音频已停止/);
+  assert.match(ms.detail, /已尝试 3 次/);
+});
+
+test("mediaState: a lens-level recovery only affects the stalled lens of a shared session", () => {
+  const live = {
+    running: true, stalled: false, video_stalled: false, frames: 100,
+    lenses: ["cam#1", "cam#2"],
+    lens_last_frame_ms: { "cam#1": NOW - 500, "cam#2": NOW - 30e3 },
+    lens_video_stalled: { "cam#2": true },
+    recovery_stage: "recovering", recovery_reason: "lens_video_stalled", recovery_attempt: 1,
+    recovery_start_ms: NOW - 2e3, recovery_shared: true, recovery_affected_lenses: ["cam#2"],
+  };
+  assert.equal(mediaState("cam#1", live, { now: NOW }).key, MEDIA_STATE.LIVE);
+  const stalled = mediaState("cam#2", live, { now: NOW });
+  assert.equal(stalled.key, MEDIA_STATE.UNAVAILABLE);
+  assert.equal(stalled.text, "正在恢复画面");
+});
+
+test("recoveryReasonText: every hub reason has readable Chinese", () => {
+  for (const r of ["upstream_ended", "video_stalled", "no_frames", "no_keyframe_after_drop", "lens_video_stalled", "terminal"]) {
+    assert.ok(recoveryReasonText(r).length > 0, r);
+  }
+  assert.match(recoveryReasonText("video_stalled"), /视频帧停滞/);
+});
+
+test("overview: a recovering lens shows attempt, start, audio and whether other lenses are affected", () => {
+  const cam = ovCam({
+    stalled: true, video_stalled: true, last_video_ms: NOW - 30e3,
+    audio_active: true, last_audio_ms: NOW - 500,
+    recovery_stage: "recovering", recovery_reason: "video_stalled", recovery_attempt: 2,
+    recovery_start_ms: NOW - 5e3, recovery_shared: true,
+    recovery_affected_lenses: ["L1", "L2"],
+    lenses: [{ lens: "L1" }, { lens: "L2" }],
+  });
+  const st = overviewState(lens(), cam, ovHealth({ last_frame_ms: NOW - 30e3 }), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.RECOVERING);
+  assert.equal(st.text, "正在恢复画面");
+  assert.match(st.detail, /第 2 次恢复/);
+  assert.match(st.detail, /开始 /);
+  assert.match(st.detail, /最后视频帧/);
+  assert.match(st.detail, /音频仍在到达/);
+  assert.match(st.detail, /其他镜头也受影响/);
+});
+
+test("overview: a failed recovery shows the reason, attempts and last video frame", () => {
+  const cam = ovCam({
+    stalled: true, video_stalled: true, last_video_ms: NOW - 120e3,
+    audio_active: false, last_audio_ms: NOW - 120e3,
+    recovery_stage: "recovery_failed", recovery_reason: "video_stalled", recovery_attempt: 3,
+  });
+  const st = overviewState(lens(), cam, ovHealth({ last_frame_ms: NOW - 120e3 }), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.RECOVERY_FAILED);
+  assert.equal(st.text, "画面恢复失败");
+  assert.match(st.detail, /恢复失败/);
+  assert.match(st.detail, /已尝试 3 次/);
+  assert.match(st.detail, /最后视频帧/);
+});
+
+test("overview: one lens-level recovery leaves the other lens of the camera as 有画面", () => {
+  const cam = ovCam({
+    stalled: false, video_stalled: false,
+    recovery_stage: "recovering", recovery_reason: "lens_video_stalled", recovery_attempt: 1,
+    recovery_start_ms: NOW - 2e3, recovery_shared: true, recovery_affected_lenses: ["L2"],
+    lenses: [{ lens: "L1" }, { lens: "L2" }],
+  });
+  const healthy = overviewState(lens({ id: "L1" }), cam, ovHealth({ lens: "L1", last_frame_ms: NOW - 500 }), ovCtx());
+  assert.equal(healthy.key, OVERVIEW_STATE.IDLE);
+  const stalled = overviewState(lens({ id: "L2" }), cam, ovHealth({ lens: "L2", last_frame_ms: NOW - 30e3 }), ovCtx());
+  assert.equal(stalled.key, OVERVIEW_STATE.RECOVERING);
+});
+
+test("overviewIssues: stalled and recovering merge into one lens entry, escalating tone on an alert", () => {
+  const names = { lensName: () => "门口", camName: () => "前门" };
+  const entries = [{ id: "L1", camID: "C1", key: OVERVIEW_STATE.RECOVERING, detail: "第 1 次恢复 · 最后视频帧 12:00:00" }];
+  const alone = overviewIssues(entries, [], names);
+  assert.equal(alone.length, 1);
+  assert.equal(alone[0].tone, "warn");
+  assert.match(alone[0].text, /正在恢复画面/);
+  const merged = overviewIssues(entries, [{ kind: "record_gap", subject: "L1", detail: "停写" }], names);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].tone, "err");
+  assert.match(merged[0].text, /正在恢复画面/);
+  assert.match(merged[0].text, /停录告警/);
 });

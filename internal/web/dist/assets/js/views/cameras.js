@@ -4,7 +4,7 @@ import { api, mediaURL } from "../api.js";
 import { S, loadCameras, rtspBase } from "../store.js";
 import { esc, fmtAgo, fmtB } from "../util.js";
 import { modal, toast, confirmDialog, copyText, empty, icon } from "../ui.js";
-import { healthById, lensState, mediaState, MEDIA_STATE, tally, aiReasonText, targetFailText, recordQualityLabel } from "../lensstate.js";
+import { healthById, lensState, LENS_STATE, mediaState, MEDIA_STATE, tally, aiReasonText, targetFailText, recordQualityLabel, elapsedText } from "../lensstate.js";
 
 const QUALITY = [
   { v: 3, t: "主码流（最高）" },
@@ -240,7 +240,15 @@ export async function render(root) {
   // and the chip counted written video. Both now come from last_video_ms, and the
   // configuration count is labelled as such so the two can never disagree.
   function lensHealth(l) {
-    return lensState(l, health.get(l.id), { loaded: healthLoaded, storageOk: healthStorage });
+    const h = health.get(l.id);
+    // A lens whose own video stopped while the shared session keeps delivering
+    // audio must not read as a calm "预缓冲" on the configuration page.
+    if (h && h.video_stalled) {
+      const last = Number(h.last_frame_ms || 0);
+      return { key: LENS_STATE.STALLED, text: "视频画面停滞", tone: "err",
+        detail: "这一路已经 " + elapsedText(Date.now() - last) + "没有新视频帧" };
+    }
+    return lensState(l, h, { loaded: healthLoaded, storageOk: healthStorage });
   }
 
   const TARGET_KIND = { person: "人", vehicle: "车辆", pet: "宠物" };
@@ -445,7 +453,7 @@ export async function render(root) {
     const lenses = c.lenses || [];
     const firstLens = lenses.find((l) => l.enabled) || lenses[0] || null;
     const ms = mediaState(firstLens ? firstLens.id : "", st, { now: Date.now() });
-    const state = ms.key === MEDIA_STATE.LIVE ? "ok" : ms.key === MEDIA_STATE.UNAVAILABLE ? "err" : "";
+    const state = ms.key === MEDIA_STATE.LIVE ? "ok" : ms.key === MEDIA_STATE.UNAVAILABLE ? (ms.tone === "warn" ? "warn" : "err") : "";
     const stateText = ms.text;
     const first = lenses.find((l) => l.enabled) || lenses[0] || null;
     const thumb = first
@@ -470,7 +478,7 @@ export async function render(root) {
       <div class="cam-main">
         <div class="cam-title">
           <b>${esc(c.name)}</b>
-          <span class="badge ${state === "ok" ? "ok" : state === "err" ? "err" : ""} dot" title="${esc(ms.detail)}">${stateText}</span>
+          <span class="badge ${state === "ok" ? "ok" : state === "warn" ? "warn" : state === "err" ? "err" : ""} dot" data-cam-state title="${esc(ms.detail)}">${stateText}</span>
           ${c.enabled ? "" : '<span class="badge warn">已停用</span>'}
           ${!c.host && c.source !== "rtsp" ? '<span class="badge warn" title="本机没有它的局域网地址，取流走云端中继">异地</span>' : ""}
           ${c.transport === "wan" ? '<span class="badge" title="强制走小米云中继，不用局域网">外网</span>' : ""}
@@ -896,8 +904,16 @@ export async function render(root) {
       for (const [id, st] of live) {
         const node = listEl.querySelector(`[data-cam="${cssEsc(id)}"]`);
         if (!node) continue;
-        const badge = node.querySelector(".showcase") || node.querySelector(".badge");
-        if (badge && st.running) { badge.className = "badge ok dot"; badge.textContent = st.subs ? "在线" : "已连接·无人看"; }
+        const cam = S.cams.find((x) => x.id === id);
+        const ls = (cam && cam.lenses) || [];
+        const firstLens = ls.find((l) => l.enabled) || ls[0] || null;
+        const ms = mediaState(firstLens ? firstLens.id : "", st, { now: Date.now() });
+        const badge = node.querySelector("[data-cam-state]");
+        if (badge) {
+          badge.className = "badge " + (ms.key === MEDIA_STATE.LIVE ? "ok" : ms.key === MEDIA_STATE.UNAVAILABLE ? (ms.tone === "warn" ? "warn" : "err") : "") + " dot";
+          badge.textContent = ms.text;
+          badge.title = ms.detail || "";
+        }
       }
       for (const c of S.cams) {
         const row = listEl.querySelector(`[data-cam="${cssEsc(c.id)}"]`);

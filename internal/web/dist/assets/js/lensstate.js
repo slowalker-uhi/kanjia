@@ -243,6 +243,34 @@ export function tally(lenses, healthById, ctx) {
 // still tries it, and only a real decoded frame earns the 直播 badge.
 export const MEDIA_STATE = { LIVE: "live", UNAVAILABLE: "unavailable", UNKNOWN: "unknown" };
 
+// Video-frame recovery vocabulary (KJ-R47-001). The hub now judges a session
+// by video frames: audio arriving is not a picture. These helpers turn the
+// hub's recovery fields into one readable sentence for every page.
+export function recoveryReasonText(reason) {
+  if (reason === "upstream_ended") return "上游连接已结束";
+  if (reason === "video_stalled") return "音频仍在到达，但视频帧停滞";
+  if (reason === "no_frames") return "上游没有送出任何画面";
+  if (reason === "no_keyframe_after_drop") return "关键帧等待超时";
+  if (reason === "lens_video_stalled") return "共享会话中这一路视频停滞";
+  if (reason === "terminal") return "上游需要修改配置才能恢复";
+  return "视频画面停滞";
+}
+
+function audioHint(live) {
+  if (!live) return "";
+  if (live.audio_active) return "音频仍在到达";
+  if (Number(live.last_audio_ms || 0) > 0) return "音频已停止";
+  return "没有音频";
+}
+
+function recoveryOthers(live, lensID) {
+  const affected = Array.isArray(live.recovery_affected_lenses) ? live.recovery_affected_lenses : [];
+  const others = affected.filter((id) => id && id !== lensID);
+  if (others.length > 0) return " · 同设备其他镜头也受影响";
+  if (live.recovery_shared) return " · 共享会话恢复，其他镜头可能受影响";
+  return "";
+}
+
 export function mediaState(lensID, live, ctx) {
   const opt = ctx || {};
   const now = typeof opt.now === "number" ? opt.now : Date.now();
@@ -256,8 +284,26 @@ export function mediaState(lensID, live, ctx) {
   if (opt.infoAt && now - opt.infoAt > staleMs) {
     return { key: MEDIA_STATE.UNKNOWN, text: "状态未知", tone: "", detail: "媒体状态已过期" };
   }
-  if (live.stalled) {
-    return { key: MEDIA_STATE.UNAVAILABLE, text: "媒体不可用", tone: "err", detail: "相机已经很久没有送出画面" };
+  const lastVideo = Number(live.last_video_ms || live.last_frame_ms || 0);
+  const videoAge = now - lastVideo;
+  const affected = Array.isArray(live.recovery_affected_lenses) ? live.recovery_affected_lenses : [];
+  const mine = affected.length === 0 || affected.includes(lensID);
+  if (mine && live.recovery_stage === "recovery_failed") {
+    return { key: MEDIA_STATE.UNAVAILABLE, text: "画面恢复失败", tone: "err",
+      detail: "恢复失败：" + recoveryReasonText(live.recovery_reason) + " · 已尝试 " + (live.recovery_attempt || 0) +
+        " 次 · 最后视频帧 " + clockText(lastVideo) + " · " + audioHint(live) + " · 正在等待下一次重连" };
+  }
+  if (mine && live.recovery_stage === "recovering") {
+    return { key: MEDIA_STATE.UNAVAILABLE, text: "正在恢复画面", tone: "warn",
+      detail: "第 " + (live.recovery_attempt || 0) + " 次恢复 · 开始 " + clockText(live.recovery_start_ms) +
+        " · 最后视频帧 " + clockText(lastVideo) + " · " + audioHint(live) + recoveryOthers(live, lensID) };
+  }
+  if (live.video_stalled || live.stalled) {
+    const why = lastVideo > 0
+      ? "已 " + elapsedText(videoAge) + "没有新视频帧（最后视频帧 " + clockText(lastVideo) + "）"
+      : "还没有收到视频帧";
+    return { key: MEDIA_STATE.UNAVAILABLE, text: "视频画面停滞", tone: "err",
+      detail: why + " · " + audioHint(live) + " · 正在等待自动恢复" };
   }
   if (live.running === false) {
     return { key: MEDIA_STATE.UNKNOWN, text: "未在取流", tone: "", detail: "还没有人观看，打开后开始取流" };
@@ -270,11 +316,17 @@ export function mediaState(lensID, live, ctx) {
     // but a lens that is already delivering frames keeps its slot first.
     return { key: MEDIA_STATE.UNKNOWN, text: "连接中", tone: "", detail: "还没有收到这一代的画面" };
   }
+  if (live.lens_video_stalled && live.lens_video_stalled[lensID]) {
+    return { key: MEDIA_STATE.UNAVAILABLE, text: "视频画面停滞", tone: "err",
+      detail: "这一路已 " + elapsedText(now - (lensLast || 0)) + "没有新视频帧（最后视频帧 " + clockText(lensLast) + "） · " +
+        audioHint(live) + " · 正在等待自动恢复" };
+  }
   if (lensLast && now - lensLast > staleMs) {
-    return { key: MEDIA_STATE.UNAVAILABLE, text: "媒体不可用", tone: "err", detail: "这一路 " + agoText(now - lensLast) + "没有新画面" };
+    return { key: MEDIA_STATE.UNAVAILABLE, text: "视频画面停滞", tone: "err",
+      detail: "这一路已 " + elapsedText(now - lensLast) + "没有新视频帧（最后视频帧 " + clockText(lensLast) + "） · " + audioHint(live) };
   }
   if (!lensLast && seen.length > 0 && !seen.includes(lensID) && (live.frames || 0) > 0) {
-    return { key: MEDIA_STATE.UNAVAILABLE, text: "媒体不可用", tone: "err", detail: "同设备的其它镜头有画面，这一路没有" };
+    return { key: MEDIA_STATE.UNAVAILABLE, text: "视频画面停滞", tone: "err", detail: "同设备的其它镜头有画面，这一路没有视频帧" };
   }
   return { key: MEDIA_STATE.LIVE, text: "在线", tone: "ok", detail: "最近有画面" };
 }
@@ -304,16 +356,20 @@ export const MEDIA_STALE_MS = 15000;
 export const OVERVIEW_STATE = {
   PICTURE: "picture",
   STALLED: "stalled",
+  RECOVERING: "recovering",
+  RECOVERY_FAILED: "recovery_failed",
   OFFLINE: "offline",
   UNKNOWN: "unknown",
   IDLE: "idle",
 };
 
-export const OVERVIEW_KEYS = ["picture", "stalled", "offline", "unknown", "idle"];
+export const OVERVIEW_KEYS = ["picture", "stalled", "recovering", "recovery_failed", "offline", "unknown", "idle"];
 
 export const OVERVIEW_LABEL = {
   picture: "有画面",
-  stalled: "画面停滞",
+  stalled: "视频画面停滞",
+  recovering: "正在恢复画面",
+  recovery_failed: "画面恢复失败",
   offline: "离线",
   unknown: "状态未知",
   idle: "录像策略等待目标",
@@ -378,12 +434,32 @@ export function overviewState(lens, cam, health, ctx) {
     return { key: OVERVIEW_STATE.OFFLINE, text: "离线", tone: "err",
       detail: last + " · 该设备的直播、录像与检测都不可用", lastFrameMS: lastFrame, lastOnlineMS: lastOnline };
   }
-  if (cam.stalled) {
+  const audio = audioHint(cam);
+  const recStage = cam.recovery_stage || "";
+  const affected = Array.isArray(cam.recovery_affected_lenses) ? cam.recovery_affected_lenses : [];
+  const lensID = (cfg && cfg.id) || health.lens || "";
+  const mine = affected.length === 0 || !lensID || affected.includes(lensID);
+  if (mine && recStage === "recovery_failed") {
+    const last = lastFrame > 0 ? `最后视频帧 ${clockText(lastFrame)}（${elapsedText(now - lastFrame)}前）` : "还没有收到视频帧";
+    return { key: OVERVIEW_STATE.RECOVERY_FAILED, text: "画面恢复失败", tone: "err",
+      detail: `恢复失败：${recoveryReasonText(cam.recovery_reason)} · 已尝试 ${cam.recovery_attempt || 0} 次 · ${last} · ${audio} · 正在等待下一次重连` +
+        recordHint(cfg, health, now), lastFrameMS: lastFrame };
+  }
+  if (mine && recStage === "recovering") {
+    const others = affected.filter((id) => id && id !== lensID);
+    const scope = others.length > 0
+      ? `同设备其他镜头也受影响（${others.length} 路）`
+      : (Array.isArray(cam.lenses) && cam.lenses.length > 1 ? "不影响其他镜头" : "");
+    return { key: OVERVIEW_STATE.RECOVERING, text: "正在恢复画面", tone: "warn",
+      detail: `第 ${cam.recovery_attempt || 0} 次恢复 · 开始 ${clockText(cam.recovery_start_ms)} · 最后视频帧 ${clockText(lastFrame)} · ${audio}` +
+        (scope ? ` · ${scope}` : "") + recordHint(cfg, health, now), lastFrameMS: lastFrame };
+  }
+  if (cam.stalled || cam.video_stalled || health.video_stalled) {
     const why = lastFrame > 0
-      ? `会话仍在，但已经 ${elapsedText(now - lastFrame)}没有新画面（最后画面 ${clockText(lastFrame)}）`
-      : "会话已经停滞，没有收到这一代的画面";
-    return { key: OVERVIEW_STATE.STALLED, text: "画面停滞", tone: "err",
-      detail: why + recordHint(cfg, health, now), lastFrameMS: lastFrame };
+      ? `已经 ${elapsedText(now - lastFrame)}没有新视频帧（最后视频帧 ${clockText(lastFrame)}） · ${audio}`
+      : `会话已经停滞，没有收到这一代的视频帧 · ${audio}`;
+    return { key: OVERVIEW_STATE.STALLED, text: "视频画面停滞", tone: "err",
+      detail: why + " · 正在等待自动恢复" + recordHint(cfg, health, now), lastFrameMS: lastFrame };
   }
   if (cam.running === false) {
     return { key: OVERVIEW_STATE.UNKNOWN, text: "状态未知", tone: "",
@@ -391,19 +467,19 @@ export function overviewState(lens, cam, health, ctx) {
   }
   if (!(lastFrame > 0)) {
     return { key: OVERVIEW_STATE.UNKNOWN, text: "状态未知", tone: "",
-      detail: "尚未取得足够证据：这一代还没有收到画面" + at, lastFrameMS: 0 };
+      detail: "尚未取得足够证据：这一代还没有收到视频帧" + at, lastFrameMS: 0 };
   }
   const age = now - lastFrame;
   if (age > MEDIA_STALE_MS) {
-    return { key: OVERVIEW_STATE.STALLED, text: "画面停滞", tone: "err",
-      detail: `已经 ${elapsedText(age)}没有新画面（最后画面 ${clockText(lastFrame)}）` + recordHint(cfg, health, now),
+    return { key: OVERVIEW_STATE.STALLED, text: "视频画面停滞", tone: "err",
+      detail: `已经 ${elapsedText(age)}没有新视频帧（最后视频帧 ${clockText(lastFrame)}） · ${audio} · 正在等待自动恢复` + recordHint(cfg, health, now),
       lastFrameMS: lastFrame };
   }
 
   const recordOn = cfg ? cfg.record !== false : health.record !== false;
   if (!recordOn) {
-    return { key: OVERVIEW_STATE.PICTURE, text: "在线 · 最近有画面", tone: "ok",
-      detail: `最后画面 ${clockText(lastFrame)}（${elapsedText(age)}前） · 录像：未开启（只预览）`, lastFrameMS: lastFrame };
+    return { key: OVERVIEW_STATE.PICTURE, text: "有画面", tone: "ok",
+      detail: `最后视频帧 ${clockText(lastFrame)}（${elapsedText(age)}前） · 录像：未开启（只预览）`, lastFrameMS: lastFrame };
   }
   const aiMode = health.mode === "ai_targets" || health.effective === "ai_targets" || health.configured === "ai_targets";
   const st = lensState(cfg || { record: true }, health, { loaded: true, storageOk: true, now });
@@ -412,16 +488,17 @@ export function overviewState(lens, cam, health, ctx) {
   if (idle) {
     const covered = health.buf_ms > 0 ? `，预缓冲 ${(health.buf_ms / 1000).toFixed(1)} 秒` : "，缓冲尚未建立";
     return { key: OVERVIEW_STATE.IDLE, text: "等待目标（策略）", tone: "",
-      detail: `最后画面 ${clockText(lastFrame)}（${elapsedText(age)}前） · 录像：AI 目标模式等待确认的目标${covered}`,
+      detail: `最后视频帧 ${clockText(lastFrame)}（${elapsedText(age)}前） · 录像：AI 目标模式等待确认的目标${covered}`,
       lastFrameMS: lastFrame };
   }
-  return { key: OVERVIEW_STATE.PICTURE, text: "在线 · 最近有画面", tone: "ok",
-    detail: `最后画面 ${clockText(lastFrame)}（${elapsedText(age)}前） · 录像：${st.text}`, lastFrameMS: lastFrame };
+  return { key: OVERVIEW_STATE.PICTURE, text: "有画面", tone: "ok",
+    detail: `最后视频帧 ${clockText(lastFrame)}（${elapsedText(age)}前） · 录像：${st.text}`, lastFrameMS: lastFrame };
 }
 
-// overviewCounts(states) -> { picture, stalled, offline, unknown, idle }
+// overviewCounts(states) -> { picture, stalled, recovering, recovery_failed, offline, unknown, idle }
 export function overviewCounts(states) {
-  const out = { picture: 0, stalled: 0, offline: 0, unknown: 0, idle: 0 };
+  const out = {};
+  for (const k of OVERVIEW_KEYS) out[k] = 0;
   for (const st of states || []) {
     if (st && out[st.key] !== undefined) out[st.key] += 1;
   }
@@ -436,6 +513,8 @@ export function overviewAction(key, lensID) {
   if (key === OVERVIEW_STATE.IDLE) return { label: "查看录像策略", path: "/cameras", query: { lens: lensID } };
   if (key === OVERVIEW_STATE.OFFLINE) return { label: "查看相机诊断", path: "/cameras", query: { lens: lensID } };
   if (key === OVERVIEW_STATE.STALLED) return { label: "查看相机", path: "/cameras", query: { lens: lensID } };
+  if (key === OVERVIEW_STATE.RECOVERING) return { label: "查看相机", path: "/cameras", query: { lens: lensID } };
+  if (key === OVERVIEW_STATE.RECOVERY_FAILED) return { label: "查看诊断", path: "/cameras", query: { lens: lensID } };
   return { label: "查看诊断", path: "/cameras", query: { lens: lensID } };
 }
 
@@ -475,10 +554,13 @@ export function overviewIssues(entries, openAlerts, opts) {
       const it = ensure("offline|" + e.camID, { kind: "offline", tone: "err", subject: e.camID });
       if (!it.detail) it.detail = e.detail || "";
       pushReason(it, "离线");
-    } else if (e.key === OVERVIEW_STATE.STALLED) {
-      const it = ensure("lens|" + e.id, { kind: "lens", tone: "err", subject: e.id, query: { lens: e.id } });
+    } else if (e.key === OVERVIEW_STATE.STALLED || e.key === OVERVIEW_STATE.RECOVERING || e.key === OVERVIEW_STATE.RECOVERY_FAILED) {
+      const tone = e.key === OVERVIEW_STATE.RECOVERING ? "warn" : "err";
+      const it = ensure("lens|" + e.id, { kind: "lens", tone, subject: e.id, query: { lens: e.id } });
       if (!it.detail) it.detail = e.detail || "";
-      pushReason(it, "画面停滞");
+      if (tone === "err") it.tone = "err";
+      pushReason(it, e.key === OVERVIEW_STATE.STALLED ? "视频画面停滞"
+        : e.key === OVERVIEW_STATE.RECOVERING ? "正在恢复画面" : "画面恢复失败");
     }
   }
 
@@ -487,14 +569,17 @@ export function overviewIssues(entries, openAlerts, opts) {
     if (a.kind === "camera_offline") {
       const it = ensure("offline|" + a.subject, { kind: "offline", tone: "err", subject: a.subject });
       if (!it.detail) it.detail = a.detail || "";
+      it.tone = "err";
       pushReason(it, "离线告警");
     } else if (a.kind === "record_gap" || a.kind === "target_fail") {
       const it = ensure("lens|" + a.subject, { kind: "lens", tone: "err", subject: a.subject, query: { lens: a.subject } });
       if (!it.detail) it.detail = a.detail || "";
+      it.tone = "err";
       pushReason(it, a.kind === "record_gap" ? "停录告警" : "目标未录成");
     } else if (a.kind === "disk_low" || a.kind === "disk_failing") {
       const it = ensure("disk", { kind: "disk", tone: a.kind === "disk_failing" ? "err" : "warn", subject: a.subject || "disk", path: "/settings", query: { sec: "rec" } });
       if (!it.detail) it.detail = a.detail || "";
+      if (a.kind === "disk_failing") it.tone = "err";
       pushReason(it, a.kind === "disk_failing" ? "存储设备异常" : "磁盘空间不足");
     }
   }

@@ -471,3 +471,15 @@
 | 回放/多镜头 | 窄屏与明暗主题 | 日期条横向滚动、日期输入可压缩；320/390 无页面横向溢出；深浅主题 token | 可用 | LAB 夹具 + 生产截图 |
 | 播放器 | DualVideo 可见性门控 | `dataset.frame` 门控可见性；同一 URL 复用当前元素；`stop()` 清理状态 | 可用 | `player_test.mjs` |
 
+## Round 49 变更（v0.36.62）
+
+| 页面 | 功能 | 变化 | 状态 | 证据 |
+|---|---|---|---|---|
+| 概览 | 视频帧七态摘要带 | 有画面 / 视频画面停滞 / 正在恢复画面 / 画面恢复失败 / 离线 / 状态未知 / 录像策略等待目标，来自同一次 `/api/cameras/health` 快照；音频活跃不再掩盖视频停滞 | 可用 | LAB 夹具 62/62 + 生产 AFTER 截图/flow |
+| 概览 | 停滞与恢复行 | 行内显示最后视频帧、音频是否仍在到达、恢复次数/开始时间、共享会话影响范围；失败后给出原因与退避等待；恢复后自动回到等待目标（策略） | 可用 | `lensstate_test.mjs` + LAB 夹具 + 生产 flow |
+| 实时墙 | 分屏状态覆盖层 | 视频画面停滞 / 正在恢复画面（warn）/ 画面恢复失败（err）显示在分屏内；恢复后自动回到连接/直播，无需刷新 | 可用 | LAB 夹具 + 生产 AFTER 截图 |
+| 相机页 | 相机与镜头状态 | 相机徽标按视频帧显示 视频画面停滞 / 正在恢复画面；共享会话中单镜头停滞只标该镜头，不误标整台相机 | 可用 | LAB 夹具（lens_stalled）+ 生产 AFTER 截图 |
+| 运维 | 媒体标签页 | 相机行徽标 视频画面停滞 / 正在恢复画面（第 N 次）/ 画面恢复失败，音频仍在到达以弱化文本提示 | 可用 | LAB 夹具 + 生产 AFTER 截图 |
+| API | `/api/cameras/health` 只读追加 | 相机 `last_video_ms`/`last_audio_ms`/`video_age_ms`/`audio_age_ms`/`video_stalled`/`audio_active`/`lens_video_stalled`/恢复字段；镜头 `video_stalled`/`video_age_ms` | 可用 | Go 测试 + LAB 夹具 + 生产 API 核对 |
+| 后端 | 视频帧看门狗与安全恢复 | 音频继续但视频停滞按 `video_stalled` 重连；首帧视频清除停滞；失败达上限 `recovery_failed` + 退避；共享会话按需重建上游 | 可用 | `internal/hub/video_stall_test.go` + 生产日志 |
+

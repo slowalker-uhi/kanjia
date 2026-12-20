@@ -1097,6 +1097,8 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
   background: var(--black);
   font-size: var(--fs-sm);
 }
+.tile .idle .idle-main{text-align:center;padding:0 var(--sp-2)}
+.tile .idle .idle-detail{font-size:var(--fs-xs);color:var(--dim);margin-top:4px;max-width:34ch;text-align:center;padding:0 var(--sp-2);overflow-wrap:anywhere}
 
 /* --- monitor mode: the wall takes the whole screen ----------------------- */
 .view-pane.monitor {
@@ -1253,6 +1255,7 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
 .ov-band-item span{font-size:var(--fs-sm)}
 .ov-band-item.ok b{color:var(--ok)}
 .ov-band-item.err b{color:var(--danger)}
+.ov-band-item.warn b{color:var(--warn)}
 .ov-band-item.on{border-color:var(--info);box-shadow:inset 0 0 0 1px var(--info);background:var(--info-soft)}
 .ov-band-item:focus-visible{outline:2px solid var(--info);outline-offset:2px}
 #ovBandMeta{white-space:normal}

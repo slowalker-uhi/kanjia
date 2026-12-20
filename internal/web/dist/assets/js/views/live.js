@@ -486,11 +486,21 @@ const track = m.body.querySelector("#ptzTrack");
     return mediaState(l.id, liveStats(l.cam.id), { infoAt: S.infoAt, now: Date.now() });
   }
 
-  function showIdle(node, text, title) {
+  function showIdle(node, text, title, detail) {
     const idle = node && node.querySelector('[data-role="idle"]');
     if (!idle) return;
     idle.classList.remove("hide");
-    idle.textContent = text;
+    idle.textContent = "";
+    const main = document.createElement("div");
+    main.className = "idle-main";
+    main.textContent = text;
+    idle.appendChild(main);
+    if (detail) {
+      const sub = document.createElement("div");
+      sub.className = "idle-detail";
+      sub.textContent = detail;
+      idle.appendChild(sub);
+    }
     idle.title = title || "";
   }
 
@@ -507,8 +517,9 @@ const track = m.body.querySelector("#ptzTrack");
     if (away) away.classList.add("hide");
     if (ms.key === MEDIA_STATE.UNAVAILABLE) {
       const gone = ms.text === "离线";
-      if (badge) { badge.className = "badge err"; badge.textContent = gone ? "离线" : "媒体不可用"; }
-      showIdle(node, gone ? "相机离线，取不到画面" : "这一路没有画面", ms.detail);
+      const soft = ms.text === "正在恢复画面";
+      if (badge) { badge.className = "badge " + (soft ? "warn" : "err"); badge.textContent = ms.text || (gone ? "离线" : "视频画面停滞"); }
+      showIdle(node, gone ? "相机离线，取不到画面" : ms.text, ms.detail, ms.detail);
     } else {
       if (badge) { badge.className = "badge"; badge.textContent = "等待资源"; }
       showIdle(node, "等待资源", `同一时间最多看 ${mediaBudget()} 路，这一路要等前面的镜头让出连接`);

@@ -18,7 +18,7 @@ import {
 } from "../lensstate.js";
 
 const REFRESH_MS = 10000;
-const BAND_TONE = { picture: "ok", stalled: "err", offline: "err", unknown: "", idle: "" };
+const BAND_TONE = { picture: "ok", stalled: "err", recovering: "warn", recovery_failed: "err", offline: "err", unknown: "", idle: "" };
 
 export async function render(root) {
   root.innerHTML = `<div class="stats">${[1, 2, 3, 4, 5, 6].map(() => `<div class="stat"><div class="skeleton" style="width:60%"></div><div class="skeleton" style="height:26px;margin-top:8px"></div></div>`).join("")}</div>`;
@@ -263,7 +263,7 @@ export async function render(root) {
     lensEl.innerHTML = shown.length
       ? shown.map((e) => {
           const act = overviewAction(e.st.key, e.id);
-          const pill = e.st.tone === "ok" ? "ok live" : e.st.tone === "err" ? "err" : "";
+          const pill = e.st.tone === "ok" ? "ok live" : e.st.tone === "err" ? "err" : e.st.tone === "warn" ? "warn" : "";
           return `<div class="ov-lens" data-state="${esc(e.st.key)}">
             <div class="ov-lens-name">
               <b>${esc(e.name)}</b>

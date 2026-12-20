@@ -64,6 +64,27 @@ type MediaHealth struct {
 	// covers the last hop of a chain that may have taken six attempts.
 	OutageMS int64 `json:"outage_ms"`
 
+	// Video and audio heartbeats are separate: audio arriving is not a picture
+	// (KJ-R47-001). LastFrameMS/Stalled keep their names but are video-based.
+	LastVideoMS  int64 `json:"last_video_ms"`
+	LastAudioMS  int64 `json:"last_audio_ms"`
+	VideoAgeMS   int64 `json:"video_age_ms"`
+	AudioAgeMS   int64 `json:"audio_age_ms"`
+	VideoStalled bool  `json:"video_stalled"`
+	AudioActive  bool  `json:"audio_active"`
+	// LensVideoStalled marks lenses of a shared session whose own video is
+	// stale while the session still delivers video for another lens.
+	LensVideoStalled map[string]bool `json:"lens_video_stalled,omitempty"`
+	// Bounded recovery episode after a video stall: "" healthy, "recovering",
+	// "recovery_failed" after recoveryMaxAttempts consecutive failed attempts.
+	RecoveryStage          string   `json:"recovery_stage,omitempty"`
+	RecoveryReason         string   `json:"recovery_reason,omitempty"`
+	RecoveryAttempt        int      `json:"recovery_attempt,omitempty"`
+	RecoveryStartMS        int64    `json:"recovery_start_ms,omitempty"`
+	RecoveredAtMS          int64    `json:"recovered_at_ms,omitempty"`
+	RecoveryShared         bool     `json:"recovery_shared,omitempty"`
+	RecoveryAffectedLenses []string `json:"recovery_affected_lenses,omitempty"`
+
 	Lenses []LensHealth `json:"lenses"`
 }
 
@@ -98,10 +119,15 @@ type LensHealth struct {
 	// /api/system/info .live[].lens_last_frame_ms). The overview needs a
 	// per-lens "how long since the last picture" answer from the same health
 	// snapshot the rest of the row uses (KJ-UI-R33-006).
-	LastFrameMS int64  `json:"last_frame_ms,omitempty"`
-	WaitingKey  bool   `json:"waiting_keyframe"`
-	Mode        string `json:"mode"`
-	LastError   string `json:"last_error,omitempty"`
+	LastFrameMS int64 `json:"last_frame_ms,omitempty"`
+	// VideoStalled marks a lens whose own video is stale while the camera
+	// session still delivers video for another lens (shared multi-lens camera,
+	// KJ-R47-001). VideoAgeMS is how long since this lens's last video frame.
+	VideoStalled bool   `json:"video_stalled,omitempty"`
+	VideoAgeMS   int64  `json:"video_age_ms,omitempty"`
+	WaitingKey   bool   `json:"waiting_keyframe"`
+	Mode         string `json:"mode"`
+	LastError    string `json:"last_error,omitempty"`
 	// AI target recording state (KJ-R35-005): the same vocabulary the camera
 	// page uses, so overview/ops/alerts never call a healthy idle pre-buffer
 	// "waiting for keyframe".
@@ -170,6 +196,14 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 				viewersStalled: st.ViewersStalled, viewerWaitMS: st.ViewerWaitMS,
 				viewersExpired: st.ViewersExpired,
 				downMS:         st.DownMS, outageMS: st.OutageMS,
+				lastVideoMS: st.LastVideoMS, lastAudioMS: st.LastAudioMS,
+				videoAgeMS: st.VideoAgeMS, audioAgeMS: st.AudioAgeMS,
+				videoStalled: st.VideoStalled, audioActive: st.AudioActive,
+				lensVideoStalled: st.LensVideoStalled,
+				recoveryStage:    st.RecoveryStage, recoveryReason: st.RecoveryReason,
+				recoveryAttempt: st.RecoveryAttempt, recoveryStartMS: st.RecoveryStartMS,
+				recoveredAtMS: st.RecoveredAtMS, recoveryShared: st.RecoveryShared,
+				recoveryAffected: st.RecoveryAffectedLenses,
 			}
 		}
 	}
@@ -214,6 +248,20 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 			}
 			h.DownMS = hs.downMS
 			h.OutageMS = hs.outageMS
+			h.LastVideoMS = hs.lastVideoMS
+			h.LastAudioMS = hs.lastAudioMS
+			h.VideoAgeMS = hs.videoAgeMS
+			h.AudioAgeMS = hs.audioAgeMS
+			h.VideoStalled = hs.videoStalled
+			h.AudioActive = hs.audioActive
+			h.LensVideoStalled = hs.lensVideoStalled
+			h.RecoveryStage = hs.recoveryStage
+			h.RecoveryReason = hs.recoveryReason
+			h.RecoveryAttempt = hs.recoveryAttempt
+			h.RecoveryStartMS = hs.recoveryStartMS
+			h.RecoveredAtMS = hs.recoveredAtMS
+			h.RecoveryShared = hs.recoveryShared
+			h.RecoveryAffectedLenses = hs.recoveryAffected
 		}
 
 		lenses, err := r.st.ListLenses(ctx, c.ID)
@@ -233,6 +281,13 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 				lh.PolicyRevision = mode.PolicyRevision
 				if hs, ok := byID[c.ID]; ok {
 					lh.LastFrameMS = hs.lensLastFrameMS[l.ID]
+					lh.VideoStalled = hs.lensVideoStalled[l.ID]
+					if lh.LastFrameMS > 0 {
+						lh.VideoAgeMS = rep.AtMS - lh.LastFrameMS
+						if lh.VideoAgeMS < 0 {
+							lh.VideoAgeMS = 0
+						}
+					}
 				}
 				if st, ok := recs[l.ID]; ok {
 					lh.Recording = true
@@ -280,11 +335,25 @@ type mediaHubStats struct {
 	lastError       string
 	lensLastFrameMS map[string]int64
 
-	recordSubs     int
-	viewers        int
-	viewersStalled int
-	viewersExpired int64
-	outageMS       int64
-	viewerWaitMS   int64
-	downMS         int64
+	recordSubs       int
+	viewers          int
+	viewersStalled   int
+	viewersExpired   int64
+	outageMS         int64
+	viewerWaitMS     int64
+	downMS           int64
+	lastVideoMS      int64
+	lastAudioMS      int64
+	videoAgeMS       int64
+	audioAgeMS       int64
+	videoStalled     bool
+	audioActive      bool
+	lensVideoStalled map[string]bool
+	recoveryStage    string
+	recoveryReason   string
+	recoveryAttempt  int
+	recoveryStartMS  int64
+	recoveredAtMS    int64
+	recoveryShared   bool
+	recoveryAffected []string
 }

@@ -11,7 +11,9 @@ package hub
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -91,6 +93,35 @@ var ErrTerminal = errors.New("upstream cannot recover without a config change")
 // is seeded from the cached GOP - but the reason has to be distinguishable from
 // "the browser tab closed", because only one of them is a fault.
 var ErrViewerStarved = errors.New("hub: viewer waited for a keyframe and got none")
+
+// errVideoStalled is why the hub restarted a session whose audio kept arriving
+// while the video stopped. Audio packets are not a picture: a camera can hold
+// the stream open and send nothing decodable (KJ-R47-001).
+var errVideoStalled = errors.New("hub: upstream video stalled")
+
+// errNoFrames is why the hub restarted a session that never delivered any
+// frame at all within its first-frame grace.
+var errNoFrames = errors.New("hub: upstream produced no frames")
+
+// errNoKeyframe is why the hub restarted a session whose recording consumer
+// fell behind a drop and never received a keyframe.
+var errNoKeyframe = errors.New("hub: no keyframe after a drop")
+
+// lensStallError is why the hub restarted a shared multi-lens session: one
+// lens stopped delivering video while the others kept going.
+type lensStallError struct {
+	lens    string
+	attempt int
+}
+
+func (e *lensStallError) Error() string {
+	return fmt.Sprintf("hub: lens video stalled: %s", e.lens)
+}
+
+// recoveryMaxAttempts bounds how many consecutive reconnects are tried before
+// a stall episode is reported as recovery_failed. The hub keeps retrying at
+// BackoffCap afterwards; it just stops calling it "recovering".
+const recoveryMaxAttempts = 3
 
 // backoffFor returns how long to wait before the given attempt. The table is
 // used as written, then the last step is multiplied until BackoffCap: a
@@ -188,6 +219,12 @@ type source struct {
 	lastErr error
 
 	lastFrame atomic.Int64 // unix nanos of the last dispatched frame
+	// lastVideo is the last non-audio frame and lastAudio the last audio frame.
+	// Video health is judged on lastVideo only: audio can keep arriving while
+	// the picture is gone (KJ-R47-001).
+	lastVideo      atomic.Int64
+	lastAudio      atomic.Int64
+	videoDelivered atomic.Bool // the current generation delivered a video frame
 	// delivered says whether the current session has produced any frame at all.
 	// lastFrame cannot answer that: it is seeded with the session start time so
 	// the outage measurement has an origin, which made the stall watchdog treat
@@ -224,6 +261,30 @@ type source struct {
 	// within ViewerKeyframeWait. It is the difference between "nobody watched"
 	// and "people watched and the camera sent them nothing".
 	starved atomic.Int64
+
+	// rec is the bounded recovery state shown by the health API while the hub
+	// is reconnecting after a video stall. Guarded by mu.
+	rec recoveryState
+	// lensRecAttempts counts consecutive shared-session reconnects triggered
+	// by one lens's video stall; reset when that lens delivers video again.
+	lensRecAttempts map[string]int
+	lensRecoverAt   map[string]int64
+}
+
+// recoveryState is the bounded, explainable recovery episode of one camera
+// session: "" while healthy, "recovering" while reconnecting, "recovery_failed"
+// after recoveryMaxAttempts consecutive failed attempts.
+type recoveryState struct {
+	stage       string // "", "recovering", "recovery_failed"
+	reason      string // video_stalled, no_frames, lens_video_stalled, ...
+	attempt     int
+	startMS     int64
+	recoveredMS int64
+	shared      bool
+	// lens is the single lens whose stall started this episode, or "" for a
+	// camera-level episode (any video frame closes those).
+	lens     string
+	affected []string
 }
 
 // Register makes a camera known. Registering the same id twice replaces the
@@ -238,11 +299,13 @@ func (h *Hub) Register(id string, open Opener) {
 		return
 	}
 	h.sources[id] = &source{
-		id:   id,
-		open: open,
-		hub:  h,
-		subs: make(map[*Subscriber]struct{}),
-		gops: make(map[string]*gopState),
+		id:              id,
+		open:            open,
+		hub:             h,
+		subs:            make(map[*Subscriber]struct{}),
+		gops:            make(map[string]*gopState),
+		lensRecAttempts: make(map[string]int),
+		lensRecoverAt:   make(map[string]int64),
 	}
 }
 
@@ -411,6 +474,30 @@ type Stats struct {
 	OutageMS int64  `json:"outage_ms"`
 	Stalled  bool   `json:"stalled"`
 	Codec    string `json:"codec,omitempty"`
+
+	// Video and audio heartbeats are tracked apart: audio arriving is not a
+	// picture, and a camera whose video encoder died can keep the session open
+	// and send audio forever (KJ-R47-001). LastFrameMS/Stalled keep their
+	// names for old readers but are now video-based.
+	LastVideoMS  int64 `json:"last_video_ms"`
+	LastAudioMS  int64 `json:"last_audio_ms"`
+	VideoAgeMS   int64 `json:"video_age_ms"`
+	AudioAgeMS   int64 `json:"audio_age_ms"`
+	VideoStalled bool  `json:"video_stalled"`
+	AudioActive  bool  `json:"audio_active"`
+	// LensVideoStalled marks lenses of a shared session whose own video is
+	// stale while the session still delivers video for another lens.
+	LensVideoStalled map[string]bool `json:"lens_video_stalled,omitempty"`
+	// Recovery fields describe the bounded reconnect episode after a stall:
+	// "" while healthy, "recovering", "recovery_failed" after
+	// recoveryMaxAttempts consecutive failed attempts.
+	RecoveryStage          string   `json:"recovery_stage,omitempty"`
+	RecoveryReason         string   `json:"recovery_reason,omitempty"`
+	RecoveryAttempt        int      `json:"recovery_attempt,omitempty"`
+	RecoveryStartMS        int64    `json:"recovery_start_ms,omitempty"`
+	RecoveredAtMS          int64    `json:"recovered_at_ms,omitempty"`
+	RecoveryShared         bool     `json:"recovery_shared,omitempty"`
+	RecoveryAffectedLenses []string `json:"recovery_affected_lenses,omitempty"`
 }
 
 // Stats reports every registered camera.
@@ -423,6 +510,9 @@ func (h *Hub) Stats() []Stats {
 	h.mu.Unlock()
 
 	out := make([]Stats, 0, len(srcs))
+	stall := h.opt.StallAfter
+	now := time.Now()
+	nowMS := now.UnixMilli()
 	for _, s := range srcs {
 		s.mu.Lock()
 		st := Stats{ID: s.id, Running: s.running, Subs: len(s.subs), Generation: s.gen}
@@ -434,6 +524,9 @@ func (h *Hub) Stats() []Stats {
 		}
 		st.RecordSubs = recordSubs
 		st.Viewers = len(s.subs) - recordSubs
+		genMS := s.genStart.Load() / int64(time.Millisecond)
+		videoDelivered := s.videoDelivered.Load()
+		var lensStalled map[string]bool
 		for lens, g := range s.gops {
 			st.Lenses = append(st.Lenses, lens)
 			st.GOPBytes += g.bytes
@@ -442,10 +535,33 @@ func (h *Hub) Stats() []Stats {
 					st.LensLastFrameMS = make(map[string]int64, len(s.gops))
 				}
 				st.LensLastFrameMS[lens] = g.lastMS
+				if st.Running && nowMS-g.lastMS > stall.Milliseconds() {
+					if lensStalled == nil {
+						lensStalled = make(map[string]bool, len(s.gops))
+					}
+					lensStalled[lens] = true
+				}
+			} else if st.Running && videoDelivered && genMS > 0 && nowMS-genMS > stall.Milliseconds() {
+				if lensStalled == nil {
+					lensStalled = make(map[string]bool, len(s.gops))
+				}
+				lensStalled[lens] = true
 			}
+		}
+		if len(lensStalled) > 0 {
+			st.LensVideoStalled = lensStalled
 		}
 		if s.lastErr != nil {
 			st.LastError = s.lastErr.Error()
+		}
+		st.RecoveryStage = s.rec.stage
+		st.RecoveryReason = s.rec.reason
+		st.RecoveryAttempt = s.rec.attempt
+		st.RecoveryStartMS = s.rec.startMS
+		st.RecoveredAtMS = s.rec.recoveredMS
+		st.RecoveryShared = s.rec.shared
+		if len(s.rec.affected) > 0 {
+			st.RecoveryAffectedLenses = append([]string(nil), s.rec.affected...)
 		}
 		s.mu.Unlock()
 		var wait time.Duration
@@ -456,7 +572,9 @@ func (h *Hub) Stats() []Stats {
 		st.Resets = s.resets.Load()
 		st.Reconnects = s.reconns.Load()
 		st.ViewersExpired = s.starved.Load()
-		st.LastFrameMS = s.lastFrame.Load() / int64(time.Millisecond)
+		st.LastVideoMS = s.lastVideo.Load() / int64(time.Millisecond)
+		st.LastFrameMS = st.LastVideoMS // video only: audio never refreshes the picture clock
+		st.LastAudioMS = s.lastAudio.Load() / int64(time.Millisecond)
 		st.LastKeyMS = s.lastKey.Load() / int64(time.Millisecond)
 		st.GenStartMS = s.genStart.Load() / int64(time.Millisecond)
 		st.FirstFrameMS = s.firstMS.Load()
@@ -472,11 +590,33 @@ func (h *Hub) Stats() []Stats {
 		if c, ok := s.codec.Load().(string); ok {
 			st.Codec = c
 		}
-		// A session that is up but has not delivered a frame for ten seconds is
-		// the state the old status code could not express.
-		if st.Running && st.LastFrameMS > 0 {
-			st.Stalled = time.Since(time.UnixMilli(st.LastFrameMS)) > 10*time.Second
+		if st.LastVideoMS > 0 {
+			st.VideoAgeMS = nowMS - st.LastVideoMS
+			if st.VideoAgeMS < 0 {
+				st.VideoAgeMS = 0
+			}
 		}
+		if st.LastAudioMS > 0 {
+			st.AudioAgeMS = nowMS - st.LastAudioMS
+			if st.AudioAgeMS < 0 {
+				st.AudioAgeMS = 0
+			}
+		}
+		st.AudioActive = st.Running && st.LastAudioMS > 0 &&
+			time.Duration(st.AudioAgeMS)*time.Millisecond <= stall
+		// Video health is judged on video frames only (KJ-R47-001). A session
+		// that has delivered video goes stale when that video is older than
+		// StallAfter; a session that has only sent audio since it opened is
+		// stalled once the first-video budget has passed.
+		if st.Running {
+			if videoDelivered {
+				st.VideoStalled = st.LastVideoMS > 0 &&
+					time.Duration(st.VideoAgeMS)*time.Millisecond > stall
+			} else {
+				st.VideoStalled = genMS > 0 && nowMS-genMS > stall.Milliseconds()
+			}
+		}
+		st.Stalled = st.VideoStalled
 		out = append(out, st)
 	}
 	return out
@@ -535,6 +675,7 @@ func (s *source) run(ctx context.Context) {
 		s.mu.Lock()
 		s.running = false
 		s.cancel = nil
+		s.rec = recoveryState{}
 		s.mu.Unlock()
 		s.hub.wg.Done()
 	}()
@@ -553,8 +694,8 @@ func (s *source) run(ctx context.Context) {
 			return
 		}
 
-		framesBefore := s.frames.Load()
 		up, err := open()
+		opened := err == nil
 		if err == nil {
 			s.mu.Lock()
 			if len(s.subs) == 0 {
@@ -583,6 +724,7 @@ func (s *source) run(ctx context.Context) {
 			s.downMS.Store(-1)
 			s.lastFrame.Store(time.Now().UnixNano())
 			s.delivered.Store(false)
+			s.videoDelivered.Store(false)
 			s.genStart.Store(time.Now().UnixNano())
 			s.firstMS.Store(0)
 			s.firstKeyMS.Store(0)
@@ -596,8 +738,11 @@ func (s *source) run(ctx context.Context) {
 			return
 		}
 
-		if s.frames.Load() > framesBefore {
-			// The session was healthy for a while: restart the escalation.
+		if opened && s.videoDelivered.Load() {
+			// The session delivered video: restart the escalation. A session
+			// that only delivered audio does not count as healthy — audio
+			// heartbeats are what kept a dead video encoder reconnecting
+			// forever in the old accounting (KJ-R47-001).
 			attempt = 0
 		}
 		attempt++
@@ -605,6 +750,7 @@ func (s *source) run(ctx context.Context) {
 		s.mu.Lock()
 		s.lastErr = err
 		s.mu.Unlock()
+		s.noteRecovery(err, attempt)
 		wait := s.hub.opt.backoffFor(attempt)
 		if errors.Is(err, ErrTerminal) {
 			// Nothing changes until the config does, so hammering it every
@@ -624,6 +770,15 @@ func (s *source) run(ctx context.Context) {
 					"camera", s.id, "err", errString(err))
 			}
 		} else {
+			if s.recoveryFailed() {
+				// Bounded recovery: after recoveryMaxAttempts consecutive failed
+				// attempts the episode is reported as recovery_failed and the hub
+				// waits the full cap before trying again, so a dead camera does
+				// not spin and the page does not keep saying "recovering".
+				if wait < s.hub.opt.BackoffCap {
+					wait = s.hub.opt.BackoffCap
+				}
+			}
 			s.hub.opt.Logger.Warn("upstream ended",
 				"camera", s.id, "err", errString(err), "attempt", attempt)
 		}
@@ -657,27 +812,55 @@ func (s *source) pump(ctx context.Context, up Upstream) error {
 			<-done
 			return ctx.Err()
 		case <-tick.C:
+			now := time.Now()
 			if !s.delivered.Load() {
 				// Nothing has arrived yet: this session may still be waiting for
 				// its first keyframe, which for a long-GOP camera is longer than
 				// the mid-stream stall threshold. Give the handshake its own,
 				// longer budget instead of reconnecting in a loop.
-				if time.Since(started) > 3*stall {
+				if now.Sub(started) > 3*stall {
 					s.hub.opt.Logger.Warn("no frames since connect, forcing reconnect",
-						"camera", s.id, "waited", time.Since(started).String())
+						"camera", s.id, "waited", now.Sub(started).String())
 					cancel()
 					<-done
-					return errors.New("hub: upstream produced no frames")
+					return errNoFrames
 				}
 				continue
 			}
-			last := s.lastFrame.Load()
-			if time.Since(time.Unix(0, last)) > stall {
-				s.hub.opt.Logger.Warn("no frames, forcing reconnect",
-					"camera", s.id, "stall", stall.String())
+			if !s.videoDelivered.Load() {
+				// Audio is arriving but this session has not delivered a video
+				// frame yet. Audio is not a picture: after the stall budget this
+				// is a video stall, not a healthy stream (KJ-R47-001).
+				if now.Sub(started) > stall {
+					s.hub.opt.Logger.Warn("audio arriving but no video since connect, forcing reconnect",
+						"camera", s.id, "waited", now.Sub(started).String(),
+						"audio_age_ms", ageMS(now, s.lastAudio.Load()))
+					cancel()
+					<-done
+					return errVideoStalled
+				}
+			} else if last := s.lastVideo.Load(); last > 0 && now.Sub(time.Unix(0, last)) > stall {
+				s.hub.opt.Logger.Warn("video stalled, forcing reconnect",
+					"camera", s.id, "video_age_ms", now.Sub(time.Unix(0, last)).Milliseconds(),
+					"audio_age_ms", ageMS(now, s.lastAudio.Load()), "stall", stall.String())
 				cancel()
 				<-done
-				return errors.New("hub: upstream stalled")
+				return errVideoStalled
+			}
+			// One lens of a shared multi-lens session can lose its video while
+			// the others keep going. Restart the shared session only after the
+			// lens has been stale for 2*stall, only when a recording consumer
+			// wants that lens, and at most recoveryMaxAttempts times before a
+			// cooldown (KJ-R47-001).
+			if lens, age, ok := s.lensVideoStalled(now, stall); ok && s.lensWanted(lens) {
+				if n := s.beginLensRecovery(lens, now); n > 0 {
+					s.hub.opt.Logger.Warn("lens video stalled in a shared session, forcing reconnect",
+						"camera", s.id, "lens", lens, "video_age_ms", age.Milliseconds(),
+						"attempt", n, "shared", true)
+					cancel()
+					<-done
+					return &lensStallError{lens: lens, attempt: n}
+				}
 			}
 			// Frames are arriving, but a consumer that dropped one mid-GOP is
 			// waiting for a keyframe the camera may never send on its own.
@@ -687,7 +870,7 @@ func (s *source) pump(ctx context.Context, up Upstream) error {
 					"camera", s.id, "waited", wait.String(), "drops", drops)
 				cancel()
 				<-done
-				return errors.New("hub: no keyframe after a drop")
+				return errNoKeyframe
 			}
 			// A viewer may not restart the camera, but it must not stay black
 			// either: replay the cached GOP into the ones that fell behind.
@@ -878,11 +1061,151 @@ func (s *source) broadcastReset(gen uint64) {
 	}
 }
 
+// noteRecovery records the bounded recovery episode after a session ended.
+func (s *source) noteRecovery(err error, attempt int) {
+	nowMS := time.Now().UnixMilli()
+	stage := "recovering"
+	reason := "upstream_ended"
+	recAttempt := attempt
+	lens := ""
+	var affected []string
+	var ls *lensStallError
+	switch {
+	case errors.As(err, &ls):
+		reason = "lens_video_stalled"
+		recAttempt = ls.attempt
+		lens = ls.lens
+		affected = []string{ls.lens}
+	case errors.Is(err, errVideoStalled):
+		reason = "video_stalled"
+	case errors.Is(err, errNoFrames):
+		reason = "no_frames"
+	case errors.Is(err, errNoKeyframe):
+		reason = "no_keyframe_after_drop"
+	case errors.Is(err, ErrTerminal):
+		reason = "terminal"
+		stage = "recovery_failed"
+	}
+	if stage == "recovering" && recAttempt >= recoveryMaxAttempts {
+		stage = "recovery_failed"
+	}
+	s.mu.Lock()
+	if s.rec.startMS == 0 {
+		s.rec.startMS = nowMS
+	}
+	if affected == nil {
+		affected = make([]string, 0, len(s.gops))
+		for lens := range s.gops {
+			affected = append(affected, lens)
+		}
+		sort.Strings(affected)
+	}
+	s.rec.stage = stage
+	s.rec.reason = reason
+	s.rec.attempt = recAttempt
+	s.rec.shared = len(s.gops) > 1
+	s.rec.lens = lens
+	s.rec.affected = affected
+	s.mu.Unlock()
+}
+
+func (s *source) recoveryFailed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rec.stage == "recovery_failed"
+}
+
+// lensVideoStalled finds the worst lens of a shared session whose video has
+// been stale for more than 2*stall while the session itself is delivering.
+func (s *source) lensVideoStalled(now time.Time, stall time.Duration) (lens string, age time.Duration, ok bool) {
+	threshold := (2 * stall).Milliseconds()
+	nowMS := now.UnixMilli()
+	genMS := s.genStart.Load() / int64(time.Millisecond)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.gops) < 2 {
+		return "", 0, false
+	}
+	var worst int64
+	for id, g := range s.gops {
+		last := g.lastMS
+		if last == 0 {
+			// The lens has not delivered video in this generation: count from
+			// the session start, not from zero.
+			last = genMS
+		}
+		if last == 0 {
+			continue
+		}
+		if a := nowMS - last; a > threshold && a > worst {
+			worst = a
+			lens = id
+		}
+	}
+	if lens == "" {
+		return "", 0, false
+	}
+	return lens, time.Duration(worst) * time.Millisecond, true
+}
+
+func (s *source) lensWanted(lens string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for sub := range s.subs {
+		if sub.kind == KindRecord && sub.wants(lens) {
+			return true
+		}
+	}
+	return false
+}
+
+// beginLensRecovery counts one shared-session reconnect for a stalled lens.
+// Returns 0 when the lens is in cooldown after recoveryMaxAttempts tries.
+func (s *source) beginLensRecovery(lens string, now time.Time) int {
+	nowMS := now.UnixMilli()
+	cooldown := s.hub.opt.BackoffCap
+	if cooldown <= 0 {
+		cooldown = 2 * time.Minute
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lensRecAttempts == nil {
+		s.lensRecAttempts = make(map[string]int)
+	}
+	if s.lensRecoverAt == nil {
+		s.lensRecoverAt = make(map[string]int64)
+	}
+	n := s.lensRecAttempts[lens]
+	if n >= recoveryMaxAttempts {
+		if nowMS-s.lensRecoverAt[lens] < cooldown.Milliseconds() {
+			return 0
+		}
+		n = 0
+	}
+	n++
+	s.lensRecAttempts[lens] = n
+	s.lensRecoverAt[lens] = nowMS
+	return n
+}
+
+func ageMS(now time.Time, ns int64) int64 {
+	if ns <= 0 {
+		return -1
+	}
+	return now.Sub(time.Unix(0, ns)).Milliseconds()
+}
+
 func (s *source) dispatch(f media.Frame) {
 	s.frames.Add(1)
 	now := time.Now().UnixNano()
 	s.lastFrame.Store(now)
 	s.delivered.Store(true)
+	if f.Audio {
+		s.lastAudio.Store(now)
+	} else {
+		s.lastVideo.Store(now)
+		s.videoDelivered.Store(true)
+	}
 	if f.Keyframe {
 		s.lastKey.Store(now)
 		if start := s.genStart.Load(); start > 0 {
@@ -938,6 +1261,9 @@ func (s *source) dispatch(f media.Frame) {
 		lensID = s.id
 	}
 
+	recovered := false
+	recAttempt := 0
+	var recMS int64
 	s.mu.Lock()
 	g := s.gops[lensID]
 	if g == nil {
@@ -960,6 +1286,26 @@ func (s *source) dispatch(f media.Frame) {
 	if !f.Audio {
 		g.codec = f.Codec
 		g.lastMS = time.Now().UnixMilli()
+		if s.lensRecAttempts[lensID] > 0 {
+			s.lensRecAttempts[lensID] = 0
+		}
+		if s.rec.stage != "" && (s.rec.lens == "" || s.rec.lens == lensID) {
+			// The picture is back for this lens: close the recovery episode and
+			// remember when, so the page can say "recovered" instead of
+			// "recovering" until the next poll forever.
+			recovered = true
+			recAttempt = s.rec.attempt
+			if s.rec.startMS > 0 {
+				recMS = time.Now().UnixMilli() - s.rec.startMS
+			}
+			s.rec.stage = ""
+			s.rec.startMS = 0
+			s.rec.attempt = 0
+			s.rec.shared = false
+			s.rec.lens = ""
+			s.rec.affected = nil
+			s.rec.recoveredMS = time.Now().UnixMilli()
+		}
 	}
 	// The GOP cache exists so a subscriber that joins mid-stream can start on a
 	// keyframe. Audio packets have no such role, and keeping them would push
@@ -974,6 +1320,12 @@ func (s *source) dispatch(f media.Frame) {
 		subs = append(subs, sub)
 	}
 	s.mu.Unlock()
+
+	if recovered {
+		s.hub.opt.Logger.Info("video recovered",
+			"camera", s.id, "gen", gen, "lens", lensID,
+			"attempts", recAttempt, "recovery_ms", recMS)
+	}
 
 	if changed {
 		// Whoever is watching has a decoder configured for the old codec and
