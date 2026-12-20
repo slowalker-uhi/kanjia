@@ -1,0 +1,206 @@
+// Run: node --test scripts/testing/workspace_test.mjs
+//
+// Round 50: pure-logic tests for the unified playback workspace state
+// (internal/web/dist/assets/js/workspace.js). No DOM, no browser.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  WS_MODES, WS_LAYOUTS, WS_DENSITIES, WS_MAX_LENSES, WS_PLAY, WS_LENS_AVAIL,
+  normDay, dayKeyOf, dayBoundsOf, clampCursor, createWorkspace,
+  fromQuery, toQuery, setDay, setCursor, setLenses, setMode, setLayout,
+  setDensity, setPlayState, setPrimary, setFocused, activeLenses,
+  effectiveLayout, lensAvailability, pickerItems, filterPicker, AVAIL_LABEL,
+  locateCounts, driftInfo,
+} from "../../internal/web/dist/assets/js/workspace.js";
+
+const DAY = "2026-12-20";
+const T0 = dayBoundsOf(DAY).from;
+const ALL = ["l1", "l2", "l3", "l4", "l5", "l6", "l7"];
+const seg = (id, start, end) => ({ id, start_ms: start, end_ms: end, codec: "hevc" });
+
+test("fromQuery: explicit lens opens single-lens with that lens primary", () => {
+  const ws = fromQuery({ day: DAY, lens: "l3", t: String(T0 + 90_000) }, ALL);
+  assert.equal(ws.mode, "single");
+  assert.equal(ws.primary, "l3");
+  assert.deepEqual(ws.lenses, ["l3"]);
+  assert.equal(ws.cursorMS, T0 + 90_000);
+});
+
+test("fromQuery: a bookmark keeps its day and time (never resets to today)", () => {
+  const dayFrom = dayBoundsOf("2026-12-18").from;
+  const ws = fromQuery({ day: "2026-12-18", lenses: "l1,l2", mode: "multi", t: String(dayFrom + 3600_000), layout: "4" }, ALL);
+  assert.equal(ws.day, "2026-12-18");
+  assert.equal(ws.cursorMS, dayFrom + 3600_000);
+  assert.equal(ws.mode, "multi");
+  assert.deepEqual(ws.lenses, ["l1", "l2"]);
+  assert.equal(ws.layout, 4);
+});
+
+test("fromQuery: saved selection is the fallback; invalid lens ids are dropped", () => {
+  const saved = { day: DAY, lenses: ["l2", "l9", "l2", "l4"], mode: "multi", layout: 4, primary: "l4", cursorMS: T0 + 5000 };
+  const ws = fromQuery({}, ALL, { saved, nowMS: T0 + 123456 });
+  assert.equal(ws.day, DAY);
+  assert.deepEqual(ws.lenses, ["l2", "l4"]);
+  assert.equal(ws.mode, "multi");
+  assert.equal(ws.primary, "l4");
+  assert.equal(ws.cursorMS, T0 + 5000);
+});
+
+test("fromQuery: a saved cursor from another day is not carried over", () => {
+  const saved = { day: "2026-12-19", cursorMS: T0 + 5000, lenses: ["l1"], mode: "single" };
+  const ws = fromQuery({ day: DAY }, ALL, { saved, nowMS: T0 });
+  assert.equal(ws.day, DAY);
+  assert.equal(ws.cursorMS, T0);
+});
+
+test("toQuery round-trips through fromQuery with the same day, time, lenses and mode", () => {
+  const ws0 = fromQuery({ day: DAY, lenses: "l1,l3,l5", mode: "multi", t: String(T0 + 77_000), layout: "4" }, ALL);
+  const q = toQuery(ws0);
+  const ws1 = fromQuery(q, ALL);
+  assert.equal(ws1.day, ws0.day);
+  assert.equal(ws1.cursorMS, ws0.cursorMS);
+  assert.deepEqual(ws1.lenses, ws0.lenses);
+  assert.equal(ws1.mode, ws0.mode);
+  assert.equal(ws1.layout, ws0.layout);
+  assert.equal(ws1.primary, ws0.primary);
+});
+
+test("setMode keeps day, time, lenses, primary and focused untouched", () => {
+  const ws = fromQuery({ day: DAY, lenses: "l1,l2,l3", mode: "multi", t: String(T0 + 42_000) }, ALL);
+  const single = setMode(ws, "single");
+  assert.equal(single.mode, "single");
+  assert.equal(single.day, ws.day);
+  assert.equal(single.cursorMS, ws.cursorMS);
+  assert.deepEqual(single.lenses, ws.lenses);
+  assert.equal(single.primary, ws.primary);
+  assert.equal(single.focused, ws.focused);
+  const multi = setMode(single, "multi");
+  assert.equal(multi.mode, "multi");
+  assert.equal(multi.cursorMS, ws.cursorMS);
+  assert.deepEqual(multi.lenses, ws.lenses);
+  assert.equal(setMode(ws, "bogus").mode, "multi");
+});
+
+test("setDay moves to the day start and resets play state to idle", () => {
+  const ws = setPlayState(fromQuery({ day: DAY, t: String(T0 + 50_000) }, ALL), WS_PLAY.PLAYING);
+  const next = setDay(ws, "2026-12-21");
+  assert.equal(next.day, "2026-12-21");
+  assert.equal(next.cursorMS, dayBoundsOf("2026-12-21").from);
+  assert.equal(next.playState, WS_PLAY.IDLE);
+  assert.equal(setDay(ws, "not-a-day").day, DAY);
+});
+
+test("setCursor clamps into the day and setPlayState ignores unknown values", () => {
+  const ws = createWorkspace({ day: DAY, lenses: ["l1"] });
+  assert.equal(setCursor(ws, T0 - 1).cursorMS, T0);
+  assert.equal(setCursor(ws, T0 + 999 * 3600_000).cursorMS, dayBoundsOf(DAY).to - 1);
+  assert.equal(setPlayState(ws, "nope").playState, WS_PLAY.IDLE);
+  assert.equal(setPlayState(ws, WS_PLAY.PAUSED).playState, WS_PLAY.PAUSED);
+});
+
+test("setLenses dedupes, caps at 6, never empties, and repairs primary/focused", () => {
+  const ws = fromQuery({ day: DAY, lenses: "l1,l2", mode: "multi", focus: "l2" }, ALL);
+  const next = setLenses(ws, ["l3", "l3", "l9", "l4", "l5", "l6", "l7", "l1", "l2", "l8"], ALL);
+  assert.deepEqual(next.lenses, ["l3", "l4", "l5", "l6", "l7", "l1"]);
+  assert.equal(next.lenses.length, WS_MAX_LENSES);
+  assert.equal(next.primary, "l3");
+  assert.equal(next.focused, "l3");
+  // Removing the primary lens falls back to the first remaining lens.
+  const removed = setLenses(next, ["l4", "l5"], ALL);
+  assert.deepEqual(removed.lenses, ["l4", "l5"]);
+  assert.equal(removed.primary, "l4");
+  assert.equal(removed.focused, "l4");
+  // An empty selection is rejected: the previous selection stays.
+  assert.deepEqual(setLenses(removed, [], ALL).lenses, ["l4", "l5"]);
+});
+
+test("setLayout/setDensity validate and activeLenses/effectiveLayout follow the mode", () => {
+  const ws = fromQuery({ day: DAY, lenses: "l1,l2,l3", mode: "multi" }, ALL);
+  assert.equal(setLayout(ws, 6).layout, 6);
+  assert.equal(setLayout(ws, 3).layout, ws.layout);
+  assert.equal(setDensity(ws, "timeline").density, "timeline");
+  assert.equal(setDensity(ws, "x").density, ws.density);
+  assert.deepEqual(activeLenses(ws), ["l1", "l2", "l3"]);
+  assert.equal(effectiveLayout(ws), 4);
+  const single = setMode(ws, "single");
+  assert.deepEqual(activeLenses(single), [single.primary]);
+  assert.equal(effectiveLayout(single), 1);
+});
+
+test("setPrimary selects a lens and setFocused only moves the focus", () => {
+  const ws = fromQuery({ day: DAY, lenses: "l1,l2,l3", mode: "multi" }, ALL);
+  const p = setPrimary(ws, "l2");
+  assert.equal(p.primary, "l2");
+  assert.equal(p.focused, "l2");
+  assert.equal(setPrimary(ws, "nope").primary, ws.primary);
+  const f = setFocused(ws, "l3");
+  assert.equal(f.focused, "l3");
+  assert.equal(f.primary, ws.primary);
+});
+
+test("lensAvailability: playable inside segments, gap between, none without segments, error when the day failed", () => {
+  const segs = [seg("a", T0 + 1000, T0 + 5000), seg("b", T0 + 60_000, T0 + 70_000)];
+  assert.equal(lensAvailability(segs, T0 + 1000), WS_LENS_AVAIL.PLAYABLE);
+  assert.equal(lensAvailability(segs, T0 + 4999), WS_LENS_AVAIL.PLAYABLE);
+  assert.equal(lensAvailability(segs, T0 + 5000), WS_LENS_AVAIL.GAP, "end of a non-last segment is half-open");
+  assert.equal(lensAvailability(segs, T0 + 70_000), WS_LENS_AVAIL.PLAYABLE, "the last segment includes its end");
+  assert.equal(lensAvailability(segs, T0 + 30_000), WS_LENS_AVAIL.GAP);
+  assert.equal(lensAvailability([], T0 + 30_000), WS_LENS_AVAIL.NONE);
+  assert.equal(lensAvailability(null, T0 + 30_000), WS_LENS_AVAIL.ERROR);
+  assert.equal(AVAIL_LABEL.playable, "有录像");
+  assert.equal(AVAIL_LABEL.gap, "空档");
+});
+
+test("pickerItems states per lens; filtering by playable never hides states from the full list", () => {
+  const segsBy = new Map([["l1", [seg("a", T0, T0 + 10_000)]], ["l2", []]]);
+  const errors = new Set(["l3"]);
+  const lenses = [
+    { id: "l1", name: "前院", camName: "摄像头1" },
+    { id: "l2", name: "客厅", camName: "摄像头2" },
+    { id: "l3", name: "车库", camName: "摄像头3" },
+    { id: "l4", name: "后院", camName: "摄像头4" },
+  ];
+  const items = pickerItems(lenses, segsBy, errors, T0 + 5000);
+  assert.deepEqual(items.map((i) => i.state), ["playable", "no_recording", "error", "no_recording"]);
+  assert.equal(items[0].name, "前院");
+  assert.equal(items[0].camName, "摄像头1");
+  const playable = filterPicker(items, "playable");
+  assert.deepEqual(playable.map((i) => i.id), ["l1"]);
+  assert.equal(filterPicker(items, "all").length, 4);
+  assert.equal(new Set(items.map((i) => i.id)).size, 4, "every lens keeps its own state");
+});
+
+test("locateCounts summarizes loading/ready/gap/failed states", () => {
+  const c = locateCounts(["loading", "ready", "playing", "paused", "gap", "no_recording", "error", "stale", "idle"]);
+  assert.deepEqual(c, { total: 9, loading: 2, ready: 3, gap: 2, failed: 2 });
+  assert.deepEqual(locateCounts([]), { total: 0, loading: 0, ready: 0, gap: 0, failed: 0 });
+});
+
+test("driftInfo reports pending/none before any fake 0s, then aligned/behind/ahead from real metadata", () => {
+  const base = { baseMS: T0, clockMS: T0 + 30_000 };
+  assert.equal(driftInfo({ ...base, state: "gap", ready: false, currentTime: null }).label, "无可播片段");
+  assert.equal(driftInfo({ ...base, state: "no_recording", ready: false, currentTime: null }).label, "无可播片段");
+  assert.equal(driftInfo({ ...base, state: "error", ready: false, currentTime: null }).label, "无可播片段");
+  assert.equal(driftInfo({ ...base, state: "loading", ready: false, currentTime: null }).label, "待首帧");
+  assert.equal(driftInfo({ ...base, state: "playing", ready: true, currentTime: NaN }).label, "待首帧");
+  assert.equal(driftInfo({ ...base, state: "playing", ready: true, currentTime: 30 }).label, "已对齐");
+  assert.equal(driftInfo({ ...base, state: "playing", ready: true, currentTime: 28 }).label, "已对齐");
+  assert.equal(driftInfo({ ...base, state: "playing", ready: true, currentTime: 27.5 }).label, "已落后 2.5 秒");
+  assert.equal(driftInfo({ ...base, state: "playing", ready: true, currentTime: 35 }).label, "正在校正");
+  assert.equal(driftInfo({ ...base, state: "playing", ready: true, currentTime: 27.5, threshold: 1500 }).kind, "behind");
+});
+
+test("createWorkspace normalizes defaults and clamps the cursor", () => {
+  const ws = createWorkspace({ day: "2026-1-5", cursorMS: 5, lenses: ["l1", "l2"], mode: "nope", layout: 9, density: "nope", primary: "l9" });
+  assert.equal(ws.day, "2026-01-05");
+  assert.equal(ws.cursorMS, dayBoundsOf("2026-01-05").from);
+  assert.equal(ws.mode, "single");
+  assert.equal(ws.layout, 2);
+  assert.equal(ws.density, "screen");
+  assert.equal(ws.primary, "l1");
+  assert.equal(ws.focused, "l1");
+  assert.equal(normDay("x"), "");
+  assert.equal(dayKeyOf(T0), DAY);
+  assert.equal(clampCursor(T0 + 10, DAY), T0 + 10);
+  assert.ok(WS_MODES.includes("multi") && WS_LAYOUTS.includes(4) && WS_DENSITIES.includes("focus"));
+});
