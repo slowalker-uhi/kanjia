@@ -1,0 +1,1478 @@
+{
+ "schema": "kanjia-ui-playback-interaction-round-50/1",
+ "round": 50,
+ "generated_utc": "2026-12-20T09:40:00Z",
+ "releases": {
+  "v0.36.63_before": {
+   "commit": "8f46dd7ee17eb9546c0f4fb19b0dbef138ef471a",
+   "tag": "v0.36.63",
+   "published_at": "2026-12-20T04:20:02Z",
+   "role": "BEFORE production version"
+  },
+  "v0.36.64": {
+   "commit": "55f2bf42c5d748624b3c11af5d26eee86e3a9dd7",
+   "tag": "v0.36.64",
+   "ci_run": 50601407993,
+   "release_run": 50601443496,
+   "published_at": "2026-12-20T08:25:41Z",
+   "assets": {
+    "tar": {
+     "bytes": 214346752,
+     "sha256": "803dad508c1976d0c806b34ea8f4b41b3e01dd020a281ea59e99b7ca19979eeb"
+    },
+    "binary": {
+     "bytes": 21688496,
+     "sha256": "b6e68e62fc1dee9b880a29b951f62400ae7cb11b13916559ce093cee6c2e40f2"
+    }
+   },
+   "image_sha256": "sha256:9c39753c8779800c75e8e27adc40185955c67059cb689e333afee6d56b2c18f9",
+   "started_at": "2026-12-20T08:31:11Z",
+   "note": "unified playback workspace (main delivery)"
+  },
+  "v0.36.65": {
+   "commit": "930eea25173d673d539ee1fcf13800d8c17a4189",
+   "tag": "v0.36.65",
+   "ci_run": 50606097802,
+   "release_run": 50606147266,
+   "published_at": "2026-12-20T09:15:54Z",
+   "assets": {
+    "tar": {
+     "bytes": 214346752,
+     "sha256": "df17791fa737c6bd554d1c1f90baf9533547f9b8242dae8d32317204d8486df2"
+    },
+    "binary": {
+     "bytes": 21688496,
+     "sha256": "fb193e75cce772275bedd05a5a72d1aa26d9e8bec702d050f8fe96ef90de81eb"
+    }
+   },
+   "in_image_binary": "108a2d1807657a63d421dfbabfdc767cf2bbc2ce212102c89fe95eefc4de3f9e",
+   "image_sha256": "sha256:ac39269532eaa0e3d863dd240863d841fd507fa1e02c7c0a9eca06267a2d4424",
+   "started_at": "2026-12-20T09:21:45Z",
+   "note": "keyboard shortcuts after clicking video + URL sync on initial load"
+  }
+ },
+ "probes": {
+  "before_v03663": {
+   "at_utc": "2026-12-20T08:25:02Z",
+   "version": {
+    "version": "v0.36.63",
+    "commit": "8f46dd7",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "settings": {
+    "record_mode": "ai_targets",
+    "ai_enabled": true,
+    "event_clip_enabled": true,
+    "live_height": 720,
+    "live_codec": "h264",
+    "recordings_dir": "/DATA/..."
+   },
+   "cameras": 5,
+   "lenses": [
+    {
+     "id": "camera-1/lens-1",
+     "record": true,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    },
+    {
+     "id": "camera-2/lens-1",
+     "record": true,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    },
+    {
+     "id": "camera-2/lens-2",
+     "record": true,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    },
+    {
+     "id": "camera-3/lens-1",
+     "record": false,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    },
+    {
+     "id": "camera-4/lens-1",
+     "record": false,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    },
+    {
+     "id": "camera-5/lens-1",
+     "record": false,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    }
+   ],
+   "days": {
+    "2026-12-20": {
+     "camera-1/lens-1": {
+      "n": 66,
+      "first": 1797754862891,
+      "last": 1797721943958,
+      "bytes": 209387533
+     },
+     "camera-2/lens-1": {
+      "n": 38,
+      "first": 1797754694390,
+      "last": 1797722180308,
+      "bytes": 209745228
+     },
+     "camera-2/lens-2": {
+      "n": 24,
+      "first": 1797754830189,
+      "last": 1797728556065,
+      "bytes": 89321484
+     },
+     "camera-3/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     },
+     "camera-4/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     },
+     "camera-5/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     }
+    },
+    "2026-12-19": {
+     "camera-1/lens-1": {
+      "n": 68,
+      "first": 1797686343477,
+      "last": 1797636842042,
+      "bytes": 406881732
+     },
+     "camera-2/lens-1": {
+      "n": 6,
+      "first": 1797670589436,
+      "last": 1797636992277,
+      "bytes": 29754689
+     },
+     "camera-2/lens-2": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     },
+     "camera-3/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     },
+     "camera-4/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     },
+     "camera-5/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     }
+    }
+   }
+  },
+  "after_v03665": {
+   "at_utc": "2026-12-20T09:30:13Z",
+   "version": {
+    "version": "v0.36.65",
+    "commit": "930eea2",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "settings": {
+    "record_mode": "ai_targets",
+    "ai_enabled": true,
+    "event_clip_enabled": true,
+    "live_height": 720,
+    "live_codec": "h264",
+    "recordings_dir": "/DATA/..."
+   },
+   "cameras": 5,
+   "lenses": [
+    {
+     "id": "camera-1/lens-1",
+     "record": true,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    },
+    {
+     "id": "camera-2/lens-1",
+     "record": true,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    },
+    {
+     "id": "camera-2/lens-2",
+     "record": true,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    },
+    {
+     "id": "camera-3/lens-1",
+     "record": false,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    },
+    {
+     "id": "camera-4/lens-1",
+     "record": false,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    },
+    {
+     "id": "camera-5/lens-1",
+     "record": false,
+     "record_mode": "",
+     "enabled": true,
+     "detect": null
+    }
+   ],
+   "days": {
+    "2026-12-20": {
+     "camera-1/lens-1": {
+      "n": 80,
+      "first": 1797758982141,
+      "last": 1797721943958,
+      "bytes": 256152867
+     },
+     "camera-2/lens-1": {
+      "n": 41,
+      "first": 1797758636165,
+      "last": 1797722180308,
+      "bytes": 217662142
+     },
+     "camera-2/lens-2": {
+      "n": 26,
+      "first": 1797757924191,
+      "last": 1797728556065,
+      "bytes": 95252208
+     },
+     "camera-3/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     },
+     "camera-4/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     },
+     "camera-5/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     }
+    },
+    "2026-12-19": {
+     "camera-1/lens-1": {
+      "n": 68,
+      "first": 1797686343477,
+      "last": 1797636842042,
+      "bytes": 406881732
+     },
+     "camera-2/lens-1": {
+      "n": 6,
+      "first": 1797670589436,
+      "last": 1797636992277,
+      "bytes": 29754689
+     },
+     "camera-2/lens-2": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     },
+     "camera-3/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     },
+     "camera-4/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     },
+     "camera-5/lens-1": {
+      "n": 0,
+      "first": null,
+      "last": null,
+      "bytes": 0
+     }
+    }
+   }
+  }
+ },
+ "prod_flow": {
+  "before": {
+   "phase": "BEFORE",
+   "version": "v0.36.63",
+   "commit": "8f46dd7",
+   "at_utc": "2026-12-20T08:09:26Z",
+   "base": "PRODUCTION",
+   "states": {
+    "playback-dark": "{\"ws\": null, \"pb\": {\"lens\": \"camera-1#1\", \"day\": null, \"cursor\": 0, \"clockText\": \"07:12:03\", \"state\": null, \"ready\": 0, \"hasFrame\": false, \"mode\": null, \"density\": \"focus\", \"layout\": null}, \"locText\": \"\", \"now\": \"\", \"h2\": \"回放工作台\"}",
+    "sync-dark": "{\"ws\": null, \"pb\": {\"lens\": \"camera-1#1\", \"day\": null, \"cursor\": 0, \"clockText\": \"07:12:03\", \"state\": null, \"ready\": 0, \"hasFrame\": false, \"mode\": null, \"density\": \"focus\", \"layout\": null}, \"locText\": \"\", \"now\": \"\", \"h2\": \"回放工作台\"}",
+    "playback-light": "{\"ws\": null, \"pb\": {\"lens\": \"camera-1#1\", \"day\": null, \"cursor\": 0, \"clockText\": \"07:12:03\", \"state\": null, \"ready\": 0, \"hasFrame\": false, \"mode\": null, \"density\": \"focus\", \"layout\": null}, \"locText\": \"\", \"now\": \"\", \"h2\": \"回放工作台\"}",
+    "sync-light": "{\"ws\": null, \"pb\": {\"lens\": \"camera-1#1\", \"day\": null, \"cursor\": 0, \"clockText\": \"07:12:03\", \"state\": null, \"ready\": 0, \"hasFrame\": false, \"mode\": null, \"density\": \"focus\", \"layout\": null}, \"locText\": \"\", \"now\": \"\", \"h2\": \"回放工作台\"}"
+   }
+  },
+  "after": {
+   "phase": "AFTER",
+   "version": "v0.36.65",
+   "commit": "930eea2",
+   "at_utc": "2026-12-20T09:32:45Z",
+   "ok": 39,
+   "total": 39,
+   "failed": [],
+   "checks": [
+    {
+     "name": "打开回放工作台：控制台可见",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "选择日期：工作台日期与 URL 一致",
+     "ok": true,
+     "detail": "#/playback?day=2026-12-20&mode=single&lens=camera-1%231&lenses=camera-1%231%2Ccamera-2%231%2Ccamera-2%232%2Ccamera-3%231&t=N&layout=4"
+    },
+    {
+     "name": "镜头选择器：显示全部镜头（含无录像镜头）与可用性标签",
+     "ok": true,
+     "detail": "6 rows, badges=['当天无录像', '有录像', '空档']"
+    },
+    {
+     "name": "镜头选择器：全部镜头/仅当前有录像筛选入口存在",
+     "ok": true,
+     "detail": "全部镜头 | 仅当前有录像"
+    },
+    {
+     "name": "镜头选择器：仅当前有录像筛选生效",
+     "ok": true,
+     "detail": "1 rows (all playable=1)"
+    },
+    {
+     "name": "应用选择：工作台选中 ≥2 路镜头",
+     "ok": true,
+     "detail": "lenses=4"
+    },
+    {
+     "name": "切换多镜头模式保留日期/镜头",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "时间轴点击：定位条出现并显示主时间与各路状态",
+     "ok": true,
+     "detail": "{'time': '16:18:22', 'counts': '正在加载 3 路 · 已就绪 0 路 · 空档/无录像 1 路', 'bar': 'ws-locbar', 'now': '16:18:22'}"
+    },
+    {
+     "name": "控制台显示当前查看时间",
+     "ok": true,
+     "detail": "16:18:22"
+    },
+    {
+     "name": "控制台显示已选镜头数量入口",
+     "ok": true,
+     "detail": "4"
+    },
+    {
+     "name": "播放已就绪镜头：就绪镜头真实播放（有画面且 currentTime 前进）",
+     "ok": true,
+     "detail": "3 playing"
+    },
+    {
+     "name": "空档/无录像镜头保持明确覆盖层（不假装播放）",
+     "ok": true,
+     "detail": "no_recording=该镜头当天没有录像"
+    },
+    {
+     "name": "所有就绪镜头均有播放画面",
+     "ok": true,
+     "detail": "[('camera-1/lens-1', 'playing', 2560), ('camera-2/lens-1', 'playing', 2560), ('camera-2/lens-2', 'playing', 2560), ('camera-3/lens-1', 'no_recording', 0)]"
+    },
+    {
+     "name": "同一时间重复点击：不产生新媒体请求",
+     "ok": true,
+     "detail": "media 20 -> 20"
+    },
+    {
+     "name": "同一时间重复点击：播放继续、时钟回到定位点",
+     "ok": true,
+     "detail": "clock=16:18:28"
+    },
+    {
+     "name": "进入聚焦：主镜头单画面 + 底部条保留其他镜头状态",
+     "ok": true,
+     "detail": "strip=3"
+    },
+    {
+     "name": "返回同屏：不重新请求媒体",
+     "ok": true,
+     "detail": "media 20 -> 20"
+    },
+    {
+     "name": "返回同屏：已播放镜头保持播放状态（未重置）",
+     "ok": true,
+     "detail": "kept=3"
+    },
+    {
+     "name": "切换同屏布局：不重新请求媒体、播放保持",
+     "ok": true,
+     "detail": "media 20 -> 20 layout=2"
+    },
+    {
+     "name": "漂移可视化来自真实视频时间（有 currentTime/wallMS 与标签）",
+     "ok": true,
+     "detail": "[{\"lens\": \"camera-1/lens-1\", \"state\": \"playing\", \"currentTime\": 12.59, \"wallMS\": N.175, \"clock\": N.4062, \"diff_ms\": -17, \"label\": \"已对齐\"}, {\"lens\": \"camera-2/lens-1\", \"state\": \"playing\", \"currentTime\": 12.59, \"wallMS\": N.171, \"clock\": N.4062"
+    },
+    {
+     "name": "键盘 ← 后退 10 秒",
+     "ok": true,
+     "detail": "clock 16:18:35 -> 16:18:25"
+    },
+    {
+     "name": "键盘 → 前进 10 秒",
+     "ok": true,
+     "detail": "clock 16:18:25 -> 16:18:36"
+    },
+    {
+     "name": "键盘 Space 切换播放/暂停",
+     "ok": true,
+     "detail": "playing True -> False"
+    },
+    {
+     "name": "键盘数字选择镜头",
+     "ok": true,
+     "detail": "primary=camera-2/lens-1"
+    },
+    {
+     "name": "切换单镜头：日期/主时间/镜头选择保持",
+     "ok": true,
+     "detail": "clock 16:18:36 -> 16:18:37 lenses=4"
+    },
+    {
+     "name": "改变日期：日期与 URL 深链接一致",
+     "ok": true,
+     "detail": "#/playback?day=2026-12-19&mode=multi&lens=camera-2%231&lenses=camera-1%231%2Ccamera-2%231%2Ccamera-2%232%2Ccamera-3%231&"
+    },
+    {
+     "name": "改变日期：镜头状态按新日期更新（无录像镜头显示明确状态）",
+     "ok": true,
+     "detail": "[('camera-1/lens-1', 'gap'), ('camera-2/lens-1', 'gap'), ('camera-2/lens-2', 'no_recording'), ('camera-3/lens-1', 'no_recording')]"
+    },
+    {
+     "name": "改变日期：时间轴与标题日期一致",
+     "ok": true,
+     "detail": "{'w': 1374, 'h': 158, 'day': '2026-12-19'}"
+    },
+    {
+     "name": "改回今天：URL 与日期一致",
+     "ok": true,
+     "detail": "#/playback?day=2026-12-20&mode=multi&lens=camera-2%231&lenses=camera-1%231%2Ccamera-2%231%2Ccamera-2%232%2Ccamera-3%231&"
+    },
+    {
+     "name": "深链接：day/lenses/t/layout 恢复",
+     "ok": true,
+     "detail": "day=2026-12-20 lenses=3 clock=16:18:22 layout=4"
+    },
+    {
+     "name": "页面无 JS 错误",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "m390 移动端：主时间/播放/镜头入口可见且在视口内",
+     "ok": true,
+     "detail": "{'now': {'x': 83, 'y': 225, 'w': 72, 'h': 20, 'shown': True}, 'play': {'x': 161, 'y': 221, 'w': 65, 'h': 28, 'shown': True}, 'lenses': {'x': 133, 'y': 259, 'w': 73, 'h': 28, 'shown': True}}"
+    },
+    {
+     "name": "m390 移动端：定位条可见（含播放已就绪按钮）",
+     "ok": true,
+     "detail": "{'loc': {'x': 12, 'y': 325, 'w': 366, 'h': 86, 'shown': True}, 'locPlay': {'x': 263, 'y': 332, 'w': 104, 'h': 32, 'shown': True}}"
+    },
+    {
+     "name": "m390 移动端：无横向溢出",
+     "ok": true,
+     "detail": "overflow=0"
+    },
+    {
+     "name": "m390 移动端：无 JS 错误",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "m320 移动端：主时间/播放/镜头入口可见且在视口内",
+     "ok": true,
+     "detail": "{'now': {'x': 83, 'y': 269, 'w': 72, 'h': 20, 'shown': True}, 'play': {'x': 161, 'y': 265, 'w': 65, 'h': 28, 'shown': True}, 'lenses': {'x': 218, 'y': 299, 'w': 73, 'h': 28, 'shown': True}}"
+    },
+    {
+     "name": "m320 移动端：定位条可见（含播放已就绪按钮）",
+     "ok": true,
+     "detail": "{'loc': {'x': 12, 'y': 101, 'w': 296, 'h': 73, 'shown': True}, 'locPlay': {'x': 23, 'y': 135, 'w': 104, 'h': 32, 'shown': True}}"
+    },
+    {
+     "name": "m320 移动端：无横向溢出",
+     "ok": true,
+     "detail": "overflow=0"
+    },
+    {
+     "name": "m320 移动端：无 JS 错误",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "evidence": {
+    "initial": {
+     "day": "2026-12-20",
+     "clock": 1797696000000,
+     "clockText": "00:00:00",
+     "mode": "single",
+     "density": "screen",
+     "layout": 1,
+     "lenses": [
+      "camera-1/lens-1",
+      "camera-2/lens-1",
+      "camera-2/lens-2",
+      "camera-3/lens-1"
+     ],
+     "primary": "camera-1/lens-1",
+     "focused": "camera-1/lens-1",
+     "playing": false,
+     "locVisible": false,
+     "counts": {
+      "total": 1,
+      "loading": 1,
+      "ready": 0,
+      "gap": 0,
+      "failed": 0
+     },
+     "panes": [
+      {
+       "state": "loading",
+       "ready": false,
+       "currentTime": null,
+       "wallMS": null,
+       "drift": "待首帧",
+       "lens": "camera-1/lens-1"
+      }
+     ],
+     "url": "#/playback"
+    },
+    "picker_all": [
+     {
+      "text": "camera-1 镜头1 有录像",
+      "badge": "有录像",
+      "checked": true
+     },
+     {
+      "text": "camera-2 镜头1 空档",
+      "badge": "空档",
+      "checked": true
+     },
+     {
+      "text": "camera-2 镜头2 空档",
+      "badge": "空档",
+      "checked": true
+     },
+     {
+      "text": "camera-3/lens-1 当天无录像",
+      "badge": "当天无录像",
+      "checked": true
+     },
+     {
+      "text": "camera-4/lens-1 当天无录像",
+      "badge": "当天无录像",
+      "checked": false
+     },
+     {
+      "text": "camera-5/lens-1 当天无录像",
+      "badge": "当天无录像",
+      "checked": false
+     }
+    ],
+    "picker_playable": [
+     {
+      "text": "camera-1 镜头1 有录像",
+      "badge": "有录像"
+     }
+    ],
+    "locate": {
+     "time": "16:18:22",
+     "counts": "正在加载 3 路 · 已就绪 0 路 · 空档/无录像 1 路",
+     "bar": "ws-locbar",
+     "now": "16:18:22"
+    },
+    "after_play": {
+     "ws": {
+      "day": "2026-12-20",
+      "clock": 1797754705416.1016,
+      "clockText": "16:18:25",
+      "mode": "multi",
+      "density": "screen",
+      "layout": 4,
+      "lenses": [
+       "camera-1/lens-1",
+       "camera-2/lens-1",
+       "camera-2/lens-2",
+       "camera-3/lens-1"
+      ],
+      "primary": "camera-1/lens-1",
+      "focused": "camera-1/lens-1",
+      "playing": true,
+      "locVisible": true,
+      "counts": {
+       "total": 4,
+       "loading": 0,
+       "ready": 3,
+       "gap": 1,
+       "failed": 0
+      },
+      "panes": [
+       {
+        "state": "playing",
+        "ready": true,
+        "currentTime": 2.734968,
+        "wallMS": 1797754705401.968,
+        "drift": "已对齐",
+        "lens": "camera-1/lens-1"
+       },
+       {
+        "state": "playing",
+        "ready": true,
+        "currentTime": 2.734967,
+        "wallMS": 1797754705401.967,
+        "drift": "已对齐",
+        "lens": "camera-2/lens-1"
+       },
+       {
+        "state": "playing",
+        "ready": true,
+        "currentTime": 2.734965,
+        "wallMS": 1797754705401.965,
+        "drift": "已对齐",
+        "lens": "camera-2/lens-2"
+       },
+       {
+        "state": "no_recording",
+        "ready": false,
+        "currentTime": null,
+        "wallMS": null,
+        "drift": "无可播片段",
+        "lens": "camera-3/lens-1"
+       }
+      ],
+      "url": "#/playback?day=2026-12-20&mode=multi&lens=camera-1%231&lenses=camera-1%231%2Ccamera-2%231%2Ccamera-2%232%2Ccamera-3%231&t=N&layout=4"
+     },
+     "dom": [
+      {
+       "lens": "camera-1#1",
+       "state": "playing",
+       "stateText": "播放中",
+       "offHidden": true,
+       "offText": "转码加载中…",
+       "actual": "16:18:25",
+       "drift": "已对齐",
+       "clock": "16:18:25",
+       "src": "16966",
+       "ct": 2.737443,
+       "paused": false,
+       "w": 2560
+      },
+      {
+       "lens": "camera-2#1",
+       "state": "playing",
+       "stateText": "播放中",
+       "offHidden": true,
+       "offText": "转码加载中…",
+       "actual": "16:18:25",
+       "drift": "已对齐",
+       "clock": "16:18:25",
+       "src": "16967",
+       "ct": 2.737465,
+       "paused": false,
+       "w": 2560
+      },
+      {
+       "lens": "camera-2#2",
+       "state": "playing",
+       "stateText": "播放中",
+       "offHidden": true,
+       "offText": "转码加载中…",
+       "actual": "16:18:25",
+       "drift": "已对齐",
+       "clock": "16:18:25",
+       "src": "16965",
+       "ct": 2.737478,
+       "paused": false,
+       "w": 2560
+      },
+      {
+       "lens": "camera-3#1",
+       "state": "no_recording",
+       "stateText": "该镜头当天没有录像",
+       "offHidden": false,
+       "offText": "该镜头当天没有录像",
+       "actual": "",
+       "drift": "无可播片段",
+       "clock": "16:18:25",
+       "src": "",
+       "ct": 0,
+       "paused": true,
+       "w": 0
+      }
+     ],
+     "media_requests": 16
+    },
+    "focus": {
+     "focusBox": true,
+     "focusPanes": 1,
+     "strip": true,
+     "stripBtns": [
+      "camera-1 镜头1播放中",
+      "camera-2 镜头1播放中",
+      "camera-2 镜头2播放中"
+     ],
+     "allHidden": true
+    },
+    "focus_return": {
+     "media": [
+      20,
+      20
+     ],
+     "pre": {
+      "camera-1/lens-1": [
+       "playing",
+       5.361759
+      ],
+      "camera-2/lens-1": [
+       "playing",
+       5.36176
+      ],
+      "camera-2/lens-2": [
+       "playing",
+       5.361758
+      ],
+      "camera-3/lens-1": [
+       "no_recording",
+       null
+      ]
+     },
+     "post": {
+      "camera-1/lens-1": [
+       "playing",
+       6.06876
+      ],
+      "camera-2/lens-1": [
+       "playing",
+       6.068762
+      ],
+      "camera-2/lens-2": [
+       "playing",
+       6.068761
+      ],
+      "camera-3/lens-1": [
+       "no_recording",
+       null
+      ]
+     }
+    },
+    "drift": [
+     {
+      "lens": "camera-1/lens-1",
+      "state": "playing",
+      "currentTime": 12.59,
+      "wallMS": 1797754715260.175,
+      "clock": 1797754715277.4062,
+      "diff_ms": -17,
+      "label": "已对齐"
+     },
+     {
+      "lens": "camera-2/lens-1",
+      "state": "playing",
+      "currentTime": 12.59,
+      "wallMS": 1797754715260.171,
+      "clock": 1797754715277.4062,
+      "diff_ms": -17,
+      "label": "已对齐"
+     },
+     {
+      "lens": "camera-2/lens-2",
+      "state": "playing",
+      "currentTime": 12.59,
+      "wallMS": 1797754715260.166,
+      "clock": 1797754715277.4062,
+      "diff_ms": -17,
+      "label": "已对齐"
+     }
+    ],
+    "drift_labels_dom": [
+     {
+      "lens": "camera-1/lens-1",
+      "drift": "已对齐",
+      "actual": "16:18:35"
+     },
+     {
+      "lens": "camera-2/lens-1",
+      "drift": "已对齐",
+      "actual": "16:18:35"
+     },
+     {
+      "lens": "camera-2/lens-2",
+      "drift": "已对齐",
+      "actual": "16:18:35"
+     },
+     {
+      "lens": "camera-3/lens-1",
+      "drift": "无可播片段",
+      "actual": ""
+     }
+    ],
+    "date_change": {
+     "ws": {
+      "day": "2026-12-19",
+      "clock": 1797609601354.901,
+      "clockText": "00:00:01",
+      "mode": "multi",
+      "density": "screen",
+      "layout": 2,
+      "lenses": [
+       "camera-1/lens-1",
+       "camera-2/lens-1",
+       "camera-2/lens-2",
+       "camera-3/lens-1"
+      ],
+      "primary": "camera-2/lens-1",
+      "focused": "camera-2/lens-1",
+      "playing": true,
+      "locVisible": true,
+      "counts": {
+       "total": 4,
+       "loading": 0,
+       "ready": 0,
+       "gap": 4,
+       "failed": 0
+      },
+      "panes": [
+       {
+        "state": "gap",
+        "ready": false,
+        "currentTime": null,
+        "wallMS": null,
+        "drift": "无可播片段",
+        "lens": "camera-1/lens-1"
+       },
+       {
+        "state": "gap",
+        "ready": false,
+        "currentTime": null,
+        "wallMS": null,
+        "drift": "无可播片段",
+        "lens": "camera-2/lens-1"
+       },
+       {
+        "state": "no_recording",
+        "ready": false,
+        "currentTime": null,
+        "wallMS": null,
+        "drift": "无可播片段",
+        "lens": "camera-2/lens-2"
+       },
+       {
+        "state": "no_recording",
+        "ready": false,
+        "currentTime": null,
+        "wallMS": null,
+        "drift": "无可播片段",
+        "lens": "camera-3/lens-1"
+       }
+      ],
+      "url": "#/playback?day=2026-12-19&mode=multi&lens=camera-2%231&lenses=camera-1%231%2Ccamera-2%231%2Ccamera-2%232%2Ccamera-3%231&t=N&layout=2"
+     },
+     "dom": [
+      {
+       "lens": "camera-1#1",
+       "state": "gap",
+       "stateText": "该时刻没有此镜头录像",
+       "offHidden": false,
+       "offText": "该时刻没有此镜头录像（空档约 7:33:42）",
+       "actual": "",
+       "drift": "无可播片段",
+       "clock": "00:00:01",
+       "src": "16966",
+       "ct": 0,
+       "paused": true,
+       "w": 0
+      },
+      {
+       "lens": "camera-2#1",
+       "state": "gap",
+       "stateText": "该时刻没有此镜头录像",
+       "offHidden": false,
+       "offText": "该时刻没有此镜头录像（空档约 7:36:12）",
+       "actual": "",
+       "drift": "无可播片段",
+       "clock": "00:00:01",
+       "src": "16967",
+       "ct": 0,
+       "paused": true,
+       "w": 0
+      },
+      {
+       "lens": "camera-2#2",
+       "state": "no_recording",
+       "stateText": "该镜头当天没有录像",
+       "offHidden": false,
+       "offText": "该镜头当天没有录像",
+       "actual": "",
+       "drift": "无可播片段",
+       "clock": "00:00:01",
+       "src": "16965",
+       "ct": 0,
+       "paused": true,
+       "w": 0
+      },
+      {
+       "lens": "camera-3#1",
+       "state": "no_recording",
+       "stateText": "该镜头当天没有录像",
+       "offHidden": false,
+       "offText": "该镜头当天没有录像",
+       "actual": "",
+       "drift": "无可播片段",
+       "clock": "00:00:01",
+       "src": "",
+       "ct": 0,
+       "paused": true,
+       "w": 0
+      }
+     ]
+    },
+    "pageerrors": [],
+    "mobile_m390": {
+     "viewport": [
+      390,
+      844
+     ],
+     "ui": {
+      "loc": {
+       "x": 12,
+       "y": 325,
+       "w": 366,
+       "h": 86,
+       "shown": true
+      },
+      "locPlay": {
+       "x": 263,
+       "y": 332,
+       "w": 104,
+       "h": 32,
+       "shown": true
+      },
+      "overflow": 0,
+      "vw": 390,
+      "vh": 844,
+      "now": {
+       "x": 83,
+       "y": 225,
+       "w": 72,
+       "h": 20,
+       "shown": true
+      },
+      "play": {
+       "x": 161,
+       "y": 221,
+       "w": 65,
+       "h": 28,
+       "shown": true
+      },
+      "lenses": {
+       "x": 133,
+       "y": 259,
+       "w": 73,
+       "h": 28,
+       "shown": true
+      }
+     },
+     "ws": {
+      "day": "2026-12-20",
+      "clock": 1797754702665,
+      "clockText": "16:18:22",
+      "mode": "multi",
+      "density": "focus",
+      "layout": 4,
+      "lenses": [
+       "camera-1/lens-1",
+       "camera-2/lens-1",
+       "camera-2/lens-2"
+      ],
+      "primary": "camera-1/lens-1",
+      "focused": "camera-1/lens-1",
+      "playing": false,
+      "locVisible": true,
+      "counts": {
+       "total": 3,
+       "loading": 1,
+       "ready": 2,
+       "gap": 0,
+       "failed": 0
+      },
+      "panes": [
+       {
+        "state": "ready",
+        "ready": true,
+        "currentTime": 0,
+        "wallMS": 1797754702665,
+        "drift": "已对齐",
+        "lens": "camera-1/lens-1"
+       },
+       {
+        "state": "ready",
+        "ready": true,
+        "currentTime": 0,
+        "wallMS": 1797754702665,
+        "drift": "已对齐",
+        "lens": "camera-2/lens-1"
+       },
+       {
+        "state": "loading",
+        "ready": false,
+        "currentTime": null,
+        "wallMS": null,
+        "drift": "待首帧",
+        "lens": "camera-2/lens-2"
+       }
+      ],
+      "url": "#/playback?day=2026-12-20&mode=multi&lens=camera-1%231&lenses=camera-1%231%2Ccamera-2%231%2Ccamera-2%232&t=N&layout=4"
+     }
+    },
+    "mobile_m320": {
+     "viewport": [
+      320,
+      720
+     ],
+     "ui": {
+      "loc": {
+       "x": 12,
+       "y": 101,
+       "w": 296,
+       "h": 73,
+       "shown": true
+      },
+      "locPlay": {
+       "x": 23,
+       "y": 135,
+       "w": 104,
+       "h": 32,
+       "shown": true
+      },
+      "overflow": 0,
+      "vw": 320,
+      "vh": 720,
+      "now": {
+       "x": 83,
+       "y": 269,
+       "w": 72,
+       "h": 20,
+       "shown": true
+      },
+      "play": {
+       "x": 161,
+       "y": 265,
+       "w": 65,
+       "h": 28,
+       "shown": true
+      },
+      "lenses": {
+       "x": 218,
+       "y": 299,
+       "w": 73,
+       "h": 28,
+       "shown": true
+      }
+     },
+     "ws": {
+      "day": "2026-12-20",
+      "clock": 1797754702666,
+      "clockText": "16:18:22",
+      "mode": "multi",
+      "density": "focus",
+      "layout": 4,
+      "lenses": [
+       "camera-1/lens-1",
+       "camera-2/lens-1",
+       "camera-2/lens-2"
+      ],
+      "primary": "camera-1/lens-1",
+      "focused": "camera-1/lens-1",
+      "playing": false,
+      "locVisible": true,
+      "counts": {
+       "total": 3,
+       "loading": 1,
+       "ready": 2,
+       "gap": 0,
+       "failed": 0
+      },
+      "panes": [
+       {
+        "state": "ready",
+        "ready": true,
+        "currentTime": 0,
+        "wallMS": 1797754702666,
+        "drift": "已对齐",
+        "lens": "camera-1/lens-1"
+       },
+       {
+        "state": "loading",
+        "ready": false,
+        "currentTime": null,
+        "wallMS": null,
+        "drift": "待首帧",
+        "lens": "camera-2/lens-1"
+       },
+       {
+        "state": "ready",
+        "ready": true,
+        "currentTime": 0,
+        "wallMS": 1797754702666,
+        "drift": "已对齐",
+        "lens": "camera-2/lens-2"
+       }
+      ],
+      "url": "#/playback?day=2026-12-20&mode=multi&lens=camera-1%231&lenses=camera-1%231%2Ccamera-2%231%2Ccamera-2%232&t=N&layout=4"
+     }
+    }
+   }
+  }
+ },
+ "verification": {
+  "go_gate": {
+   "command": "gofmt/build/vet/go test -p 2 -count=1 ./.../go test -race hub/runtime/httpapi in golang:1.26-bookworm",
+   "result": [
+    "BUILD_OK",
+    "VET_OK",
+    "TEST_RC=0",
+    "RACE_RC=0"
+   ]
+  },
+  "node_tests": {
+   "command": "node --test workspace/coordinator/lensstate/player/theme/workbench",
+   "result": [
+    "ℹ tests 97",
+    "ℹ pass 97",
+    "ℹ fail 0"
+   ]
+  },
+  "ui_harness": {
+   "passed": 41,
+   "total": 41,
+   "errors": [],
+   "checks": [
+    {
+     "name": "ws_deeplink_state",
+     "ok": true
+    },
+    {
+     "name": "ws_pane_states",
+     "ok": true
+    },
+    {
+     "name": "ws_now_text",
+     "ok": true
+    },
+    {
+     "name": "ws_lens_count",
+     "ok": true
+    },
+    {
+     "name": "ws_console_controls",
+     "ok": true
+    },
+    {
+     "name": "ws_no_dup_ids",
+     "ok": true
+    },
+    {
+     "name": "ws_pane_caption",
+     "ok": true
+    },
+    {
+     "name": "ws_gap_pane",
+     "ok": true
+    },
+    {
+     "name": "ws_no_recording_pane",
+     "ok": true
+    },
+    {
+     "name": "ws_pane_click_selects_only",
+     "ok": true
+    },
+    {
+     "name": "ws_keyboard_after_pane_click",
+     "ok": true
+    },
+    {
+     "name": "ws_digit_selects_lens",
+     "ok": true
+    },
+    {
+     "name": "ws_locate_bar",
+     "ok": true
+    },
+    {
+     "name": "ws_play_ready",
+     "ok": true
+    },
+    {
+     "name": "ws_play_actual_time",
+     "ok": true
+    },
+    {
+     "name": "ws_gap_overlay_kept",
+     "ok": true
+    },
+    {
+     "name": "ws_space_pause",
+     "ok": true
+    },
+    {
+     "name": "ws_repeat_jump_no_media_request",
+     "ok": true
+    },
+    {
+     "name": "ws_arrow_right_10s",
+     "ok": true
+    },
+    {
+     "name": "ws_focus_enters",
+     "ok": true
+    },
+    {
+     "name": "ws_focus_returns_no_reset",
+     "ok": true
+    },
+    {
+     "name": "ws_mode_single_keeps",
+     "ok": true
+    },
+    {
+     "name": "ws_mode_multi_back",
+     "ok": true
+    },
+    {
+     "name": "ws_picker_all_states",
+     "ok": true
+    },
+    {
+     "name": "ws_picker_filter_playable",
+     "ok": true
+    },
+    {
+     "name": "ws_picker_apply_keeps_time",
+     "ok": true
+    },
+    {
+     "name": "ws_timeline_click_locate",
+     "ok": true
+    },
+    {
+     "name": "ws_timeline_repeat_no_media",
+     "ok": true
+    },
+    {
+     "name": "ws_date_prev_keeps_lenses",
+     "ok": true
+    },
+    {
+     "name": "ws_url_has_day_mode_lenses",
+     "ok": true
+    },
+    {
+     "name": "ws_date_next_back",
+     "ok": true
+    },
+    {
+     "name": "overflow_dark_playback_1440",
+     "ok": true
+    },
+    {
+     "name": "overflow_dark_playback_1024",
+     "ok": true
+    },
+    {
+     "name": "overflow_dark_playback_390",
+     "ok": true
+    },
+    {
+     "name": "overflow_dark_playback_320",
+     "ok": true
+    },
+    {
+     "name": "overflow_light_playback_1440",
+     "ok": true
+    },
+    {
+     "name": "overflow_light_playback_1024",
+     "ok": true
+    },
+    {
+     "name": "overflow_light_playback_390",
+     "ok": true
+    },
+    {
+     "name": "overflow_light_playback_320",
+     "ok": true
+    },
+    {
+     "name": "theme_colors_differ",
+     "ok": true
+    },
+    {
+     "name": "ws_mobile_first_screen",
+     "ok": true
+    }
+   ]
+  },
+  "static_checks": {
+   "check_js_syntax": "27 files / 0 problems",
+   "check_js_imports": "26 files / 161 exported names / 0 problems",
+   "check_encoding": "916 files / 0 problems",
+   "check_secrets_staged": "3 items scanned / no findings"
+  },
+  "deploy_guard": {
+   "pre": [
+    "== pre ==",
+    "PASS backup                                 camera-x /DATA/...",
+    "baseline -> runs/r50/deploy-baseline.json",
+    "== pre: 0 failure(s) =="
+   ],
+   "post": [
+    "== post ==",
+    "PASS running version                        kanjia v0.36.65 (930eea2) linux/amd64 go1.26.12",
+    "PASS container up                           running restarts=0",
+    "PASS cameras preserved                      5 -> 5",
+    "PASS persons preserved                      3 -> 3",
+    "PASS faces preserved                        28 -> 28",
+    "PASS labels preserved                       3 -> 3",
+    "PASS lens camera-1/lens-1 is recording   PASS_IDLE: AI target idle, pre-buffer 10.4s",
+    "PASS lens camera-2/lens-1 is recording   PASS_IDLE: AI target idle, pre-buffer 12.8s",
+    "PASS lens camera-2/lens-2 is recording   PASS_IDLE: AI target idle, pre-buffer 11.3s",
+    "PASS event clip queue                       pending=0 total=21284",
+    "PASS event clip failures                    hard=0 recoverable=224 total_failed=224"
+   ],
+   "post_64": []
+  }
+ },
+ "deployment": {
+  "v0.36.64": {
+   "image_sha256": "sha256:9c39753c8779800c75e8e27adc40185955c67059cb689e333afee6d56b2c18f9",
+   "started_at": "2026-12-20T08:31:11Z",
+   "restarts": 0,
+   "backup": "kanjia-20261220-162943.db",
+   "guard_pre_failures": 0,
+   "guard_post_failures": 0
+  },
+  "v0.36.65": {
+   "image_sha256": "sha256:ac39269532eaa0e3d863dd240863d841fd507fa1e02c7c0a9eca06267a2d4424",
+   "started_at": "2026-12-20T09:21:45Z",
+   "restarts": 0,
+   "backup": "kanjia-20261220-171823.db",
+   "guard_pre_failures": 0,
+   "guard_post_failures": 0,
+   "log": [
+    "local tar sha ok df17791fa737c6bd554d1c1f90baf9533547f9b8242dae8d32317204d8486df2",
+    "upload done in 39.5s",
+    "image id: sha256:ac39269532eaa0e3d863dd240863d841fd507fa1e02c7c0a9eca06267a2d4424",
+    "expected in-image binary sha: 108a2d1807657a63d421dfbabfdc767cf2bbc2ce212102c89fe95eefc4de3f9e"
+   ]
+  }
+ },
+ "screenshots": {
+  "before": {
+   "version": "v0.36.63",
+   "commit": "8f46dd7",
+   "count": 48,
+   "max_overflow_px": 0,
+   "captured_utc": [
+    "2026-12-20T08:09:29Z"
+   ]
+  },
+  "after": {
+   "version": "v0.36.65",
+   "commit": "930eea2",
+   "count": 48,
+   "max_overflow_px": 0,
+   "captured_utc": [
+    "2026-12-20T09:24:11Z"
+   ]
+  },
+  "lab": [
+   "lab-workspace-1440-dark.png",
+   "lab-workspace-390-dark.png",
+   "lab-workspace-focus-1440-dark.png"
+  ]
+ },
+ "findings": [
+  {
+   "id": "KJ-R50-001",
+   "title": "回放工作台键盘快捷键在点击画面/空白处后失效（监听挂在视图根节点）",
+   "severity": "P2",
+   "status": "FIXED (v0.36.65) → DEPLOYED → PROD_VERIFIED",
+   "evidence": "flow v0.36.64 32/39（←/→/Space/数字键 4 项失败）；kbd_probe：activeElement=BODY 时 keydown on body 不改变 clock，dispatch 到 root 则 +10s；v0.36.65 flow 39/39 键盘 4 项通过；UI 夹具 ws_keyboard_after_pane_click / ws_digit_selects_lens 41/41"
+  },
+  {
+   "id": "KJ-R50-002",
+   "title": "回放工作台初始加载后 URL 未同步工作区状态（刷新/收藏恢复不到当前视图）",
+   "severity": "P2",
+   "status": "FIXED (v0.36.65) → DEPLOYED → PROD_VERIFIED",
+   "evidence": "flow v0.36.64「选择日期：工作台日期与 URL 一致」「改回今天」失败（url=#/playback）；v0.36.65 loadDay 末尾 syncURLSoon，flow 39/39 两项通过，URL 含 day/lens/lenses/t/mode/layout"
+  }
+ ],
+ "cleanup_manifest": {
+  "round_49_docs": "removed locally (git rm docs/audits/round-49, including ignored ZIPs) after delivery",
+  "runs_r49": "removed runs/r49 after round 50 docs complete",
+  "runs_r50_heavy": "release64/, release65/, shots-before/, shots-after/, lab/, __pycache__ removed after ZIPs built",
+  "prod": "old image v0.36.63 removed; /tmp/kanjia-image-v0.36.64.tar, v0.36.65.tar removed; keep running v0.36.65 + rollback v0.36.64",
+  "cloud": "round 49 run artifacts removed; keep round 50 runs + protected old artifacts"
+ },
+ "notes": [
+  "Single main delivery: unified playback workspace (v0.36.64) + v0.36.65 fixes found in production flow (keyboard focus, URL sync).",
+  "BEFORE screenshots were captured on v0.36.63 (prod before round 50); AFTER on v0.36.65 (final production version).",
+  "6-way all-playable live wall / Safari / Firefox / p95 / AI target / camera-2 config / quality changes NOT_RUN (not part of this round).",
+  "No backend, DB, recording policy, quality or API changes in this round (frontend-only + tests + docs)."
+ ]
+}
