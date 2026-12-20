@@ -342,13 +342,33 @@ func (s *Server) handleEventThumb(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	if ev.ThumbPath == "" {
-		writeErr(w, errNotFound("event has no thumbnail"))
+	// The snapshot endpoint tells the truth about the lifecycle instead of
+	// returning an undifferentiated 404: pending is "not ready yet" (425, no
+	// caching), unavailable/missing are terminal absences, failed is a real
+	// failure (KJ-R51).
+	state, reason := thumbStateOf(ev)
+	switch state {
+	case thumbStatePending:
+		w.Header().Set("Cache-Control", "no-store")
+		writeErr(w, apiError{Status: http.StatusTooEarly, Code: "thumbnail_pending", Msg: "快照生成中"})
+		return
+	case thumbStateUnavailable:
+		w.Header().Set("Cache-Control", "no-store")
+		writeErr(w, apiError{Status: http.StatusNotFound, Code: "thumbnail_unavailable", Msg: "没有可用画面"})
+		return
+	case thumbStateMissing:
+		w.Header().Set("Cache-Control", "no-store")
+		writeErr(w, apiError{Status: http.StatusNotFound, Code: "thumbnail_missing", Msg: "快照文件缺失"})
+		return
+	case thumbStateFailed:
+		w.Header().Set("Cache-Control", "no-store")
+		writeErr(w, apiError{Status: http.StatusInternalServerError, Code: "thumbnail_failed", Msg: "快照生成失败：" + reason})
 		return
 	}
 	f, err := os.Open(ev.ThumbPath)
 	if err != nil {
-		writeErr(w, errNotFound("thumbnail is gone"))
+		w.Header().Set("Cache-Control", "no-store")
+		writeErr(w, apiError{Status: http.StatusNotFound, Code: "thumbnail_missing", Msg: "快照文件缺失"})
 		return
 	}
 	defer f.Close()
@@ -370,7 +390,8 @@ func (s *Server) handleEventThumb(w http.ResponseWriter, r *http.Request) {
 	// of pictures and a grid of grey boxes.
 	img, err := jpeg.Decode(f)
 	if err != nil {
-		writeErr(w, errNotFound("thumbnail is unreadable"))
+		w.Header().Set("Cache-Control", "no-store")
+		writeErr(w, apiError{Status: http.StatusInternalServerError, Code: "thumbnail_unreadable", Msg: "快照文件无法解码"})
 		return
 	}
 	// Thumbnails written before the encoder cropped them are square with the

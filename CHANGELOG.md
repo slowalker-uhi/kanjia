@@ -2,6 +2,18 @@
 
 本文件记录用户能感知的变更。内部重构、测试与文档改动不逐条列出。
 
+## v0.36.66 — 2026-12-20
+
+**事件快照与短片拆成两条独立、可解释的生命周期**
+
+- **卡片状态分开**：缩略图区单独显示快照状态（快照可用 / 快照生成中 / 无可用画面 / 快照生成失败 / 快照文件缺失），主状态区只显示短片状态（可播放（实际时长）/ 正在生成 / 生成失败，可重试 / 当前无法恢复 / 未生成短片）；快照就绪不阻塞短片播放，短片失败也不遮住封面。
+- **封面自动出现**：事件列表与详情弹窗对快照/短片「生成中」各自 2.5 秒有界轮询（最多 20 次），到终态即停；快照就绪原位替换占位图，缩略图 URL 带 `v=thumb_updated_ms` 版本参数避免缓存旧占位；列表轮询用 GET 详情原位更新卡片与顶部计数，不刷新页面。
+- **详情弹窗**：新增「事件快照」行（状态、原因、来源：触发帧 / 从原始录像回溯）；短片未就绪时不渲染黑色 `<video>`，显示占位封面与「短片生成中」；短片就绪在原弹窗内切换为播放器，并显示播放器状态（等待首帧 / 正在播放 / 正在转码兼容播放 / 无法播放）；重试仍在原弹窗内完成。
+- **不再静默丢快照**：`writeThumbResult` 记录明确状态与原因码（`no_rgb_frame`、`invalid_dimensions`、`concealment_frame`、`jpeg_encode_failed`、`thumb_dir_failed`、`thumb_write_failed`、`source_frame_expired`、`file_missing`、`file_unreadable`）；触发帧不可用时由单工作线程从原始录像有界回溯（最多 3 次、队列 128、20 秒超时），成功记 `raw_segment`，失败记 `unavailable`/`failed`；启动时把超过 2 分钟仍 pending 的行收尾。
+- **API 与 SSE**：事件列表/详情新增 `thumb_state`、`thumb_error`、`thumb_updated_ms`、`thumb_frame_ms`、`thumb_source`；`GET /api/events/{id}/thumb` 对 pending 返回 425、unavailable/missing 404、failed/不可解码 500（非就绪均 no-store），就绪保持原有缓存与缩放；SSE 实时事件在发布前补全 `clip_state` 与快照状态，直播卡片与列表一致。
+- **数据库**：仅追加列 `thumb_state`、`thumb_error`、`thumb_updated_ms`、`thumb_frame_ms`、`thumb_source`、`thumb_attempt`，旧事件照常显示；旧行无缩略图时显示「无可用画面（原始录像没有覆盖触发时刻）」。
+- 新增 Go 测试（CAS/迁移/过期、快照状态 API 与 SSE 注记、写缩略图结果与队列边界）；Go 门禁 build/vet/test/race 全过；UI 夹具 45/45；`check_js_syntax`/`check_js_imports`/`check_encoding` 0 问题。
+
 ## v0.36.65 — 2026-12-20
 
 **回放工作台：点击画面后键盘快捷键继续可用，URL 始终反映当前工作区**

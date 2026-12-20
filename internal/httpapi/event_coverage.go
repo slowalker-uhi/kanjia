@@ -255,7 +255,19 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 			e.Coverage = &store.EventCoverage{Status: "unknown", Historical: true, Reason: "历史策略窗口未知"}
 		}
 		e.ClipState = clipStateOf(*e)
+		annotateThumb(e)
 	}
+}
+
+// annotateEventLight fills the lifecycle fields that need no recording-index
+// lookup: clip and snapshot state derived from the row and the files on disk.
+// Used for SSE pushes so a live card matches the list API without a DB query.
+func annotateEventLight(e *store.Event) {
+	if e == nil {
+		return
+	}
+	e.ClipState = clipStateOf(*e)
+	annotateThumb(e)
 }
 
 // clipStateOf maps the persisted clip lifecycle to the state the events page

@@ -74,6 +74,15 @@ func (s *Server) handleEventStream(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return // the bus closed under us (shutdown)
 			}
+			// A freshly stored event leaves the runtime without the derived
+			// lifecycle fields (clip_state, raw_status, coverage, snapshot
+			// state). Without annotating it here, a live card would show a
+			// different state than the same event fetched after a refresh
+			// (KJ-R51). Only the cheap file-backed fields are filled here so a
+			// stream never queries the recording index per event.
+			if note.Kind == "event" {
+				annotateEventLight(&note.Event)
+			}
 			body, err := json.Marshal(note)
 			if err != nil {
 				continue

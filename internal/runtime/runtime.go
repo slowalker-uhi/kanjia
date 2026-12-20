@@ -43,6 +43,9 @@ type Runtime struct {
 	// clips captures the short independent clip of every normal video event
 	// (KJ-R41). It reads the recorder's clip ring and the camera pump frames.
 	clips *clipManager
+	// thumbs runs the bounded snapshot backfill for events whose trigger
+	// frame was unusable (KJ-R51).
+	thumbs *thumbManager
 	// clipRetryMu guards clipRetry: one in-flight single-event retry per
 	// event, so a double click cannot cut the same clip twice (KJ-R46).
 	clipRetryMu sync.Mutex
@@ -369,6 +372,13 @@ func (r *Runtime) Start(ctx context.Context) error {
 	// recoverable so the backfill can retry them from real source material.
 	_ = r.st.RecoverPendingClips(r.ctx)
 	r.clips = newClipManager(r)
+	// Snapshot tasks left pending by a previous process can no longer be
+	// completed by the bounded worker that owned them; close them honestly so
+	// "pending" is never a permanent state (KJ-R51).
+	if n, err := r.st.ExpirePendingThumbs(r.ctx, time.Now().Add(-2*time.Minute).UnixMilli()); err == nil && n > 0 {
+		r.log.Info("event snapshot: expired stale pending tasks", "count", n)
+	}
+	r.thumbs = newThumbManager(r)
 
 	if err := r.Reload(ctx); err != nil {
 		return err
@@ -468,6 +478,9 @@ func (r *Runtime) stop() {
 		if r.rec != nil {
 			if r.clips != nil {
 				r.clips.close()
+			}
+			if r.thumbs != nil {
+				r.thumbs.close()
 			}
 			r.rec.Close()
 		}

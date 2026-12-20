@@ -1150,17 +1150,23 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		// so each event keeps one honest snapshot.
 	}
 
-	thumb := r.writeThumb(a.lens, f, dets)
+	tr := r.writeThumbResult(a.lens, f, dets)
+	thumbAt := time.Now().UnixMilli()
 	ev := store.Event{
-		LensID:     a.lens,
-		Type:       kind,
-		Level:      1,
-		StartMS:    now - 1500,
-		EndMS:      now + 8000,
-		Score:      score,
-		HasPerson:  hasPerson,
-		Detections: string(payload),
-		ThumbPath:  thumb,
+		LensID:         a.lens,
+		Type:           kind,
+		Level:          1,
+		StartMS:        now - 1500,
+		EndMS:          now + 8000,
+		Score:          score,
+		HasPerson:      hasPerson,
+		Detections:     string(payload),
+		ThumbPath:      tr.Path,
+		ThumbState:     tr.State,
+		ThumbError:     tr.Error,
+		ThumbUpdatedMS: thumbAt,
+		ThumbFrameMS:   tr.FrameMS,
+		ThumbSource:    tr.Source,
 	}
 	if targetKind != "" {
 		ev.FirstSeenMS = targetFirst.UnixMilli()
@@ -1191,10 +1197,16 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		a.eventPolMode.Store(polMode)
 	}
 	r.log.Info("ai event", "lens", a.lens, "id", id, "kind", kind, "objects", len(dets), "tracks", len(cur), "score", score)
-	r.publishEvent(ev)
-	r.notifyEvent(ev)
 	go r.cutClip(id, a.lens, now-1500, now+8000)
 	r.registerEventClip(ev, f.At, kind)
+	// Re-read after the clip request is recorded so the live note carries the
+	// initial clip state (KJ-R51).
+	if fresh, ferr := r.st.GetEvent(ctx, id); ferr == nil {
+		ev = fresh
+	}
+	r.publishEvent(ev)
+	r.notifyEvent(ev)
+	r.afterEventThumb(ev, a.lens, tr, f.At)
 	if r.cfg.Face.Enabled && hasPerson {
 		// The decoder reuses its frame buffer, so copy before leaving the loop.
 		fr := decode.Frame{RGB: append([]byte(nil), f.RGB...), W: f.W, H: f.H, At: f.At}
@@ -1323,17 +1335,23 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 			"track_id": t.TrackID,
 			"detail":   t.Detail,
 		})
+		tr := r.writeThumbResult(a.lens, f, hit)
 		ev := store.Event{
-			LensID:     a.lens,
-			Type:       t.Rule.Kind,
-			Level:      1,
-			StartMS:    now - 1000,
-			EndMS:      now + 6000,
-			Score:      score,
-			HasPerson:  hasPerson,
-			Zones:      string(ruleJSON),
-			Detections: string(payload),
-			ThumbPath:  r.writeThumb(a.lens, f, hit),
+			LensID:         a.lens,
+			Type:           t.Rule.Kind,
+			Level:          1,
+			StartMS:        now - 1000,
+			EndMS:          now + 6000,
+			Score:          score,
+			HasPerson:      hasPerson,
+			Zones:          string(ruleJSON),
+			Detections:     string(payload),
+			ThumbPath:      tr.Path,
+			ThumbState:     tr.State,
+			ThumbError:     tr.Error,
+			ThumbUpdatedMS: time.Now().UnixMilli(),
+			ThumbFrameMS:   tr.FrameMS,
+			ThumbSource:    tr.Source,
 		}
 		id, err := r.st.InsertEvent(ctx, ev)
 		if err != nil {
@@ -1344,10 +1362,14 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 		r.pipeEvent(a.lens)
 		r.log.Info("rule event", "lens", a.lens, "id", id, "rule", t.Rule.ID,
 			"kind", t.Rule.Kind, "track", t.TrackID, "detail", t.Detail)
-		r.publishEvent(ev)
-		r.notifyEvent(ev)
 		go r.cutClip(id, a.lens, now-1000, now+6000)
 		r.registerEventClip(ev, f.At, t.Rule.Kind)
+		if fresh, ferr := r.st.GetEvent(ctx, id); ferr == nil {
+			ev = fresh
+		}
+		r.publishEvent(ev)
+		r.notifyEvent(ev)
+		r.afterEventThumb(ev, a.lens, tr, f.At)
 	}
 }
 

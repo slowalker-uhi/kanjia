@@ -509,3 +509,12 @@
 | 回放/多镜头 | 键盘快捷键（点击画面后仍可用） | 快捷键监听从视图根节点改到 `document`：点击视频/空白处焦点回到 `<body>` 后 Space、←/→、数字键仍生效；输入框、下拉框、文本域、可编辑区域与弹窗打开时自动让路；Space 始终切换播放/暂停 | 可用 | UI 夹具 `ws_keyboard_after_pane_click`、`ws_digit_selects_lens`（41/41） |
 | 回放 | URL 与工作区一致 | 初始加载完成即同步 `day/lens/lenses/t/mode/layout` 到地址栏（此前要等用户先操作一次），刷新/收藏可恢复同一视图 | 可用 | 生产 flow「选择日期：工作台日期与 URL 一致」「改回今天」 |
 
+## Round 51 变更（v0.36.66）
+
+| 页面 | 功能 | 变化 | 状态 | 证据 |
+|---|---|---|---|---|
+| 事件 | 快照/短片独立状态 | 卡片缩略图区显示快照状态（快照可用/快照生成中/无可用画面/快照生成失败/快照文件缺失），主状态只描述短片；两者各自有界轮询、独立到达终态 | 可用 | UI 夹具 45/45 + 生产 AFTER 截图 |
+| 事件 | 封面自动更新 | 快照生成中按 2.5s×20 次轮询，就绪原位替换占位图；缩略图 URL 带 v=thumb_updated_ms 版本防缓存旧占位 | 可用 | UI 夹具 + 生产 API/页面 |
+| 事件 | 详情弹窗 | 新增「事件快照」行（状态/原因/来源）；短片未就绪不渲染黑色 video；就绪原位切换播放器并显示首帧/转码/失败状态 | 可用 | UI 夹具 + 生产 AFTER 截图 |
+| 事件 | 快照失败原因 | writeThumbResult 记录明确状态与原因码；触发帧不可用时单工作线程从原始录像有界回溯（3 次/128 队列/20s 超时），失败记 unavailable/failed | 可用 | Go 测试 + LAB 夹具 |
+| API | /api/events 与 /thumb | 列表/详情新增 thumb_state/thumb_error/thumb_updated_ms/thumb_frame_ms/thumb_source；/thumb 非就绪返回 425/404/500 且 no-store；SSE 发布前补全 clip_state 与快照状态 | 可用 | Go 测试 + 生产 API 探测 |

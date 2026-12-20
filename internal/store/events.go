@@ -85,6 +85,19 @@ type Event struct {
 	// environment_change, static_suspect, low_area_noise or needs_review.
 	MotionQuality string `json:"motion_quality,omitempty"`
 	MotionReason  string `json:"motion_reason,omitempty"`
+	// Snapshot (thumbnail) lifecycle (KJ-R51), independent of the clip: the
+	// picture of the trigger frame can be pending while the clip is ready and
+	// the other way round. ThumbState is '' (legacy), pending, ready,
+	// unavailable or failed; ThumbError is a stable reason code. The HTTP
+	// layer may derive "missing" / "file_unreadable" from the real file.
+	ThumbState     string `json:"thumb_state,omitempty"`
+	ThumbError     string `json:"thumb_error,omitempty"`
+	ThumbUpdatedMS int64  `json:"thumb_updated_ms,omitempty"`
+	ThumbFrameMS   int64  `json:"thumb_frame_ms,omitempty"`
+	ThumbSource    string `json:"thumb_source,omitempty"`
+	// ThumbAttempt is the CAS counter of the snapshot task: only the worker
+	// holding the current attempt may publish a result (KJ-R51).
+	ThumbAttempt int `json:"thumb_attempt,omitempty"`
 	// Coverage is filled by the HTTP layer (not a column): how much of the
 	// policy-required pre + target + post window the readable index really
 	// covers (KJ-R38-006).
@@ -217,16 +230,94 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 		INSERT INTO events (lens_id, type, level, start_ms, end_ms, score, has_person,
 		                    zones, clip_path, thumb_path, detections, handled, handled_at, created_at, face_status,
 		                    face_scan_ms, first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms,
-		                    policy_mode, policy_rev, motion_quality, motion_reason)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		                    policy_mode, policy_rev, motion_quality, motion_reason,
+		                    thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.LensID, e.Type, e.Level, e.StartMS, e.EndMS, e.Score, boolInt(e.HasPerson),
 		e.Zones, e.ClipPath, e.ThumbPath, e.Detections, boolInt(e.Handled), e.HandledAt, e.CreatedAt, e.FaceStatus,
 		e.FaceScanMS, e.FirstSeenMS, e.ConfirmMS, e.LastConfirmMS, e.PolicyPreMS, e.PolicyPostMS,
-		e.PolicyMode, e.PolicyRev, e.MotionQuality, e.MotionReason)
+		e.PolicyMode, e.PolicyRev, e.MotionQuality, e.MotionReason,
+		e.ThumbState, e.ThumbError, e.ThumbUpdatedMS, e.ThumbFrameMS, e.ThumbSource, e.ThumbAttempt)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert event: %w", err)
 	}
 	return res.LastInsertId()
+}
+
+// EventThumbMeta is the explainable snapshot lifecycle written after the
+// trigger frame or a bounded backfill (KJ-R51).
+type EventThumbMeta struct {
+	State   string
+	Error   string
+	FrameMS int64
+	Source  string
+}
+
+// UpdateEventThumb publishes a snapshot result only while attempt is still
+// the current CAS counter of the row. A late writer whose attempt was
+// superseded gets ok=false and must clean up its own file (KJ-R51).
+func (s *Store) UpdateEventThumb(ctx context.Context, id int64, attempt int, path string, meta EventThumbMeta) (bool, error) {
+	if id <= 0 {
+		return false, nil
+	}
+	now := time.Now().UnixMilli()
+	res, err := s.exec(ctx, `UPDATE events SET thumb_path = ?, thumb_state = ?, thumb_error = ?,
+		thumb_updated_ms = ?, thumb_frame_ms = ?, thumb_source = ?
+		WHERE id = ? AND thumb_attempt = ?`,
+		path, meta.State, meta.Error, now, meta.FrameMS, meta.Source, id, attempt)
+	if err != nil {
+		return false, fmt.Errorf("store: update event thumb: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// ClaimEventThumb bumps the attempt counter of a pending snapshot task and
+// returns the new attempt. It returns ok=false when the row is no longer
+// pending (another worker published a terminal result first).
+func (s *Store) ClaimEventThumb(ctx context.Context, id int64) (int, bool, error) {
+	if id <= 0 {
+		return 0, false, nil
+	}
+	if s.closing.Load() {
+		return 0, false, ErrClosing
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	var attempt int
+	claimed := false
+	err := s.retry(ctx, "claim thumb", func() error {
+		claimed = false
+		row := s.wdb.QueryRowContext(ctx, `UPDATE events SET thumb_attempt = thumb_attempt + 1, thumb_updated_ms = ?
+			WHERE id = ? AND thumb_state = 'pending' RETURNING thumb_attempt`, time.Now().UnixMilli(), id)
+		e := row.Scan(&attempt)
+		if errors.Is(e, sql.ErrNoRows) {
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		claimed = true
+		return nil
+	})
+	if err != nil {
+		return 0, false, fmt.Errorf("store: claim event thumb: %w", err)
+	}
+	return attempt, claimed, nil
+}
+
+// ExpirePendingThumbs closes snapshot tasks that were still pending when the
+// previous process stopped: the bounded backfill will not resume them and a
+// pending state must never be permanent. Called once at startup (KJ-R51).
+func (s *Store) ExpirePendingThumbs(ctx context.Context, beforeMS int64) (int64, error) {
+	now := time.Now().UnixMilli()
+	res, err := s.exec(ctx, `UPDATE events SET thumb_state = 'unavailable', thumb_error = 'source_frame_expired',
+		thumb_updated_ms = ? WHERE thumb_state = 'pending' AND thumb_updated_ms < ?`, now, beforeMS)
+	if err != nil {
+		return 0, fmt.Errorf("store: expire pending thumbs: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
 }
 
 // SetEventFaceStatus records what the recognizer made of an event. It is
@@ -919,7 +1010,8 @@ const eventColumns = `SELECT id, lens_id, type, level, start_ms, end_ms, score, 
 	first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms, policy_mode, policy_rev,
 	clip_status, clip_error, clip_requested_from_ms, clip_requested_to_ms, clip_actual_from_ms, clip_actual_to_ms,
 	clip_anchor_ms, clip_duration_ms, clip_codec, clip_width, clip_height, clip_bytes, clip_source, clip_updated_ms,
-	clip_task_gen, motion_quality, motion_reason FROM events`
+	clip_task_gen, motion_quality, motion_reason,
+	thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt FROM events`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -934,7 +1026,8 @@ func scanEvent(row rowScanner) (Event, error) {
 		&e.PolicyMode, &e.PolicyRev, &e.ClipStatus, &e.ClipError, &e.ClipRequestedFromMS, &e.ClipRequestedToMS,
 		&e.ClipActualFromMS, &e.ClipActualToMS, &e.ClipAnchorMS, &e.ClipDurationMS, &e.ClipCodec,
 		&e.ClipWidth, &e.ClipHeight, &e.ClipBytes, &e.ClipSource, &e.ClipUpdatedMS, &e.ClipTaskGen,
-		&e.MotionQuality, &e.MotionReason)
+		&e.MotionQuality, &e.MotionReason,
+		&e.ThumbState, &e.ThumbError, &e.ThumbUpdatedMS, &e.ThumbFrameMS, &e.ThumbSource, &e.ThumbAttempt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Event{}, ErrNotFound
 	}

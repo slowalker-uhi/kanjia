@@ -26,6 +26,89 @@ const CLIP_BUCKETS = [
   { k: "recoverable", label: "可恢复失败", cls: "warn" },
   { k: "unavailable", label: "无可用源素材或策略阻止", cls: "err" },
 ];
+// The snapshot is its own lifecycle, separate from the clip (KJ-R51). These
+// words mirror the server's thumb_state plus the derived missing/failed file
+// state, so a card can say "快照生成中" without implying anything about the clip.
+const THUMB_LABEL = {
+  ready: "快照可用",
+  pending: "快照生成中",
+  unavailable: "无可用画面",
+  failed: "快照生成失败",
+  missing: "快照文件缺失",
+};
+const THUMB_CLS = { ready: "ok", pending: "info", unavailable: "", failed: "warn", missing: "err" };
+const THUMB_ERROR_LABEL = {
+  no_rgb_frame: "触发帧没有画面数据",
+  invalid_dimensions: "触发帧尺寸无效",
+  concealment_frame: "触发帧是遮挡画面",
+  jpeg_encode_failed: "快照编码失败",
+  thumb_dir_failed: "快照目录不可写",
+  thumb_write_failed: "快照写入失败",
+  source_frame_expired: "原始录像没有覆盖触发时刻",
+  file_missing: "快照文件缺失",
+  file_unreadable: "快照文件无法解码",
+};
+const THUMB_POLL_MS = 2500;
+const THUMB_POLL_MAX = 20;
+function thumbStateOf(e) {
+  const st = e && e.thumb_state;
+  if (st === "ready" || st === "pending" || st === "unavailable" || st === "failed" || st === "missing") return st;
+  // Legacy rows (or a live event without annotation): the path decides.
+  return e && e.thumb_path ? "ready" : "unavailable";
+}
+function thumbLabelOf(e) {
+  return THUMB_LABEL[thumbStateOf(e)] || "快照状态未知";
+}
+function thumbErrOf(e) {
+  const r = (e && e.thumb_error) || "";
+  return r ? (THUMB_ERROR_LABEL[r] || r) : "";
+}
+// thumbURL carries the snapshot version so a pending placeholder that turns
+// ready never hits a stale 404/placeholder cache in the browser.
+function thumbURL(e, w) {
+  const v = e.thumb_updated_ms || e.thumb_attempt || 1;
+  return mediaURL(w ? `/api/events/${e.id}/thumb?w=${w}&v=${v}` : `/api/events/${e.id}/thumb?v=${v}`);
+}
+function snapBlock(e) {
+  const ts = thumbStateOf(e);
+  const lbl = THUMB_LABEL[ts] || "快照状态未知";
+  const err = thumbErrOf(e);
+  const cls = THUMB_CLS[ts] || "";
+  const ph = `<span class="ev-shot-ph"><span class="ev-shot-ph-type"><i style="background:${colorOf(e.type)}"></i>${esc(labelOf(e.type))} · ${esc(lensName(e.lens_id))}</span><span class="ev-shot-ph-time">${esc(fmtHM(e.start_ms))}</span><span class="ev-shot-ph-state ${cls}">${esc(lbl)}${err ? `：${esc(err)}` : ""}</span></span>`;
+  if (ts === "ready") {
+    return `<div class="ev-shot big"><img src="${thumbURL(e, 0)}" alt="事件快照"
+      onerror="this.parentNode.classList.add('missing');var s=this.parentNode.querySelector('.ev-shot-ph-state');if(s)s.textContent='快照文件缺失'">${ph}</div>`;
+  }
+  return `<div class="ev-shot big noimg" data-thumb="${esc(ts)}">${ph}</div>`;
+}
+function cardShot(e) {
+  const ts = thumbStateOf(e);
+  const lbl = THUMB_LABEL[ts] || "快照状态未知";
+  const err = thumbErrOf(e);
+  const cls = THUMB_CLS[ts] || "";
+  const ph = `<span class="ev-shot-ph"><span class="ev-shot-ph-type"><i style="background:${colorOf(e.type)}"></i>${esc(labelOf(e.type))} · ${esc(lensName(e.lens_id))}</span><span class="ev-shot-ph-time">${esc(fmtHM(e.start_ms))}</span><span class="ev-shot-ph-state ${cls}">${esc(lbl)}${err ? `：${esc(err)}` : ""}</span></span>`;
+  if (ts === "ready") {
+    return `<div class="ev-shot" data-thumb="ready"><img loading="lazy" decoding="async" src="${thumbURL(e, 480)}" srcset="${thumbURL(e, 480)} 480w, ${thumbURL(e, 0)} 960w" sizes="(max-width: 720px) 45vw, 232px" alt="事件快照"
+      onerror="this.parentNode.classList.add('missing');var s=this.parentNode.querySelector('.ev-shot-ph-state');if(s)s.textContent='快照文件缺失'">${ph}</div>`;
+  }
+  return `<div class="ev-shot noimg" data-thumb="${esc(ts)}">${ph}</div>`;
+}
+function thumbLineOf(e) {
+  const ts = thumbStateOf(e);
+  let text = THUMB_LABEL[ts] || "快照状态未知";
+  const err = thumbErrOf(e);
+  if (err) text += `（${err}）`;
+  if (ts === "ready" && e.thumb_source === "raw_segment") text += "（从原始录像回溯）";
+  return text;
+}
+// Fields that, when changed by a poll, mean the one card can stay mounted and
+// only its lifecycle text/cover updated.
+function eventChanged(a, b) {
+  for (const k of ["thumb_state", "thumb_error", "thumb_updated_ms", "thumb_source", "clip_state", "clip_error", "clip_path", "clip_bytes", "clip_duration_ms", "clip_width", "clip_height", "clip_codec", "raw_status"]) {
+    if ((a[k] || "") !== (b[k] || "")) return true;
+  }
+  return false;
+}
 
 function rangeFrom(range, now) {
   if (range === "1d") return new Date(now).setHours(0, 0, 0, 0);
@@ -277,6 +360,7 @@ export function render(root, query = {}, opts = {}) {
       state.selected.clear();
       updateBatchBar();
       setWindow();
+      pollTries.clear();
       grid.innerHTML = skeleton();
       loadMotionDiag();
     }
@@ -298,6 +382,7 @@ export function render(root, query = {}, opts = {}) {
       updateMoreState();
       $("evCount").textContent = countText();
       persist();
+      ensurePoll();
       return true;
     } catch (e) {
       if (disposed || mySeq !== loadSeq) return false;
@@ -456,7 +541,6 @@ export function render(root, query = {}, opts = {}) {
     // 仍是独立一行（KJ-R41 / KJ-R35-007），不与短片状态混写。
     const main = clipMain(e);
     const rawText = e.raw_status === "none" ? "原始录像未保留" : rawLabel(e);
-    const ph = `<span class="ev-shot-ph"><span class="ev-shot-ph-type"><i style="background:${colorOf(e.type)}"></i>${esc(labelOf(e.type))} · ${esc(lensName(e.lens_id))}</span><span class="ev-shot-ph-time">${esc(fmtHM(e.start_ms))}</span><span class="ev-shot-ph-state ${main.cls}">${esc(main.state)}</span></span>`;
     const memberHtml = e._n > 1 ? `<div class="ev-members" hidden>${e._members.map((m) => {
       const st = clipLabel(m);
       return `<button class="btn sm ev-member" data-open="${m.id}">
@@ -469,8 +553,7 @@ export function render(root, query = {}, opts = {}) {
     return `<div class="ev-card ${e.handled ? "" : "unread"} ${sel ? "sel" : ""}" data-id="${e.id}"
         style="--type-color:${colorOf(e.type)}">
       <input type="checkbox" class="pick" data-pick="${e.id}" ${sel ? "checked" : ""} aria-label="选择事件">
-      <div class="ev-shot"><img loading="lazy" decoding="async" src="${mediaURL(`/api/events/${e.id}/thumb?w=480`)}" srcset="${mediaURL(`/api/events/${e.id}/thumb?w=480`)} 480w, ${mediaURL(`/api/events/${e.id}/thumb`)} 960w" sizes="(max-width: 720px) 45vw, 232px" alt=""
-        onerror="this.parentNode.classList.add('missing')">${ph}</div>
+      ${cardShot(e)}
       <div class="meta">
         <span class="ev-type"><i style="background:${colorOf(e.type)}"></i><b>${esc(labelOf(e.type))}</b>${e.type === "motion" && motionQualityLabel(e) ? ` <span class="badge ${e.motion_quality === "confirmed_motion" ? "ok" : (e.motion_quality === "environment_change" ? "warn" : "")}" title="${esc(MOTION_REASON_LABEL[e.motion_reason] || e.motion_reason || "")}">${esc(motionQualityLabel(e))}</span>` : ""} · ${esc(lensName(e.lens_id))}${e._n > 1 ? ` <button class="badge ev-group-btn" data-members="${e.id}" title="展开这组事件">组内 ${e._n} 次 · 展开</button>` : ""}${faceButtons(e)}${faceWhy(e)}</span>
         <span title="${esc(fmtT(e.start_ms))}">${when}</span>
@@ -566,6 +649,59 @@ export function render(root, query = {}, opts = {}) {
     renderBand();
     $("evCount").textContent = countText();
     persist();
+    // A terminal state ends the bounded poll for this event; a still-pending
+    // one keeps its own remaining tries (KJ-R51).
+    if (thumbStateOf(fresh) !== "pending" && fresh.clip_state !== "pending") pollTries.delete(id);
+    ensurePoll();
+  }
+
+  // --- snapshot / clip bounded list poll (KJ-R51) ---------------------------
+  // A card whose snapshot or clip is still generating updates in place: every
+  // 2.5 s read the event once, at most 20 tries per event, and stop at the
+  // first terminal state. No page refresh and no unbounded loop.
+  const pollTries = new Map();
+  let pollTimer = null;
+  let pollBusy = false;
+  function needsPoll(e) {
+    return thumbStateOf(e) === "pending" || e.clip_state === "pending";
+  }
+  function pendingPollList() {
+    const out = [];
+    for (const e of state.items) {
+      if (!needsPoll(e)) continue;
+      if ((pollTries.get(e.id) || 0) >= THUMB_POLL_MAX) continue;
+      out.push(e);
+    }
+    return out;
+  }
+  function ensurePoll() {
+    if (disposed || pollTimer) return;
+    if (!pendingPollList().length) return;
+    pollTimer = setTimeout(pollTick, THUMB_POLL_MS);
+  }
+  async function pollTick() {
+    pollTimer = null;
+    if (disposed || pollBusy) return;
+    const list = pendingPollList().slice(0, 4);
+    if (!list.length) return;
+    pollBusy = true;
+    try {
+      for (const e of list) {
+        if (disposed) return;
+        const id = e.id;
+        pollTries.set(id, (pollTries.get(id) || 0) + 1);
+        let fresh = null;
+        try { fresh = await api("/api/events/" + id); } catch { fresh = null; }
+        if (disposed || !fresh) continue;
+        const old = state.items.find((x) => x.id === id);
+        if (!old) { pollTries.delete(id); continue; }
+        if (eventChanged(old, fresh)) applyFresh(id, fresh);
+        else if (!needsPoll(fresh)) pollTries.delete(id);
+      }
+    } finally {
+      pollBusy = false;
+      if (!disposed) ensurePoll();
+    }
   }
 
   // 今天的事件只显示时分秒；跨天的显示完整日期时间，避免 00:10 被误读。
@@ -744,21 +880,45 @@ export function render(root, query = {}, opts = {}) {
     function attachVideo(scope) {
       const v = scope.querySelector("#evClipVideo");
       if (!v) return;
+      const status = () => scope.querySelector("#evClipPlayState");
+      const setStatus = (t) => { const s = status(); if (s) s.textContent = t; };
       let compat = false;
+      let started = false;
+      v.onwaiting = () => { if (!started) setStatus("短片加载中，等待首帧…"); };
+      v.onloadeddata = () => { if (!started) setStatus("已收到短片数据，准备播放"); };
+      v.onplaying = () => { started = true; setStatus("短片正在播放"); };
       v.onerror = () => {
+        started = false;
         if (!compat) {
           compat = true;
-          const hint = scope.querySelector("#evClipHint");
-          if (hint) hint.textContent = "浏览器不支持原始编码，正在转码为 H.264 兼容播放…";
+          setStatus("浏览器不支持原始编码，正在转码为 H.264 兼容播放…");
           v.src = mediaURL(`/api/events/${id}/clip?codec=h264&h=720`);
           v.load();
           const p = v.play();
           if (p && p.catch) p.catch(() => {});
           return;
         }
-        const hint = scope.querySelector("#evClipHint");
-        if (hint) hint.textContent = "短片无法在此浏览器播放，可尝试「下载短片」。";
+        setStatus("短片无法在此浏览器播放，可尝试「下载短片」。");
       };
+    }
+
+    function clipSig(e) {
+      return [e.clip_state, e.clip_error, e.clip_path, e.clip_bytes, e.clip_duration_ms,
+        e.clip_width, e.clip_height, e.clip_codec, e.clip_actual_from_ms, e.clip_actual_to_ms].join("|");
+    }
+    function needsDetailPoll(e) {
+      return !!e && (e.clip_state === "pending" || thumbStateOf(e) === "pending");
+    }
+    // A snapshot-only change (clip still pending) swaps the cover box in place
+    // so a waiting video is never torn down and recreated for nothing.
+    function refreshThumb(e) {
+      const mediaEl = m.body.querySelector(".ev-media");
+      if (mediaEl && !clipPlayable(e)) {
+        const oldShot = mediaEl.querySelector(".ev-shot");
+        if (oldShot) oldShot.outerHTML = snapBlock(e);
+      }
+      const info = m.body.querySelector("[data-thumb-info]");
+      if (info) info.textContent = thumbLineOf(e);
     }
 
     function startPoll() {
@@ -766,22 +926,22 @@ export function render(root, query = {}, opts = {}) {
       let tries = 0;
       let busy = false;
       poll = setInterval(async () => {
-        if (busy) return;
+        if (busy || closed) return;
         tries++;
-        if (closed || tries > 20) { stopPoll(); return; }
+        if (tries > 20) { stopPoll(); return; }
         busy = true;
         try {
           const fresh = await api("/api/events/" + id);
           if (closed) return;
-          if (!current || fresh.clip_state !== current.clip_state || fresh.clip_error !== current.clip_error
-            || fresh.clip_bytes !== current.clip_bytes || fresh.clip_duration_ms !== current.clip_duration_ms) {
+          if (current && eventChanged(current, fresh)) {
             applyFresh(id, fresh);
-            paint(fresh);
+            if (clipSig(current) !== clipSig(fresh)) paint(fresh);
+            else { current = fresh; refreshThumb(fresh); }
           }
-          if (fresh.clip_state !== "pending") stopPoll();
+          if (fresh && !needsDetailPoll(fresh)) stopPoll();
         } catch { /* keep polling until the bound */ }
         busy = false;
-      }, 2500);
+      }, THUMB_POLL_MS);
     }
 
     function paint(e) {
@@ -816,9 +976,9 @@ export function render(root, query = {}, opts = {}) {
               : (!covKnown && e.raw_status === "unknown" ? '<div class="hint">录像状态未知：点「跳转回放」后会在回放页说明能否播放。</div>' : ""))));
       const media = clipReady
         ? `<video id="evClipVideo" controls autoplay playsinline src="${mediaURL(`/api/events/${id}/clip`)}"></video>
-           <div class="hint" id="evClipHint">${esc(clipInfo)}</div>`
-        : `<div class="ev-shot big"><img src="${mediaURL(`/api/events/${id}/thumb`)}" alt="事件快照"
-            onerror="this.parentNode.classList.add('missing')"><span class="ev-shot-ph">这次没有留下快照</span></div><div class="hint">${esc(clipLabel(e))}${clipErr ? `：${esc(clipErr)}` : ""}</div>`;
+           <div class="hint" id="evClipHint">${esc(clipInfo)}</div>
+           <div class="hint" id="evClipPlayState" aria-live="polite"></div>`
+        : `${snapBlock(e)}<div class="hint">${esc(clipLabel(e))}${clipErr ? `：${esc(clipErr)}` : ""}</div>`;
       const retryInfo = (retryAt || retryBusy || retryMsg || e.clip_state === "failed")
         ? `<div class="hint ev-retry-info">事件 #${id}${retryAt ? ` · 请求时间 ${fmtHMS(retryAt)}` : ""} · 后端状态：${esc(stateText)}${clipErr ? `（${esc(clipErr)}）` : ""}${retryMsg ? ` · ${esc(retryMsg)}` : ""}</div>`
         : "";
@@ -839,6 +999,7 @@ export function render(root, query = {}, opts = {}) {
               <dt>持续</dt><dd class="num">${fmtDur(dur)}</dd>
               <dt>分数</dt><dd class="num">${e.score ? e.score.toFixed(2) : "—"}</dd>
               ${e.type === "motion" ? `<dt>移动分类</dt><dd>${esc(motionQualityLabel(e))}${e.motion_reason ? `（${esc(MOTION_REASON_LABEL[e.motion_reason] || e.motion_reason)}）` : ""}<span class="hint"> 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。</span></dd>` : ""}
+              <dt>事件快照</dt><dd data-thumb-info>${esc(thumbLineOf(e))}</dd>
               <dt>事件短片</dt><dd>${esc(clipLabel(e))}${clipErr ? `（${esc(clipErr)}）` : ""}${clipInfo ? `（${esc(clipInfo)}）` : ""}</dd>
               <dt>原始录像（事件本体）</dt><dd>${esc(rawLabel(e))}${e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : ""}</dd>
             </dl>
@@ -867,7 +1028,7 @@ export function render(root, query = {}, opts = {}) {
         ${clipReady ? `<button class="btn" data-act="dl">下载短片</button>` : ""}
         <button class="btn danger" data-act="del">删除</button>`;
       attachVideo(m.body);
-      if (clipPending) startPoll(); else stopPoll();
+      if (needsDetailPoll(e)) startPoll(); else stopPoll();
 
       m.foot.querySelector('[data-act="handled"]').onclick = async () => {
         try {
@@ -1246,6 +1407,7 @@ export function render(root, query = {}, opts = {}) {
       if (now) window.scrollBy(0, now.getBoundingClientRect().top - anchorTop);
     }
     persist();
+    ensurePoll();
   }
   $("evNew").onclick = () => {
     // Overflowed buffer: the bounded queue dropped the middle, so fetch a
@@ -1347,6 +1509,8 @@ export function render(root, query = {}, opts = {}) {
     loadSeq += 1;
     clearTimeout(qTimer);
     clearTimeout(detailTimer);
+    clearTimeout(pollTimer);
+    pollTimer = null;
     window.removeEventListener("resize", onEvResize);
     window.removeEventListener("pagehide", persist);
     io.disconnect();

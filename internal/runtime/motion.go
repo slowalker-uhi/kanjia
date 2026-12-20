@@ -14,7 +14,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"kanjia/internal/ai"
 	"kanjia/internal/decode"
 	"kanjia/internal/motion"
 	"kanjia/internal/store"
@@ -552,16 +551,21 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 		return
 	}
 
-	thumb := r.writeThumb(m.lens, f, nil)
+	tr := r.writeThumbResult(m.lens, f, nil)
 	ev := store.Event{
-		LensID:        m.lens,
-		Type:          "motion",
-		StartMS:       now - 2000,
-		EndMS:         now + 8000,
-		Score:         score,
-		ThumbPath:     thumb,
-		MotionQuality: quality,
-		MotionReason:  reason,
+		LensID:         m.lens,
+		Type:           "motion",
+		StartMS:        now - 2000,
+		EndMS:          now + 8000,
+		Score:          score,
+		ThumbPath:      tr.Path,
+		ThumbState:     tr.State,
+		ThumbError:     tr.Error,
+		ThumbUpdatedMS: time.Now().UnixMilli(),
+		ThumbFrameMS:   tr.FrameMS,
+		ThumbSource:    tr.Source,
+		MotionQuality:  quality,
+		MotionReason:   reason,
 	}
 	id, err := r.st.InsertEvent(ctx, ev)
 	if err != nil {
@@ -573,10 +577,17 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 	m.eventID.Store(id)
 	m.lastFire.Store(now)
 	r.log.Info("motion event", "lens", m.lens, "id", id, "score", score, "quality", quality, "reason", reason)
-	r.publishEvent(ev)
-	r.notifyEvent(ev)
 	go r.cutClip(id, m.lens, now-2000, now+8000)
 	r.registerEventClip(ev, f.At, "motion")
+	// The clip request is persisted by registerEventClip; re-read so the
+	// pushed note carries clip_state "pending" (or "blocked") at once instead
+	// of making a live card look like it has no clip until a refresh (KJ-R51).
+	if fresh, ferr := r.st.GetEvent(ctx, id); ferr == nil {
+		ev = fresh
+	}
+	r.publishEvent(ev)
+	r.notifyEvent(ev)
+	r.afterEventThumb(ev, m.lens, tr, f.At)
 }
 
 // cutClip extracts the event window out of the recording that contains it. The
@@ -670,33 +681,6 @@ func (r *Runtime) cutFromSegmentSize(ctx context.Context, seg store.Segment, eve
 		return size, err
 	}
 	return size, nil
-}
-
-// writeThumb stores the triggering frame as a JPEG thumbnail, with detection
-// boxes burned in when the caller has them. Failures are not fatal: the event
-// row is still useful without a picture.
-func (r *Runtime) writeThumb(lens string, f decode.Frame, dets []ai.Detection) string {
-	if len(f.RGB) == 0 || f.W <= 0 || f.H <= 0 {
-		return ""
-	}
-	// The decoder already drops these, but a grey rectangle is worse than no
-	// picture at all: refuse it here too, so the card shows "no snapshot".
-	if decode.IsConcealment(f.RGB) {
-		return ""
-	}
-	data, err := encodeJPEG(f, dets, 80)
-	if err != nil {
-		return ""
-	}
-	dir := filepath.Join(r.cfg.ThumbsDir(), sanitizeLens(lens), time.Now().Format("20060102"))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return ""
-	}
-	path := filepath.Join(dir, fmt.Sprintf("%d.jpg", time.Now().UnixMilli()))
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		return ""
-	}
-	return path
 }
 
 func sanitizeLens(lens string) string {

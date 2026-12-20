@@ -572,6 +572,8 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
 .ev-shot.missing{background:var(--surface-3)}
 .ev-shot.missing img{display:none}
 .ev-shot.missing .ev-shot-ph{display:flex}
+.ev-shot.noimg{background:var(--surface-3)}
+.ev-shot.noimg .ev-shot-ph{display:flex}
 .ev-shot.big{border-radius:var(--r-sm)}
 .ev-card .meta{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);
   padding:var(--sp-2) 10px var(--sp-1) var(--sp-3);font-size:var(--fs-sm);color:var(--dim)}
