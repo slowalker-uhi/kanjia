@@ -287,6 +287,20 @@ def window_gaps(intervals: list[tuple[float, float]], a: float, b: float) -> lis
     return gaps
 
 
+def log_since_arg(started_at: str, fallback: str = "10m") -> str:
+    """Docker --since value for a container's start time (second precision).
+
+    The startup markers (face model loaded, data dir, empty-db bootstrap) are
+    written once per container, so a fixed "last 10m" window misses them as
+    soon as the post-deploy check runs later than that. Read from the
+    container's own start instead.
+    """
+    s = (started_at or "").strip()
+    if len(s) >= 20 and s[10] == "T":
+        return s[:19] + "Z"
+    return fallback
+
+
 def recording_verdicts(probe: dict, modes: dict, recorders: dict, alerts: list,
                        global_mode: str, now_ms: float,
                        runtime_ok: bool, global_pre_sec: float = 5.0,
@@ -305,6 +319,9 @@ def recording_verdicts(probe: dict, modes: dict, recorders: dict, alerts: list,
     continuous_lenses = 0
     recent_targets = probe.get("recent_targets") or []
     recent_segments = probe.get("recent_target_segments") or []
+    container_start_ms = None
+    if uptime_s is not None:
+        container_start_ms = now_ms - uptime_s * 1000
 
     for lens in probe.get("should_record") or []:
         lid = lens.get("lens")
@@ -379,6 +396,11 @@ def recording_verdicts(probe: dict, modes: dict, recorders: dict, alerts: list,
                 b = (t.get("last_confirm") or 0) + (t.get("post") or 0)
                 if b <= a:
                     continue
+                if container_start_ms is not None and a < container_start_ms:
+                    # This window began before the current container existed:
+                    # the deploy restart itself stopped the old recorder. The
+                    # new process cannot cover frames from the previous one.
+                    continue
                 gaps = window_gaps(segs, a, b)
                 if not gaps:
                     continue
@@ -386,13 +408,13 @@ def recording_verdicts(probe: dict, modes: dict, recorders: dict, alerts: list,
                     (now_ms - (rs.get("last_video_ms") or 0)) < 60_000
                 if osg and rs.get("start_ms") and any(g[1] > rs.get("start_ms") for g in gaps):
                     continue  # still being written
-                bad.append((a, b, gaps))
+                bad.append((a, b, gaps, t.get("last_confirm") or 0))
             if bad:
-                a, b, gaps = bad[0]
+                a, b, gaps, confirm = bad[0]
                 out.append((name, False,
                             "target confirmed %.1f min ago: required window not fully covered "
                             "(%d gap(s), first %.1fs)"
-                            % ((now_ms - (mine[0].get("last_confirm") or now_ms)) / 60000,
+                            % ((now_ms - (confirm or now_ms)) / 60000,
                                len(gaps), (gaps[0][1] - gaps[0][0]) / 1000), False))
                 continue
 
@@ -698,7 +720,9 @@ def main() -> int:
             rc = 0
         g.check("no unexpected restart", rc == 0, "restarts=%d" % rc, warn=rc > 0)
 
-        code, logs = g.docker("logs --since 10m %s 2>&1 | tail -400" % args.container)
+        code, started = g.docker("inspect -f '{{.State.StartedAt}}' %s" % args.container)
+        code, logs = g.docker("logs --since %s %s 2>&1 | head -400"
+                              % (log_since_arg(started), args.container))
         g.check("no empty-db bootstrap", "first administrator created" not in logs,
                 "found 'first administrator created'" if "first administrator created" in logs else "clean")
         g.check("data dir as configured", data_dir in logs or code != 0, data_dir)

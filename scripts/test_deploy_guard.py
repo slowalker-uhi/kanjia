@@ -8,7 +8,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from deploy_guard import recording_verdicts, clip_verdicts  # noqa: E402
+from deploy_guard import recording_verdicts, clip_verdicts, log_since_arg  # noqa: E402
 
 NOW = 1_800_000_000_000
 
@@ -205,6 +205,28 @@ class AITargetsMode(unittest.TestCase):
         name, ok, value, warn = by_name(rows, "lens l1 is recording")
         self.assertTrue(ok, value)
 
+    def test_recent_target_window_started_before_container_is_skipped(self):
+        # A deploy restart stops the old recorder mid-window; the new process
+        # cannot cover frames that predate its own start.
+        rows = recording_verdicts(
+            probe([lens(mode="ai_targets")], {"l1": NOW - 20 * 60_000},
+                  recent_targets=[{"lens": "l1", "first_seen": NOW - 40_000,
+                                   "last_confirm": NOW - 30_000, "pre": 5_000, "post": 10_000}]),
+            self.modes(), {"l1": idle_rec()}, [], "continuous", NOW, True, uptime_s=30)
+        name, ok, value, warn = by_name(rows, "lens l1 is recording")
+        self.assertTrue(ok, value)
+        self.assertIn("PASS_IDLE", value)
+
+    def test_recent_target_window_after_container_start_still_fails(self):
+        rows = recording_verdicts(
+            probe([lens(mode="ai_targets")], {"l1": NOW - 20 * 60_000},
+                  recent_targets=[{"lens": "l1", "first_seen": NOW - 30_000,
+                                   "last_confirm": NOW - 15_000, "pre": 5_000, "post": 10_000}]),
+            self.modes(), {"l1": idle_rec()}, [], "continuous", NOW, True, uptime_s=120)
+        name, ok, value, warn = by_name(rows, "lens l1 is recording")
+        self.assertFalse(ok, value)
+        self.assertIn("not fully covered", value)
+
     def test_open_segment_fresh_video_passes(self):
         rows = recording_verdicts(
             probe([lens(mode="ai_targets")], {"l1": NOW - 20 * 60_000}),
@@ -338,6 +360,15 @@ class ClipChecks(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(warn)
         self.assertIn("hard=3", value)
+
+
+class LogSinceArg(unittest.TestCase):
+    def test_container_start_time_truncated_to_seconds(self):
+        self.assertEqual(log_since_arg("2026-12-20T03:06:04.610603946Z"), "2026-12-20T03:06:04Z")
+
+    def test_empty_start_time_falls_back(self):
+        self.assertEqual(log_since_arg(""), "10m")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
