@@ -1039,6 +1039,9 @@ export async function render(root, query = {}) {
     jumpTo(clock, { commit: false });
     paintTimeline();
     updateConsole();
+    // Keep the URL in step with the loaded state even when the user did not
+    // change anything (initial open / reload) so a refresh restores the view.
+    syncURLSoon();
   }
 
   function setDay(nd) {
@@ -1275,9 +1278,18 @@ export async function render(root, query = {}) {
 
   const onVis = () => { if (document.hidden && playing) setPlaying(false); };
   document.addEventListener("visibilitychange", onVis);
+  // Shortcuts listen on document: clicking a video/background moves focus to
+  // <body>, so a listener on the view root would silently stop working.
   const onKey = (e) => {
-    if (e.target && /input|select|textarea/i.test(e.target.tagName)) return;
-    if (e.code === "Space") { e.preventDefault(); setPlaying(!playing); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    if (t && t.closest && t.closest("input, select, textarea, [contenteditable='true']")) return;
+    if (document.querySelector("#modalHost .modal")) return;
+    if (e.code === "Space") {
+      // Space always toggles playback (and must not also activate a focused
+      // button, e.g. the locate-bar play button).
+      e.preventDefault(); setPlaying(!playing); return;
+    }
     if (e.code === "ArrowLeft") { e.preventDefault(); jumpTo(clock - 10000, { locate: true }); return; }
     if (e.code === "ArrowRight") { e.preventDefault(); jumpTo(clock + 10000, { locate: true }); return; }
     if (e.key === "f" || e.key === "F") { toggleFs(); return; }
@@ -1295,7 +1307,7 @@ export async function render(root, query = {}) {
       e.preventDefault();
     }
   };
-  root.addEventListener("keydown", onKey);
+  document.addEventListener("keydown", onKey);
 
   // Test hooks (real values from the DOM/media elements, not simulations).
   function paneSnapshot() {
@@ -1364,6 +1376,7 @@ export async function render(root, query = {}) {
     ro.disconnect();
     document.removeEventListener("visibilitychange", onVis);
     root.removeEventListener("keydown", onKey);
+    document.removeEventListener("keydown", onKey);
     for (const p of panes.values()) {
       clearGuard(p);
       try { p.video.pause(); p.video.removeAttribute("src"); p.video.load(); } catch {}
