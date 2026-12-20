@@ -325,3 +325,33 @@ func TestPresenceReconfirmIsBounded(t *testing.T) {
 		t.Fatalf("a motion-mode lens must not run presence re-confirm")
 	}
 }
+
+// A new stationary target must not wait for the next motion frame to be
+// confirmed: still-frame re-confirm is anchored to real motion, not to an
+// already confirmed target (KJ-R49-002). Without a confirmed target the
+// previous logic never ran a presence pass, so the confirm lag could exceed
+// the pre-roll grace and the start of the target window was not recorded.
+func TestPresenceReconfirmStartsBeforeFirstTargetConfirm(t *testing.T) {
+	r, _, a := newAITargetRuntime(t)
+	a.r = r
+	now := time.Now()
+	f := &aiFrame{f: decode.Frame{At: now}}
+	if a.presenceDue(now, f) {
+		t.Fatalf("no motion yet: a presence pass must not run")
+	}
+	a.lastMoveMS.Store(now.UnixMilli())
+	if !a.presenceDue(now, f) {
+		t.Fatalf("recent motion without a confirmed target should still get a presence pass")
+	}
+	f2 := &aiFrame{f: decode.Frame{At: now}}
+	if a.presenceDue(now.Add(2*time.Second), f2) {
+		t.Fatalf("a pass 2s after the previous one is too early")
+	}
+	if !a.presenceDue(now.Add(presenceEvery), f2) {
+		t.Fatalf("a pass %v after the previous one should run", presenceEvery)
+	}
+	f3 := &aiFrame{f: decode.Frame{At: now}}
+	if a.presenceDue(now.Add(presenceHoldMax+time.Second), f3) {
+		t.Fatalf("presence re-confirm must stop %v after the last real motion", presenceHoldMax)
+	}
+}

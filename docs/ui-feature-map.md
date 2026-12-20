@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.61`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-48/KANJIA-UI-ROUND-48-v0.36.61.zip`（生产 BEFORE/AFTER）
+- 本版对应：`v0.36.63`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-49/KANJIA-UI-ROUND-49-v0.36.63.zip`（生产 BEFORE/AFTER）
 
 ## 1. 状态词表
 
@@ -483,3 +483,8 @@
 | API | `/api/cameras/health` 只读追加 | 相机 `last_video_ms`/`last_audio_ms`/`video_age_ms`/`audio_age_ms`/`video_stalled`/`audio_active`/`lens_video_stalled`/恢复字段；镜头 `video_stalled`/`video_age_ms` | 可用 | Go 测试 + LAB 夹具 + 生产 API 核对 |
 | 后端 | 视频帧看门狗与安全恢复 | 音频继续但视频停滞按 `video_stalled` 重连；首帧视频清除停滞；失败达上限 `recovery_failed` + 退避；共享会话按需重建上游 | 可用 | `internal/hub/video_stall_test.go` + 生产日志 |
 
+## Round 49 补丁（v0.36.63）
+
+| 页面 | 功能 | 变化 | 状态 | 证据 |
+|---|---|---|---|---|
+| 后端 | AI 目标静止新目标复检 | 最近 60 秒内有真实运动即可对静止画面按 5 秒节奏复检（此前要等已确认目标），确认延迟回落到 5 秒前摇 + 5 秒确认宽限内；共享推理预算、60 秒上限不变 | 可用 | `TestPresenceReconfirmStartsBeforeFirstTargetConfirm` + Go 全量/race 门禁 + 生产 guard |

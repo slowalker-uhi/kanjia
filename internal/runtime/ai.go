@@ -236,9 +236,12 @@ type lensAI struct {
 	// Bounded presence re-confirm (KJ-R35-004): a motion-gated lens skips
 	// inference when nothing moves, so a person who stands still would stop
 	// refreshing the target timer and lose their recording after post-roll.
-	// While a target was confirmed recently and real motion was seen recently,
-	// a still frame gets an inference pass every presenceEvery. The hold cap is
-	// anchored to the last real motion so parked cars and scenery still end.
+	// While real motion was seen recently, a still frame gets an inference
+	// pass every presenceEvery — including before the first target is
+	// confirmed, otherwise a new stationary target waits for the next motion
+	// frame and its confirmation lag can exceed the pre-roll grace
+	// (KJ-R49-002). The hold cap is anchored to the last real motion so
+	// parked cars and scenery still end.
 	lastMoveMS   atomic.Int64
 	lastTargetMS atomic.Int64
 	presenceAt   time.Time
@@ -264,9 +267,9 @@ const aiEventMaxSpan = 120 * time.Second
 // AI pipeline as unhealthy for AI target recording's fallback.
 const aiUnhealthyFailStreak = 5
 
-// presenceEvery is how often a motion-gated lens with a recent confirmed
-// target re-runs inference on a still frame; presenceHoldMax bounds how long
-// after the last real motion that re-confirm may continue.
+// presenceEvery is how often a motion-gated lens with recent real motion
+// re-runs inference on a still frame; presenceHoldMax bounds how long after
+// the last real motion that re-confirm may continue.
 const (
 	presenceEvery   = 5 * time.Second
 	presenceHoldMax = 60 * time.Second
@@ -688,10 +691,14 @@ func (a *lensAI) offer(f decode.Frame, moved motion.Bits, gated bool) {
 }
 
 // presenceDue reports whether a motion-gated lens should look at a still
-// frame to keep a recently confirmed target alive. It never fires twice for
-// the same frame, waits presenceEvery between passes, and stops once
-// presenceHoldMax has passed since the last frame with real motion, so a
-// parked car or scenery cannot hold a recording forever.
+// frame to keep a recently seen target alive or to confirm a new one. It
+// never fires twice for the same frame, waits presenceEvery between passes,
+// and stops once presenceHoldMax has passed since the last frame with real
+// motion, so a parked car or scenery cannot hold a recording forever. It is
+// anchored to real motion only: requiring a confirmed target here (which is
+// set only after confirmation) starved new stationary targets of still-frame
+// observations and pushed the confirm lag past the pre-roll grace
+// (KJ-R49-002).
 func (a *lensAI) presenceDue(now time.Time, f *aiFrame) bool {
 	if a == nil || f == nil || f == a.lastPresence {
 		return false
@@ -701,11 +708,10 @@ func (a *lensAI) presenceDue(now time.Time, f *aiFrame) bool {
 	}
 	nowMS := now.UnixMilli()
 	moved := a.lastMoveMS.Load()
-	target := a.lastTargetMS.Load()
-	if moved <= 0 || target <= 0 {
+	if moved <= 0 {
 		return false
 	}
-	if nowMS-moved > presenceHoldMax.Milliseconds() || nowMS-target > presenceHoldMax.Milliseconds() {
+	if nowMS-moved > presenceHoldMax.Milliseconds() {
 		return false
 	}
 	if !a.presenceAt.IsZero() && now.Sub(a.presenceAt) < presenceEvery {
