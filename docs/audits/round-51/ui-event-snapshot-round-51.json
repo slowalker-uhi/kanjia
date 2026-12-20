@@ -1,0 +1,1918 @@
+{
+ "schema": "kanjia-event-snapshot-clip-round-51/1",
+ "round": 51,
+ "generated_utc": "2026-12-20T15:40:00Z",
+ "releases": {
+  "v0.36.65_before": {
+   "commit": "930eea25173d673d539ee1fcf13800d8c17a4189",
+   "tag": "v0.36.65",
+   "ci_run": 50606097802,
+   "release_run": 50606147266,
+   "published_at": "2026-12-20T09:15:54Z",
+   "role": "BEFORE production version",
+   "assets": {
+    "tar": {
+     "bytes": 214346752,
+     "sha256": "df17791fa737c6bd554d1c1f90baf9533547f9b8242dae8d32317204d8486df2"
+    },
+    "binary": {
+     "bytes": 21688496,
+     "sha256": "fb193e75cce772275bedd05a5a72d1aa26d9e8bec702d050f8fe96ef90de81eb"
+    }
+   },
+   "in_image_binary": "108a2d1807657a63d421dfbabfdc767cf2bbc2ce212102c89fe95eefc4de3f9e",
+   "image_sha256": "sha256:ac39269532eaa0e3d863dd240863d841fd507fa1e02c7c0a9eca06267a2d4424",
+   "started_at": "2026-12-20T09:21:45Z"
+  },
+  "v0.36.66": {
+   "commit": "3df2bbc9658e79ed8de3ec7028504acea1c687db",
+   "tag": "v0.36.66",
+   "ci_run": 50640599183,
+   "release_run": 50640602130,
+   "published_at": "2026-12-20T15:00:47Z",
+   "assets": {
+    "tar": {
+     "bytes": 214362112,
+     "sha256": "2c4ec7a9b6dcbd1cb972f550fa6375a82e4102a6a1488cd9612f0b12d5417da8"
+    },
+    "binary": {
+     "bytes": 21733552,
+     "sha256": "48120d18c544c8d2b807995eda69554de33812ab44242367550da6cbd51d9f18"
+    }
+   },
+   "in_image_binary": "b91515380f346167f0901ec6789093983116de478fd200e38b6ea8e776050723",
+   "image_sha256": "sha256:5625f89864aa444ea15102e1aa231ab2efb6a5f09ba531d85d250a62fc8c40ea",
+   "started_at": "2026-12-20T15:07:52Z",
+   "note": "snapshot and clip as independent explainable lifecycles"
+  }
+ },
+ "probes": {
+  "before_v03665": {
+   "at_utc": "2026-12-20T12:49:22Z",
+   "version": {
+    "version": "v0.36.65",
+    "commit": "930eea2",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "settings": {
+    "record_mode": "ai_targets",
+    "ai_enabled": true,
+    "event_clip_enabled": true,
+    "live_height": 720,
+    "live_codec": "h264"
+   },
+   "summary": null,
+   "list_has_thumb_fields": null,
+   "details": null,
+   "thumb_endpoints": null,
+   "generating": null
+  },
+  "after_v03666": {
+   "at_utc": "2026-12-20T15:10:01Z",
+   "version": {
+    "version": "v0.36.66",
+    "commit": "3df2bbc",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "settings": {
+    "record_mode": null,
+    "ai_enabled": null,
+    "event_clip_enabled": null,
+    "live_height": null,
+    "live_codec": null
+   },
+   "summary": {
+    "total": 22577,
+    "playable": 21386,
+    "generating": 0,
+    "recoverable": 395,
+    "unavailable": 100,
+    "none": 696
+   },
+   "list_has_thumb_fields": true,
+   "details": {
+    "2716": {
+     "status": 200,
+     "id": 2716,
+     "type": "motion",
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_path": "",
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "raw_status": "none",
+     "start_ms": 1796299002154
+    },
+    "22541": {
+     "status": 200,
+     "id": 22541,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_updated_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_path": "/DATA/...",
+     "clip_state": "failed",
+     "clip_status": "recoverable",
+     "clip_error": "restart",
+     "raw_status": "none",
+     "start_ms": 1797776446898
+    },
+    "19506": {
+     "status": 200,
+     "id": 19506,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_updated_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_path": "/DATA/...",
+     "clip_state": "unavailable",
+     "clip_status": "unavailable",
+     "clip_error": "no_source",
+     "raw_status": "none",
+     "start_ms": 1797617459970
+    }
+   },
+   "thumb_endpoints": {
+    "2716": {
+     "status": 404,
+     "body": {
+      "error": "没有可用画面",
+      "code": "thumbnail_unavailable"
+     }
+    },
+    "22541": {
+     "status": 200,
+     "body": {
+      "bytes": 95997,
+      "magic": "ffd8ff"
+     }
+    }
+   },
+   "generating": {
+    "count": 0,
+    "ids": [],
+    "states": []
+   }
+  }
+ },
+ "db_before": {
+  "columns": [
+   "id",
+   "lens_id",
+   "type",
+   "level",
+   "start_ms",
+   "end_ms",
+   "score",
+   "has_person",
+   "zones",
+   "clip_path",
+   "thumb_path",
+   "detections",
+   "handled",
+   "handled_at",
+   "created_at",
+   "face_status",
+   "face_scan_ms",
+   "first_seen_ms",
+   "confirm_ms",
+   "last_confirm_ms",
+   "policy_pre_ms",
+   "policy_post_ms",
+   "policy_mode",
+   "policy_rev",
+   "clip_status",
+   "clip_error",
+   "clip_requested_from_ms",
+   "clip_requested_to_ms",
+   "clip_actual_from_ms",
+   "clip_actual_to_ms",
+   "clip_anchor_ms",
+   "clip_duration_ms",
+   "clip_codec",
+   "clip_width",
+   "clip_height",
+   "clip_bytes",
+   "clip_source",
+   "clip_updated_ms",
+   "clip_task_gen",
+   "motion_quality",
+   "motion_reason"
+  ],
+  "total": 22490,
+  "thumb_empty": 24,
+  "thumb_empty_recent": 0,
+  "recent_total": 1753,
+  "clip_status": {
+   "": 18178,
+   "partial": 97,
+   "pending": 159,
+   "ready": 3732,
+   "recoverable": 224,
+   "unavailable": 100
+  },
+  "motion_quality": {
+   "": 19857,
+   "confirmed_motion": 498,
+   "environment_change": 18,
+   "low_area_noise": 672,
+   "needs_review": 364,
+   "static_suspect": 1081
+  },
+  "thumb_dir_files": null
+ },
+ "prod_flow": {
+  "before": {
+   "phase": "BEFORE",
+   "version": "v0.36.65",
+   "commit": "930eea2",
+   "at_utc": "2026-12-20T15:01:49Z",
+   "base": "PRODUCTION",
+   "list": {
+    "desktop-dark": {
+     "events": {
+      "cards": [
+       {
+        "id": "22583",
+        "main": "可播放（0:18）",
+        "shot": "可播放（0:18）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22583/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22582",
+        "main": "可播放（0:19）",
+        "shot": "可播放（0:19）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22582/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22581",
+        "main": "可播放（0:16）",
+        "shot": "可播放（0:16）",
+        "missing": false,
+        "sub": "分数 0.07 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22581/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22580",
+        "main": "可播放（0:17）",
+        "shot": "可播放（0:17）",
+        "missing": false,
+        "sub": "组内 2 次 · 最高分 0.37 时长 1:11 原始录像未保留",
+        "src_v": "/api/events/22580/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22578",
+        "main": "可播放（0:15）",
+        "shot": "可播放（0:15）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22578/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22577",
+        "main": "可播放（0:18）",
+        "shot": "可播放（0:18）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22577/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22575",
+        "main": "可播放（0:15）",
+        "shot": "可播放（0:15）",
+        "missing": false,
+        "sub": "分数 0.82 时长 0:10 原始录像可用",
+        "src_v": "/api/events/22575/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22576",
+        "main": "可播放（0:16）",
+        "shot": "可播放（0:16）",
+        "missing": false,
+        "sub": "分数 0.04 时长 0:10 原始录像可用",
+        "src_v": "/api/events/22576/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       }
+      ],
+      "total": 56,
+      "band": "7486 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8653 当前筛选命中"
+     },
+     "events-failed": {
+      "cards": [
+       {
+        "id": "22541",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22541/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22540",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22540/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22535",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22535/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22534",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.20 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22534/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22533",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.13 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22533/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22527",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.23 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22527/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22524",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.10 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22524/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22521",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.04 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22521/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       }
+      ],
+      "total": 59,
+      "band": "7485 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8652 当前筛选命中"
+     },
+     "events-generating": {
+      "cards": [],
+      "total": 0,
+      "band": "7485 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8652 当前筛选命中"
+     },
+     "events-unavailable": {
+      "cards": [
+       {
+        "id": "19506",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/19506/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17639",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.07 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17639/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17638",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17638/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17637",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17637/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17636",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17636/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17635",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.15 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17635/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17634",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17634/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17633",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.08 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17633/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       }
+      ],
+      "total": 59,
+      "band": "7485 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8652 当前筛选命中"
+     },
+     "events-playable": {
+      "cards": [
+       {
+        "id": "22583",
+        "main": "可播放（0:18）",
+        "shot": "可播放（0:18）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22583/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22582",
+        "main": "可播放（0:19）",
+        "shot": "可播放（0:19）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22582/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22581",
+        "main": "可播放（0:16）",
+        "shot": "可播放（0:16）",
+        "missing": false,
+        "sub": "分数 0.07 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22581/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22580",
+        "main": "可播放（0:17）",
+        "shot": "可播放（0:17）",
+        "missing": false,
+        "sub": "组内 2 次 · 最高分 0.37 时长 1:11 原始录像未保留",
+        "src_v": "/api/events/22580/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22578",
+        "main": "可播放（0:15）",
+        "shot": "可播放（0:15）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22578/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22577",
+        "main": "可播放（0:18）",
+        "shot": "可播放（0:18）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22577/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22575",
+        "main": "可播放（0:15）",
+        "shot": "可播放（0:15）",
+        "missing": false,
+        "sub": "分数 0.82 时长 0:10 原始录像可用",
+        "src_v": "/api/events/22575/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22576",
+        "main": "可播放（0:16）",
+        "shot": "可播放（0:16）",
+        "missing": false,
+        "sub": "分数 0.04 时长 0:10 原始录像可用",
+        "src_v": "/api/events/22576/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       }
+      ],
+      "total": 56,
+      "band": "7485 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8652 当前筛选命中"
+     }
+    },
+    "desktop-light": {
+     "events": {
+      "cards": [
+       {
+        "id": "22583",
+        "main": "可播放（0:18）",
+        "shot": "可播放（0:18）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22583/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22582",
+        "main": "可播放（0:19）",
+        "shot": "可播放（0:19）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22582/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22581",
+        "main": "可播放（0:16）",
+        "shot": "可播放（0:16）",
+        "missing": false,
+        "sub": "分数 0.07 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22581/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22580",
+        "main": "可播放（0:17）",
+        "shot": "可播放（0:17）",
+        "missing": false,
+        "sub": "组内 2 次 · 最高分 0.37 时长 1:11 原始录像未保留",
+        "src_v": "/api/events/22580/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22578",
+        "main": "可播放（0:15）",
+        "shot": "可播放（0:15）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22578/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22577",
+        "main": "可播放（0:18）",
+        "shot": "可播放（0:18）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22577/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22575",
+        "main": "可播放（0:15）",
+        "shot": "可播放（0:15）",
+        "missing": false,
+        "sub": "分数 0.82 时长 0:10 原始录像可用",
+        "src_v": "/api/events/22575/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22576",
+        "main": "可播放（0:16）",
+        "shot": "可播放（0:16）",
+        "missing": false,
+        "sub": "分数 0.04 时长 0:10 原始录像可用",
+        "src_v": "/api/events/22576/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       }
+      ],
+      "total": 56,
+      "band": "7484 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8651 当前筛选命中"
+     },
+     "events-failed": {
+      "cards": [
+       {
+        "id": "22541",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22541/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22540",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22540/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22535",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22535/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22534",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.20 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22534/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22533",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.13 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22533/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22527",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.23 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22527/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22524",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.10 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22524/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22521",
+        "main": "生成失败，可重试",
+        "shot": "生成失败，可重试",
+        "missing": false,
+        "sub": "分数 0.04 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22521/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       }
+      ],
+      "total": 59,
+      "band": "7484 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8651 当前筛选命中"
+     },
+     "events-generating": {
+      "cards": [],
+      "total": 0,
+      "band": "7484 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8651 当前筛选命中"
+     },
+     "events-unavailable": {
+      "cards": [
+       {
+        "id": "19506",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/19506/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17639",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.07 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17639/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17638",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17638/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17637",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17637/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17636",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17636/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17635",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.15 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17635/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17634",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17634/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "17633",
+        "main": "当前无法恢复",
+        "shot": "当前无法恢复",
+        "missing": false,
+        "sub": "分数 0.08 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/17633/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       }
+      ],
+      "total": 59,
+      "band": "7484 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8651 当前筛选命中"
+     },
+     "events-playable": {
+      "cards": [
+       {
+        "id": "22583",
+        "main": "可播放（0:18）",
+        "shot": "可播放（0:18）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22583/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22582",
+        "main": "可播放（0:19）",
+        "shot": "可播放（0:19）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22582/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22581",
+        "main": "可播放（0:16）",
+        "shot": "可播放（0:16）",
+        "missing": false,
+        "sub": "分数 0.07 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22581/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22580",
+        "main": "可播放（0:17）",
+        "shot": "可播放（0:17）",
+        "missing": false,
+        "sub": "组内 2 次 · 最高分 0.37 时长 1:11 原始录像未保留",
+        "src_v": "/api/events/22580/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22578",
+        "main": "可播放（0:15）",
+        "shot": "可播放（0:15）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22578/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22577",
+        "main": "可播放（0:18）",
+        "shot": "可播放（0:18）",
+        "missing": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "/api/events/22577/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22575",
+        "main": "可播放（0:15）",
+        "shot": "可播放（0:15）",
+        "missing": false,
+        "sub": "分数 0.82 时长 0:10 原始录像可用",
+        "src_v": "/api/events/22575/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       },
+       {
+        "id": "22576",
+        "main": "可播放（0:16）",
+        "shot": "可播放（0:16）",
+        "missing": false,
+        "sub": "分数 0.04 时长 0:10 原始录像可用",
+        "src_v": "/api/events/22576/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+       }
+      ],
+      "total": 56,
+      "band": "7484 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8651 当前筛选命中"
+     }
+    },
+    "m390-dark": {
+     "cards": [
+      {
+       "id": "22583",
+       "main": "可播放（0:18）",
+       "shot": "可播放（0:18）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22583/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22582",
+       "main": "可播放（0:19）",
+       "shot": "可播放（0:19）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22582/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22581",
+       "main": "可播放（0:16）",
+       "shot": "可播放（0:16）",
+       "missing": false,
+       "sub": "分数 0.07 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22581/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22580",
+       "main": "可播放（0:17）",
+       "shot": "可播放（0:17）",
+       "missing": false,
+       "sub": "组内 2 次 · 最高分 0.37 时长 1:11 原始录像未保留",
+       "src_v": "/api/events/22580/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22578",
+       "main": "可播放（0:15）",
+       "shot": "可播放（0:15）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22578/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22577",
+       "main": "可播放（0:18）",
+       "shot": "可播放（0:18）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22577/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22575",
+       "main": "可播放（0:15）",
+       "shot": "可播放（0:15）",
+       "missing": false,
+       "sub": "分数 0.82 时长 0:10 原始录像可用",
+       "src_v": "/api/events/22575/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22576",
+       "main": "可播放（0:16）",
+       "shot": "可播放（0:16）",
+       "missing": false,
+       "sub": "分数 0.04 时长 0:10 原始录像可用",
+       "src_v": "/api/events/22576/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      }
+     ],
+     "total": 56,
+     "band": "7484 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8651 当前筛选命中"
+    },
+    "m390-light": {
+     "cards": [
+      {
+       "id": "22583",
+       "main": "可播放（0:18）",
+       "shot": "可播放（0:18）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22583/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22582",
+       "main": "可播放（0:19）",
+       "shot": "可播放（0:19）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22582/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22581",
+       "main": "可播放（0:16）",
+       "shot": "可播放（0:16）",
+       "missing": false,
+       "sub": "分数 0.07 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22581/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22580",
+       "main": "可播放（0:17）",
+       "shot": "可播放（0:17）",
+       "missing": false,
+       "sub": "组内 2 次 · 最高分 0.37 时长 1:11 原始录像未保留",
+       "src_v": "/api/events/22580/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22578",
+       "main": "可播放（0:15）",
+       "shot": "可播放（0:15）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22578/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22577",
+       "main": "可播放（0:18）",
+       "shot": "可播放（0:18）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22577/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22575",
+       "main": "可播放（0:15）",
+       "shot": "可播放（0:15）",
+       "missing": false,
+       "sub": "分数 0.82 时长 0:10 原始录像可用",
+       "src_v": "/api/events/22575/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22576",
+       "main": "可播放（0:16）",
+       "shot": "可播放（0:16）",
+       "missing": false,
+       "sub": "分数 0.04 时长 0:10 原始录像可用",
+       "src_v": "/api/events/22576/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      }
+     ],
+     "total": 56,
+     "band": "7484 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8651 当前筛选命中"
+    },
+    "m320-dark": {
+     "cards": [
+      {
+       "id": "22583",
+       "main": "可播放（0:18）",
+       "shot": "可播放（0:18）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22583/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22582",
+       "main": "可播放（0:19）",
+       "shot": "可播放（0:19）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22582/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22581",
+       "main": "可播放（0:16）",
+       "shot": "可播放（0:16）",
+       "missing": false,
+       "sub": "分数 0.07 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22581/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22580",
+       "main": "可播放（0:17）",
+       "shot": "可播放（0:17）",
+       "missing": false,
+       "sub": "组内 2 次 · 最高分 0.37 时长 1:11 原始录像未保留",
+       "src_v": "/api/events/22580/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22578",
+       "main": "可播放（0:15）",
+       "shot": "可播放（0:15）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22578/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22577",
+       "main": "可播放（0:18）",
+       "shot": "可播放（0:18）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22577/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22575",
+       "main": "可播放（0:15）",
+       "shot": "可播放（0:15）",
+       "missing": false,
+       "sub": "分数 0.82 时长 0:10 原始录像可用",
+       "src_v": "/api/events/22575/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22576",
+       "main": "可播放（0:16）",
+       "shot": "可播放（0:16）",
+       "missing": false,
+       "sub": "分数 0.04 时长 0:10 原始录像可用",
+       "src_v": "/api/events/22576/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      }
+     ],
+     "total": 56,
+     "band": "7484 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8651 当前筛选命中"
+    },
+    "m320-light": {
+     "cards": [
+      {
+       "id": "22583",
+       "main": "可播放（0:18）",
+       "shot": "可播放（0:18）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22583/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22582",
+       "main": "可播放（0:19）",
+       "shot": "可播放（0:19）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22582/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22581",
+       "main": "可播放（0:16）",
+       "shot": "可播放（0:16）",
+       "missing": false,
+       "sub": "分数 0.07 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22581/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22580",
+       "main": "可播放（0:17）",
+       "shot": "可播放（0:17）",
+       "missing": false,
+       "sub": "组内 2 次 · 最高分 0.37 时长 1:11 原始录像未保留",
+       "src_v": "/api/events/22580/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22578",
+       "main": "可播放（0:15）",
+       "shot": "可播放（0:15）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22578/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22577",
+       "main": "可播放（0:18）",
+       "shot": "可播放（0:18）",
+       "missing": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "/api/events/22577/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22575",
+       "main": "可播放（0:15）",
+       "shot": "可播放（0:15）",
+       "missing": false,
+       "sub": "分数 0.82 时长 0:10 原始录像可用",
+       "src_v": "/api/events/22575/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      },
+      {
+       "id": "22576",
+       "main": "可播放（0:16）",
+       "shot": "可播放（0:16）",
+       "missing": false,
+       "sub": "分数 0.04 时长 0:10 原始录像可用",
+       "src_v": "/api/events/22576/thumb?w=480&t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c"
+      }
+     ],
+     "total": 56,
+     "band": "7483 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8650 当前筛选命中"
+    }
+   },
+   "detail": {
+    "desktop-dark": {
+     "detail-nothumb": {
+      "text": "移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+      "img": "",
+      "missing": false,
+      "video": true,
+      "playState": ""
+     },
+     "detail-failed": {
+      "text": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2 镜头1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件短片 短片生成失败，可重试（服务重启导致生成中断） 原始录像（事件本体） 当前无对应录像 短片生成失败：服务重启导致生成中断。可点下方「再次重试」。 事件 #22541 · 后端状态：生成失败（服务重启导致生成中断） 这条事件没有检测明细。",
+      "img": "/api/events/22541/thumb?t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c",
+      "missing": false,
+      "video": false,
+      "playState": ""
+     }
+    },
+    "desktop-light": {
+     "detail-nothumb": {
+      "text": "移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+      "img": "",
+      "missing": false,
+      "video": true,
+      "playState": ""
+     },
+     "detail-failed": {
+      "text": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2 镜头1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件短片 短片生成失败，可重试（服务重启导致生成中断） 原始录像（事件本体） 当前无对应录像 短片生成失败：服务重启导致生成中断。可点下方「再次重试」。 事件 #22541 · 后端状态：生成失败（服务重启导致生成中断） 这条事件没有检测明细。",
+      "img": "/api/events/22541/thumb?t=wFjKUF0W8W2lHgPXQzqmEymgaoowesxHdm0JYGrIC6c",
+      "missing": false,
+      "video": false,
+      "playState": ""
+     }
+    },
+    "m390-dark": {
+     "text": "移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": ""
+    },
+    "m390-light": {
+     "text": "移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": ""
+    },
+    "m320-dark": {
+     "text": "移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": ""
+    },
+    "m320-light": {
+     "text": "移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": ""
+    }
+   }
+  },
+  "after": {
+   "phase": "after",
+   "version": "v0.36.66",
+   "commit": "3df2bbc",
+   "at_utc": "2026-12-20T15:19:18Z",
+   "ok": true,
+   "total": 19,
+   "failed": [],
+   "checks": [
+    {
+     "name": "2716 详情显示快照状态行",
+     "ok": true,
+     "detail": "短片正在播放 移动 camera-2/lens-1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像"
+    },
+    {
+     "name": "2716 详情短片仍可播放（video 元素）",
+     "ok": true,
+     "detail": "videoW=2560 t=2.3105"
+    },
+    {
+     "name": "2716 不再显示「这次没有留下快照」旧文案",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "22541 详情快照可用（图片已加载）",
+     "ok": true,
+     "detail": "imgW=960"
+    },
+    {
+     "name": "22541 详情快照状态行=快照可用",
+     "ok": true,
+     "detail": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2/lens-1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成失"
+    },
+    {
+     "name": "22541 短片失败原因可见且不阻塞",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "22541 未渲染黑 video 播放器",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "自然新事件：卡片封面状态=快照可用",
+     "ok": true,
+     "detail": "{'id': '22592', 'main': '正在生成', 'shot': '快照可用', 'img': '/api/events/22592/thumb?w=480&v=1797780060879&t=iubBmu3fPj8_hCHyurdi4FxzScBkUyguT_ukdDJETmM', 'missing': False, 'videos': 0}"
+    },
+    {
+     "name": "自然新事件：短片状态=正在生成（非可播放）",
+     "ok": true,
+     "detail": "正在生成"
+    },
+    {
+     "name": "自然新事件：生成中卡片无 video 黑播放器",
+     "ok": true,
+     "detail": "videos=0"
+    },
+    {
+     "name": "生成中详情：文案说明短片正在生成",
+     "ok": true,
+     "detail": "短片生成中 移动 camera-2/lens-2 未处理 时间 2026/12/20 23:20:58 持续 0:10 分数 0.02 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成中 原始录像（事件本体） 当前无对"
+    },
+    {
+     "name": "生成中详情：快照状态与短片状态同时可见",
+     "ok": true,
+     "detail": "短片生成中 移动 camera-2/lens-2 未处理 时间 2026/12/20 23:20:58 持续 0:10 分数 0.02 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成中 原始录像（事件本体） 当前无对"
+    },
+    {
+     "name": "生成中详情：不显示黑 video",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "短片生成完成：同一详情内原位出现播放器（无需刷新）",
+     "ok": true,
+     "detail": "after 10.5s"
+    },
+    {
+     "name": "页面未刷新（标记仍在）",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "播放器首帧到达并开始播放",
+     "ok": true,
+     "detail": "w=2560 t=1.87 state=短片正在播放"
+    },
+    {
+     "name": "播放器状态文案=已收到/播放",
+     "ok": true,
+     "detail": "短片正在播放"
+    },
+    {
+     "name": "关闭详情后列表卡片已更新为可播放（未刷新）",
+     "ok": true,
+     "detail": "可播放（0:16）"
+    },
+    {
+     "name": "无页面 JS 错误",
+     "ok": true,
+     "detail": "[]"
+    }
+   ],
+   "evidence": {
+    "detail_2716": {
+     "text": "短片正在播放 移动 camera-2/lens-1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "imgW": 0,
+     "video": true,
+     "videoReady": 4,
+     "videoTime": 2.3105,
+     "videoW": 2560,
+     "playState": "短片正在播放",
+     "modalOpen": true
+    },
+    "detail_22541": {
+     "text": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2/lens-1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成失败，可重试（服务重启导致生成中断） 原始录像（事件本体） 当前无对应录像 短片生成失败：服务重启导致生成中断。可点下方「再次重试」。 事件 #22541 · 后端状态：生成失败（服务重启导致生成中断） 这条事件没有检测明细。",
+     "img": "/api/events/22541/thumb?v=1&t=iubBmu3fPj8_hCHyurdi4FxzScBkUyguT_ukdDJETmM",
+     "imgW": 960,
+     "video": false,
+     "videoReady": 0,
+     "videoTime": 0,
+     "videoW": 0,
+     "playState": "",
+     "modalOpen": true
+    },
+    "pending_card_full": {
+     "id": "22592",
+     "main": "正在生成",
+     "shot": "快照可用",
+     "img": "/api/events/22592/thumb?w=480&v=1797780060879&t=iubBmu3fPj8_hCHyurdi4FxzScBkUyguT_ukdDJETmM",
+     "missing": false,
+     "videos": 0
+    },
+    "pending_detail_open": {
+     "text": "短片生成中 移动 camera-2/lens-2 未处理 时间 2026/12/20 23:20:58 持续 0:10 分数 0.02 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成中 原始录像（事件本体） 当前无对应录像 短片正在生成，完成后会自动显示播放器… 这条事件没有检测明细。",
+     "img": "/api/events/22592/thumb?v=1797780060879&t=iubBmu3fPj8_hCHyurdi4FxzScBkUyguT_ukdDJETmM",
+     "imgW": 960,
+     "video": false,
+     "videoReady": 0,
+     "videoTime": 0,
+     "videoW": 0,
+     "playState": "",
+     "modalOpen": true
+    },
+    "pending_switch_seconds": 10.52,
+    "pending_detail_play": {
+     "text": "2560×1440 · HEVC · 1.39 MiB · 实际时长 0:16 · 实际覆盖 23:20–23:21 短片正在播放 移动 camera-2/lens-2 未处理 时间 2026/12/20 23:20:58 持续 0:10 分数 0.02 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片可播放（2560×1440 · HEVC · 1.39 MiB · 实际时长 0:16 · 实际覆盖 23:20–23:21） 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "imgW": 0,
+     "video": true,
+     "videoReady": 4,
+     "videoTime": 1.870196,
+     "videoW": 2560,
+     "playState": "短片正在播放",
+     "modalOpen": true
+    },
+    "card_after_ready": {
+     "id": "22592",
+     "main": "可播放（0:16）",
+     "shot": "快照可用",
+     "img": "/api/events/22592/thumb?w=480&v=1797780060879&t=iubBmu3fPj8_hCHyurdi4FxzScBkUyguT_ukdDJETmM",
+     "missing": false,
+     "videos": 0
+    },
+    "thumb_state_scan": {
+     "pending": [],
+     "failed": [],
+     "unavailable": [],
+     "missing": []
+    },
+    "pageerrors": []
+   }
+  }
+ },
+ "verification": {
+  "go_gate": {
+   "command": "gofmt/build/vet/go test -p 2 -count=1 ./.../go test -race store/runtime/httpapi in golang:1.26-bookworm",
+   "result": [
+    "BUILD_OK",
+    "VET_OK",
+    "TEST_RC=0",
+    "RACE_RC=0"
+   ]
+  },
+  "node_tests": {
+   "command": "node --test workspace/coordinator/lensstate/player/theme/workbench",
+   "result": "97 tests / 97 pass / 0 fail"
+  },
+  "ui_harness": {
+   "passed": 45,
+   "total": 45,
+   "errors": [],
+   "checks": [
+    {
+     "name": "101 卡片有封面 img",
+     "ok": true
+    },
+    {
+     "name": "101 封面状态 快照可用",
+     "ok": true
+    },
+    {
+     "name": "101 主状态=正在生成",
+     "ok": true
+    },
+    {
+     "name": "101 卡片没有 video",
+     "ok": true
+    },
+    {
+     "name": "102 占位=快照生成中+遮挡画面",
+     "ok": true
+    },
+    {
+     "name": "102 主状态=可播放（0:12）",
+     "ok": true
+    },
+    {
+     "name": "102 没有 img/video",
+     "ok": true
+    },
+    {
+     "name": "103 占位=无可用画面+原因",
+     "ok": true
+    },
+    {
+     "name": "103 主状态=正在生成",
+     "ok": true
+    },
+    {
+     "name": "104 占位=快照生成失败+编码原因",
+     "ok": true
+    },
+    {
+     "name": "104 主状态=可播放",
+     "ok": true
+    },
+    {
+     "name": "105 占位=快照文件缺失",
+     "ok": true
+    },
+    {
+     "name": "105 主状态=当前无法恢复",
+     "ok": true
+    },
+    {
+     "name": "105 无重试按钮（卡片）",
+     "ok": true
+    },
+    {
+     "name": "109 主状态=当前无法恢复",
+     "ok": true
+    },
+    {
+     "name": "109 占位=无可用画面（无错误后缀）",
+     "ok": true
+    },
+    {
+     "name": "110 legacy 派生为 无可用画面",
+     "ok": true
+    },
+    {
+     "name": "110 主状态=未生成短片",
+     "ok": true
+    },
+    {
+     "name": "111 img 404 后 class missing 且文案=快照文件缺失",
+     "ok": true
+    },
+    {
+     "name": "111 占位重新可见",
+     "ok": true
+    },
+    {
+     "name": "107 详情短片首帧播放",
+     "ok": true
+    },
+    {
+     "name": "107 详情快照行=快照可用",
+     "ok": true
+    },
+    {
+     "name": "104 快照失败仍播短片且原因可见",
+     "ok": true
+    },
+    {
+     "name": "105 详情说明无源素材且无 video",
+     "ok": true
+    },
+    {
+     "name": "105 详情无重试按钮/无跳转",
+     "ok": true
+    },
+    {
+     "name": "105 没有触发 /clip POST",
+     "ok": true
+    },
+    {
+     "name": "106 列表轮询原地变为可播放+封面",
+     "ok": true
+    },
+    {
+     "name": "106 未刷新页面（window 标记仍在）",
+     "ok": true
+    },
+    {
+     "name": "106 img lazyload 放行(loading=lazy 不阻塞)",
+     "ok": true
+    },
+    {
+     "name": "106 封面 URL 带版本 v=",
+     "ok": true
+    },
+    {
+     "name": "列表只拉取一次整页（轮询用单事件详情）",
+     "ok": true
+    },
+    {
+     "name": "轮询请求了 /api/events/106",
+     "ok": true
+    },
+    {
+     "name": "SSE 已连接",
+     "ok": true
+    },
+    {
+     "name": "108 打开时无 video（不渲染黑色视频）",
+     "ok": true
+    },
+    {
+     "name": "108 快照先就绪：占位换成 img（短片仍生成中）",
+     "ok": true
+    },
+    {
+     "name": "108 同一模态框内先换封面再换播放器（未重开）",
+     "ok": true
+    },
+    {
+     "name": "108 详情短片首帧+快照行可用",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 dark 1440px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 dark 1024px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 dark 390px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 dark 320px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 light 1440px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 light 1024px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 light 390px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 light 320px",
+     "ok": true
+    }
+   ]
+  },
+  "static_checks": {
+   "check_js_syntax": "27 files / 0 problems",
+   "check_js_imports": "26 files / 161 exported names / 0 problems",
+   "check_encoding": "921 files / 0 problems",
+   "check_secrets_staged": "16 items scanned / no findings"
+  },
+  "deploy_guard": {
+   "pre": [
+    "== pre ==",
+    "PASS backup                                 camera-x /DATA/...",
+    "baseline -> runs/r51/deploy-baseline.json",
+    "== pre: 0 failure(s) =="
+   ],
+   "post": [
+    "== post ==",
+    "PASS running version                        kanjia v0.36.66 (3df2bbc) linux/amd64 go1.26.12",
+    "PASS container up                           running restarts=0",
+    "PASS cameras preserved                      5 -> 5",
+    "PASS persons preserved                      3 -> 3",
+    "PASS faces preserved                        28 -> 28",
+    "PASS labels preserved                       3 -> 3",
+    "PASS lens camera-1/lens-1 is recording   PASS_IDLE: AI target idle, pre-buffer 12.5s",
+    "PASS lens camera-2/lens-1 is recording   PASS_IDLE: AI target idle, pre-buffer 11.4s",
+    "PASS lens camera-2/lens-2 is recording   PASS_IDLE: AI target idle, pre-buffer 11.5s",
+    "PASS event clip queue                       pending=0 total=21386",
+    "PASS event clip failures                    hard=0 recoverable=395 total_failed=395",
+    "WARN event clip recoverable                 recoverable=395",
+    "PASS event clip storage                     24h 2524.7 MB, total 8092.8 MB"
+   ],
+   "deploy_log": [
+    "local tar sha ok 2c4ec7a9b6dcbd1cb972f550fa6375a82e4102a6a1488cd9612f0b12d5417da8",
+    "upload done in 39.7s",
+    "image id: sha256:5625f89864aa444ea15102e1aa231ab2efb6a5f09ba531d85d250a62fc8c40ea",
+    "expected in-image binary sha: b91515380f346167f0901ec6789093983116de478fd200e38b6ea8e776050723"
+   ]
+  }
+ },
+ "deployment": {
+  "v0.36.66": {
+   "image_sha256": "sha256:5625f89864aa444ea15102e1aa231ab2efb6a5f09ba531d85d250a62fc8c40ea",
+   "started_at": "2026-12-20T15:07:52Z",
+   "restarts": 0,
+   "backup": "kanjia-20261220-230620.db",
+   "guard_pre_failures": 0,
+   "guard_post_failures": 0
+  }
+ },
+ "screenshots": {
+  "before": {
+   "version": "v0.36.65",
+   "commit": "930eea2",
+   "count": 24,
+   "max_overflow_px": 0,
+   "captured_utc": [
+    "2026-12-20T15:01:52Z"
+   ]
+  },
+  "after": {
+   "version": "v0.36.66",
+   "commit": "3df2bbc",
+   "count": 24,
+   "max_overflow_px": 0,
+   "captured_utc": [
+    "2026-12-20T15:09:00Z"
+   ]
+  },
+  "extras": [
+   "extra-detail-2716-state.png",
+   "extra-detail-pending.png",
+   "extra-detail-ready.png"
+  ],
+  "lab": [
+   "r51-events-dark-1440.png",
+   "r51-events-light-1440.png",
+   "r51-events-card-matrix-dark-1440.png",
+   "r51-detail-ready-pending-dark-1440.png"
+  ]
+ },
+ "findings": [
+  {
+   "id": "KJ-R51-001",
+   "title": "事件缩略图生成静默失败：writeThumb 返回空字符串，不落状态/原因/重试",
+   "severity": "P1",
+   "status": "FIXED (v0.36.66) → RELEASED → DEPLOYED → PROD_VERIFIED",
+   "evidence": "db-before total 22490 thumb_empty 24 (recent 0); thumbs_test 四类结果; prod 22541 快照可用 / 2716 无可用画面（原始录像没有覆盖触发时刻）"
+  },
+  {
+   "id": "KJ-R51-002",
+   "title": "快照与短片状态混用；SSE 实时事件缺派生字段",
+   "severity": "P1",
+   "status": "FIXED (v0.36.66) → RELEASED → DEPLOYED → PROD_VERIFIED",
+   "evidence": "sse_probe 实时事件 17 键无 clip_state；prod 自然事件 22592 卡片 shot 快照可用 + main 正在生成；BEFORE 卡片 shot=可播放（0:18）"
+  },
+  {
+   "id": "KJ-R51-003",
+   "title": "实时事件发布顺序竞态：publishEvent 早于 registerEventClip → clip_state 恒 none",
+   "severity": "P1",
+   "status": "FIXED (v0.36.66) → RELEASED → DEPLOYED → PROD_VERIFIED",
+   "evidence": "flow-after 自然事件 22592 卡片 正在生成 → 10.52s 原位播放器"
+  },
+  {
+   "id": "KJ-R51-004",
+   "title": "前端缺快照/短片有界轮询与缩略图版本化；重试重开弹窗",
+   "severity": "P2",
+   "status": "FIXED (v0.36.66) → RELEASED → DEPLOYED → PROD_VERIFIED",
+   "evidence": "ui_harness 45/45；prod flow 19/19 原位更新、页面未刷新、卡片更新"
+  },
+  {
+   "id": "KJ-R51-005",
+   "title": "缩略图接口非 ready 一律 404 + max-age=86400，缓存失败响应",
+   "severity": "P2",
+   "status": "FIXED (v0.36.66) → RELEASED → DEPLOYED → PROD_VERIFIED",
+   "evidence": "event_thumb_test 状态码矩阵；prod 2716 → 404 thumbnail_unavailable，22541 → 200 jpeg 95,997 B"
+  },
+  {
+   "id": "KJ-R51-006",
+   "title": "历史 24 条旧事件无缩略图且 raw_status=none，无法回溯",
+   "severity": "P3",
+   "status": "DEFERRED（原因可见；按需单事件回补留待下一轮）",
+   "evidence": "old-nothumb ids 2716/2851/2873/2882/2965/3000；prod 2716 无重试按钮"
+  }
+ ],
+ "github_after": {
+  "sampled_utc": "2026-12-20T15:27:07Z",
+  "main": "3df2bbc9658e79ed8de3ec7028504acea1c687db",
+  "tags": [
+   {
+    "name": "v0.36.66",
+    "sha": "3df2bbc9658e79ed8de3ec7028504acea1c687db"
+   },
+   {
+    "name": "v0.36.65",
+    "sha": "930eea25173d673d539ee1fcf13800d8c17a4189"
+   },
+   {
+    "name": "v0.36.64",
+    "sha": "55f2bf42c5d748624b3c11af5d26eee86e3a9dd7"
+   },
+   {
+    "name": "v0.36.63",
+    "sha": "8f46dd7ee17eb9546c0f4fb19b0dbef138ef471a"
+   },
+   {
+    "name": "v0.36.62",
+    "sha": "d70e576d680b113df9ace134f775335209fc4681"
+   },
+   {
+    "name": "v0.36.61",
+    "sha": "692e89c715d754afc70e7d3ed3e2744d84bec539"
+   },
+   {
+    "name": "v0.36.60",
+    "sha": "833deaac402a9f532414811bb58707ea17cd83e4"
+   },
+   {
+    "name": "v0.36.59",
+    "sha": "8101aaadfec26339a664a9b7093d3277e24ff60e"
+   }
+  ],
+  "releases": [
+   {
+    "tag": "v0.36.66",
+    "published_at": "2026-12-20T15:00:47Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   },
+   {
+    "tag": "v0.36.65",
+    "published_at": "2026-12-20T09:15:54Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   },
+   {
+    "tag": "v0.36.64",
+    "published_at": "2026-12-20T08:25:41Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   },
+   {
+    "tag": "v0.36.63",
+    "published_at": "2026-12-20T04:20:02Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   },
+   {
+    "tag": "v0.36.62",
+    "published_at": "2026-12-20T03:01:25Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   }
+  ],
+  "runs": [
+   {
+    "id": 50640602130,
+    "workflow": "release",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "3df2bbc9658e79ed8de3ec7028504acea1c687db"
+   },
+   {
+    "id": 50640599183,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "3df2bbc9658e79ed8de3ec7028504acea1c687db"
+   },
+   {
+    "id": 50610426974,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "e6c088657e24bc08f870f4ed99f0e1e0733fd279"
+   },
+   {
+    "id": 50606147266,
+    "workflow": "release",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "930eea25173d673d539ee1fcf13800d8c17a4189"
+   },
+   {
+    "id": 50606097802,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "930eea25173d673d539ee1fcf13800d8c17a4189"
+   },
+   {
+    "id": 50601443496,
+    "workflow": "release",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "55f2bf42c5d748624b3c11af5d26eee86e3a9dd7"
+   },
+   {
+    "id": 50601407993,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "55f2bf42c5d748624b3c11af5d26eee86e3a9dd7"
+   },
+   {
+    "id": 50582881969,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "f900d3ec329bfe650dc86bd4199e076ed85fbb1a"
+   }
+  ],
+  "release_v03665": {
+   "published_at": "2026-12-20T09:15:54Z",
+   "draft": false,
+   "target": "main",
+   "assets": [
+    {
+     "name": "kanjia-image-v0.36.65.manifest.json",
+     "size": 620,
+     "digest": "sha256:8ffb0e8eaf412d89746e7e93c116b90a486aa2f0c1d8c7f3babb02ea356a45a6"
+    },
+    {
+     "name": "kanjia-image-v0.36.65.tar",
+     "size": 214346752,
+     "digest": "sha256:df17791fa737c6bd554d1c1f90baf9533547f9b8242dae8d32317204d8486df2"
+    },
+    {
+     "name": "kanjia-image-v0.36.65.tar.sha256",
+     "size": 83,
+     "digest": "sha256:b0f78a74304d839f6be75120a659a4e86f00a4c15c27d3f8a9deed86f9d653f9"
+    },
+    {
+     "name": "kanjiad-linux-amd64",
+     "size": 21688496,
+     "digest": "sha256:fb193e75cce772275bedd05a5a72d1aa26d9e8bec702d050f8fe96ef90de81eb"
+    },
+    {
+     "name": "kanjiad-linux-amd64.sha256",
+     "size": 86,
+     "digest": "sha256:f708849de1b33b6232759cdeef0ba823b5d9d0f33c5447753d8234e58c2fda04"
+    }
+   ]
+  },
+  "release_v03666": {
+   "published_at": "2026-12-20T15:00:47Z",
+   "draft": false,
+   "target": "main",
+   "assets": [
+    {
+     "name": "kanjia-image-v0.36.66.manifest.json",
+     "size": 620,
+     "digest": "sha256:4c99a6dc6e3b2c84ae6ad3d90249b67ea7f3538c1a24d3221521ab4bd7275f4e"
+    },
+    {
+     "name": "kanjia-image-v0.36.66.tar",
+     "size": 214362112,
+     "digest": "sha256:2c4ec7a9b6dcbd1cb972f550fa6375a82e4102a6a1488cd9612f0b12d5417da8"
+    },
+    {
+     "name": "kanjia-image-v0.36.66.tar.sha256",
+     "size": 83,
+     "digest": "sha256:8118e4c671d8949d1cde81fda7c3486bc6ef5530a002f6a42134266eedb75fba"
+    },
+    {
+     "name": "kanjiad-linux-amd64",
+     "size": 21733552,
+     "digest": "sha256:48120d18c544c8d2b807995eda69554de33812ab44242367550da6cbd51d9f18"
+    },
+    {
+     "name": "kanjiad-linux-amd64.sha256",
+     "size": 86,
+     "digest": "sha256:7b9285d9151143029164ff2f8093cf8ea906b0bfd4f71e1bbbdfe392821b4d5a"
+    }
+   ]
+  },
+  "compare_v03665_main": {
+   "status": "ahead",
+   "ahead": 2,
+   "behind": 0,
+   "commits": [
+    "e6c088657e24bc08f870f4ed99f0e1e0733fd279",
+    "3df2bbc9658e79ed8de3ec7028504acea1c687db"
+   ],
+   "files": [
+    "CHANGELOG.md",
+    "docs/audits/round-49/AUDIT-ROUND-49.md",
+    "docs/audits/round-49/GITHUB-REVIEW-ROUND-49.md",
+    "docs/audits/round-49/ROUND-49-REPORT.md",
+    "docs/audits/round-49/UI-UX-ROUND-49.md",
+    "docs/audits/round-49/ui-video-health-round-49.json",
+    "docs/audits/round-50/AUDIT-ROUND-50.md",
+    "docs/audits/round-50/GITHUB-REVIEW-ROUND-50.md",
+    "docs/audits/round-50/ROUND-50-REPORT.md",
+    "docs/audits/round-50/UI-UX-ROUND-50.md",
+    "docs/audits/round-50/ui-playback-interaction-round-50.json",
+    "docs/release-notes-v0.36.66.md",
+    "docs/ui-feature-map.md",
+    "internal/httpapi/event_coverage.go",
+    "internal/httpapi/event_thumb.go",
+    "internal/httpapi/event_thumb_test.go",
+    "internal/httpapi/handlers_events.go",
+    "internal/httpapi/handlers_events_stream.go",
+    "internal/runtime/ai.go",
+    "internal/runtime/motion.go",
+    "internal/runtime/runtime.go",
+    "internal/runtime/thumbs.go",
+    "internal/runtime/thumbs_test.go",
+    "internal/store/events.go",
+    "internal/store/events_thumb_test.go",
+    "internal/store/store.go",
+    "internal/web/dist/assets/css/app.css",
+    "internal/web/dist/assets/js/views/events.js"
+   ]
+  },
+  "compare_v03666_main": {
+   "status": "identical",
+   "ahead": 0,
+   "behind": 0,
+   "commits": []
+  }
+ },
+ "cleanup_manifest": {
+  "round_50_docs": "removed locally (git rm docs/audits/round-50, including ignored ZIPs) after delivery",
+  "runs_r50": "removed runs/r50 after round 51 docs complete",
+  "runs_r51_heavy": "release66/, shots-before/, shots-after/, lab/ removed after ZIPs built",
+  "prod": "old image v0.36.64 removed; /tmp/kanjia-image-v0.36.66.tar removed; keep running v0.36.66 + rollback v0.36.65",
+  "cloud": "round 50 run artifacts removed; keep round 51 runs + protected old artifacts"
+ },
+ "notes": [
+  "Single main delivery: event snapshot and clip as independent explainable lifecycles (v0.36.66).",
+  "BEFORE screenshots on v0.36.65 (prod before round 51); AFTER on v0.36.66 (final production version).",
+  "Natural prod thumb pending/failed/unavailable/missing samples NOT_RUN (state machine covered by LAB fixtures and Go tests).",
+  "Historical bulk thumbnail backfill NOT_RUN (not part of this round).",
+  "No changes to AI thresholds, motion policy, face thresholds, recording policy or playback workspace."
+ ]
+}
