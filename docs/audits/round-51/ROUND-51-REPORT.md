@@ -4,7 +4,7 @@
 - CI：`50640599183`（ci，`3df2bbc`）success；release `50640602130`（`3df2bbc`）success；Release 已发布 2026-12-20T15:00:47Z，`draft=false`，5 资产
 - 生产镜像：`kanjia:v0.36.66`，`sha256:5625f89864aa444ea15102e1aa231ab2efb6a5f09ba531d85d250a62fc8c40ea`，2026-12-20T15:07:52Z 启动，`restarts=0`
 - 回滚版本：v0.36.65（`930eea2`，镜像 `sha256:ac39269532eaa0e3d863dd240863d841fd507fa1e02c7c0a9eca06267a2d4424`）
-- 基线：v0.36.65（`930eea2`，生产 BEFORE，`runs/r51/probe-before.json` 12:49:22Z）；GitHub `main` `3df2bbc`（发布后，`compare v0.36.66...main` identical）
+- 基线：v0.36.65（`930eea2`，生产 BEFORE，`runs/r51/probe-before.json` 12:49:22Z）；GitHub `main` `3df2bbc`（发布后，`compare v0.36.66...main` identical）；审计文档提交 `7619063`（删除 Round 50 审计目录、新增 Round 51），CI `50646328636` success
 
 ## 一、用户成果表
 

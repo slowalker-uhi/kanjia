@@ -48,9 +48,9 @@
 
 - `compare v0.36.65...main`：ahead 2 / behind 0（`e6c0886` Round 50 文档提交 + `3df2bbc` v0.36.66 代码提交）。
 - `compare v0.36.66...main`（15:27:07Z）：identical，ahead 0 / behind 0。
-- 本地工作树在代码提交后只包含 `runs/`（gitignore）与 Round 51 审计文档（待文档提交），无生产数据、凭据或真实画面进入仓库。
+- 文档提交 `7619063774dc36183f610337059bffa7269745e1`（删除 Round 50 审计目录、新增 Round 51 审计 5 个入库文件、不包含 gitignore 的 2 个 ZIP）；CI `50646328636` success。工作树干净，无生产数据、凭据或真实画面进入仓库。
 - 复审包（`CODE-REVIEW-PACK-ROUND-51.zip`）按固定 commit `3df2bbc` 生成：源码快照（无 `docs/audits` 历史）、`meta/`（repo/release/runs/compare/scope）、`diffs/`（round-51 与 since-v0.36.65 的产品子集/全量）、`source/` 改动与上下文文件、`manifest.json`（逐文件 bytes/sha256）；不含凭据、真实画面或数据库。
 
 ## 五、结论
 
-GitHub 状态与本地、生产三方一致：v0.36.66 发布物可追溯到唯一 commit `3df2bbc`，CI/Release 均 success，生产运行镜像与发布 manifest 二进制一致；上一轮无 OPEN 问题，OBSERVING/NOT_RUN 已带入本轮登记册。
+GitHub 状态与本地、生产三方一致：v0.36.66 发布物可追溯到唯一 commit `3df2bbc`，CI/Release 均 success，文档提交 `7619063` 的 CI `50646328636` success，生产运行镜像与发布 manifest 二进制一致；上一轮无 OPEN 问题，OBSERVING/NOT_RUN 已带入本轮登记册。
