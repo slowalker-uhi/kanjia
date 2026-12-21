@@ -1,0 +1,3005 @@
+{
+ "schema": "kanjia-event-snapshot-source-round-53/1",
+ "round": 53,
+ "generated_utc": "2026-12-21T09:20:40Z",
+ "releases": {
+  "v0.36.67_before": {
+   "commit": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8",
+   "tag": "v0.36.67",
+   "ci_run": 50710865293,
+   "release_run": 50710869617,
+   "published_at": "2026-12-21T01:59:54Z",
+   "role": "BEFORE production version (Round 52 delivery)",
+   "image_sha256": "sha256:18727b999f415acf766e66536076cd583b7c04799527090b00d5401af8d59663"
+  },
+  "v0.36.68": {
+   "commit": "9863e62738ed020e84aa2b37feb6dcd7a676f506",
+   "tag": "v0.36.68",
+   "ci_run": 50757459801,
+   "release_run": 50757466685,
+   "published_at": "2026-12-21T08:13:04Z",
+   "name": "v0.36.68",
+   "manifest": {
+    "tag": "v0.36.68",
+    "commit": "9863e62738ed020e84aa2b37feb6dcd7a676f506",
+    "run": "slowalker-uhi/kanjia/50757466685",
+    "assets": {
+     "binary": "kanjiad-linux-amd64",
+     "image": "kanjia-image-v0.36.68.tar",
+     "rust_helper": "kanjia-media-core-linux-amd64"
+    },
+    "identity": {
+     "runner_image_id": "sha256:14511d14436aadfb9ce75dbded3ead3abd1a0f153a0c287fed10bb5d9c6947a9",
+     "version": "kanjia v0.36.68 (9863e62) linux/amd64 go1.26.12",
+     "in_image_binary": "1dedbc697cd076e5771874bedd9682b1d386ed76fc78d12525cea96513f6aa56",
+     "rust_helper_version": "kanjia-media-core 0.1.0 protocol=1",
+     "in_image_rust_helper": "751a7d9ef28eeed9612943fd8ce481f7c3d961ca94c85fbc7cccdcfdf09c26f7",
+     "export": "export_seconds=79"
+    },
+    "smoke": "page smoke ran against this image's container (page-smoke.json in the run)"
+   },
+   "assets": [],
+   "image_sha256": "sha256:6e3c64d449a729d90bc004bacc2462e26596253f71260865ec3d4e8d92115b20",
+   "in_image_binary": "1dedbc697cd076e5771874bedd9682b1d386ed76fc78d12525cea96513f6aa56",
+   "in_image_rust_helper": "751a7d9ef28eeed9612943fd8ce481f7c3d961ca94c85fbc7cccdcfdf09c26f7",
+   "started_at": "2026-12-21T08:18:00.164650089Z",
+   "note": "dual-source snapshot recovery + explicit representative cover + Rust JPEG full-decode verification"
+  }
+ },
+ "github": {
+  "baseline": {
+   "sampled_utc": "2026-12-21T13:31:08+08:00",
+   "main": "c622387",
+   "release": "v0.36.67=8916db9",
+   "integration_run_50722857426": "FAILURE on c622387 (schedule; wall page smoke failed, layout sweep skipped) — recorded finding",
+   "ci_runs": [
+    50720186400,
+    50719435633,
+    50718559617
+   ],
+   "release_run": 50710869617
+  },
+  "after": {
+   "sampled_utc": "2026-12-21T08:45:22Z",
+   "main": "9863e62738ed020e84aa2b37feb6dcd7a676f506",
+   "releases": [
+    {
+     "tag": "v0.36.68",
+     "published_at": "2026-12-21T08:13:04Z",
+     "draft": false,
+     "prerelease": false,
+     "assets": 7
+    },
+    {
+     "tag": "v0.36.67",
+     "published_at": "2026-12-21T01:59:54Z",
+     "draft": false,
+     "prerelease": false,
+     "assets": 5
+    },
+    {
+     "tag": "v0.36.66",
+     "published_at": "2026-12-20T15:00:47Z",
+     "draft": false,
+     "prerelease": false,
+     "assets": 5
+    },
+    {
+     "tag": "v0.36.65",
+     "published_at": "2026-12-20T09:15:54Z",
+     "draft": false,
+     "prerelease": false,
+     "assets": 5
+    },
+    {
+     "tag": "v0.36.64",
+     "published_at": "2026-12-20T08:25:41Z",
+     "draft": false,
+     "prerelease": false,
+     "assets": 5
+    }
+   ],
+   "runs": [
+    {
+     "id": 50757466685,
+     "workflow": "release",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "9863e62738ed020e84aa2b37feb6dcd7a676f506"
+    },
+    {
+     "id": 50757459801,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "9863e62738ed020e84aa2b37feb6dcd7a676f506"
+    },
+    {
+     "id": 50722857426,
+     "workflow": "integration",
+     "status": "completed",
+     "conclusion": "failure",
+     "sha": "c62238736dfc600194a94829e44c4a7b14d5b5c7"
+    },
+    {
+     "id": 50720186400,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "c62238736dfc600194a94829e44c4a7b14d5b5c7"
+    },
+    {
+     "id": 50719435633,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "810f700bf334a296eb8f784ad9e460de06242967"
+    },
+    {
+     "id": 50718559617,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "21f2507203429cb28d0e9d3fbcbcd05ea874771f"
+    },
+    {
+     "id": 50710869617,
+     "workflow": "release",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8"
+    },
+    {
+     "id": 50710865293,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8"
+    },
+    {
+     "id": 50647314531,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "d63d692ee0614043ce3dd5f8af755955d762a713"
+    },
+    {
+     "id": 50646328636,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "7619063774dc36183f610337059bffa7269745e1"
+    }
+   ]
+  },
+  "release_v03668": {}
+ },
+ "probes": {
+  "before_v03667": {
+   "at_utc": "2026-12-21T05:38:51Z",
+   "version": {
+    "version": "v0.36.67",
+    "commit": "8916db9",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "total": 23049,
+   "summary": {
+    "total": 23049,
+    "playable": 21858,
+    "generating": 0,
+    "recoverable": 395,
+    "unavailable": 100,
+    "none": 696
+   },
+   "thumb_verify": null,
+   "settings_subset": {
+    "record_mode": null,
+    "event_clip_enabled": null,
+    "thumb_verify_engine": null,
+    "media_core_bin": null
+   },
+   "scan": {
+    "processed": 23049,
+    "pages": 116,
+    "errors": [],
+    "by_state": {
+     "ready|none|ready": 13850,
+     "ready|full|ready": 7583,
+     "ready|partial|ready": 302,
+     "ready|none|partial": 77,
+     "ready|none|failed": 292,
+     "ready|full|failed": 81,
+     "ready|partial|failed": 22,
+     "ready|full|missing": 45,
+     "ready|none|missing": 55,
+     "ready|partial|missing": 3,
+     "ready|full|partial": 18,
+     "ready|partial|partial": 4,
+     "ready|none|unavailable": 100,
+     "ready|none|none": 590,
+     "ready|partial|none": 3,
+     "unavailable|none|ready": 24
+    },
+    "by_type": {
+     "motion": 19263,
+     "person": 2465,
+     "vehicle": 1018,
+     "pet": 302,
+     "object": 1
+    },
+    "terminal_count": 24,
+    "thumb_pending": []
+   },
+   "terminal_ids": [
+    3047,
+    3032,
+    3031,
+    3010,
+    3006,
+    3000,
+    2965,
+    2882,
+    2873,
+    2851,
+    2716,
+    2482,
+    2402,
+    2361,
+    2360,
+    2357,
+    2346,
+    2334,
+    2326,
+    2308,
+    2307,
+    2277,
+    2269,
+    2261
+   ],
+   "detail_2716": {
+    "id": 2716,
+    "type": "motion",
+    "thumb_state": "unavailable",
+    "thumb_error": "source_frame_expired",
+    "thumb_updated_ms": null,
+    "thumb_frame_ms": null,
+    "thumb_source": null,
+    "thumb_attempt": null,
+    "thumb_requested_ms": null,
+    "thumb_requested_mode": null,
+    "thumb_source_offset_ms": null,
+    "thumb_verify_engine": null,
+    "thumb_verify_ms": null,
+    "thumb_representative": null,
+    "thumb_representative_offered": null,
+    "frame_time_quality": null,
+    "source_capability": null,
+    "source_reason": null,
+    "clip_state": "ready",
+    "raw_status": "none"
+   },
+   "details_sample": {
+    "2716": {
+     "status": 200,
+     "id": 2716,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796299002154,
+     "end_ms": 1796299012154,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": "no_source",
+     "thumb_retry_after_ms": null,
+     "thumb_path": "",
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": null,
+     "source_reason": null,
+     "thumb_source_type": null,
+     "frame_time_quality": null
+    },
+    "22541": {
+     "status": 200,
+     "id": 22541,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1797776446898,
+     "end_ms": 1797776456898,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_retry_after_ms": null,
+     "thumb_path": "<present>",
+     "clip_state": "failed",
+     "clip_status": "recoverable",
+     "clip_error": "restart",
+     "clip_path": "",
+     "clip_requested_from_ms": 1797776443889,
+     "clip_requested_to_ms": 1797776458889,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": 1797776448889,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": "live_ring",
+     "clip_task_gen": 1,
+     "clip_updated_ms": 1797776518000,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": null,
+     "source_reason": null,
+     "thumb_source_type": null,
+     "frame_time_quality": null
+    },
+    "19506": {
+     "status": 200,
+     "id": 19506,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1797617459970,
+     "end_ms": 1797617469970,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_retry_after_ms": null,
+     "thumb_path": "<present>",
+     "clip_state": "unavailable",
+     "clip_status": "unavailable",
+     "clip_error": "no_source",
+     "clip_path": "",
+     "clip_requested_from_ms": 1797617456963,
+     "clip_requested_to_ms": 1797617471963,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": 1797617461963,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": "live_ring",
+     "clip_task_gen": 1,
+     "clip_updated_ms": 1797667510220,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": null,
+     "source_reason": null,
+     "thumb_source_type": null,
+     "frame_time_quality": null
+    },
+    "3047": {
+     "status": 200,
+     "id": 3047,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796352872669,
+     "end_ms": 1796352882669,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": "no_source",
+     "thumb_retry_after_ms": null,
+     "thumb_path": "",
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": null,
+     "source_reason": null,
+     "thumb_source_type": null,
+     "frame_time_quality": null
+    },
+    "3032": {
+     "status": 200,
+     "id": 3032,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796344703434,
+     "end_ms": 1796344713434,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": "no_source",
+     "thumb_retry_after_ms": null,
+     "thumb_path": "",
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": null,
+     "source_reason": null,
+     "thumb_source_type": null,
+     "frame_time_quality": null
+    },
+    "3031": {
+     "status": 200,
+     "id": 3031,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796344703191,
+     "end_ms": 1796344713191,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": "no_source",
+     "thumb_retry_after_ms": null,
+     "thumb_path": "",
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": null,
+     "source_reason": null,
+     "thumb_source_type": null,
+     "frame_time_quality": null
+    }
+   }
+  },
+  "after_v03668_go": {
+   "at_utc": "2026-12-21T08:24:17Z",
+   "version": {
+    "version": "v0.36.68",
+    "commit": "9863e62",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "total": 23124,
+   "summary": {
+    "total": 23124,
+    "playable": 21933,
+    "generating": 0,
+    "recoverable": 395,
+    "unavailable": 100,
+    "none": 696
+   },
+   "thumb_verify": {
+    "calls": 0,
+    "divergences": 0,
+    "engine": "go",
+    "errors": 0,
+    "fallbacks": 0,
+    "go_calls": 0,
+    "helper_version": "kanjia-media-core 0.1.0 protocol=1",
+    "last_engine": "",
+    "last_fallback_reason": "",
+    "last_reason": "",
+    "protocol": 1,
+    "rust_calls": 0,
+    "rust_invalid": 0
+   },
+   "settings_subset": {
+    "record_mode": "ai_targets",
+    "event_clip_enabled": true,
+    "thumb_verify_engine": "go",
+    "media_core_bin": "/opt/kanjia/kanjia-media-core"
+   },
+   "scan": {
+    "processed": 23124,
+    "pages": 116,
+    "errors": [],
+    "by_state": {
+     "ready|none|ready": 13944,
+     "ready|full|ready": 7564,
+     "ready|partial|ready": 302,
+     "ready|none|partial": 77,
+     "ready|none|failed": 292,
+     "ready|full|failed": 81,
+     "ready|partial|failed": 22,
+     "ready|full|missing": 45,
+     "ready|none|missing": 55,
+     "ready|partial|missing": 3,
+     "ready|full|partial": 18,
+     "ready|partial|partial": 4,
+     "ready|none|unavailable": 100,
+     "ready|none|none": 590,
+     "ready|partial|none": 3,
+     "unavailable|none|ready": 24
+    },
+    "by_type": {
+     "motion": 19332,
+     "person": 2470,
+     "vehicle": 1019,
+     "pet": 302,
+     "object": 1
+    },
+    "terminal_count": 24,
+    "thumb_pending": []
+   },
+   "terminal_ids": [
+    3047,
+    3032,
+    3031,
+    3010,
+    3006,
+    3000,
+    2965,
+    2882,
+    2873,
+    2851,
+    2716,
+    2482,
+    2402,
+    2361,
+    2360,
+    2357,
+    2346,
+    2334,
+    2326,
+    2308,
+    2307,
+    2277,
+    2269,
+    2261
+   ],
+   "detail_2716": {
+    "id": 2716,
+    "type": "motion",
+    "thumb_state": "unavailable",
+    "thumb_error": "source_frame_expired",
+    "thumb_updated_ms": null,
+    "thumb_frame_ms": null,
+    "thumb_source": null,
+    "thumb_attempt": null,
+    "thumb_requested_ms": null,
+    "thumb_requested_mode": null,
+    "thumb_source_offset_ms": null,
+    "thumb_verify_engine": null,
+    "thumb_verify_ms": null,
+    "thumb_representative": null,
+    "thumb_representative_offered": true,
+    "frame_time_quality": "unknown",
+    "source_capability": "clip_representative",
+    "source_reason": "representative_required",
+    "clip_state": "ready",
+    "raw_status": "none"
+   },
+   "details_sample": {
+    "2716": {
+     "status": 200,
+     "id": 2716,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796299002154,
+     "end_ms": 1796299012154,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": "representative_required",
+     "thumb_retry_after_ms": null,
+     "thumb_path": "",
+     "thumb_requested_mode": null,
+     "thumb_source_offset_ms": null,
+     "thumb_verify_engine": null,
+     "thumb_verify_ms": null,
+     "thumb_representative": null,
+     "thumb_representative_offered": true,
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "clip_representative",
+     "source_reason": "representative_required",
+     "thumb_source_type": null,
+     "frame_time_quality": "unknown"
+    },
+    "22541": {
+     "status": 200,
+     "id": 22541,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1797776446898,
+     "end_ms": 1797776456898,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_retry_after_ms": null,
+     "thumb_path": "<present>",
+     "thumb_requested_mode": null,
+     "thumb_source_offset_ms": null,
+     "thumb_verify_engine": null,
+     "thumb_verify_ms": null,
+     "thumb_representative": null,
+     "thumb_representative_offered": null,
+     "clip_state": "failed",
+     "clip_status": "recoverable",
+     "clip_error": "restart",
+     "clip_path": "",
+     "clip_requested_from_ms": 1797776443889,
+     "clip_requested_to_ms": 1797776458889,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": 1797776448889,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": "live_ring",
+     "clip_task_gen": 1,
+     "clip_updated_ms": 1797776518000,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "none",
+     "source_reason": "no_source",
+     "thumb_source_type": null,
+     "frame_time_quality": "unknown"
+    },
+    "19506": {
+     "status": 200,
+     "id": 19506,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1797617459970,
+     "end_ms": 1797617469970,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_retry_after_ms": null,
+     "thumb_path": "<present>",
+     "thumb_requested_mode": null,
+     "thumb_source_offset_ms": null,
+     "thumb_verify_engine": null,
+     "thumb_verify_ms": null,
+     "thumb_representative": null,
+     "thumb_representative_offered": null,
+     "clip_state": "unavailable",
+     "clip_status": "unavailable",
+     "clip_error": "no_source",
+     "clip_path": "",
+     "clip_requested_from_ms": 1797617456963,
+     "clip_requested_to_ms": 1797617471963,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": 1797617461963,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": "live_ring",
+     "clip_task_gen": 1,
+     "clip_updated_ms": 1797667510220,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "none",
+     "source_reason": "no_source",
+     "thumb_source_type": null,
+     "frame_time_quality": "unknown"
+    },
+    "3047": {
+     "status": 200,
+     "id": 3047,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796352872669,
+     "end_ms": 1796352882669,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": "representative_required",
+     "thumb_retry_after_ms": null,
+     "thumb_path": "",
+     "thumb_requested_mode": null,
+     "thumb_source_offset_ms": null,
+     "thumb_verify_engine": null,
+     "thumb_verify_ms": null,
+     "thumb_representative": null,
+     "thumb_representative_offered": true,
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "clip_representative",
+     "source_reason": "representative_required",
+     "thumb_source_type": null,
+     "frame_time_quality": "unknown"
+    },
+    "3032": {
+     "status": 200,
+     "id": 3032,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796344703434,
+     "end_ms": 1796344713434,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": "representative_required",
+     "thumb_retry_after_ms": null,
+     "thumb_path": "",
+     "thumb_requested_mode": null,
+     "thumb_source_offset_ms": null,
+     "thumb_verify_engine": null,
+     "thumb_verify_ms": null,
+     "thumb_representative": null,
+     "thumb_representative_offered": true,
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "clip_representative",
+     "source_reason": "representative_required",
+     "thumb_source_type": null,
+     "frame_time_quality": "unknown"
+    },
+    "3031": {
+     "status": 200,
+     "id": 3031,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796344703191,
+     "end_ms": 1796344713191,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": "representative_required",
+     "thumb_retry_after_ms": null,
+     "thumb_path": "",
+     "thumb_requested_mode": null,
+     "thumb_source_offset_ms": null,
+     "thumb_verify_engine": null,
+     "thumb_verify_ms": null,
+     "thumb_representative": null,
+     "thumb_representative_offered": true,
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "clip_representative",
+     "source_reason": "representative_required",
+     "thumb_source_type": null,
+     "frame_time_quality": "unknown"
+    }
+   }
+  },
+  "after_v03668_rust": {
+   "at_utc": "2026-12-21T08:30:53Z",
+   "version": {
+    "version": "v0.36.68",
+    "commit": "9863e62",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "total": 23129,
+   "summary": {
+    "total": 23129,
+    "playable": 21936,
+    "generating": 2,
+    "recoverable": 395,
+    "unavailable": 100,
+    "none": 696
+   },
+   "thumb_verify": {
+    "calls": 1,
+    "divergences": 0,
+    "engine": "rust",
+    "errors": 0,
+    "fallbacks": 0,
+    "go_calls": 0,
+    "helper_version": "kanjia-media-core 0.1.0 protocol=1",
+    "last_engine": "rust",
+    "last_fallback_reason": "",
+    "last_reason": "",
+    "protocol": 1,
+    "rust_calls": 1,
+    "rust_invalid": 0
+   },
+   "settings_subset": {
+    "record_mode": "ai_targets",
+    "event_clip_enabled": true,
+    "thumb_verify_engine": "rust",
+    "media_core_bin": "/opt/kanjia/kanjia-media-core"
+   },
+   "scan": {
+    "processed": 23129,
+    "pages": 116,
+    "errors": [],
+    "by_state": {
+     "ready|pending|pending": 2,
+     "ready|none|ready": 13947,
+     "ready|full|ready": 7565,
+     "ready|partial|ready": 302,
+     "ready|none|partial": 77,
+     "ready|none|failed": 292,
+     "ready|full|failed": 81,
+     "ready|partial|failed": 22,
+     "ready|full|missing": 45,
+     "ready|none|missing": 55,
+     "ready|partial|missing": 3,
+     "ready|full|partial": 18,
+     "ready|partial|partial": 4,
+     "ready|none|unavailable": 100,
+     "ready|none|none": 590,
+     "ready|partial|none": 3,
+     "unavailable|none|ready": 23
+    },
+    "by_type": {
+     "person": 2472,
+     "vehicle": 1020,
+     "motion": 19334,
+     "pet": 302,
+     "object": 1
+    },
+    "terminal_count": 23,
+    "thumb_pending": []
+   },
+   "terminal_ids": [
+    3047,
+    3032,
+    3031,
+    3010,
+    3006,
+    3000,
+    2965,
+    2882,
+    2873,
+    2851,
+    2482,
+    2402,
+    2361,
+    2360,
+    2357,
+    2346,
+    2334,
+    2326,
+    2308,
+    2307,
+    2277,
+    2269,
+    2261
+   ],
+   "detail_2716": {
+    "id": 2716,
+    "type": "motion",
+    "thumb_state": "ready",
+    "thumb_error": null,
+    "thumb_updated_ms": 1797841759828,
+    "thumb_frame_ms": null,
+    "thumb_source": "event_clip_representative",
+    "thumb_attempt": 1,
+    "thumb_requested_ms": 1797841758881,
+    "thumb_requested_mode": "representative",
+    "thumb_source_offset_ms": 2513,
+    "thumb_verify_engine": "rust",
+    "thumb_verify_ms": 40,
+    "thumb_representative": true,
+    "thumb_representative_offered": true,
+    "frame_time_quality": "representative_not_trigger_time",
+    "source_capability": "clip_representative",
+    "source_reason": "representative_required",
+    "clip_state": "ready",
+    "raw_status": "none"
+   },
+   "details_sample": {
+    "2716": {
+     "status": 200,
+     "id": 2716,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796299002154,
+     "end_ms": 1796299012154,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797841759828,
+     "thumb_frame_ms": null,
+     "thumb_source": "event_clip_representative",
+     "thumb_attempt": 1,
+     "thumb_requested_ms": 1797841758881,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_retry_after_ms": null,
+     "thumb_path": "<present>",
+     "thumb_requested_mode": "representative",
+     "thumb_source_offset_ms": 2513,
+     "thumb_verify_engine": "rust",
+     "thumb_verify_ms": 40,
+     "thumb_representative": true,
+     "thumb_representative_offered": true,
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "clip_representative",
+     "source_reason": "representative_required",
+     "thumb_source_type": "event_clip_representative",
+     "frame_time_quality": "representative_not_trigger_time"
+    },
+    "22541": {
+     "status": 200,
+     "id": 22541,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1797776446898,
+     "end_ms": 1797776456898,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_retry_after_ms": null,
+     "thumb_path": "<present>",
+     "thumb_requested_mode": null,
+     "thumb_source_offset_ms": null,
+     "thumb_verify_engine": null,
+     "thumb_verify_ms": null,
+     "thumb_representative": null,
+     "thumb_representative_offered": null,
+     "clip_state": "failed",
+     "clip_status": "recoverable",
+     "clip_error": "restart",
+     "clip_path": "",
+     "clip_requested_from_ms": 1797776443889,
+     "clip_requested_to_ms": 1797776458889,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": 1797776448889,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": "live_ring",
+     "clip_task_gen": 1,
+     "clip_updated_ms": 1797776518000,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "none",
+     "source_reason": "no_source",
+     "thumb_source_type": null,
+     "frame_time_quality": "unknown"
+    },
+    "19506": {
+     "status": 200,
+     "id": 19506,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1797617459970,
+     "end_ms": 1797617469970,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_retry_after_ms": null,
+     "thumb_path": "<present>",
+     "thumb_requested_mode": null,
+     "thumb_source_offset_ms": null,
+     "thumb_verify_engine": null,
+     "thumb_verify_ms": null,
+     "thumb_representative": null,
+     "thumb_representative_offered": null,
+     "clip_state": "unavailable",
+     "clip_status": "unavailable",
+     "clip_error": "no_source",
+     "clip_path": "",
+     "clip_requested_from_ms": 1797617456963,
+     "clip_requested_to_ms": 1797617471963,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": 1797617461963,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": "live_ring",
+     "clip_task_gen": 1,
+     "clip_updated_ms": 1797667510220,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "none",
+     "source_reason": "no_source",
+     "thumb_source_type": null,
+     "frame_time_quality": "unknown"
+    },
+    "3047": {
+     "status": 200,
+     "id": 3047,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796352872669,
+     "end_ms": 1796352882669,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": "representative_required",
+     "thumb_retry_after_ms": null,
+     "thumb_path": "",
+     "thumb_requested_mode": null,
+     "thumb_source_offset_ms": null,
+     "thumb_verify_engine": null,
+     "thumb_verify_ms": null,
+     "thumb_representative": null,
+     "thumb_representative_offered": true,
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "clip_representative",
+     "source_reason": "representative_required",
+     "thumb_source_type": null,
+     "frame_time_quality": "unknown"
+    },
+    "3032": {
+     "status": 200,
+     "id": 3032,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796344703434,
+     "end_ms": 1796344713434,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": "representative_required",
+     "thumb_retry_after_ms": null,
+     "thumb_path": "",
+     "thumb_requested_mode": null,
+     "thumb_source_offset_ms": null,
+     "thumb_verify_engine": null,
+     "thumb_verify_ms": null,
+     "thumb_representative": null,
+     "thumb_representative_offered": true,
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "clip_representative",
+     "source_reason": "representative_required",
+     "thumb_source_type": null,
+     "frame_time_quality": "unknown"
+    },
+    "3031": {
+     "status": 200,
+     "id": 3031,
+     "type": "motion",
+     "lens_id": "14e5…",
+     "start_ms": 1796344703191,
+     "end_ms": 1796344713191,
+     "first_seen_ms": null,
+     "confirm_ms": null,
+     "last_confirm_ms": null,
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_updated_ms": null,
+     "thumb_frame_ms": null,
+     "thumb_source": null,
+     "thumb_attempt": null,
+     "thumb_requested_ms": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": "representative_required",
+     "thumb_retry_after_ms": null,
+     "thumb_path": "",
+     "thumb_requested_mode": null,
+     "thumb_source_offset_ms": null,
+     "thumb_verify_engine": null,
+     "thumb_verify_ms": null,
+     "thumb_representative": null,
+     "thumb_representative_offered": true,
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "clip_path": "<present>",
+     "clip_requested_from_ms": null,
+     "clip_requested_to_ms": null,
+     "clip_actual_from_ms": null,
+     "clip_actual_to_ms": null,
+     "clip_anchor_ms": null,
+     "clip_duration_ms": null,
+     "clip_bytes": null,
+     "clip_width": null,
+     "clip_height": null,
+     "clip_codec": null,
+     "clip_source": null,
+     "clip_task_gen": null,
+     "clip_updated_ms": null,
+     "raw_status": "none",
+     "raw_coverage_ms": null,
+     "policy_mode": null,
+     "policy_pre_ms": null,
+     "policy_post_ms": null,
+     "has_person": false,
+     "source_capability": "clip_representative",
+     "source_reason": "representative_required",
+     "thumb_source_type": null,
+     "frame_time_quality": "unknown"
+    }
+   }
+  }
+ },
+ "prod_flow_event_2716": {
+  "schema": "kanjia-event-snapshot-source-round-53-prod-flow/1",
+  "at_utc": "2026-12-21T08:29:20Z",
+  "event_id": 2716,
+  "version": "v0.36.68",
+  "commit": "9863e62",
+  "ui_before_text": "事件 短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 从事件短片生成代表封面 原始录像没有覆盖事件时刻；将从该事件短片选取一帧作为代表封面，不代表触发瞬间；不会改动短片、检测结果或人脸状态。 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。 标记已处理 下载短片 删除",
+  "ui_pending_text": "事件 短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照生成中 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 快照生成中 请求已提交，正在从事件短片取帧… · 请求时间 16:29:18 · 第 1 次 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。 标记已处理 下载短片 删除",
+  "ui_ready_text": "事件 短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用（代表封面，非触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 代表封面（非触发时刻）：从事件短片选取的一帧，不代表事件触发瞬间。 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。 标记已处理 下载短片 删除",
+  "ui_before_video_time_s": 1.1922,
+  "ui_ready_video_time_s": 4.2976,
+  "video_same_node": true,
+  "video_paused_after": false,
+  "modal_same_node": true,
+  "card_in_current_list": false,
+  "card_note": "event 2716 is an old event (2026-12-03) not in the current default list window; card refresh verified in LAB harness; prod detail verified",
+  "page_errors": [],
+  "screenshots": [
+   "flow-2716-before-click.png",
+   "flow-2716-after-ready.png",
+   "flow-2716-card-after.png"
+  ]
+ },
+ "prod_flows_shots": {
+  "before": {
+   "version": "v0.36.67",
+   "commit": "8916db9",
+   "at_utc": "2026-12-21T08:05:34Z",
+   "detail": {
+    "desktop-dark/detail-nothumb": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 没有可回补的原始画面（原始录像没有覆盖触发时刻） 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+     "repair": false,
+     "repairDisabled": false,
+     "representative": false,
+     "repDisabled": false,
+     "verifyText": ""
+    },
+    "desktop-dark/detail-failed": {
+     "text": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2 镜头1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成失败，可重试（服务重启导致生成中断） 原始录像（事件本体） 当前无对应录像 快照可用。 短片生成失败：服务重启导致生成中断。可点下方「再次重试」。 事件 #22541 · 后端状态：生成失败（服务重启导致生成中断） 这条事件没有检测明细。",
+     "img": "/api/events/22541/thumb?v=1&t=TOKEN",
+     "missing": false,
+     "video": false,
+     "playState": "",
+     "thumbInfo": "快照可用",
+     "repair": false,
+     "repairDisabled": false,
+     "representative": false,
+     "repDisabled": false,
+     "verifyText": ""
+    },
+    "desktop-light/detail-nothumb": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 没有可回补的原始画面（原始录像没有覆盖触发时刻） 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+     "repair": false,
+     "repairDisabled": false,
+     "representative": false,
+     "repDisabled": false,
+     "verifyText": ""
+    },
+    "desktop-light/detail-failed": {
+     "text": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2 镜头1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成失败，可重试（服务重启导致生成中断） 原始录像（事件本体） 当前无对应录像 快照可用。 短片生成失败：服务重启导致生成中断。可点下方「再次重试」。 事件 #22541 · 后端状态：生成失败（服务重启导致生成中断） 这条事件没有检测明细。",
+     "img": "/api/events/22541/thumb?v=1&t=TOKEN",
+     "missing": false,
+     "video": false,
+     "playState": "",
+     "thumbInfo": "快照可用",
+     "repair": false,
+     "repairDisabled": false,
+     "representative": false,
+     "repDisabled": false,
+     "verifyText": ""
+    }
+   }
+  },
+  "after": {
+   "version": "v0.36.68",
+   "commit": "9863e62",
+   "at_utc": "2026-12-21T08:30:26Z",
+   "detail": {
+    "desktop-dark/detail-nothumb": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用（代表封面，非触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 代表封面（非触发时刻）：从事件短片选取的一帧，不代表事件触发瞬间。 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "快照可用（代表封面，非触发时刻）",
+     "repair": false,
+     "repairDisabled": false,
+     "representative": false,
+     "repDisabled": false,
+     "verifyText": "representative"
+    },
+    "desktop-dark/detail-failed": {
+     "text": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2 镜头1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成失败，可重试（服务重启导致生成中断） 原始录像（事件本体） 当前无对应录像 快照可用。 短片生成失败：服务重启导致生成中断。可点下方「再次重试」。 事件 #22541 · 后端状态：生成失败（服务重启导致生成中断） 这条事件没有检测明细。",
+     "img": "/api/events/22541/thumb?v=1&t=TOKEN",
+     "missing": false,
+     "video": false,
+     "playState": "",
+     "thumbInfo": "快照可用",
+     "repair": false,
+     "repairDisabled": false,
+     "representative": false,
+     "repDisabled": false,
+     "verifyText": ""
+    },
+    "desktop-light/detail-nothumb": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用（代表封面，非触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 代表封面（非触发时刻）：从事件短片选取的一帧，不代表事件触发瞬间。 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "快照可用（代表封面，非触发时刻）",
+     "repair": false,
+     "repairDisabled": false,
+     "representative": false,
+     "repDisabled": false,
+     "verifyText": "representative"
+    },
+    "desktop-light/detail-failed": {
+     "text": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2 镜头1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成失败，可重试（服务重启导致生成中断） 原始录像（事件本体） 当前无对应录像 快照可用。 短片生成失败：服务重启导致生成中断。可点下方「再次重试」。 事件 #22541 · 后端状态：生成失败（服务重启导致生成中断） 这条事件没有检测明细。",
+     "img": "/api/events/22541/thumb?v=1&t=TOKEN",
+     "missing": false,
+     "video": false,
+     "playState": "",
+     "thumbInfo": "快照可用",
+     "repair": false,
+     "repairDisabled": false,
+     "representative": false,
+     "repDisabled": false,
+     "verifyText": ""
+    }
+   }
+  }
+ },
+ "perf": {
+  "auto": {
+   "max_ms": 16.631,
+   "p50_ms": 14.108,
+   "p95_ms": 15.777
+  },
+  "binary_bytes": 765208,
+  "cold_start_ms": 11.548,
+  "cpu_ms": 328.267,
+  "fixture": "testdata/thumbverify/valid_640x360.jpg",
+  "fixture_bytes": 11481,
+  "go": {
+   "max_ms": 2.947,
+   "p50_ms": 1.601,
+   "p95_ms": 2.923
+  },
+  "go_stats": {
+   "calls": 0,
+   "divergences": 0,
+   "engine": "go",
+   "errors": 0,
+   "fallbacks": 0,
+   "go_calls": 0,
+   "helper_version": "",
+   "last_engine": "",
+   "last_fallback_reason": "",
+   "last_reason": "",
+   "protocol": 1,
+   "rust_calls": 0,
+   "rust_invalid": 0
+  },
+  "go_version": "go1.26.12",
+  "peak_rss_kb": 8396,
+  "rust": {
+   "calls": 41,
+   "fallbacks": 0,
+   "max_ms": 19.477,
+   "p50_ms": 12.458,
+   "p95_ms": 15.219
+  },
+  "rust_stats": {
+   "calls": 41,
+   "divergences": 0,
+   "engine": "rust",
+   "errors": 0,
+   "fallbacks": 0,
+   "go_calls": 0,
+   "helper_version": "kanjia-media-core 0.1.0 protocol=1",
+   "last_engine": "rust",
+   "last_fallback_reason": "",
+   "last_reason": "",
+   "protocol": 1,
+   "rust_calls": 41,
+   "rust_invalid": 0
+  },
+  "samples": 40
+ },
+ "verification": {
+  "go_gate": {
+   "command": "gofmt/build/vet/go test -p 2 -count=1 ./... + go test -race store/runtime/httpapi (golang:1.26-bookworm)",
+   "result": [
+    "BUILD_OK",
+    "VET_OK",
+    "TEST_RC=0",
+    "RACE_RC=0",
+    "GATE_DONE"
+   ]
+  },
+  "rust_gate": {
+   "command": "cargo fmt --check; cargo clippy --locked --all-targets -- -D warnings; cargo test --locked; cargo build --release --locked (rust:1.100.1-bookworm)",
+   "result": [
+    "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.01s",
+    "Finished `test` profile [unoptimized + debuginfo] target(s) in 2.73s",
+    "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+    "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+    "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s",
+    "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+    "Finished `release` profile [optimized] target(s) in 1.81s"
+   ]
+  },
+  "rust_license": [
+   "rust licenses ok: 1 third-party package(s)"
+  ],
+  "node_tests": {
+   "command": "node --test workspace/coordinator/lensstate/player/theme/workbench",
+   "result": [
+    "ℹ tests 97",
+    "ℹ suites 0",
+    "ℹ pass 97",
+    "ℹ fail 0",
+    "ℹ skipped 0"
+   ]
+  },
+  "ui_harness": {
+   "schema": "kanjia-event-snapshot-repair-round-53-ui-harness/1",
+   "passed": 106,
+   "total": 106,
+   "page_errors": [],
+   "failed": [],
+   "checks": [
+    {
+     "name": "101 卡片有封面 img",
+     "ok": true
+    },
+    {
+     "name": "101 封面状态 快照可用",
+     "ok": true
+    },
+    {
+     "name": "101 主状态=正在生成",
+     "ok": true
+    },
+    {
+     "name": "101 卡片没有 video",
+     "ok": true
+    },
+    {
+     "name": "102 占位=快照生成中+遮挡画面",
+     "ok": true
+    },
+    {
+     "name": "102 主状态=可播放（0:12）",
+     "ok": true
+    },
+    {
+     "name": "102 没有 img/video",
+     "ok": true
+    },
+    {
+     "name": "103 占位=无可用画面+原因",
+     "ok": true
+    },
+    {
+     "name": "103 主状态=正在生成",
+     "ok": true
+    },
+    {
+     "name": "104 占位=快照生成失败+编码原因",
+     "ok": true
+    },
+    {
+     "name": "104 主状态=可播放",
+     "ok": true
+    },
+    {
+     "name": "105 占位=快照文件缺失",
+     "ok": true
+    },
+    {
+     "name": "105 主状态=当前无法恢复",
+     "ok": true
+    },
+    {
+     "name": "105 无重试按钮（卡片）",
+     "ok": true
+    },
+    {
+     "name": "109 主状态=当前无法恢复",
+     "ok": true
+    },
+    {
+     "name": "109 占位=无可用画面（无错误后缀）",
+     "ok": true
+    },
+    {
+     "name": "110 legacy 派生为 无可用画面",
+     "ok": true
+    },
+    {
+     "name": "110 主状态=未生成短片",
+     "ok": true
+    },
+    {
+     "name": "111 img 404 后 class missing 且文案=快照文件缺失",
+     "ok": true
+    },
+    {
+     "name": "111 占位重新可见",
+     "ok": true
+    },
+    {
+     "name": "107 详情短片首帧播放",
+     "ok": true
+    },
+    {
+     "name": "107 详情快照行=快照可用",
+     "ok": true
+    },
+    {
+     "name": "104 快照失败仍播短片且原因可见",
+     "ok": true
+    },
+    {
+     "name": "105 详情说明无源素材且无 video",
+     "ok": true
+    },
+    {
+     "name": "105 详情无重试按钮/无跳转",
+     "ok": true
+    },
+    {
+     "name": "105 没有触发 /clip POST",
+     "ok": true
+    },
+    {
+     "name": "106 列表轮询原地变为可播放+封面",
+     "ok": true
+    },
+    {
+     "name": "106 未刷新页面（window 标记仍在）",
+     "ok": true
+    },
+    {
+     "name": "106 img lazyload 放行(loading=lazy 不阻塞)",
+     "ok": true
+    },
+    {
+     "name": "106 封面 URL 带版本 v=",
+     "ok": true
+    },
+    {
+     "name": "列表只拉取一次整页（轮询用单事件详情）",
+     "ok": true
+    },
+    {
+     "name": "轮询请求了 /api/events/106",
+     "ok": true
+    },
+    {
+     "name": "SSE 已连接",
+     "ok": true
+    },
+    {
+     "name": "108 打开时无 video（不渲染黑色视频）",
+     "ok": true
+    },
+    {
+     "name": "108 快照先就绪：占位换成 img（短片仍生成中）",
+     "ok": true
+    },
+    {
+     "name": "108 同一模态框内先换封面再换播放器（未重开）",
+     "ok": true
+    },
+    {
+     "name": "108 详情短片首帧+快照行可用",
+     "ok": true
+    },
+    {
+     "name": "R52 卡片无批量修复入口",
+     "ok": true
+    },
+    {
+     "name": "R52 201 有二级入口 打开详情重新生成快照",
+     "ok": true
+    },
+    {
+     "name": "R52 201 卡片主状态仍是短片状态（未生成短片）",
+     "ok": true
+    },
+    {
+     "name": "R52 201 卡片占位=无可用画面",
+     "ok": true
+    },
+    {
+     "name": "R52 203 无源不显示修复入口",
+     "ok": true
+    },
+    {
+     "name": "R52 204 写入中不显示修复入口",
+     "ok": true
+    },
+    {
+     "name": "R52 205 有修复入口",
+     "ok": true
+    },
+    {
+     "name": "R52 卡片入口只打开详情并聚焦修复按钮（未发 POST）",
+     "ok": true
+    },
+    {
+     "name": "R52 详情说明只重取触发帧/不改检测与短片",
+     "ok": true
+    },
+    {
+     "name": "R52 详情快照行=无可用画面",
+     "ok": true
+    },
+    {
+     "name": "R52 双击只提交一次 POST",
+     "ok": true
+    },
+    {
+     "name": "R52 提交后模态框保持同一节点未关闭",
+     "ok": true
+    },
+    {
+     "name": "R52 pending 显示 快照生成中 + 第 3 次 + 请求时间",
+     "ok": true
+    },
+    {
+     "name": "R52 pending 期间无 video、无重复修复按钮",
+     "ok": true
+    },
+    {
+     "name": "R52 原地 pending→ready：同一模态框换上新快照",
+     "ok": true
+    },
+    {
+     "name": "R52 新快照 URL 带版本 v=",
+     "ok": true
+    },
+    {
+     "name": "R52 ready 后快照行=快照可用（从原始录像回溯）",
+     "ok": true
+    },
+    {
+     "name": "R52 ready 后修复按钮消失",
+     "ok": true
+    },
+    {
+     "name": "R52 完成后未再次 POST（无循环重试）",
+     "ok": true
+    },
+    {
+     "name": "R52 列表卡片原地获得封面且修复入口消失",
+     "ok": true
+    },
+    {
+     "name": "R52 列表更新未整页刷新",
+     "ok": true
+    },
+    {
+     "name": "R52 203 无源 详情有原因且无修复按钮",
+     "ok": true
+    },
+    {
+     "name": "R52 203 无源 未发 POST",
+     "ok": true
+    },
+    {
+     "name": "R52 204 写入中 详情有原因且无修复按钮",
+     "ok": true
+    },
+    {
+     "name": "R52 204 写入中 未发 POST",
+     "ok": true
+    },
+    {
+     "name": "R52 206 冷却中按钮禁用并显示秒数",
+     "ok": true
+    },
+    {
+     "name": "R52 206 冷却结束按钮自动可用",
+     "ok": true
+    },
+    {
+     "name": "R52 206 冷却期间未自动 POST",
+     "ok": true
+    },
+    {
+     "name": "R52 202 快照失败行+修复按钮+短片播放同时存在",
+     "ok": true
+    },
+    {
+     "name": "R52 202 503 后显示失败原因且按钮可再次手动重试",
+     "ok": true
+    },
+    {
+     "name": "R52 202 快照请求失败不重建短片 video（继续播放）",
+     "ok": true
+    },
+    {
+     "name": "R52 202 失败后不自动循环重试",
+     "ok": true
+    },
+    {
+     "name": "R52 205 429 后原因可见、模态框保持打开、按钮可手动再试",
+     "ok": true
+    },
+    {
+     "name": "R52 205 429 只提交一次（无自动重试）",
+     "ok": true
+    },
+    {
+     "name": "R52 208 409 后明确原因、只提交一次",
+     "ok": true
+    },
+    {
+     "name": "R52 207 服务端幂等已生成中提示、只提交一次",
+     "ok": true
+    },
+    {
+     "name": "R53 209 卡片二级入口=打开详情生成代表封面",
+     "ok": true
+    },
+    {
+     "name": "R53 209 卡片主状态仍是短片可播放",
+     "ok": true
+    },
+    {
+     "name": "R53 209 详情=代表封面按钮（无锚点修复按钮）",
+     "ok": true
+    },
+    {
+     "name": "R53 209 详情说明非触发时刻且不改短片/检测",
+     "ok": true
+    },
+    {
+     "name": "R53 209 打开详情未发 POST",
+     "ok": true
+    },
+    {
+     "name": "R53 209 代表封面提交一次 POST 且 mode=representative",
+     "ok": true
+    },
+    {
+     "name": "R53 209 pending 显示 快照生成中 + 请求时间",
+     "ok": true
+    },
+    {
+     "name": "R53 209 pending 期间短片 video 保持同一节点",
+     "ok": true
+    },
+    {
+     "name": "R53 209 原地 pending→ready 代表封面就绪（未重开模态框、短片节点保留）",
+     "ok": true
+    },
+    {
+     "name": "R53 209 ready 文案=代表封面（非触发时刻）+ 按钮消失",
+     "ok": true
+    },
+    {
+     "name": "R53 209 未重复提交",
+     "ok": true
+    },
+    {
+     "name": "R53 209 列表卡片原地换代表封面并标注",
+     "ok": true
+    },
+    {
+     "name": "R53 209 代表封面 URL 带版本 v=",
+     "ok": true
+    },
+    {
+     "name": "R53 209 列表更新未整页刷新",
+     "ok": true
+    },
+    {
+     "name": "R53 210 卡片入口=打开详情重新生成快照",
+     "ok": true
+    },
+    {
+     "name": "R53 210 锚点修复默认 mode=anchor 只提交一次",
+     "ok": true
+    },
+    {
+     "name": "R53 210 原地 pending→ready：事件时刻回补帧",
+     "ok": true
+    },
+    {
+     "name": "R53 210 完成后按钮消失、无重复提交",
+     "ok": true
+    },
+    {
+     "name": "R53 211 卡片无代表封面/修复入口",
+     "ok": true
+    },
+    {
+     "name": "R53 211 详情显示原因且无按钮",
+     "ok": true
+    },
+    {
+     "name": "R53 212 卡片无代表封面/修复入口",
+     "ok": true
+    },
+    {
+     "name": "R53 212 详情显示原因且无按钮",
+     "ok": true
+    },
+    {
+     "name": "R53 213 卡片无代表封面/修复入口",
+     "ok": true
+    },
+    {
+     "name": "R53 213 详情显示原因且无按钮",
+     "ok": true
+    },
+    {
+     "name": "R53 211-213 未发 POST",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 dark 1440px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 dark 1024px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 dark 390px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 dark 320px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 light 1440px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 light 1024px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 light 390px",
+     "ok": true
+    },
+    {
+     "name": "溢出=0 light 320px",
+     "ok": true
+    }
+   ]
+  },
+  "go_tests_new": [
+   "store: TestEventThumbRepairClaimAndRevert (prevMode/revert/CAS/cooldown)",
+   "runtime: TestRequestThumbRepairClaimCooldownAndIdempotency; TestRequestThumbRepairQueueFullRollsBack",
+   "runtime: TestRealMediaThumbRepairBackfillFromRawSegment (ffmpeg 320x240 red event-start frame)",
+   "runtime: TestRealMediaThumbRepairClipSources (trustworthy clip_anchor ±120ms; legacy representative FrameMS=0; persisted ready missing file repaired; healthy ready unchanged; clip hash unchanged)",
+   "httpapi: TestEventThumbRepairEndpointStates (202/200/409/429/503/404/400, batch reject, mode representative)",
+   "thumbverify: TestDecodeGoSharedFixtures/TestCheckFileCheapAndFull/TestVerifierGoEngine/TestVerifierRustFallbackOnMissingHelper"
+  ],
+  "static_checks": {
+   "check_js_syntax": "27 files / 0 problems",
+   "check_js_imports": "26 files / 161 exports / 0 problems",
+   "check_encoding": "937 files / 0 problems",
+   "check_secrets_staged": "45 items, no findings",
+   "rust_licenses": "rust licenses ok: 1 third-party package(s)"
+  },
+  "deploy_guard": {
+   "pre": [
+    "== pre ==",
+    "PASS previous image id                      v0.36.67 (sha256:18727b999f41)",
+    "PASS cameras configured                     5",
+    "PASS backup                                 camera-x /DATA/...",
+    "baseline -> runs/r53/deploy-baseline.json",
+    "== pre: 0 failure(s) =="
+   ],
+   "post_final": [
+    "== post ==",
+    "PASS running version                        kanjia v0.36.68 (9863e62) linux/amd64 go1.26.12",
+    "PASS container up                           running restarts=1",
+    "PASS cameras preserved                      5 -> 5",
+    "PASS lens camera-1/lens-1 is recording   PASS_IDLE: AI target idle, pre-buffer 12.6s",
+    "FAIL lens camera-2/lens-1 is recording   target confirmed 4.9 min ago: required window not fully covered (1 gap(s), first 22.8s)",
+    "FAIL lens camera-2/lens-2 is recording   target confirmed 6.1 min ago: required window not fully covered (1 gap(s), first 6.6s)",
+    "PASS event clip queue                       pending=1 total=21951",
+    "PASS event clip failures                    hard=0 recoverable=395 total_failed=395",
+    "WARN event clip recoverable                 recoverable=395",
+    "PASS event clip storage                     24h 1247.1 MB, total 9089.0 MB",
+    "PASS event clip files                       verified=21951 of 21951 refs, known 24664.8 MB, unverified=496, missing=0, unknown=0",
+    "PASS pipeline heartbeat                     lenses=6 frames=279134 stale=none",
+    "PASS running binary matches the release asset camera-x",
+    "PASS no new ERROR lines                     count=0",
+    "== post: 2 failure(s) =="
+   ],
+   "deploy_log": [
+    "local tar sha ok cb111119635f7f14f74c7b6d5564aa8c153abe9aaf0398d428656771687f48e2",
+    "upload done in 39.4s",
+    "image id: sha256:6e3c64d449a729d90bc004bacc2462e26596253f71260865ec3d4e8d92115b20",
+    "sha256:6e3c64d449a729d90bc004bacc2462e26596253f71260865ec3d4e8d92115b20 restarts=0 started=2026-12-21T08:18:00.164650089Z",
+    "expected in-image binary sha: 1dedbc697cd076e5771874bedd9682b1d386ed76fc78d12525cea96513f6aa56"
+   ],
+   "note": "guard post final has 2 FAIL on recent AI target window coverage (pre-existing gap between first_seen-pre and recorder segment start; KJ-R53-006). All version/binary/cameras/recording-lens/clip/pipeline/ERROR checks PASS."
+  }
+ },
+ "deployment": {
+  "v0.36.68": {
+   "image_sha256": "sha256:6e3c64d449a729d90bc004bacc2462e26596253f71260865ec3d4e8d92115b20",
+   "started_at": "2026-12-21T08:18:00.164650089Z",
+   "restarts_after_engine_change": 1,
+   "backup": "kanjia-20261221-161643.db",
+   "rollback": "v0.36.67 (18727b999f41)",
+   "guard_pre_failures": 0,
+   "guard_post_core_failures": 0,
+   "guard_post_window_failures": 2,
+   "thumb_verify_engine": "rust",
+   "media_core_bin": "/opt/kanjia/kanjia-media-core"
+  }
+ },
+ "screenshots": {
+  "before": {
+   "version": "v0.36.67",
+   "commit": "8916db9",
+   "count": 32,
+   "max_overflow_px": 0,
+   "captured_utc": [
+    "2026-12-21T08:05:37Z"
+   ]
+  },
+  "after": {
+   "version": "v0.36.68",
+   "commit": "9863e62",
+   "count": 32,
+   "max_overflow_px": 0,
+   "captured_utc": [
+    "2026-12-21T08:30:29Z"
+   ]
+  },
+  "lab": [
+   "r53-detail-ready-pending-dark-1440.png",
+   "r53-events-after-poll-dark-1440.png",
+   "r53-events-card-matrix-dark-1440.png",
+   "r53-events-dark-320.png",
+   "r53-events-dark-390.png",
+   "r53-events-light-1024.png",
+   "r53-events-light-1440.png",
+   "r53-events-light-320.png",
+   "r53-events-light-390.png"
+  ],
+  "private_flow_shots_not_shipped": [
+   "runs/r53/flow-2716-before-click.png",
+   "runs/r53/flow-2716-after-ready.png",
+   "runs/r53/flow-2716-card-after.png"
+  ]
+ },
+ "findings": [
+  {
+   "id": "KJ-R53-001",
+   "title": "快照来源只看原始录像覆盖：有可播短片的旧事件被判 no_source，不能从短片生成代表封面",
+   "severity": "P1",
+   "status": "FIXED (v0.36.68) → RELEASED → DEPLOYED → PROD_VERIFIED",
+   "evidence": "2716: source_capability=clip_representative, thumb_representative_offered=true; POST mode=representative → 202 → ready in 2.8s; thumb_source=event_clip_representative; UI 代表封面（非触发时刻）"
+  },
+  {
+   "id": "KJ-R53-002",
+   "title": "派生终态(ready 但文件缺失/损坏)与持久化 ready 冲突，重试被 already_ready 拒绝",
+   "severity": "P1",
+   "status": "FIXED (v0.36.68) → RELEASED → DEPLOYED → LAB_VERIFIED",
+   "evidence": "TestRealMediaThumbRepairClipSources C/D：持久 ready+文件缺失+有效 raw → 接受并修复 attempt 6；健康 ready → already_ready 不改写；prod 无自然样本"
+  },
+  {
+   "id": "KJ-R53-003",
+   "title": "JPEG 只查 3 字节头/DecodeConfig 尺寸，不能证明完整可解码",
+   "severity": "P2",
+   "status": "FIXED (v0.36.68) → RELEASED → DEPLOYED → PROD_VERIFIED (Rust 实际调用)",
+   "evidence": "thumbverify 全解码 Go/Rust 共享 fixtures；prod 2716 thumb_verify_engine=rust thumb_verify_ms=40；thumb_verify calls=1 rust_calls=1 fallbacks=0 divergences=0"
+  },
+  {
+   "id": "KJ-R53-004",
+   "title": "pending 在取消/超时/重启后可能永不收敛；UpdateEventThumb 不要求 pending；手动+worker 双重 +1",
+   "severity": "P1",
+   "status": "FIXED (v0.36.68) → RELEASED → DEPLOYED → LAB_VERIFIED",
+   "evidence": "UpdateEventThumb WHERE pending；job token=claim.Attempt；独立 3s finalize(task_timeout/task_cancelled)；启动 ExpireAllPendingThumbs(orphaned_restart)；45s orphan reconcile；prod 无自然超时/孤儿样本"
+  },
+  {
+   "id": "KJ-R53-005",
+   "title": "nativeFrame 0.2s 回退/5s 宽限/FrameMS=请求时刻：可能把请求时间当真实帧时间",
+   "severity": "P1",
+   "status": "FIXED (v0.36.68) → RELEASED → DEPLOYED → LAB_VERIFIED",
+   "evidence": "thumbframe.go 基于 ffprobe PTS 选帧并校验锚点连续覆盖；clip_anchor 回填 FrameMS 与锚点误差 ≤120ms；representative 强制 FrameMS=null；prod 2716 thumb_frame_ms=null frame_time_quality=representative_not_trigger_time"
+  },
+  {
+   "id": "KJ-R53-006",
+   "title": "AI 目标最近窗口覆盖：first_seen-pre 早于录像段开始，guard post 报 gap（重启后/确认延迟时更明显）",
+   "severity": "P2",
+   "status": "OPEN / OBSERVING（R53 未改录像/AI 目标时序；非 R53 回归）",
+   "evidence": "guard-post-final2: lens camera-2/lens-1 gap 22.8s (event 23148 req 08:41:34–08:42:22, seg 08:41:57), camera-2/lens-2 gap 6.6s (event 23145 req 08:40:46–08:41:13, seg 08:40:53)；此前事件 23137 gap 10.0s、23124 gap 0.9s 同类"
+  }
+ ],
+ "github_after": {
+  "sampled_utc": "2026-12-21T08:45:22Z",
+  "main": "9863e62738ed020e84aa2b37feb6dcd7a676f506",
+  "tags": [
+   {
+    "name": "v0.36.68",
+    "sha": "9863e62738ed020e84aa2b37feb6dcd7a676f506"
+   },
+   {
+    "name": "v0.36.67",
+    "sha": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8"
+   },
+   {
+    "name": "v0.36.66",
+    "sha": "3df2bbc9658e79ed8de3ec7028504acea1c687db"
+   },
+   {
+    "name": "v0.36.65",
+    "sha": "930eea25173d673d539ee1fcf13800d8c17a4189"
+   },
+   {
+    "name": "v0.36.64",
+    "sha": "55f2bf42c5d748624b3c11af5d26eee86e3a9dd7"
+   },
+   {
+    "name": "v0.36.63",
+    "sha": "8f46dd7ee17eb9546c0f4fb19b0dbef138ef471a"
+   },
+   {
+    "name": "v0.36.62",
+    "sha": "d70e576d680b113df9ace134f775335209fc4681"
+   },
+   {
+    "name": "v0.36.61",
+    "sha": "692e89c715d754afc70e7d3ed3e2744d84bec539"
+   }
+  ],
+  "releases": [
+   {
+    "tag": "v0.36.68",
+    "published_at": "2026-12-21T08:13:04Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 7
+   },
+   {
+    "tag": "v0.36.67",
+    "published_at": "2026-12-21T01:59:54Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   },
+   {
+    "tag": "v0.36.66",
+    "published_at": "2026-12-20T15:00:47Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   },
+   {
+    "tag": "v0.36.65",
+    "published_at": "2026-12-20T09:15:54Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   },
+   {
+    "tag": "v0.36.64",
+    "published_at": "2026-12-20T08:25:41Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   }
+  ],
+  "runs": [
+   {
+    "id": 50757466685,
+    "workflow": "release",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "9863e62738ed020e84aa2b37feb6dcd7a676f506"
+   },
+   {
+    "id": 50757459801,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "9863e62738ed020e84aa2b37feb6dcd7a676f506"
+   },
+   {
+    "id": 50722857426,
+    "workflow": "integration",
+    "status": "completed",
+    "conclusion": "failure",
+    "sha": "c62238736dfc600194a94829e44c4a7b14d5b5c7"
+   },
+   {
+    "id": 50720186400,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "c62238736dfc600194a94829e44c4a7b14d5b5c7"
+   },
+   {
+    "id": 50719435633,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "810f700bf334a296eb8f784ad9e460de06242967"
+   },
+   {
+    "id": 50718559617,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "21f2507203429cb28d0e9d3fbcbcd05ea874771f"
+   },
+   {
+    "id": 50710869617,
+    "workflow": "release",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8"
+   },
+   {
+    "id": 50710865293,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8"
+   },
+   {
+    "id": 50647314531,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "d63d692ee0614043ce3dd5f8af755955d762a713"
+   },
+   {
+    "id": 50646328636,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "7619063774dc36183f610337059bffa7269745e1"
+   }
+  ],
+  "release_v03667": {
+   "tag": "v0.36.67",
+   "published_at": "2026-12-21T01:59:54Z",
+   "draft": false,
+   "target": "main",
+   "name": "v0.36.67 单个事件按需重新生成快照",
+   "assets": [
+    {
+     "name": "kanjia-image-v0.36.67.manifest.json",
+     "size": 620,
+     "digest": "sha256:5c8c53fa9d8e8fd0a359fbd6ca93209a006935ff65ed146728efa3b82e6e9e4b"
+    },
+    {
+     "name": "kanjia-image-v0.36.67.tar",
+     "size": 214376448,
+     "digest": "sha256:8c4bad311cd5ddd7440ea0083d8ca7c8fdf8113575b4d6119993591ea25a3825"
+    },
+    {
+     "name": "kanjia-image-v0.36.67.tar.sha256",
+     "size": 83,
+     "digest": "sha256:581ebc8bbab60969b1d7cf29f5814d19d5ca6087574ce618f7273c5b6263f863"
+    },
+    {
+     "name": "kanjiad-linux-amd64",
+     "size": 21774992,
+     "digest": "sha256:7390e663260ef1c5b809372303e76afd1a61a32fae624ba1fe8a15d889b59e72"
+    },
+    {
+     "name": "kanjiad-linux-amd64.sha256",
+     "size": 86,
+     "digest": "sha256:a0f62a52964d099c7983cfaeeb91303012c424fdc5c77d4518d0c1e304edeb18"
+    }
+   ]
+  },
+  "release_v03666": {
+   "tag": "v0.36.66",
+   "published_at": "2026-12-20T15:00:47Z",
+   "draft": false,
+   "target": "main",
+   "name": "v0.36.66 事件快照与短片：两条独立、可解释的生命周期",
+   "assets": [
+    {
+     "name": "kanjia-image-v0.36.66.manifest.json",
+     "size": 620,
+     "digest": "sha256:4c99a6dc6e3b2c84ae6ad3d90249b67ea7f3538c1a24d3221521ab4bd7275f4e"
+    },
+    {
+     "name": "kanjia-image-v0.36.66.tar",
+     "size": 214362112,
+     "digest": "sha256:2c4ec7a9b6dcbd1cb972f550fa6375a82e4102a6a1488cd9612f0b12d5417da8"
+    },
+    {
+     "name": "kanjia-image-v0.36.66.tar.sha256",
+     "size": 83,
+     "digest": "sha256:8118e4c671d8949d1cde81fda7c3486bc6ef5530a002f6a42134266eedb75fba"
+    },
+    {
+     "name": "kanjiad-linux-amd64",
+     "size": 21733552,
+     "digest": "sha256:48120d18c544c8d2b807995eda69554de33812ab44242367550da6cbd51d9f18"
+    },
+    {
+     "name": "kanjiad-linux-amd64.sha256",
+     "size": 86,
+     "digest": "sha256:7b9285d9151143029164ff2f8093cf8ea906b0bfd4f71e1bbbdfe392821b4d5a"
+    }
+   ]
+  },
+  "compare_v03667_main": {
+   "status": "ahead",
+   "ahead": 4,
+   "behind": 0,
+   "commits": [
+    "21f2507203429cb28d0e9d3fbcbcd05ea874771f",
+    "810f700bf334a296eb8f784ad9e460de06242967",
+    "c62238736dfc600194a94829e44c4a7b14d5b5c7",
+    "9863e62738ed020e84aa2b37feb6dcd7a676f506"
+   ],
+   "files": [
+    ".dockerignore",
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    ".gitignore",
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "Dockerfile",
+    "NOTICES.md",
+    "README.md",
+    "crates/kanjia-media-core/Cargo.toml",
+    "crates/kanjia-media-core/THIRD-PARTY.md",
+    "crates/kanjia-media-core/src/lib.rs",
+    "crates/kanjia-media-core/src/main.rs",
+    "crates/kanjia-media-core/tests/fixtures.rs",
+    "docker/Dockerfile",
+    "docs/architecture/rust-adoption.md",
+    "docs/audits/round-51/AUDIT-ROUND-51.md",
+    "docs/audits/round-51/GITHUB-REVIEW-ROUND-51.md",
+    "docs/audits/round-51/ROUND-51-REPORT.md",
+    "docs/audits/round-51/UI-UX-ROUND-51.md",
+    "docs/audits/round-51/ui-event-snapshot-round-51.json",
+    "docs/audits/round-52/AUDIT-ROUND-52.md",
+    "docs/audits/round-52/GITHUB-REVIEW-ROUND-52.md",
+    "docs/audits/round-52/ROUND-52-REPORT.md",
+    "docs/audits/round-52/UI-UX-ROUND-52.md",
+    "docs/audits/round-52/ui-event-snapshot-repair-round-52.json",
+    "docs/release-notes-v0.36.68.md",
+    "docs/ui-feature-map.md",
+    "internal/config/config.go",
+    "internal/httpapi/event_clip_test.go",
+    "internal/httpapi/event_coverage.go",
+    "internal/httpapi/event_thumb.go",
+    "internal/httpapi/event_thumb_retry.go",
+    "internal/httpapi/handlers_cameras.go",
+    "internal/httpapi/handlers_events_stream.go",
+    "internal/httpapi/handlers_settings.go",
+    "internal/httpapi/handlers_system.go",
+    "internal/httpapi/motion_round45_test.go",
+    "internal/runtime/ai.go",
+    "internal/runtime/motion.go",
+    "internal/runtime/runtime.go",
+    "internal/runtime/thumb_real_media_r53_test.go",
+    "internal/runtime/thumb_real_media_test.go",
+    "internal/runtime/thumbframe.go",
+    "internal/runtime/thumbs.go",
+    "internal/runtime/thumbs_test.go",
+    "internal/store/events.go",
+    "internal/store/events_thumb_test.go",
+    "internal/store/store.go",
+    "internal/thumbverify/thumbverify.go",
+    "internal/thumbverify/thumbverify_test.go",
+    "internal/web/dist/assets/js/views/events.js",
+    "rust-toolchain.toml",
+    "scripts/check_rust_licenses.py",
+    "testdata/thumbverify/garbage.bin",
+    "testdata/thumbverify/header_only.jpg",
+    "testdata/thumbverify/oversize_dims_5000x64.jpg",
+    "testdata/thumbverify/pixel_bomb_4096x4096.jpg",
+    "testdata/thumbverify/truncated.jpg",
+    "testdata/thumbverify/valid_640x360.jpg",
+    "testdata/thumbverify/valid_large_1600x1200.jpg"
+   ]
+  },
+  "cloud_artifacts": {
+   "count": 24,
+   "bytes": 2433345714,
+   "by_run": {
+    "50757466685": {
+     "count": 3,
+     "bytes": 221667849
+    },
+    "50757459801": {
+     "count": 2,
+     "bytes": 221104906
+    },
+    "50722857426": {
+     "count": 1,
+     "bytes": 1342
+    },
+    "50720186400": {
+     "count": 2,
+     "bytes": 220714340
+    },
+    "50719435633": {
+     "count": 2,
+     "bytes": 220716480
+    },
+    "50718559617": {
+     "count": 2,
+     "bytes": 220714328
+    },
+    "50710869617": {
+     "count": 2,
+     "bytes": 220966610
+    },
+    "50710865293": {
+     "count": 2,
+     "bytes": 220708670
+    },
+    "49805194114": {
+     "count": 2,
+     "bytes": 223124599
+    },
+    "49805185360": {
+     "count": 2,
+     "bytes": 220247013
+    },
+    "49791043312": {
+     "count": 2,
+     "bytes": 223123119
+    },
+    "49791035629": {
+     "count": 2,
+     "bytes": 220256458
+    }
+   }
+  }
+ },
+ "cleanup_cloud": {
+  "before": {
+   "count": 24,
+   "bytes": 2433345714
+  },
+  "deleted_artifacts": 11,
+  "deleted_bytes": 1103821770,
+  "deleted_runs": [
+   50710865293,
+   50710869617,
+   50718559617,
+   50719435633,
+   50720186400,
+   50722857426
+  ],
+  "deleted": [
+   {
+    "id": 17404648086,
+    "name": "integration-wall",
+    "run": 50722857426,
+    "bytes": 1342
+   },
+   {
+    "id": 17404266513,
+    "name": "kanjia-image",
+    "run": 50720186400,
+    "bytes": 211846317
+   },
+   {
+    "id": 17403863393,
+    "name": "kanjiad-linux-amd64",
+    "run": 50720186400,
+    "bytes": 8868023
+   },
+   {
+    "id": 17403731848,
+    "name": "kanjia-image",
+    "run": 50719435633,
+    "bytes": 211848457
+   },
+   {
+    "id": 17403561877,
+    "name": "kanjiad-linux-amd64",
+    "run": 50718559617,
+    "bytes": 8868023
+   },
+   {
+    "id": 17402988832,
+    "name": "kanjiad-linux-amd64",
+    "run": 50719435633,
+    "bytes": 8868023
+   },
+   {
+    "id": 17402894918,
+    "name": "kanjia-image",
+    "run": 50718559617,
+    "bytes": 211846305
+   },
+   {
+    "id": 17400786055,
+    "name": "release-image",
+    "run": 50710869617,
+    "bytes": 212100949
+   },
+   {
+    "id": 17400437190,
+    "name": "release-binary",
+    "run": 50710869617,
+    "bytes": 8865661
+   },
+   {
+    "id": 17400417087,
+    "name": "kanjiad-linux-amd64",
+    "run": 50710865293,
+    "bytes": 8868021
+   },
+   {
+    "id": 17400322864,
+    "name": "kanjia-image",
+    "run": 50710865293,
+    "bytes": 211840649
+   }
+  ],
+  "failed": [],
+  "after": {
+   "count": 13,
+   "bytes": 1329523944
+  },
+  "kept_runs": [
+   50757459801,
+   50757466685,
+   49791035629,
+   49791043312,
+   49805185360,
+   49805194114
+  ]
+ },
+ "cleanup_manifest": {
+  "generated_utc": "2026-12-21T09:17:43Z",
+  "local": {
+   "removed": [
+    {
+     "path": "docs/audits/round-52",
+     "bytes": 9766396
+    },
+    {
+     "path": "runs/r52",
+     "bytes": 389548
+    },
+    {
+     "path": "runs/r53/release68",
+     "bytes": 237364978
+    },
+    {
+     "path": "runs/r53/shots-before",
+     "bytes": 3145195
+    },
+    {
+     "path": "runs/r53/shots-after",
+     "bytes": 3149431
+    },
+    {
+     "path": "runs/r53/lab",
+     "bytes": 2725971
+    },
+    {
+     "path": "runs/r53/review",
+     "bytes": 45743
+    }
+   ],
+   "removed_bytes": 256587262,
+   "kept": {
+    "docs/audits": [
+     "MEDIA-PIPELINE-BASELINE.md",
+     "README.md",
+     "round-53"
+    ],
+    "runs_r53": [
+     "build_evidence53.py",
+     "build_review53.py",
+     "build_ui_zip53.py",
+     "cargo-metadata.json",
+     "check-go1.log",
+     "check-go2.log",
+     "check-go3.log",
+     "check-go4.log",
+     "check-realmedia1.log",
+     "check-realmedia2.log",
+     "check-realmedia3.log",
+     "check-realmedia4.log",
+     "check.sh",
+     "ci-status.json",
+     "cleanup.py",
+     "cloud-cleanup.json",
+     "cloud_cleanup.py",
+     "deploy-baseline.json",
+     "deploy.log",
+     "deploy68.py",
+     "docker-build-root.log",
+     "docker-build.log",
+     "enable-rust.log",
+     "enable_rust.py",
+     "flow-2716-after-ready.png",
+     "flow-2716-before-click.png",
+     "flow-2716-card-after.png",
+     "flow-after-evidence.json",
+     "flow-after-shots.json",
+     "flow-before-shots.json",
+     "flow.log",
+     "flow.py",
+     "gate.log",
+     "gate.sh",
+     "gen_fixtures.py",
+     "gh-probe-after.json",
+     "gh_probe_after.py",
+     "guard-post-2.log",
+     "guard-post-final.log",
+     "guard-post-final2.log",
+     "guard-post.log",
+     "guard-pre-68.log",
+     "guard-pre.log",
+     "guard.py",
+     "inspect_gap.py",
+     "inspect_lens.py",
+     "mk_flow_evidence.py",
+     "mk_shots.py",
+     "node-tests.log",
+     "perf",
+     "perf.go",
+     "perf.json",
+     "perf.log",
+     "prep_docs2.py",
+     "prev_audit52.md",
+     "probe-after-go.json",
+     "probe-after-go.log",
+     "probe-after.json",
+     "probe-after.log",
+     "probe-before.json",
+     "probe-before.log",
+     "probe.py",
+     "release-status.json",
+     "release-view.json",
+     "repair_api.py",
+     "runs-after-tag.json",
+     "rust-build.log",
+     "rust-gate.log",
+     "rust-gate2.log",
+     "rust-license.log",
+     "shots-after.log",
+     "shots-before.log",
+     "shots.py",
+     "ui-harness.json",
+     "ui-harness.log",
+     "ui_harness.py",
+     "with_env.py"
+    ]
+   },
+   "kept_note": "runs/r53 keeps scripts, logs, probe/flow JSONs and 3 unmasked flow-2716-*.png (private evidence, gitignored, NOT shipped); heavy intermediates release68/shots-before/shots-after/lab/review removed"
+  },
+  "prod": {
+   "removed_images": [
+    "kanjia:v0.36.66 (5625f89864aa)"
+   ],
+   "removed_tmp": [
+    "/tmp/kanjia-image-v0.36.68.tar (214729216 B)"
+   ],
+   "kept_images": [
+    "kanjia:v0.36.68 (6e3c64d449a7, running healthy)",
+    "kanjia:v0.36.67 (18727b999f41, rollback)"
+   ],
+   "disk_avail": "852G (932G size, 76G used, 9%)"
+  },
+  "cloud": {
+   "before": {
+    "count": 24,
+    "bytes": 2433345714
+   },
+   "deleted_artifacts": 11,
+   "deleted_bytes": 1103821770,
+   "deleted_runs": [
+    50710865293,
+    50710869617,
+    50718559617,
+    50719435633,
+    50720186400,
+    50722857426
+   ],
+   "deleted": [
+    {
+     "id": 17404648086,
+     "name": "integration-wall",
+     "run": 50722857426,
+     "bytes": 1342
+    },
+    {
+     "id": 17404266513,
+     "name": "kanjia-image",
+     "run": 50720186400,
+     "bytes": 211846317
+    },
+    {
+     "id": 17403863393,
+     "name": "kanjiad-linux-amd64",
+     "run": 50720186400,
+     "bytes": 8868023
+    },
+    {
+     "id": 17403731848,
+     "name": "kanjia-image",
+     "run": 50719435633,
+     "bytes": 211848457
+    },
+    {
+     "id": 17403561877,
+     "name": "kanjiad-linux-amd64",
+     "run": 50718559617,
+     "bytes": 8868023
+    },
+    {
+     "id": 17402988832,
+     "name": "kanjiad-linux-amd64",
+     "run": 50719435633,
+     "bytes": 8868023
+    },
+    {
+     "id": 17402894918,
+     "name": "kanjia-image",
+     "run": 50718559617,
+     "bytes": 211846305
+    },
+    {
+     "id": 17400786055,
+     "name": "release-image",
+     "run": 50710869617,
+     "bytes": 212100949
+    },
+    {
+     "id": 17400437190,
+     "name": "release-binary",
+     "run": 50710869617,
+     "bytes": 8865661
+    },
+    {
+     "id": 17400417087,
+     "name": "kanjiad-linux-amd64",
+     "run": 50710865293,
+     "bytes": 8868021
+    },
+    {
+     "id": 17400322864,
+     "name": "kanjia-image",
+     "run": 50710865293,
+     "bytes": 211840649
+    }
+   ],
+   "failed": [],
+   "after": {
+    "count": 13,
+    "bytes": 1329523944
+   },
+   "kept_runs": [
+    50757459801,
+    50757466685,
+    49791035629,
+    49791043312,
+    49805185360,
+    49805194114
+   ]
+  },
+  "docs_audits_round53": {
+   "file_count": 7,
+   "files": [
+    "AUDIT-ROUND-53.md",
+    "CODE-REVIEW-PACK-ROUND-53.zip",
+    "GITHUB-REVIEW-ROUND-53.md",
+    "KANJIA-UI-ROUND-53-v0.36.68.zip",
+    "ROUND-53-REPORT.md",
+    "UI-UX-ROUND-53.md",
+    "ui-event-snapshot-source-round-53.json"
+   ]
+  }
+ },
+ "not_run": [
+  "生产自然 raw_anchor 回补成功：全量 23049 条终态 24 条全部 raw_status=none；无自然「有 raw 覆盖但快照缺失」候选",
+  "生产自然 clip_anchor 事件时刻回补成功：仅 LAB_VERIFIED（真实合成媒体 ±120ms）",
+  "生产自然 persisted ready 文件损坏修复、pending 超时/孤儿收敛、队列满 503 / 限流 429 自然触发：仅单元测试与夹具",
+  "生产 Rust 失败回退（missing/timeout/crash）：prod fallbacks=0；Go-only 与缺失 helper 回退仅 LAB_VERIFIED",
+  "生产故障注入（删缩略图/权限/磁盘满/断电）：未授权，未执行",
+  "历史 24 条无原始录像事件批量回补：按任务书不做",
+  "Safari/Firefox、真实手机触摸、自动重跑人脸识别、AI/移动/人脸阈值或录像策略改动：不做",
+  "事件 2716 的列表卡片原位刷新：2716 为 2026-12-03 旧事件不在当前默认列表窗口，卡片刷新仅 LAB_VERIFIED（详情已在生产验证）"
+ ],
+ "notes": [
+  "Single main delivery: dual-source single-event snapshot recovery (raw_anchor / clip_anchor / explicit clip_representative) + Rust media-core JPEG full-decode verification with Go fallback (v0.36.68).",
+  "Production: event 2716 legacy clip (clip ready, no clip metadata, raw none) → explicit representative cover via POST mode=representative; pending→ready in 2.8s in place; clip video node kept playing; Rust verifier actually called (verify_ms 40, fallbacks 0).",
+  "Prod engine was switched from go to rust after deploy via PUT /api/settings (restart needed, restarts=1); fallback Go remains available via thumb_verify_engine=go/auto.",
+  "Perf (n=40, 2cpu/2g): Go p95 2.923ms vs Rust CLI e2e p95 15.219ms (within Go+max(10%,100ms)=102.9ms gate); cold start 11.548ms; binary 765,208 B; peak RSS 8396 KB.",
+  "No bulk historical backfill, no batch endpoints, no AI/motion/face threshold or recording policy changes.",
+  "Guard post FAILs (2) are pre-existing AI target window coverage gaps (KJ-R53-006), not caused by R53 code (no recorder/AI target timing changes)."
+ ]
+}
