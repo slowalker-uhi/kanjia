@@ -1,0 +1,3912 @@
+{
+ "schema": "kanjia-event-snapshot-repair-round-52/1",
+ "round": 52,
+ "generated_utc": "2026-12-21T03:00:58Z",
+ "releases": {
+  "v0.36.66_before": {
+   "commit": "3df2bbc9658e79ed8de3ec7028504acea1c687db",
+   "tag": "v0.36.66",
+   "ci_run": 50640599183,
+   "release_run": 50640602130,
+   "published_at": "2026-12-20T15:00:47Z",
+   "role": "BEFORE production version (Round 51 delivery)",
+   "image_sha256": "sha256:5625f89864aa444ea15102e1aa231ab2efb6a5f09ba531d85d250a62fc8c40ea"
+  },
+  "v0.36.67": {
+   "commit": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8",
+   "tag": "v0.36.67",
+   "ci_run": 50710865293,
+   "release_run": 50710869617,
+   "published_at": "2026-12-21T01:59:54Z",
+   "name": "v0.36.67 单个事件按需重新生成快照",
+   "assets": {
+    "tar": {
+     "bytes": 214376448,
+     "sha256": "8c4bad311cd5ddd7440ea0083d8ca7c8fdf8113575b4d6119993591ea25a3825"
+    },
+    "binary": {
+     "bytes": 21774992,
+     "sha256": "7390e663260ef1c5b809372303e76afd1a61a32fae624ba1fe8a15d889b59e72"
+    },
+    "manifest": {
+     "bytes": 620,
+     "sha256": "5c8c53fa9d8e8fd0a359fbd6ca93209a006935ff65ed146728efa3b82e6e9e4b"
+    }
+   },
+   "in_image_binary": "6650fb781ee187e1672068eb5c66a837672b4edd5354e089388174b4742674c3",
+   "image_sha256": "sha256:18727b999f415acf766e66536076cd583b7c04799527090b00d5401af8d59663",
+   "started_at": "2026-12-21T02:10:07.465339934Z",
+   "note": "single-event on-demand snapshot repair: CAS claim, cooldown, queue rollback, in-place UI"
+  }
+ },
+ "github": {
+  "baseline": {
+   "sampled_utc": "2026-12-21T00:20:33Z",
+   "main": "d63d692ee0614043ce3dd5f8af755955d762a713",
+   "compare_v03666_main_ahead": 2,
+   "source": "runs/r52/gh-probe.json"
+  },
+  "after": {
+   "sampled_utc": "2026-12-21T02:28:40Z",
+   "main": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8",
+   "releases": [
+    {
+     "tag": "v0.36.67",
+     "published_at": "2026-12-21T01:59:54Z",
+     "draft": false,
+     "prerelease": false,
+     "assets": 5
+    },
+    {
+     "tag": "v0.36.66",
+     "published_at": "2026-12-20T15:00:47Z",
+     "draft": false,
+     "prerelease": false,
+     "assets": 5
+    },
+    {
+     "tag": "v0.36.65",
+     "published_at": "2026-12-20T09:15:54Z",
+     "draft": false,
+     "prerelease": false,
+     "assets": 5
+    },
+    {
+     "tag": "v0.36.64",
+     "published_at": "2026-12-20T08:25:41Z",
+     "draft": false,
+     "prerelease": false,
+     "assets": 5
+    },
+    {
+     "tag": "v0.36.63",
+     "published_at": "2026-12-20T04:20:02Z",
+     "draft": false,
+     "prerelease": false,
+     "assets": 5
+    }
+   ],
+   "runs": [
+    {
+     "id": 50710869617,
+     "workflow": "release",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8"
+    },
+    {
+     "id": 50710865293,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8"
+    },
+    {
+     "id": 50647314531,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "d63d692ee0614043ce3dd5f8af755955d762a713"
+    },
+    {
+     "id": 50646328636,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "7619063774dc36183f610337059bffa7269745e1"
+    },
+    {
+     "id": 50640602130,
+     "workflow": "release",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "3df2bbc9658e79ed8de3ec7028504acea1c687db"
+    },
+    {
+     "id": 50640599183,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "3df2bbc9658e79ed8de3ec7028504acea1c687db"
+    },
+    {
+     "id": 50610426974,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "e6c088657e24bc08f870f4ed99f0e1e0733fd279"
+    },
+    {
+     "id": 50606147266,
+     "workflow": "release",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "930eea25173d673d539ee1fcf13800d8c17a4189"
+    },
+    {
+     "id": 50606097802,
+     "workflow": "ci",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "930eea25173d673d539ee1fcf13800d8c17a4189"
+    },
+    {
+     "id": 50601443496,
+     "workflow": "release",
+     "status": "completed",
+     "conclusion": "success",
+     "sha": "55f2bf42c5d748624b3c11af5d26eee86e3a9dd7"
+    }
+   ]
+  },
+  "release_v03667": {
+   "tag": "v0.36.67",
+   "published_at": "2026-12-21T01:59:54Z",
+   "draft": false,
+   "target": "main",
+   "name": "v0.36.67 单个事件按需重新生成快照",
+   "assets": [
+    {
+     "name": "kanjia-image-v0.36.67.manifest.json",
+     "size": 620,
+     "digest": "sha256:5c8c53fa9d8e8fd0a359fbd6ca93209a006935ff65ed146728efa3b82e6e9e4b"
+    },
+    {
+     "name": "kanjia-image-v0.36.67.tar",
+     "size": 214376448,
+     "digest": "sha256:8c4bad311cd5ddd7440ea0083d8ca7c8fdf8113575b4d6119993591ea25a3825"
+    },
+    {
+     "name": "kanjia-image-v0.36.67.tar.sha256",
+     "size": 83,
+     "digest": "sha256:581ebc8bbab60969b1d7cf29f5814d19d5ca6087574ce618f7273c5b6263f863"
+    },
+    {
+     "name": "kanjiad-linux-amd64",
+     "size": 21774992,
+     "digest": "sha256:7390e663260ef1c5b809372303e76afd1a61a32fae624ba1fe8a15d889b59e72"
+    },
+    {
+     "name": "kanjiad-linux-amd64.sha256",
+     "size": 86,
+     "digest": "sha256:a0f62a52964d099c7983cfaeeb91303012c424fdc5c77d4518d0c1e304edeb18"
+    }
+   ]
+  }
+ },
+ "probes": {
+  "before_v03666": {
+   "at_utc": "2026-12-21T02:00:04Z",
+   "version": {
+    "version": "v0.36.66",
+    "commit": "3df2bbc",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "total": 22890,
+   "summary": {
+    "total": 22890,
+    "playable": 21699,
+    "generating": 0,
+    "recoverable": 395,
+    "unavailable": 100,
+    "none": 696
+   },
+   "list_has_thumb_repair_fields": false,
+   "list_has_thumb_requested": false,
+   "scan": {
+    "total": null,
+    "buckets": {
+     "ready": 22866,
+     "terminal_unavailable": 24
+    },
+    "by_state": {
+     "ready|none": 14789,
+     "ready|full": 7743,
+     "ready|partial": 334,
+     "unavailable|none": 24
+    },
+    "by_type": {
+     "motion": 19131,
+     "person": 2440,
+     "pet": 301,
+     "vehicle": 1017,
+     "object": 1
+    },
+    "repair_not_offered_reasons": {
+     "none": 24
+    },
+    "repair_offered": null,
+    "pending_rows": null
+   },
+   "details": {
+    "2716": {
+     "status": 200,
+     "id": 2716,
+     "type": "motion",
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "thumb_path": "",
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "raw_status": "none",
+     "start_ms": 1796299002154
+    },
+    "22541": {
+     "status": 200,
+     "id": 22541,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "thumb_path": "/DATA/...",
+     "clip_state": "failed",
+     "clip_status": "recoverable",
+     "clip_error": "restart",
+     "raw_status": "none",
+     "start_ms": 1797776446898
+    },
+    "19506": {
+     "status": 200,
+     "id": 19506,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "thumb_path": "/DATA/...",
+     "clip_state": "unavailable",
+     "clip_status": "unavailable",
+     "clip_error": "no_source",
+     "raw_status": "none",
+     "start_ms": 1797617459970
+    }
+   },
+   "newest_rows": [
+    {
+     "id": 22897,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "clip_state": "ready",
+     "raw_status": "none"
+    },
+    {
+     "id": 22896,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "clip_state": "ready",
+     "raw_status": "none"
+    },
+    {
+     "id": 22895,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "clip_state": "ready",
+     "raw_status": "none"
+    },
+    {
+     "id": 22894,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "clip_state": "ready",
+     "raw_status": "none"
+    }
+   ]
+  },
+  "after_v03667": {
+   "at_utc": "2026-12-21T02:11:17Z",
+   "version": {
+    "version": "v0.36.67",
+    "commit": "8916db9",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "total": 22892,
+   "summary": {
+    "total": 22892,
+    "playable": 21701,
+    "generating": 0,
+    "recoverable": 395,
+    "unavailable": 100,
+    "none": 696
+   },
+   "list_has_thumb_repair_fields": false,
+   "list_has_thumb_requested": false,
+   "scan": {
+    "total": null,
+    "buckets": {
+     "ready": 22868,
+     "terminal_unavailable": 24
+    },
+    "by_state": {
+     "ready|none": 14791,
+     "ready|full": 7743,
+     "ready|partial": 334,
+     "unavailable|none": 24
+    },
+    "by_type": {
+     "motion": 19133,
+     "person": 2440,
+     "pet": 301,
+     "vehicle": 1017,
+     "object": 1
+    },
+    "repair_not_offered_reasons": {
+     "no_source": 24
+    },
+    "repair_offered": null,
+    "pending_rows": null
+   },
+   "details": {
+    "2716": {
+     "status": 200,
+     "id": 2716,
+     "type": "motion",
+     "thumb_state": "unavailable",
+     "thumb_error": "source_frame_expired",
+     "thumb_repair": null,
+     "thumb_repair_reason": "no_source",
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "thumb_path": "",
+     "clip_state": "ready",
+     "clip_status": null,
+     "clip_error": null,
+     "raw_status": "none",
+     "start_ms": 1796299002154
+    },
+    "22541": {
+     "status": 200,
+     "id": 22541,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "thumb_path": "/DATA/...",
+     "clip_state": "failed",
+     "clip_status": "recoverable",
+     "clip_error": "restart",
+     "raw_status": "none",
+     "start_ms": 1797776446898
+    },
+    "19506": {
+     "status": 200,
+     "id": 19506,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "thumb_path": "/DATA/...",
+     "clip_state": "unavailable",
+     "clip_status": "unavailable",
+     "clip_error": "no_source",
+     "raw_status": "none",
+     "start_ms": 1797617459970
+    }
+   },
+   "newest_rows": [
+    {
+     "id": 22899,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "clip_state": "ready",
+     "raw_status": "none"
+    },
+    {
+     "id": 22898,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "clip_state": "ready",
+     "raw_status": "none"
+    },
+    {
+     "id": 22897,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "clip_state": "ready",
+     "raw_status": "none"
+    },
+    {
+     "id": 22896,
+     "type": "motion",
+     "thumb_state": "ready",
+     "thumb_error": null,
+     "thumb_repair": null,
+     "thumb_repair_reason": null,
+     "thumb_requested_ms": null,
+     "thumb_retry_after_ms": null,
+     "thumb_attempt": null,
+     "clip_state": "ready",
+     "raw_status": "none"
+    }
+   ]
+  }
+ },
+ "repair_api_prod": {
+  "at_utc": "2026-12-21T02:18:35Z",
+  "detail_before": {
+   "id": 2716,
+   "thumb_state": "unavailable",
+   "thumb_error": "source_frame_expired",
+   "thumb_repair": null,
+   "thumb_repair_reason": "no_source",
+   "thumb_requested_ms": null,
+   "thumb_retry_after_ms": null,
+   "thumb_attempt": null,
+   "thumb_path": "",
+   "clip_state": "ready",
+   "raw_status": "none"
+  },
+  "retry_no_source": {
+   "status": 409,
+   "body": {
+    "event_id": 2716,
+    "thumb_state": "unavailable",
+    "thumb_error": "source_frame_expired",
+    "requested_at_ms": 0,
+    "accepted": false,
+    "reason": "no_source",
+    "code": "thumb_no_source",
+    "error": "没有可回补的原始画面",
+    "source_coverage": {
+     "raw_status": "none",
+     "span_ms": 10000,
+     "available": false
+    }
+   }
+  },
+  "detail_after_no_source": {
+   "id": 2716,
+   "thumb_state": "unavailable",
+   "thumb_error": "source_frame_expired",
+   "thumb_repair": null,
+   "thumb_repair_reason": "no_source",
+   "thumb_requested_ms": null,
+   "thumb_retry_after_ms": null,
+   "thumb_attempt": null,
+   "thumb_path": "",
+   "clip_state": "ready",
+   "raw_status": "none"
+  },
+  "retry_batch_query": {
+   "status": 400,
+   "body": {
+    "error": "快照重新生成只支持单个事件",
+    "code": "bad_request"
+   }
+  },
+  "retry_batch_body": {
+   "status": 400,
+   "body": {
+    "error": "快照重新生成只支持单个事件",
+    "code": "bad_request"
+   }
+  },
+  "retry_missing": {
+   "status": 404,
+   "body": {
+    "error": "not found",
+    "code": "not_found"
+   }
+  },
+  "retry_ready": {
+   "id": 22900,
+   "status": 200,
+   "body": {
+    "event_id": 22900,
+    "thumb_state": "ready",
+    "requested_at_ms": 0,
+    "accepted": false,
+    "reason": "already_ready",
+    "source_coverage": {
+     "raw_status": "none",
+     "span_ms": 10000,
+     "available": false
+    }
+   },
+   "before": {
+    "id": 22900,
+    "thumb_state": "ready",
+    "thumb_error": null,
+    "thumb_repair": null,
+    "thumb_repair_reason": null,
+    "thumb_requested_ms": null,
+    "thumb_retry_after_ms": null,
+    "thumb_attempt": null,
+    "thumb_path": "/DATA/...",
+    "clip_state": "ready",
+    "raw_status": "none"
+   },
+   "after": {
+    "id": 22900,
+    "thumb_state": "ready",
+    "thumb_error": null,
+    "thumb_repair": null,
+    "thumb_repair_reason": null,
+    "thumb_requested_ms": null,
+    "thumb_retry_after_ms": null,
+    "thumb_attempt": null,
+    "thumb_path": "/DATA/...",
+    "clip_state": "ready",
+    "raw_status": "none"
+   }
+  },
+  "retry_unauth": {
+   "status": 401,
+   "body": {
+    "error": "missing token",
+    "code": "unauthorized"
+   }
+  },
+  "queue_after": {
+   "pipeline_entries": 6,
+   "version": {
+    "version": "v0.36.67",
+    "commit": "8916db9",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   }
+  }
+ },
+ "prod_flows": {
+  "before": {
+   "phase": "BEFORE",
+   "version": "v0.36.66",
+   "commit": "3df2bbc",
+   "at_utc": "2026-12-21T01:50:16Z",
+   "list": {
+    "desktop-dark": {
+     "events": {
+      "cards": [
+       {
+        "id": "22894",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817770140"
+       },
+       {
+        "id": "22893",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.03 时长 0:10 原始录像未保留",
+        "src_v": "1797817672703"
+       },
+       {
+        "id": "22892",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1797817671468"
+       },
+       {
+        "id": "22891",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817073143"
+       },
+       {
+        "id": "22890",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797816880154"
+       },
+       {
+        "id": "22889",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797816818156"
+       },
+       {
+        "id": "22888",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1797816712137"
+       },
+       {
+        "id": "22887",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1797816711355"
+       }
+      ],
+      "total": 57,
+      "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+     },
+     "events-failed": {
+      "cards": [
+       {
+        "id": "22541",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22540",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22535",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22534",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.20 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22533",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.13 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22527",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.23 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22524",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.10 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22521",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.04 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       }
+      ],
+      "total": 59,
+      "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+     },
+     "events-generating": {
+      "cards": [],
+      "total": 0,
+      "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+     },
+     "events-unavailable": {
+      "cards": [
+       {
+        "id": "19506",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17639",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.07 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17638",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17637",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17636",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17635",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.15 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17634",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17633",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.08 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       }
+      ],
+      "total": 59,
+      "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+     },
+     "events-playable": {
+      "cards": [
+       {
+        "id": "22894",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817770140"
+       },
+       {
+        "id": "22893",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.03 时长 0:10 原始录像未保留",
+        "src_v": "1797817672703"
+       },
+       {
+        "id": "22892",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1797817671468"
+       },
+       {
+        "id": "22891",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817073143"
+       },
+       {
+        "id": "22890",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797816880154"
+       },
+       {
+        "id": "22889",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797816818156"
+       },
+       {
+        "id": "22888",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1797816712137"
+       },
+       {
+        "id": "22887",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1797816711355"
+       }
+      ],
+      "total": 57,
+      "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+     }
+    },
+    "desktop-light": {
+     "events": {
+      "cards": [
+       {
+        "id": "22894",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817770140"
+       },
+       {
+        "id": "22893",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.03 时长 0:10 原始录像未保留",
+        "src_v": "1797817672703"
+       },
+       {
+        "id": "22892",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1797817671468"
+       },
+       {
+        "id": "22891",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817073143"
+       },
+       {
+        "id": "22890",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797816880154"
+       },
+       {
+        "id": "22889",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797816818156"
+       },
+       {
+        "id": "22888",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1797816712137"
+       },
+       {
+        "id": "22887",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1797816711355"
+       }
+      ],
+      "total": 57,
+      "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+     },
+     "events-failed": {
+      "cards": [
+       {
+        "id": "22541",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22540",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22535",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22534",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.20 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22533",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.13 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22527",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.23 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22524",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.10 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22521",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.04 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       }
+      ],
+      "total": 59,
+      "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+     },
+     "events-generating": {
+      "cards": [],
+      "total": 0,
+      "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+     },
+     "events-unavailable": {
+      "cards": [
+       {
+        "id": "19506",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17639",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.07 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17638",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17637",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17636",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17635",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.15 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17634",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17633",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.08 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       }
+      ],
+      "total": 59,
+      "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+     },
+     "events-playable": {
+      "cards": [
+       {
+        "id": "22894",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817770140"
+       },
+       {
+        "id": "22893",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.03 时长 0:10 原始录像未保留",
+        "src_v": "1797817672703"
+       },
+       {
+        "id": "22892",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1797817671468"
+       },
+       {
+        "id": "22891",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817073143"
+       },
+       {
+        "id": "22890",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797816880154"
+       },
+       {
+        "id": "22889",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797816818156"
+       },
+       {
+        "id": "22888",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1797816712137"
+       },
+       {
+        "id": "22887",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1797816711355"
+       }
+      ],
+      "total": 57,
+      "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+     }
+    },
+    "m390-dark": {
+     "cards": [
+      {
+       "id": "22894",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817770140"
+      },
+      {
+       "id": "22893",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.03 时长 0:10 原始录像未保留",
+       "src_v": "1797817672703"
+      },
+      {
+       "id": "22892",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.06 时长 0:10 原始录像未保留",
+       "src_v": "1797817671468"
+      },
+      {
+       "id": "22891",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817073143"
+      },
+      {
+       "id": "22890",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797816880154"
+      },
+      {
+       "id": "22889",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797816818156"
+      },
+      {
+       "id": "22888",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.02 时长 0:10 原始录像未保留",
+       "src_v": "1797816712137"
+      },
+      {
+       "id": "22887",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.02 时长 0:10 原始录像未保留",
+       "src_v": "1797816711355"
+      }
+     ],
+     "total": 57,
+     "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+    },
+    "m390-light": {
+     "cards": [
+      {
+       "id": "22894",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817770140"
+      },
+      {
+       "id": "22893",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.03 时长 0:10 原始录像未保留",
+       "src_v": "1797817672703"
+      },
+      {
+       "id": "22892",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.06 时长 0:10 原始录像未保留",
+       "src_v": "1797817671468"
+      },
+      {
+       "id": "22891",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817073143"
+      },
+      {
+       "id": "22890",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797816880154"
+      },
+      {
+       "id": "22889",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797816818156"
+      },
+      {
+       "id": "22888",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.02 时长 0:10 原始录像未保留",
+       "src_v": "1797816712137"
+      },
+      {
+       "id": "22887",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.02 时长 0:10 原始录像未保留",
+       "src_v": "1797816711355"
+      }
+     ],
+     "total": 57,
+     "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+    },
+    "m320-dark": {
+     "cards": [
+      {
+       "id": "22894",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817770140"
+      },
+      {
+       "id": "22893",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.03 时长 0:10 原始录像未保留",
+       "src_v": "1797817672703"
+      },
+      {
+       "id": "22892",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.06 时长 0:10 原始录像未保留",
+       "src_v": "1797817671468"
+      },
+      {
+       "id": "22891",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817073143"
+      },
+      {
+       "id": "22890",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797816880154"
+      },
+      {
+       "id": "22889",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797816818156"
+      },
+      {
+       "id": "22888",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.02 时长 0:10 原始录像未保留",
+       "src_v": "1797816712137"
+      },
+      {
+       "id": "22887",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.02 时长 0:10 原始录像未保留",
+       "src_v": "1797816711355"
+      }
+     ],
+     "total": 57,
+     "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+    },
+    "m320-light": {
+     "cards": [
+      {
+       "id": "22894",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817770140"
+      },
+      {
+       "id": "22893",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.03 时长 0:10 原始录像未保留",
+       "src_v": "1797817672703"
+      },
+      {
+       "id": "22892",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.06 时长 0:10 原始录像未保留",
+       "src_v": "1797817671468"
+      },
+      {
+       "id": "22891",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817073143"
+      },
+      {
+       "id": "22890",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797816880154"
+      },
+      {
+       "id": "22889",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797816818156"
+      },
+      {
+       "id": "22888",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.02 时长 0:10 原始录像未保留",
+       "src_v": "1797816712137"
+      },
+      {
+       "id": "22887",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.02 时长 0:10 原始录像未保留",
+       "src_v": "1797816711355"
+      }
+     ],
+     "total": 57,
+     "band": "6891 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8058 当前筛选命中"
+    }
+   },
+   "detail": {
+    "desktop-dark": {
+     "detail-nothumb": {
+      "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+      "img": "",
+      "missing": false,
+      "video": true,
+      "playState": "短片正在播放",
+      "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+      "repair": false,
+      "repairDisabled": false
+     },
+     "detail-failed": {
+      "text": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2 镜头1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成失败，可重试（服务重启导致生成中断） 原始录像（事件本体） 当前无对应录像 短片生成失败：服务重启导致生成中断。可点下方「再次重试」。 事件 #22541 · 后端状态：生成失败（服务重启导致生成中断） 这条事件没有检测明细。",
+      "img": "/api/events/22541/thumb?v=1&t=TOKEN",
+      "missing": false,
+      "video": false,
+      "playState": "",
+      "thumbInfo": "快照可用",
+      "repair": false,
+      "repairDisabled": false
+     }
+    },
+    "desktop-light": {
+     "detail-nothumb": {
+      "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+      "img": "",
+      "missing": false,
+      "video": true,
+      "playState": "短片正在播放",
+      "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+      "repair": false,
+      "repairDisabled": false
+     },
+     "detail-failed": {
+      "text": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2 镜头1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成失败，可重试（服务重启导致生成中断） 原始录像（事件本体） 当前无对应录像 短片生成失败：服务重启导致生成中断。可点下方「再次重试」。 事件 #22541 · 后端状态：生成失败（服务重启导致生成中断） 这条事件没有检测明细。",
+      "img": "/api/events/22541/thumb?v=1&t=TOKEN",
+      "missing": false,
+      "video": false,
+      "playState": "",
+      "thumbInfo": "快照可用",
+      "repair": false,
+      "repairDisabled": false
+     }
+    },
+    "m390-dark": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+     "repair": false,
+     "repairDisabled": false
+    },
+    "m390-light": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+     "repair": false,
+     "repairDisabled": false
+    },
+    "m320-dark": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+     "repair": false,
+     "repairDisabled": false
+    },
+    "m320-light": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+     "repair": false,
+     "repairDisabled": false
+    }
+   }
+  },
+  "after": {
+   "phase": "AFTER",
+   "version": "v0.36.67",
+   "commit": "8916db9",
+   "at_utc": "2026-12-21T02:19:24Z",
+   "list": {
+    "desktop-dark": {
+     "events": {
+      "cards": [
+       {
+        "id": "22900",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797819307516"
+       },
+       {
+        "id": "22899",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797818823979"
+       },
+       {
+        "id": "22898",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797818440649"
+       },
+       {
+        "id": "22897",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "组内 2 次 · 最高分 0.03 时长 1:06 原始录像未保留",
+        "src_v": "1797818366645"
+       },
+       {
+        "id": "22895",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817972150"
+       },
+       {
+        "id": "22894",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817770140"
+       },
+       {
+        "id": "22893",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.03 时长 0:10 原始录像未保留",
+        "src_v": "1797817672703"
+       },
+       {
+        "id": "22892",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1797817671468"
+       }
+      ],
+      "total": 57,
+      "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+     },
+     "events-failed": {
+      "cards": [
+       {
+        "id": "22541",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22540",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22535",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22534",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.20 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22533",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.13 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22527",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.23 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22524",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.10 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22521",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.04 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       }
+      ],
+      "total": 59,
+      "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+     },
+     "events-generating": {
+      "cards": [],
+      "total": 0,
+      "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+     },
+     "events-unavailable": {
+      "cards": [
+       {
+        "id": "19506",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17639",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.07 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17638",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17637",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17636",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17635",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.15 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17634",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17633",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.08 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       }
+      ],
+      "total": 59,
+      "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+     },
+     "events-playable": {
+      "cards": [
+       {
+        "id": "22900",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797819307516"
+       },
+       {
+        "id": "22899",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797818823979"
+       },
+       {
+        "id": "22898",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797818440649"
+       },
+       {
+        "id": "22897",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "组内 2 次 · 最高分 0.03 时长 1:06 原始录像未保留",
+        "src_v": "1797818366645"
+       },
+       {
+        "id": "22895",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817972150"
+       },
+       {
+        "id": "22894",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817770140"
+       },
+       {
+        "id": "22893",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.03 时长 0:10 原始录像未保留",
+        "src_v": "1797817672703"
+       },
+       {
+        "id": "22892",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1797817671468"
+       }
+      ],
+      "total": 57,
+      "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+     }
+    },
+    "desktop-light": {
+     "events": {
+      "cards": [
+       {
+        "id": "22900",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797819307516"
+       },
+       {
+        "id": "22899",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797818823979"
+       },
+       {
+        "id": "22898",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797818440649"
+       },
+       {
+        "id": "22897",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "组内 2 次 · 最高分 0.03 时长 1:06 原始录像未保留",
+        "src_v": "1797818366645"
+       },
+       {
+        "id": "22895",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817972150"
+       },
+       {
+        "id": "22894",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817770140"
+       },
+       {
+        "id": "22893",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.03 时长 0:10 原始录像未保留",
+        "src_v": "1797817672703"
+       },
+       {
+        "id": "22892",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1797817671468"
+       }
+      ],
+      "total": 57,
+      "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+     },
+     "events-failed": {
+      "cards": [
+       {
+        "id": "22541",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22540",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22535",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22534",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.20 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22533",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.13 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22527",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.23 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22524",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.10 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "22521",
+        "main": "生成失败，可重试",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.04 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       }
+      ],
+      "total": 59,
+      "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+     },
+     "events-generating": {
+      "cards": [],
+      "total": 0,
+      "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+     },
+     "events-unavailable": {
+      "cards": [
+       {
+        "id": "19506",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.02 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17639",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.07 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17638",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17637",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17636",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17635",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.15 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17634",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       },
+       {
+        "id": "17633",
+        "main": "当前无法恢复",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.08 时长 0:10 原始录像未保留",
+        "src_v": "1"
+       }
+      ],
+      "total": 59,
+      "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+     },
+     "events-playable": {
+      "cards": [
+       {
+        "id": "22900",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797819307516"
+       },
+       {
+        "id": "22899",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797818823979"
+       },
+       {
+        "id": "22898",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797818440649"
+       },
+       {
+        "id": "22897",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "组内 2 次 · 最高分 0.03 时长 1:06 原始录像未保留",
+        "src_v": "1797818366645"
+       },
+       {
+        "id": "22895",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817972150"
+       },
+       {
+        "id": "22894",
+        "main": "可播放（0:16）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.01 时长 0:10 原始录像未保留",
+        "src_v": "1797817770140"
+       },
+       {
+        "id": "22893",
+        "main": "可播放（0:18）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.03 时长 0:10 原始录像未保留",
+        "src_v": "1797817672703"
+       },
+       {
+        "id": "22892",
+        "main": "可播放（0:17）",
+        "shot": "快照可用",
+        "missing": false,
+        "repair": false,
+        "sub": "分数 0.06 时长 0:10 原始录像未保留",
+        "src_v": "1797817671468"
+       }
+      ],
+      "total": 57,
+      "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+     }
+    },
+    "m390-dark": {
+     "cards": [
+      {
+       "id": "22900",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797819307516"
+      },
+      {
+       "id": "22899",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797818823979"
+      },
+      {
+       "id": "22898",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797818440649"
+      },
+      {
+       "id": "22897",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "组内 2 次 · 最高分 0.03 时长 1:06 原始录像未保留",
+       "src_v": "1797818366645"
+      },
+      {
+       "id": "22895",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817972150"
+      },
+      {
+       "id": "22894",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817770140"
+      },
+      {
+       "id": "22893",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.03 时长 0:10 原始录像未保留",
+       "src_v": "1797817672703"
+      },
+      {
+       "id": "22892",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.06 时长 0:10 原始录像未保留",
+       "src_v": "1797817671468"
+      }
+     ],
+     "total": 57,
+     "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+    },
+    "m390-light": {
+     "cards": [
+      {
+       "id": "22900",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797819307516"
+      },
+      {
+       "id": "22899",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797818823979"
+      },
+      {
+       "id": "22898",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797818440649"
+      },
+      {
+       "id": "22897",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "组内 2 次 · 最高分 0.03 时长 1:06 原始录像未保留",
+       "src_v": "1797818366645"
+      },
+      {
+       "id": "22895",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817972150"
+      },
+      {
+       "id": "22894",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817770140"
+      },
+      {
+       "id": "22893",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.03 时长 0:10 原始录像未保留",
+       "src_v": "1797817672703"
+      },
+      {
+       "id": "22892",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.06 时长 0:10 原始录像未保留",
+       "src_v": "1797817671468"
+      }
+     ],
+     "total": 57,
+     "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+    },
+    "m320-dark": {
+     "cards": [
+      {
+       "id": "22900",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797819307516"
+      },
+      {
+       "id": "22899",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797818823979"
+      },
+      {
+       "id": "22898",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797818440649"
+      },
+      {
+       "id": "22897",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "组内 2 次 · 最高分 0.03 时长 1:06 原始录像未保留",
+       "src_v": "1797818366645"
+      },
+      {
+       "id": "22895",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817972150"
+      },
+      {
+       "id": "22894",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817770140"
+      },
+      {
+       "id": "22893",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.03 时长 0:10 原始录像未保留",
+       "src_v": "1797817672703"
+      },
+      {
+       "id": "22892",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.06 时长 0:10 原始录像未保留",
+       "src_v": "1797817671468"
+      }
+     ],
+     "total": 57,
+     "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+    },
+    "m320-light": {
+     "cards": [
+      {
+       "id": "22900",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797819307516"
+      },
+      {
+       "id": "22899",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797818823979"
+      },
+      {
+       "id": "22898",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797818440649"
+      },
+      {
+       "id": "22897",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "组内 2 次 · 最高分 0.03 时长 1:06 原始录像未保留",
+       "src_v": "1797818366645"
+      },
+      {
+       "id": "22895",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817972150"
+      },
+      {
+       "id": "22894",
+       "main": "可播放（0:16）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.01 时长 0:10 原始录像未保留",
+       "src_v": "1797817770140"
+      },
+      {
+       "id": "22893",
+       "main": "可播放（0:18）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.03 时长 0:10 原始录像未保留",
+       "src_v": "1797817672703"
+      },
+      {
+       "id": "22892",
+       "main": "可播放（0:17）",
+       "shot": "快照可用",
+       "missing": false,
+       "repair": false,
+       "sub": "分数 0.06 时长 0:10 原始录像未保留",
+       "src_v": "1797817671468"
+      }
+     ],
+     "total": 57,
+     "band": "6895 可播放 0 生成中 391 可恢复失败 80 无可用源素材或策略阻止 8062 当前筛选命中"
+    }
+   },
+   "detail": {
+    "desktop-dark": {
+     "detail-nothumb": {
+      "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 没有可回补的原始画面（原始录像没有覆盖触发时刻） 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+      "img": "",
+      "missing": false,
+      "video": true,
+      "playState": "短片正在播放",
+      "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+      "repair": false,
+      "repairDisabled": false
+     },
+     "detail-failed": {
+      "text": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2 镜头1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成失败，可重试（服务重启导致生成中断） 原始录像（事件本体） 当前无对应录像 快照可用。 短片生成失败：服务重启导致生成中断。可点下方「再次重试」。 事件 #22541 · 后端状态：生成失败（服务重启导致生成中断） 这条事件没有检测明细。",
+      "img": "/api/events/22541/thumb?v=1&t=TOKEN",
+      "missing": false,
+      "video": false,
+      "playState": "",
+      "thumbInfo": "快照可用",
+      "repair": false,
+      "repairDisabled": false
+     }
+    },
+    "desktop-light": {
+     "detail-nothumb": {
+      "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 没有可回补的原始画面（原始录像没有覆盖触发时刻） 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+      "img": "",
+      "missing": false,
+      "video": true,
+      "playState": "短片正在播放",
+      "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+      "repair": false,
+      "repairDisabled": false
+     },
+     "detail-failed": {
+      "text": "短片生成失败，可重试：服务重启导致生成中断 移动 camera-2 镜头1 未处理 时间 2026/12/20 22:20:46 持续 0:10 分数 0.01 移动分类 小面积噪声（isolated_cells） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 事件短片 短片生成失败，可重试（服务重启导致生成中断） 原始录像（事件本体） 当前无对应录像 快照可用。 短片生成失败：服务重启导致生成中断。可点下方「再次重试」。 事件 #22541 · 后端状态：生成失败（服务重启导致生成中断） 这条事件没有检测明细。",
+      "img": "/api/events/22541/thumb?v=1&t=TOKEN",
+      "missing": false,
+      "video": false,
+      "playState": "",
+      "thumbInfo": "快照可用",
+      "repair": false,
+      "repairDisabled": false
+     }
+    },
+    "m390-dark": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 没有可回补的原始画面（原始录像没有覆盖触发时刻） 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+     "repair": false,
+     "repairDisabled": false
+    },
+    "m390-light": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 没有可回补的原始画面（原始录像没有覆盖触发时刻） 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+     "repair": false,
+     "repairDisabled": false
+    },
+    "m320-dark": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 没有可回补的原始画面（原始录像没有覆盖触发时刻） 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+     "repair": false,
+     "repairDisabled": false
+    },
+    "m320-light": {
+     "text": "短片正在播放 移动 camera-2 镜头1 未处理 时间 2026/12/3 19:56:42 持续 0:10 分数 0.02 移动分类 未分类 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 无可用画面（原始录像没有覆盖触发时刻） 事件短片 短片可播放 原始录像（事件本体） 当前无对应录像 没有可回补的原始画面（原始录像没有覆盖触发时刻） 短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。 这条事件没有检测明细。",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "无可用画面（原始录像没有覆盖触发时刻）",
+     "repair": false,
+     "repairDisabled": false
+    }
+   }
+  }
+ },
+ "verification": {
+  "go_gate": {
+   "command": "gofmt/build/vet/go test -p 2 -count=1 ./... + go test -race store/runtime/httpapi (golang:1.26-bookworm)",
+   "result": [
+    "BUILD...",
+    "BUILD_OK",
+    "VET_OK",
+    "TEST_RC=0",
+    "RACE_RC=0",
+    "GATE_DONE"
+   ]
+  },
+  "node_tests": {
+   "command": "node --test workspace/coordinator/lensstate/player/theme/workbench",
+   "result": [
+    "ℹ tests 97",
+    "ℹ suites 0",
+    "ℹ pass 97",
+    "ℹ fail 0",
+    "ℹ skipped 0"
+   ]
+  },
+  "ui_harness": {
+   "schema": "kanjia-event-snapshot-repair-round-52-ui-harness/1",
+   "passed": 81,
+   "total": 81,
+   "page_errors": [],
+   "checks": [
+    {
+     "name": "101 卡片有封面 img",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "101 封面状态 快照可用",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "101 主状态=正在生成",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "101 卡片没有 video",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "102 占位=快照生成中+遮挡画面",
+     "ok": true,
+     "detail": "快照生成中：触发帧是遮挡画面"
+    },
+    {
+     "name": "102 主状态=可播放（0:12）",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "102 没有 img/video",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "103 占位=无可用画面+原因",
+     "ok": true,
+     "detail": "无可用画面：原始录像没有覆盖触发时刻"
+    },
+    {
+     "name": "103 主状态=正在生成",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "104 占位=快照生成失败+编码原因",
+     "ok": true,
+     "detail": "快照生成失败：快照编码失败"
+    },
+    {
+     "name": "104 主状态=可播放",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "105 占位=快照文件缺失",
+     "ok": true,
+     "detail": "快照文件缺失：快照文件缺失"
+    },
+    {
+     "name": "105 主状态=当前无法恢复",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "105 无重试按钮（卡片）",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "109 主状态=当前无法恢复",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "109 占位=无可用画面（无错误后缀）",
+     "ok": true,
+     "detail": "无可用画面"
+    },
+    {
+     "name": "110 legacy 派生为 无可用画面",
+     "ok": true,
+     "detail": "无可用画面"
+    },
+    {
+     "name": "110 主状态=未生成短片",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "111 img 404 后 class missing 且文案=快照文件缺失",
+     "ok": true,
+     "detail": "快照文件缺失"
+    },
+    {
+     "name": "111 占位重新可见",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "107 详情短片首帧播放",
+     "ok": true,
+     "detail": "{\"state\": \"短片正在播放\", \"rs\": 4, \"w\": 320, \"t\": 0.008, \"info\": \"快照可用\"}"
+    },
+    {
+     "name": "107 详情快照行=快照可用",
+     "ok": true,
+     "detail": "快照可用"
+    },
+    {
+     "name": "104 快照失败仍播短片且原因可见",
+     "ok": true,
+     "detail": "{\"info\": \"快照生成失败（快照编码失败）\", \"state\": \"短片正在播放\", \"w\": 320, \"playable\": true}"
+    },
+    {
+     "name": "105 详情说明无源素材且无 video",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "105 详情无重试按钮/无跳转",
+     "ok": true,
+     "detail": "{\"retry\": false, \"jump\": false}"
+    },
+    {
+     "name": "105 没有触发 /clip POST",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "106 列表轮询原地变为可播放+封面",
+     "ok": true,
+     "detail": "{\"img\": true, \"src\": \"http://HOST\", \"alt\": \"事件快照\", \"main\": \"可播放（0:06）\", \"mark\": \"initial\", \"photoState\": \"快照可用\"}"
+    },
+    {
+     "name": "106 未刷新页面（window 标记仍在）",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "106 img lazyload 放行(loading=lazy 不阻塞)",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "106 封面 URL 带版本 v=",
+     "ok": true,
+     "detail": "http://HOST"
+    },
+    {
+     "name": "列表只拉取一次整页（轮询用单事件详情）",
+     "ok": true,
+     "detail": "1"
+    },
+    {
+     "name": "轮询请求了 /api/events/106",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "SSE 已连接",
+     "ok": true,
+     "detail": "1"
+    },
+    {
+     "name": "108 打开时无 video（不渲染黑色视频）",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "108 快照先就绪：占位换成 img（短片仍生成中）",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "108 同一模态框内先换封面再换播放器（未重开）",
+     "ok": true,
+     "detail": "{\"same\": true, \"connected\": true, \"w\": 320, \"state\": \"短片正在播放\", \"info\": \"快照可用（从原始录像回溯）\"}"
+    },
+    {
+     "name": "108 详情短片首帧+快照行可用",
+     "ok": true,
+     "detail": "{\"same\": true, \"connected\": true, \"w\": 320, \"state\": \"短片正在播放\", \"info\": \"快照可用（从原始录像回溯）\"}"
+    },
+    {
+     "name": "R52 卡片无批量修复入口",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 201 有二级入口 打开详情重新生成快照",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 201 卡片主状态仍是短片状态（未生成短片）",
+     "ok": true,
+     "detail": "未生成短片"
+    },
+    {
+     "name": "R52 201 卡片占位=无可用画面",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 203 无源不显示修复入口",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 204 写入中不显示修复入口",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 205 有修复入口",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 卡片入口只打开详情并聚焦修复按钮（未发 POST）",
+     "ok": true,
+     "detail": "posts=0 focus=evThumbRetry"
+    },
+    {
+     "name": "R52 详情说明只重取触发帧/不改检测与短片",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 详情快照行=无可用画面",
+     "ok": true,
+     "detail": "无可用画面（原始录像没有覆盖触发时刻）"
+    },
+    {
+     "name": "R52 双击只提交一次 POST",
+     "ok": true,
+     "detail": "[201]"
+    },
+    {
+     "name": "R52 提交后模态框保持同一节点未关闭",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 pending 显示 快照生成中 + 第 3 次 + 请求时间",
+     "ok": true,
+     "detail": "移动 · 门口\n05:54\n快照生成中\n暂无短片\n移动\n门口\n未处理\n时间\n2026/12/21 05:54:19\n持续\n0:12\n分数\n0.71\n移动分类\n确认移动（motion_ok） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。\n事件快照\n快照生成中\n事件短片\n暂无短片\n原始录像（事件本体）\n原始录像可用\n快照生成中\n请求已提交，正在从原始录像取帧… · 请求时间 "
+    },
+    {
+     "name": "R52 pending 期间无 video、无重复修复按钮",
+     "ok": true,
+     "detail": "{\"video\": false, \"btn\": false}"
+    },
+    {
+     "name": "R52 原地 pending→ready：同一模态框换上新快照",
+     "ok": true,
+     "detail": "{\"same\": true, \"w\": 480, \"src\": \"http://HOST\"}"
+    },
+    {
+     "name": "R52 新快照 URL 带版本 v=",
+     "ok": true,
+     "detail": "http://HOST"
+    },
+    {
+     "name": "R52 ready 后快照行=快照可用（从原始录像回溯）",
+     "ok": true,
+     "detail": "快照可用（从原始录像回溯）"
+    },
+    {
+     "name": "R52 ready 后修复按钮消失",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 完成后未再次 POST（无循环重试）",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 列表卡片原地获得封面且修复入口消失",
+     "ok": true,
+     "detail": "{\"mark\": \"initial\", \"src\": \"http://HOST\", \"alt\": \"事件快照\", \"mainText\": \"未生成短片\"}"
+    },
+    {
+     "name": "R52 列表更新未整页刷新",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 203 无源 详情有原因且无修复按钮",
+     "ok": true,
+     "detail": "21 01:39:14 – 01:39（前录 5 秒 + 目标 + 收尾 10 秒）\n实际覆盖\n没有可用录像\n首次发现\n2026/12/21 06:24:19\n最后确认\n2026/12/21 06:24:31\n「实际覆盖」按要求窗口（前录 + 目标 + 收尾）对照索引里可读的录像段；上方「原始录像」只看事件本体时间。索引可读不等于逐帧解码验证。\n无可用原始素材，无法生成短片；当前无法恢复，可查看原"
+    },
+    {
+     "name": "R52 203 无源 未发 POST",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 204 写入中 详情有原因且无修复按钮",
+     "ok": true,
+     "detail": "9（前录 5 秒 + 目标 + 收尾 10 秒）\n实际覆盖\n写入中，尚待索引闭合，约 0:00 / 0:27（1 个录像段，重叠不重复计）\n首次发现\n2026/12/21 06:39:19\n最后确认\n2026/12/21 06:39:31\n「实际覆盖」按要求窗口（前录 + 目标 + 收尾）对照索引里可读的录像段；上方「原始录像」只看事件本体时间。索引可读不等于逐帧解码验证。\n短片正在生成，完成后会"
+    },
+    {
+     "name": "R52 204 写入中 未发 POST",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 206 冷却中按钮禁用并显示秒数",
+     "ok": true,
+     "detail": "{\"disabled\": true, \"tip\": \"请约 2 秒后再试\"}"
+    },
+    {
+     "name": "R52 206 冷却结束按钮自动可用",
+     "ok": true,
+     "detail": "{\"disabled\": false, \"tip\": \"只重新读取该事件在原始录像里的触发帧；不会改动检测结果、人脸状态或短片。\"}"
+    },
+    {
+     "name": "R52 206 冷却期间未自动 POST",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 202 快照失败行+修复按钮+短片播放同时存在",
+     "ok": true,
+     "detail": "快照生成失败（快照编码失败）"
+    },
+    {
+     "name": "R52 202 503 后显示失败原因且按钮可再次手动重试",
+     "ok": true,
+     "detail": "{\"btn\": true, \"disabled\": false}"
+    },
+    {
+     "name": "R52 202 快照请求失败不重建短片 video（继续播放）",
+     "ok": true,
+     "detail": "{\"sameVideo\": true, \"still\": true, \"rs\": 4, \"w\": 320}"
+    },
+    {
+     "name": "R52 202 失败后不自动循环重试",
+     "ok": true,
+     "detail": "2"
+    },
+    {
+     "name": "R52 205 429 后原因可见、模态框保持打开、按钮可手动再试",
+     "ok": true,
+     "detail": "{\"open\": true, \"btn\": true, \"disabled\": false}"
+    },
+    {
+     "name": "R52 205 429 只提交一次（无自动重试）",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 208 409 后明确原因、只提交一次",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "R52 207 服务端幂等已生成中提示、只提交一次",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "溢出=0 dark 1440px",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "溢出=0 dark 1024px",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "溢出=0 dark 390px",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "溢出=0 dark 320px",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "溢出=0 light 1440px",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "溢出=0 light 1024px",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "溢出=0 light 390px",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "溢出=0 light 320px",
+     "ok": true,
+     "detail": "0"
+    }
+   ]
+  },
+  "go_tests_new": [
+   "store: TestEventThumbRepairClaimAndRevert",
+   "store: TestEventThumbLifecycleCAS/legacy migration",
+   "runtime: TestRequestThumbRepairClaimCooldownAndIdempotency",
+   "runtime: TestRequestThumbRepairQueueFullRollsBack",
+   "runtime: TestRealMediaThumbRepairBackfillFromRawSegment (ffmpeg, 320x240 red event-start frame, decodable JPEG)",
+   "httpapi: TestEventThumbRepairEndpointStates (202/200/409/429/503/404/400, batch reject, SSE)",
+   "httpapi: TestEventStreamAnnotatesSnapshotAndClipState"
+  ],
+  "static_checks": {
+   "check_js_syntax": "27 files / 0 problems",
+   "check_js_imports": "26 files / 161 exports / 0 problems",
+   "check_encoding": "925 files / 0 problems"
+  },
+  "deploy_guard": {
+   "pre": [
+    "== pre ==",
+    "PASS previous image id                      v0.36.66 (sha256:5625f89864aa)",
+    "PASS cameras configured                     5",
+    "PASS backup                                 camera-x /DATA/...",
+    "baseline -> runs/r52/deploy-baseline.json",
+    "== pre: 0 failure(s) =="
+   ],
+   "post": [
+    "== post ==",
+    "PASS running version                        kanjia v0.36.67 (8916db9) linux/amd64 go1.26.12",
+    "PASS container up                           running restarts=0",
+    "PASS no unexpected restart                  restarts=0",
+    "PASS cameras preserved                      5 -> 5",
+    "PASS lens camera-1/lens-1 is recording   PASS_IDLE: AI target idle, pre-buffer 11.5s",
+    "PASS lens camera-2/lens-1 is recording   PASS_IDLE: AI target idle, pre-buffer 13.3s",
+    "PASS lens camera-2/lens-2 is recording   PASS_IDLE: AI target idle, pre-buffer 13.2s",
+    "PASS event clip queue                       pending=0 total=21701",
+    "PASS event clip failures                    hard=0 recoverable=395 total_failed=395",
+    "WARN event clip recoverable                 recoverable=395",
+    "PASS event clip storage                     24h 2053.9 MB, total 8612.4 MB",
+    "PASS event clip files                       verified=21701 of 21701 refs, known 24188.2 MB, unverified=495, missing=0, unknown=0",
+    "PASS pipeline heartbeat                     lenses=6 frames=7876 stale=none",
+    "PASS running binary matches the release asset camera-x",
+    "PASS no new ERROR lines                     count=0",
+    "== post: 0 failure(s) =="
+   ],
+   "deploy_log": [
+    "local tar sha ok 8c4bad311cd5ddd7440ea0083d8ca7c8fdf8113575b4d6119993591ea25a3825",
+    "upload done in 39.5s",
+    "image id: sha256:18727b999f415acf766e66536076cd583b7c04799527090b00d5401af8d59663",
+    "sha256:18727b999f415acf766e66536076cd583b7c04799527090b00d5401af8d59663 restarts=0 started=2026-12-21T02:10:07.465339934Z",
+    "expected in-image binary sha: 6650fb781ee187e1672068eb5c66a837672b4edd5354e089388174b4742674c3"
+   ]
+  }
+ },
+ "deployment": {
+  "v0.36.67": {
+   "image_sha256": "sha256:18727b999f415acf766e66536076cd583b7c04799527090b00d5401af8d59663",
+   "started_at": "2026-12-21T02:10:07.465339934Z",
+   "restarts": 0,
+   "backup": "kanjia-20261221-100807.db",
+   "rollback": "v0.36.66 (5625f89864aa)",
+   "guard_pre_failures": 0,
+   "guard_post_failures": 0
+  }
+ },
+ "screenshots": {
+  "before": {
+   "version": "v0.36.66",
+   "commit": "3df2bbc",
+   "count": 24,
+   "max_overflow_px": 0,
+   "captured_utc": [
+    "2026-12-21T01:50:19Z"
+   ]
+  },
+  "after": {
+   "version": "v0.36.67",
+   "commit": "8916db9",
+   "count": 24,
+   "max_overflow_px": 0,
+   "captured_utc": [
+    "2026-12-21T02:19:27Z"
+   ]
+  },
+  "lab": [
+   "r52-detail-ready-pending-dark-1440.png",
+   "r52-events-after-poll-dark-1440.png",
+   "r52-events-card-matrix-dark-1440.png",
+   "r52-events-dark-320.png",
+   "r52-events-dark-390.png",
+   "r52-events-light-1024.png",
+   "r52-events-light-1440.png",
+   "r52-events-light-320.png",
+   "r52-events-light-390.png"
+  ]
+ },
+ "findings": [
+  {
+   "id": "KJ-R52-001",
+   "title": "缩略图任务只有内部自动排队，没有单事件按需重试 API/状态机",
+   "severity": "P2",
+   "status": "FIXED (v0.36.67) → RELEASED → DEPLOYED → PROD_VERIFIED（拒绝路径）",
+   "evidence": "POST /api/events/{id}/thumb/retry；prod 2716 409 thumb_no_source、缺失 404、ready 22900 200 already_ready、批量 400"
+  },
+  {
+   "id": "KJ-R52-002",
+   "title": "回溯队列满被写成 source_frame_expired（队列拥塞伪装成源过期）",
+   "severity": "P2",
+   "status": "FIXED (v0.36.67) → RELEASED → DEPLOYED → LAB_VERIFIED",
+   "evidence": "TestRequestThumbRepairQueueFullRollsBack：队列满 ErrThumbQueueFull、回滚终态、不写 source_frame_expired"
+  },
+  {
+   "id": "KJ-R52-003",
+   "title": "缺终端态→pending CAS 与防并发重复/旧任务覆盖",
+   "severity": "P2",
+   "status": "FIXED (v0.36.67) → RELEASED → DEPLOYED → LAB_VERIFIED",
+   "evidence": "ClaimEventThumbRepair/RevertEventThumbRepair + thumb_attempt CAS + 3000ms 冷却 + 去重；TestEventThumbRepairClaimAndRevert"
+  },
+  {
+   "id": "KJ-R52-004",
+   "title": "详情无快照修复入口/原因/冷却/原位替换；整弹窗重绘会打断短片播放",
+   "severity": "P2",
+   "status": "FIXED (v0.36.67) → RELEASED → DEPLOYED → PROD_VERIFIED（不可回补态）/ LAB_VERIFIED（回补态）",
+   "evidence": "ui-harness 81/81：单次 POST、同弹窗 pending→ready 原位换图、卡片同步、短片 video 节点不变；prod AFTER 截图 hint 区块"
+  },
+  {
+   "id": "KJ-R52-005",
+   "title": "回填文件缺唯一命名/JPEG 可解码校验/CAS 失败清理，错误码无法区分 segment_open_timeout/no_source/queue_full",
+   "severity": "P2",
+   "status": "FIXED (v0.36.67) → RELEASED → DEPLOYED → LAB_VERIFIED",
+   "evidence": "TestRealMediaThumbRepairBackfillFromRawSegment（320x240，事件 start 帧红块可解码）；<id>-b<attempt>.jpg O_EXCL；DecodeConfig；CAS 失败删文件；错误码分类"
+  },
+  {
+   "id": "KJ-R52-006",
+   "title": "历史 24 条旧事件无缩略图且 raw_status=none，无原始素材可回补；生产无自然「有覆盖但快照缺失」候选",
+   "severity": "P3",
+   "status": "DEFERRED（页面给出明确原因，不提供重试按钮）；生产真实回补成功 NOT_RUN",
+   "evidence": "probe-after 全量 22892 条：ready 22868，terminal_unavailable 24 全部 raw_status=none，repair_offered=[]；409 thumb_no_source；409 body source_coverage.available=false"
+  }
+ ],
+ "github_after": {
+  "sampled_utc": "2026-12-21T02:28:40Z",
+  "main": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8",
+  "tags": [
+   {
+    "name": "v0.36.67",
+    "sha": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8"
+   },
+   {
+    "name": "v0.36.66",
+    "sha": "3df2bbc9658e79ed8de3ec7028504acea1c687db"
+   },
+   {
+    "name": "v0.36.65",
+    "sha": "930eea25173d673d539ee1fcf13800d8c17a4189"
+   },
+   {
+    "name": "v0.36.64",
+    "sha": "55f2bf42c5d748624b3c11af5d26eee86e3a9dd7"
+   },
+   {
+    "name": "v0.36.63",
+    "sha": "8f46dd7ee17eb9546c0f4fb19b0dbef138ef471a"
+   },
+   {
+    "name": "v0.36.62",
+    "sha": "d70e576d680b113df9ace134f775335209fc4681"
+   },
+   {
+    "name": "v0.36.61",
+    "sha": "692e89c715d754afc70e7d3ed3e2744d84bec539"
+   },
+   {
+    "name": "v0.36.60",
+    "sha": "833deaac402a9f532414811bb58707ea17cd83e4"
+   }
+  ],
+  "releases": [
+   {
+    "tag": "v0.36.67",
+    "published_at": "2026-12-21T01:59:54Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   },
+   {
+    "tag": "v0.36.66",
+    "published_at": "2026-12-20T15:00:47Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   },
+   {
+    "tag": "v0.36.65",
+    "published_at": "2026-12-20T09:15:54Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   },
+   {
+    "tag": "v0.36.64",
+    "published_at": "2026-12-20T08:25:41Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   },
+   {
+    "tag": "v0.36.63",
+    "published_at": "2026-12-20T04:20:02Z",
+    "draft": false,
+    "prerelease": false,
+    "assets": 5
+   }
+  ],
+  "runs": [
+   {
+    "id": 50710869617,
+    "workflow": "release",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8"
+   },
+   {
+    "id": 50710865293,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8"
+   },
+   {
+    "id": 50647314531,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "d63d692ee0614043ce3dd5f8af755955d762a713"
+   },
+   {
+    "id": 50646328636,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "7619063774dc36183f610337059bffa7269745e1"
+   },
+   {
+    "id": 50640602130,
+    "workflow": "release",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "3df2bbc9658e79ed8de3ec7028504acea1c687db"
+   },
+   {
+    "id": 50640599183,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "3df2bbc9658e79ed8de3ec7028504acea1c687db"
+   },
+   {
+    "id": 50610426974,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "e6c088657e24bc08f870f4ed99f0e1e0733fd279"
+   },
+   {
+    "id": 50606147266,
+    "workflow": "release",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "930eea25173d673d539ee1fcf13800d8c17a4189"
+   },
+   {
+    "id": 50606097802,
+    "workflow": "ci",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "930eea25173d673d539ee1fcf13800d8c17a4189"
+   },
+   {
+    "id": 50601443496,
+    "workflow": "release",
+    "status": "completed",
+    "conclusion": "success",
+    "sha": "55f2bf42c5d748624b3c11af5d26eee86e3a9dd7"
+   }
+  ],
+  "release_v03667": {
+   "tag": "v0.36.67",
+   "published_at": "2026-12-21T01:59:54Z",
+   "draft": false,
+   "target": "main",
+   "name": "v0.36.67 单个事件按需重新生成快照",
+   "assets": [
+    {
+     "name": "kanjia-image-v0.36.67.manifest.json",
+     "size": 620,
+     "digest": "sha256:5c8c53fa9d8e8fd0a359fbd6ca93209a006935ff65ed146728efa3b82e6e9e4b"
+    },
+    {
+     "name": "kanjia-image-v0.36.67.tar",
+     "size": 214376448,
+     "digest": "sha256:8c4bad311cd5ddd7440ea0083d8ca7c8fdf8113575b4d6119993591ea25a3825"
+    },
+    {
+     "name": "kanjia-image-v0.36.67.tar.sha256",
+     "size": 83,
+     "digest": "sha256:581ebc8bbab60969b1d7cf29f5814d19d5ca6087574ce618f7273c5b6263f863"
+    },
+    {
+     "name": "kanjiad-linux-amd64",
+     "size": 21774992,
+     "digest": "sha256:7390e663260ef1c5b809372303e76afd1a61a32fae624ba1fe8a15d889b59e72"
+    },
+    {
+     "name": "kanjiad-linux-amd64.sha256",
+     "size": 86,
+     "digest": "sha256:a0f62a52964d099c7983cfaeeb91303012c424fdc5c77d4518d0c1e304edeb18"
+    }
+   ]
+  },
+  "release_v03666": {
+   "tag": "v0.36.66",
+   "published_at": "2026-12-20T15:00:47Z",
+   "draft": false,
+   "target": "main",
+   "name": "v0.36.66 事件快照与短片：两条独立、可解释的生命周期",
+   "assets": [
+    {
+     "name": "kanjia-image-v0.36.66.manifest.json",
+     "size": 620,
+     "digest": "sha256:4c99a6dc6e3b2c84ae6ad3d90249b67ea7f3538c1a24d3221521ab4bd7275f4e"
+    },
+    {
+     "name": "kanjia-image-v0.36.66.tar",
+     "size": 214362112,
+     "digest": "sha256:2c4ec7a9b6dcbd1cb972f550fa6375a82e4102a6a1488cd9612f0b12d5417da8"
+    },
+    {
+     "name": "kanjia-image-v0.36.66.tar.sha256",
+     "size": 83,
+     "digest": "sha256:8118e4c671d8949d1cde81fda7c3486bc6ef5530a002f6a42134266eedb75fba"
+    },
+    {
+     "name": "kanjiad-linux-amd64",
+     "size": 21733552,
+     "digest": "sha256:48120d18c544c8d2b807995eda69554de33812ab44242367550da6cbd51d9f18"
+    },
+    {
+     "name": "kanjiad-linux-amd64.sha256",
+     "size": 86,
+     "digest": "sha256:7b9285d9151143029164ff2f8093cf8ea906b0bfd4f71e1bbbdfe392821b4d5a"
+    }
+   ]
+  },
+  "compare_v03666_main": {
+   "status": "ahead",
+   "ahead": 3,
+   "behind": 0,
+   "commits": [
+    "7619063774dc36183f610337059bffa7269745e1",
+    "d63d692ee0614043ce3dd5f8af755955d762a713",
+    "8916db9dbe2fcaa81e9e5c3fca7c2686530bb1e8"
+   ],
+   "files": [
+    "CHANGELOG.md",
+    "docs/audits/round-50/AUDIT-ROUND-50.md",
+    "docs/audits/round-50/GITHUB-REVIEW-ROUND-50.md",
+    "docs/audits/round-50/ROUND-50-REPORT.md",
+    "docs/audits/round-50/UI-UX-ROUND-50.md",
+    "docs/audits/round-50/ui-playback-interaction-round-50.json",
+    "docs/audits/round-51/AUDIT-ROUND-51.md",
+    "docs/audits/round-51/GITHUB-REVIEW-ROUND-51.md",
+    "docs/audits/round-51/ROUND-51-REPORT.md",
+    "docs/audits/round-51/UI-UX-ROUND-51.md",
+    "docs/audits/round-51/ui-event-snapshot-round-51.json",
+    "docs/release-notes-v0.36.67.md",
+    "docs/ui-feature-map.md",
+    "internal/httpapi/event_clip_test.go",
+    "internal/httpapi/event_coverage.go",
+    "internal/httpapi/event_thumb.go",
+    "internal/httpapi/event_thumb_repair_test.go",
+    "internal/httpapi/event_thumb_retry.go",
+    "internal/httpapi/handlers_cameras.go",
+    "internal/httpapi/router.go",
+    "internal/runtime/thumb_real_media_test.go",
+    "internal/runtime/thumbs.go",
+    "internal/runtime/thumbs_test.go",
+    "internal/store/events.go",
+    "internal/store/events_thumb_test.go",
+    "internal/store/store.go",
+    "internal/web/dist/assets/css/app.css",
+    "internal/web/dist/assets/js/views/events.js"
+   ]
+  },
+  "cloud_artifacts": {
+   "count": 20,
+   "bytes": 2211391200,
+   "by_run": {
+    "50710869617": {
+     "count": 2,
+     "bytes": 220966610
+    },
+    "50710865293": {
+     "count": 2,
+     "bytes": 220708670
+    },
+    "50646328636": {
+     "count": 2,
+     "bytes": 220679338
+    },
+    "50647314531": {
+     "count": 2,
+     "bytes": 220673425
+    },
+    "50640599183": {
+     "count": 2,
+     "bytes": 220682749
+    },
+    "50640602130": {
+     "count": 2,
+     "bytes": 220929219
+    },
+    "49805194114": {
+     "count": 2,
+     "bytes": 223124599
+    },
+    "49805185360": {
+     "count": 2,
+     "bytes": 220247013
+    },
+    "49791043312": {
+     "count": 2,
+     "bytes": 223123119
+    },
+    "49791035629": {
+     "count": 2,
+     "bytes": 220256458
+    }
+   }
+  }
+ },
+ "cleanup_cloud": {
+  "before": {
+   "count": 20,
+   "bytes": 2211391200
+  },
+  "deleted_artifacts": 8,
+  "deleted_bytes": 882964731,
+  "deleted_runs": [
+   50640599183,
+   50640602130,
+   50646328636,
+   50647314531
+  ],
+  "deleted": [
+   {
+    "id": 17375115060,
+    "name": "kanjiad-linux-amd64",
+    "run": 50646328636,
+    "bytes": 8850115
+   },
+   {
+    "id": 17375085814,
+    "name": "kanjia-image",
+    "run": 50647314531,
+    "bytes": 211823307
+   },
+   {
+    "id": 17374817867,
+    "name": "kanjiad-linux-amd64",
+    "run": 50647314531,
+    "bytes": 8850118
+   },
+   {
+    "id": 17373504433,
+    "name": "kanjia-image",
+    "run": 50646328636,
+    "bytes": 211829223
+   },
+   {
+    "id": 17371988839,
+    "name": "kanjiad-linux-amd64",
+    "run": 50640599183,
+    "bytes": 8850117
+   },
+   {
+    "id": 17371947857,
+    "name": "release-binary",
+    "run": 50640602130,
+    "bytes": 8847898
+   },
+   {
+    "id": 17371667189,
+    "name": "release-image",
+    "run": 50640602130,
+    "bytes": 212081321
+   },
+   {
+    "id": 17370954220,
+    "name": "kanjia-image",
+    "run": 50640599183,
+    "bytes": 211832632
+   }
+  ],
+  "failed": [],
+  "after": {
+   "count": 12,
+   "bytes": 1328426469
+  },
+  "kept_runs": [
+   50710865293,
+   50710869617,
+   49791035629,
+   49791043312,
+   49805185360,
+   49805194114
+  ]
+ },
+ "cleanup_manifest": {
+  "generated_utc": "2026-12-21T02:43:59Z",
+  "local": {
+   "removed": [
+    {
+     "path": "docs/audits/round-51",
+     "bytes": 9915475
+    },
+    {
+     "path": "runs/r51",
+     "bytes": 366801
+    },
+    {
+     "path": "runs/r52/release67",
+     "bytes": 236152229
+    },
+    {
+     "path": "runs/r52/shots-before",
+     "bytes": 2440145
+    },
+    {
+     "path": "runs/r52/shots-after",
+     "bytes": 2433877
+    },
+    {
+     "path": "runs/r52/lab",
+     "bytes": 2487893
+    },
+    {
+     "path": "runs/r52/review",
+     "bytes": 36067
+    }
+   ],
+   "removed_bytes": 253832487,
+   "kept": {
+    "docs/audits": [
+     "MEDIA-PIPELINE-BASELINE.md",
+     "README.md",
+     "round-52"
+    ],
+    "runs_r52": [
+     "build_evidence52.py",
+     "build_review52.py",
+     "build_ui_zip52.py",
+     "check.sh",
+     "check1.log",
+     "check2.log",
+     "check3.log",
+     "cleanup.py",
+     "cloud-cleanup.json",
+     "cloud_cleanup.py",
+     "deploy-baseline.json",
+     "deploy.log",
+     "deploy67.py",
+     "flow-after.json",
+     "flow-before.json",
+     "gate.log",
+     "gate.sh",
+     "gen_media.py",
+     "gh-probe-after.json",
+     "gh-probe-after.log",
+     "gh-probe.json",
+     "gh-probe.log",
+     "gh_probe.py",
+     "gh_probe_after.py",
+     "guard-post.log",
+     "guard-pre.log",
+     "guard.py",
+     "mk_scripts.py",
+     "mk_shots.py",
+     "node-tests.log",
+     "prep_docs.py",
+     "probe-after.json",
+     "probe-after.log",
+     "probe-before.json",
+     "probe-before.log",
+     "probe.py",
+     "release-status.json",
+     "repair-api.json",
+     "repair-api.log",
+     "repair_api.py",
+     "shots-after.log",
+     "shots-before.log",
+     "shots.py",
+     "ui-harness.json",
+     "ui-harness.log",
+     "ui_harness.py",
+     "with_env.py"
+    ]
+   }
+  },
+  "prod": {
+   "removed_images": [
+    "kanjia:v0.36.65 (ac39269532ea)"
+   ],
+   "removed_tmp": [
+    "/tmp/kanjia-image-v0.36.67.tar (214376448 B)"
+   ],
+   "kept_images": [
+    "kanjia:v0.36.67 (18727b999f41, running healthy)",
+    "kanjia:v0.36.66 (5625f89864aa, rollback)"
+   ],
+   "disk_avail": "852G (932G size, 77G used, 9%)",
+   "removed_old_note": "kept v0.36.67 running + v0.36.66 rollback"
+  },
+  "cloud": {
+   "before": {
+    "count": 20,
+    "bytes": 2211391200
+   },
+   "deleted_artifacts": 8,
+   "deleted_bytes": 882964731,
+   "deleted_runs": [
+    50640599183,
+    50640602130,
+    50646328636,
+    50647314531
+   ],
+   "deleted": [
+    {
+     "id": 17375115060,
+     "name": "kanjiad-linux-amd64",
+     "run": 50646328636,
+     "bytes": 8850115
+    },
+    {
+     "id": 17375085814,
+     "name": "kanjia-image",
+     "run": 50647314531,
+     "bytes": 211823307
+    },
+    {
+     "id": 17374817867,
+     "name": "kanjiad-linux-amd64",
+     "run": 50647314531,
+     "bytes": 8850118
+    },
+    {
+     "id": 17373504433,
+     "name": "kanjia-image",
+     "run": 50646328636,
+     "bytes": 211829223
+    },
+    {
+     "id": 17371988839,
+     "name": "kanjiad-linux-amd64",
+     "run": 50640599183,
+     "bytes": 8850117
+    },
+    {
+     "id": 17371947857,
+     "name": "release-binary",
+     "run": 50640602130,
+     "bytes": 8847898
+    },
+    {
+     "id": 17371667189,
+     "name": "release-image",
+     "run": 50640602130,
+     "bytes": 212081321
+    },
+    {
+     "id": 17370954220,
+     "name": "kanjia-image",
+     "run": 50640599183,
+     "bytes": 211832632
+    }
+   ],
+   "failed": [],
+   "after": {
+    "count": 12,
+    "bytes": 1328426469
+   },
+   "kept_runs": [
+    50710865293,
+    50710869617,
+    49791035629,
+    49791043312,
+    49805185360,
+    49805194114
+   ]
+  },
+  "docs_audits_round52": {
+   "file_count": 7,
+   "files": [
+    {
+     "name": "AUDIT-ROUND-52.md",
+     "bytes": 22927
+    },
+    {
+     "name": "CODE-REVIEW-PACK-ROUND-52.zip",
+     "bytes": 2529071
+    },
+    {
+     "name": "GITHUB-REVIEW-ROUND-52.md",
+     "bytes": 7746
+    },
+    {
+     "name": "KANJIA-UI-ROUND-52-v0.36.67.zip",
+     "bytes": 7055247
+    },
+    {
+     "name": "ROUND-52-REPORT.md",
+     "bytes": 19969
+    },
+    {
+     "name": "UI-UX-ROUND-52.md",
+     "bytes": 8735
+    },
+    {
+     "name": "ui-event-snapshot-repair-round-52.json",
+     "bytes": 121305
+    }
+   ],
+   "removed_round51": [
+    "docs/audits/round-51 (9,915,475 B, git rm + rmtree)"
+   ]
+  }
+ },
+ "not_run": [
+  "生产真实有源回补成功（202→pending→ready 原位换图）：全量 22892 条扫描 repair_offered=[]，24 条终态全部 raw_status=none",
+  "生产自然 thumb_state=pending/failed/missing 样本与真实按钮点击成功：仅 LAB_VERIFIED",
+  "生产队列满 503 / 限流 429 / source_pending 409 / coverage_unknown 503 的自然触发：仅单元测试与夹具",
+  "生产故障注入（删缩略图文件/权限/磁盘满/断电）：未授权，未执行",
+  "历史 24 条无原始素材事件的批量回补：按任务书不做",
+  "Safari/Firefox、真实手机触摸、自动重跑人脸识别、AI/移动/人脸阈值或录像策略改动、回放工作台/概览/实时墙改造"
+ ],
+ "notes": [
+  "Single main delivery: user-triggered single-event snapshot repair (v0.36.67), no batch, no auto rerun of faces/detections.",
+  "BEFORE screenshots on v0.36.66; AFTER on v0.36.67 production.",
+  "Production real repair success path NOT_RUN: all 24 terminal events have raw_status=none; verified explicit 409 no_source, 400 batch reject, 200 already_ready, 404 missing, 401 unauth.",
+  "LAB_VERIFIED: pending→ready in-place with real ffmpeg raw segment frame (320x240 red event-start frame, JPEG decodable), queue-full rollback, cooldown, 429/503 error display, clip video DOM preserved.",
+  "No bulk historical backfill, no batch endpoints, no AI/motion/face threshold or recording policy changes."
+ ]
+}
