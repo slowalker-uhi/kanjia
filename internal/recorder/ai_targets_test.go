@@ -296,3 +296,47 @@ func TestManagerRoutesAITargets(t *testing.T) {
 		t.Fatalf("stats = %+v", st)
 	}
 }
+
+// A late confirmation must not lose the pre-roll that was already buffered:
+// the ring keeps enough history for the measured confirmation delay.
+func TestAITargetsLongConfirmDelayKeepsPreRoll(t *testing.T) {
+	closed := &[]SegmentInfo{}
+	opt := Options{
+		Root:            t.TempDir(),
+		Target:          10 * time.Minute,
+		AITargetPre:     5 * time.Second,
+		AITargetPost:    2 * time.Second,
+		AITargetConfirm: 12 * time.Second,
+	}
+	opt.apply()
+	opt.OnSegment = func(info SegmentInfo) { *closed = append(*closed, info) }
+	r := NewRecorder(opt, "cam#1", "cam", "1")
+	r.mode = ModeAITargets
+	base := time.Now().UnixMicro()
+	for i := 0; i <= 24; i++ {
+		pts := base + int64(i)*500_000
+		if i%4 == 0 {
+			if err := r.Write(keyframeWithParams(pts)); err != nil {
+				t.Fatalf("write keyframe %d: %v", i, err)
+			}
+		} else if err := r.Write(interFrame(pts)); err != nil {
+			t.Fatalf("write frame %d: %v", i, err)
+		}
+	}
+	// The target was first observed 5 s into the stream; confirmation arrives
+	// 7 s later. The requested 5 s pre-roll starts at the stream's first frame.
+	r.NoteTarget(time.UnixMicro(base+12_000_000), time.UnixMicro(base+5_000_000), "person")
+	if err := r.Write(interFrame(base + 12_100_000)); err != nil {
+		t.Fatalf("write trigger frame: %v", err)
+	}
+	if r.seg == nil {
+		t.Fatal("a confirmed target must open a segment")
+	}
+	if r.seg.startMS != base/1000 {
+		t.Fatalf("segment start = %d, want pre-roll keyframe %d (confirm delay must not evict pre-roll)", r.seg.startMS, base/1000)
+	}
+	if r.lastPreMS < 5000 {
+		t.Fatalf("pre-roll = %dms, want at least 5000ms", r.lastPreMS)
+	}
+	_ = closed
+}

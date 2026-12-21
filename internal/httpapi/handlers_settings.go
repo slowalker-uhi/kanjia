@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 
 	"kanjia/internal/config"
 )
@@ -363,7 +364,6 @@ func applySettingsPatch(cfg config.Config, p settingsPatch) config.Config {
 	setString(&cfg.Storage.RecordingsDir, p.RecordingsDir)
 	setString(&cfg.Storage.ArchiveDir, p.ArchiveDir)
 	setString(&cfg.Storage.ThumbVerifyEngine, p.ThumbVerifyEngine)
-	setString(&cfg.Storage.MediaCoreBin, p.MediaCoreBin)
 	setInt(&cfg.Storage.ArchiveAfterDays, p.ArchiveAfterDays)
 	setBool(&cfg.Storage.ArchiveMove, p.ArchiveMove)
 	setBool(&cfg.Storage.Audio, p.Audio)
@@ -490,6 +490,20 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	if err := decodeJSON(w, r, &body); err != nil {
 		writeErr(w, err)
 		return
+	}
+	// media_core_bin is the executable helper path and is owned by deployment
+	// configuration. The settings API never changes it: a web account must not
+	// be able to point the daemon at an arbitrary program (KJ-R54-003). Old
+	// clients that echo the current value back are tolerated.
+	if body.MediaCoreBin != nil {
+		want := strings.TrimSpace(*body.MediaCoreBin)
+		if want != "" && want != s.d.Cfg.Storage.MediaCoreBin {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error": "media_core_bin 由部署方配置，不能通过设置接口修改",
+				"code":  "read_only_setting",
+			})
+			return
+		}
 	}
 	cfg := applySettingsPatch(s.d.Cfg, body)
 

@@ -537,3 +537,15 @@
 | 事件详情 | 损坏/缺失快照修复 | 记录为 ready 但文件缺失/损坏时按实际文件状态显示，允许单事件修复，CAS 防旧任务覆盖；修复不打断短片播放 | 可用 | Go 测试 + LAB 真实媒体 |
 | 后端/运维 | 完整 JPEG 校验与 Rust 可选引擎 | 发布前完整解码；`thumb_verify_engine` go/rust/auto（默认 go）+ `media_core_bin`；系统信息 `thumb_verify` 计数；Rust 基础设施错误回退 Go 并计数，无效判定不回退，分歧阻止切换 | 可用 | Rust/Go 共享黄金样例 + CI 门禁 |
 | 发布/镜像 | Rust helper 资产 | 镜像内置 `/opt/kanjia/kanjia-media-core`；Release 7 个资产含 helper 与 sha256；manifest 记录 helper 版本与镜像内 sha256 | 可用 | release workflow + 生产校验 |
+
+## Round 54 变更（v0.36.69）
+
+| 模块 | 功能 | 用户可见变化 | 状态 | 验证 |
+|---|---|---|---|---|
+| 录像/AI 目标 | 目标前录完整性 | 首次有效发现前 pre 秒到末次确认后 post 秒可播放；首次发现只校正一次，跨事件续接不回填旧锚点 | 可用 | Go 单测 + LAB 合成媒体 + 生产观察 |
+| 预录环 | 确认延迟保留 | AI 目标预录保留 pre+5s+确认余量（静止补充确认/帧周期/1s，上限 5 分钟），音频 hold 同基准 | 可用 | 单测 + LAB |
+| 事件详情 | 本次录像范围 | 首次有效发现/首次确认/最后确认/要求窗口/前录是否满足/逐条缺口原因；写入尾与缺失同时显示 | 可用 | UI 夹具 + 生产截图 |
+| 部署验收 | 覆盖契约 | 按镜头取样、闭合无错段、按镜头隔离查询错误、打开段不掩盖旧缺口、仅写入尾警告 | 可用 | Python 单测 + 生产 guard |
+| Rust 时间窗口 | timeline / coverage-batch | 与 Go/Python 共享黄金样例；只读诊断批次对照，无样本报 NO_SAMPLE | 可用 | Rust/Go/Python 共享黄金 + 生产对照 |
+| 安全/资源 | helper 路径与有界 IO | 设置接口禁止修改 media_core_bin；helper 路径信任校验；ffprobe/文件读取有界；计数拆分 | 可用 | Go 安全单测 + CI |
+| 集成测试 | page smoke 恢复 | 回放页锚点改为统一工作台选择器 | 可用 | GitHub integration |

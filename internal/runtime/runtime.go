@@ -350,6 +350,13 @@ func (r *Runtime) Start(ctx context.Context) error {
 	// whatever is mounted now: after a reboot with the wrong disk attached, a
 	// fresh baseline would adopt it and record onto it.
 	r.initStorageGuard(r.ctx)
+	confirmExtra := time.Duration(r.cfg.AI.SupplementSec)*time.Second + time.Second
+	if fps := r.cfg.AI.FPS; fps > 0 {
+		confirmExtra += time.Duration(2000.0/fps) * time.Millisecond
+	}
+	if confirmExtra > 5*time.Minute {
+		confirmExtra = 5 * time.Minute
+	}
 	r.rec = recorder.NewManager(recorder.Options{
 		Root:   r.cfg.Storage.RecordingsDir,
 		Target: time.Duration(r.cfg.Storage.SegmentSec) * time.Second,
@@ -362,6 +369,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 		AudioFor:        r.audioForLens,
 		AITargetPre:     time.Duration(r.cfg.Storage.AITargetPreSec) * time.Second,
 		AITargetPost:    time.Duration(r.cfg.Storage.AITargetPostSec) * time.Second,
+		AITargetConfirm: confirmExtra,
 		// Refuse to create a segment on a different filesystem than the one the
 		// previous segments went to. Without this an unmounted volume silently
 		// redirects a day of video onto the host's system disk.

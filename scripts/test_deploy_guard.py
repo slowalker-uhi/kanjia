@@ -8,7 +8,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from deploy_guard import recording_verdicts, clip_verdicts, log_since_arg  # noqa: E402
+from deploy_guard import (recording_verdicts, clip_verdicts, log_since_arg,  # noqa: E402
+                          coverage_compute)
 
 NOW = 1_800_000_000_000
 
@@ -368,6 +369,93 @@ class LogSinceArg(unittest.TestCase):
 
     def test_empty_start_time_falls_back(self):
         self.assertEqual(log_since_arg(""), "10m")
+
+
+class CoverageContract(unittest.TestCase):
+    """Shared golden cases with Go covcontract and Rust timeline (KJ-R54-002)."""
+
+    def modes(self, **kw):
+        return {"l1": ai_ready(**kw)}
+
+    def test_shared_golden_fixtures(self):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                            "testdata", "coverage", "cases.tsv")
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().replace("\r\n", "\n").split("\n")
+        checked = 0
+
+        def parse_intervals(s):
+            if s == "-" or not s:
+                return []
+            return [tuple(int(x) for x in part.split(":")) for part in s.split(";")]
+
+        for line in lines[1:]:
+            if line.startswith("#") or not line.strip():
+                continue
+            f = line.split("\t")
+            self.assertEqual(len(f), 17, line)
+            r = coverage_compute(
+                int(f[1]), int(f[2]), parse_intervals(f[8]),
+                open_start_ms=int(f[5]), open_last_video_ms=int(f[6]),
+                open_fresh=f[7] == "1", now_ms=int(f[3]), pre_ms=int(f[4]))
+            name = f[0]
+            self.assertEqual(r["status"], f[9], name + " status")
+            self.assertEqual(r["covered_ms"], int(f[10]), name + " covered")
+            spans = ";".join("%d:%d" % s for s in r["spans"]) if r["spans"] else "-"
+            self.assertEqual(spans, f[11], name + " spans")
+            missing = ";".join("%d:%d" % s for s in r["missing"]) if r["missing"] else "-"
+            self.assertEqual(missing, f[12], name + " missing")
+            self.assertEqual(r["pending_tail_ms"], int(f[13]), name + " pending")
+            self.assertEqual(r["unrecoverable_ms"], int(f[14]), name + " unrecoverable")
+            self.assertEqual(r["pre_missing_ms"], int(f[15]), name + " preMissing")
+            self.assertEqual("1" if r["pre_ok"] else "0", f[16], name + " preOK")
+            checked += 1
+        self.assertEqual(checked, 15)
+
+    def test_open_writer_never_hides_unrecoverable_prefix(self):
+        r = coverage_compute(0, 10000, [(6000, 8000)], open_start_ms=8000,
+                             open_last_video_ms=9500, open_fresh=True, now_ms=5000)
+        self.assertEqual(r["status"], "partial")
+        self.assertEqual(r["unrecoverable_ms"], 6000)
+        self.assertEqual(r["pending_tail_ms"], 2000)
+
+    def test_guard_fails_prefix_gap_even_with_fresh_open_tail(self):
+        rows = recording_verdicts(
+            probe([lens(mode="ai_targets")], {"l1": NOW - 20 * 60_000},
+                  recent_targets=[{"lens": "l1", "first_seen": NOW - 30_000,
+                                   "last_confirm": NOW - 10_000, "pre": 5_000, "post": 10_000}],
+                  recent_segments=[{"lens": "l1", "start_ms": NOW - 24_000, "end_ms": NOW - 10_000,
+                                    "closed": 1, "error": ""}]),
+            self.modes(),
+            {"l1": idle_rec(open=True, start_ms=NOW - 10_000, last_video_ms=NOW - 1_000)},
+            [], "continuous", NOW, True)
+        name, ok, value, warn = by_name(rows, "lens l1 is recording")
+        self.assertFalse(ok, value)
+        self.assertIn("not fully covered", value)
+
+    def test_guard_pending_tail_only_warns(self):
+        rows = recording_verdicts(
+            probe([lens(mode="ai_targets")], {"l1": NOW - 20 * 60_000},
+                  recent_targets=[{"lens": "l1", "first_seen": NOW - 30_000,
+                                   "last_confirm": NOW - 2_000, "pre": 5_000, "post": 10_000}],
+                  recent_segments=[{"lens": "l1", "start_ms": NOW - 36_000, "end_ms": NOW - 12_000,
+                                    "closed": 1, "error": ""}]),
+            self.modes(),
+            {"l1": idle_rec(open=True, start_ms=NOW - 12_000, last_video_ms=NOW - 500)},
+            [], "continuous", NOW, True)
+        name, ok, value, warn = by_name(rows, "lens l1 is recording")
+        self.assertTrue(ok, value)
+        self.assertTrue(warn, value)
+        self.assertIn("still writing", value)
+
+    def test_unclean_closed_segment_does_not_count(self):
+        cv = coverage_compute(
+            0, 10000, [(0, 10000)],
+            open_start_ms=0, open_last_video_ms=0, open_fresh=False, now_ms=20000)
+        self.assertEqual(cv["status"], "full")
+        r = coverage_compute(0, 10000, [], open_start_ms=0, open_last_video_ms=0,
+                             open_fresh=False, now_ms=20000)
+        self.assertEqual(r["status"], "none")
 
 
 if __name__ == "__main__":

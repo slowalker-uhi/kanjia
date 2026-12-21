@@ -8,6 +8,8 @@
 
 use std::io::Cursor;
 
+pub mod timeline;
+
 /// Version of the stdin/stdout JSON contract.
 pub const PROTOCOL: u32 = 1;
 /// Largest snapshot JPEG accepted.

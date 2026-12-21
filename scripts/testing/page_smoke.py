@@ -19,7 +19,7 @@ from playwright.sync_api import sync_playwright
 PAGES = [
     ("#/overview", "#view .cards, #view .stat, #view .card", "概览"),
     ("#/live", "#view .grid-live, #view .tile, #view .empty", "实时"),
-    ("#/playback", "#view .pb-side, #view .timeline, #view .empty", "回放"),
+    ("#/playback", "#view #wsBar, #view #wsGridCard, #view .pb-side, #view .timeline, #view .empty", "回放"),
     ("#/events", "#view .ev-card, #view .ev-list, #view .empty", "事件"),
     ("#/cameras", "#view .cam-row, #view .cam, #view .empty", "相机"),
     ("#/ops", "#opsTabs, #view .seg, #view .empty", "运维"),

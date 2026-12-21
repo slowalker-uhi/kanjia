@@ -145,17 +145,17 @@ func (r *Runtime) probeFrames(ctx context.Context, path string, fromSec, durSec 
 		"-read_intervals", interval,
 		"-show_entries", "frame=best_effort_timestamp_time,pts_time",
 		"-of", "json", path)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
+	cmd.Stderr = io.Discard
+	out := &capBuffer{limit: 512 << 10}
+	cmd.Stdout = out
+	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("%w: %v", errThumbProbe, err)
 	}
-	if len(out) > 512<<10 {
+	if out.overflow {
 		return nil, fmt.Errorf("%w: output too large", errThumbProbe)
 	}
 	var pf ffprobeFrames
-	if err := json.Unmarshal(out, &pf); err != nil {
+	if err := json.Unmarshal(out.buf.Bytes(), &pf); err != nil {
 		return nil, fmt.Errorf("%w: %v", errThumbProbe, err)
 	}
 	times := make([]float64, 0, len(pf.Frames))
@@ -238,8 +238,7 @@ func (r *Runtime) extractFrameAt(ctx context.Context, path string, offSec float6
 		"-frames:v", "1",
 		"-strict", "unofficial",
 		"-f", "image2pipe", "-vcodec", "mjpeg", "-")
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	cmd.Stderr = io.Discard
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("%w: %v", errThumbDecode, err)
@@ -398,4 +397,24 @@ func (r *Runtime) extractRepresentativeFrame(ctx context.Context, src thumbSourc
 // error; the caller checks the decoded content.
 func readLimited(r io.Reader, max int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(r, max))
+}
+
+// capBuffer keeps at most limit bytes and flags overflow instead of growing
+// without bound (KJ-R54-004).
+type capBuffer struct {
+	buf      bytes.Buffer
+	limit    int
+	overflow bool
+}
+
+func (b *capBuffer) Write(p []byte) (int, error) {
+	if b.buf.Len()+len(p) > b.limit {
+		room := b.limit - b.buf.Len()
+		if room > 0 {
+			_, _ = b.buf.Write(p[:room])
+		}
+		b.overflow = true
+		return len(p), nil
+	}
+	return b.buf.Write(p)
 }

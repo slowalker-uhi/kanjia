@@ -143,6 +143,7 @@ function eventChanged(a, b) {
   for (const k of ["thumb_state", "thumb_error", "thumb_updated_ms", "thumb_source", "thumb_attempt", "thumb_requested_ms", "thumb_retry_after_ms", "thumb_repair", "thumb_repair_reason", "thumb_requested_mode", "thumb_source_offset_ms", "thumb_verify_engine", "source_capability", "source_reason", "thumb_source_type", "frame_time_quality", "thumb_representative", "thumb_representative_offered", "clip_state", "clip_error", "clip_path", "clip_bytes", "clip_duration_ms", "clip_width", "clip_height", "clip_codec", "raw_status"]) {
     if ((a[k] || "") !== (b[k] || "")) return true;
   }
+  if (JSON.stringify(a.coverage || null) !== JSON.stringify(b.coverage || null)) return true;
   return false;
 }
 
@@ -755,6 +756,19 @@ export function render(root, query = {}, opts = {}) {
     return "未知";
   }
 
+  const COVERAGE_GAP_LABEL = {
+    pre_roll_missing: "前录缺失",
+    post_roll_missing: "收尾缺失",
+    recording_gap: "录像中断",
+    writing_tail: "收尾写入中",
+  };
+
+  function coverageGapText(g) {
+    const label = COVERAGE_GAP_LABEL[g.reason] || (g.kind === "pending" ? "收尾写入中" : "缺失");
+    const dur = fmtDur(Math.max(0, (g.to || 0) - (g.from || 0)));
+    return `${label} ${fmtClockLabel(g.from)}–${fmtClockLabel(g.to)}（${dur}）`;
+  }
+
   function coverageBlock(e) {
     const c = e.coverage;
     if (!c) return "";
@@ -767,21 +781,36 @@ export function render(root, query = {}, opts = {}) {
     const req = c.required_from_ms && c.required_to_ms
       ? `${fmtT(c.required_from_ms)} – ${fmtClockLabel(c.required_to_ms)}（前录 ${Math.round((c.policy_pre_ms || 0) / 1000)} 秒 + 目标 + 收尾 ${Math.round((c.policy_post_ms || 0) / 1000)} 秒）`
       : "未知";
+    const unrecoverable = c.unrecoverable_ms || 0;
+    const pendingTail = c.pending_tail_ms || 0;
+    const gapTexts = (c.gaps || []).map(coverageGapText);
+    const gapSummary = [];
+    if (unrecoverable > 0) gapSummary.push(`已缺失 ${fmtDur(unrecoverable)}`);
+    if (pendingTail > 0) gapSummary.push(`收尾写入中 ${fmtDur(pendingTail)}`);
     const cover = known && c.required_ms > 0
-      ? `${esc(coverageLabel(c))}，约 ${fmtDur(c.covered_ms)} / ${fmtDur(c.required_ms)}${c.segments ? `（${c.segments} 个录像段，重叠不重复计）` : ""}`
+      ? `${esc(coverageLabel(c))}，约 ${fmtDur(c.covered_ms)} / ${fmtDur(c.required_ms)}${gapSummary.length ? "（" + esc(gapSummary.join(" · ")) + "）" : ""}${c.segments ? `（${c.segments} 个录像段，重叠不重复计）` : ""}`
       : esc(coverageLabel(c));
-    const spans = (c.available_spans || []).slice(0, 3).map(([a, b]) => `${fmtClockLabel(a)}–${fmtClockLabel(b)}`).join("、");
+    const spans = (c.available_spans || []).slice(0, 4).map(([a, b]) => `${fmtClockLabel(a)}–${fmtClockLabel(b)}`).join("、");
+    const preKnown = known && c.required_ms > 0;
+    const preText = preKnown
+      ? (c.pre_ok ? "满足" : `缺失 ${fmtDur(c.pre_missing_ms || 0)}`)
+      : "未知";
+    const firstSeen = c.first_seen_ms || e.first_seen_ms;
+    const lastConfirm = c.last_confirm_ms || e.last_confirm_ms;
     return `<div class="ev-cover"><div class="section-title">本次录像范围</div>
       <dl class="kv">
         <dt>要求窗口</dt><dd>${esc(req)}</dd>
         <dt>实际覆盖</dt><dd>${cover}</dd>
-        <dt>首次发现</dt><dd>${e.first_seen_ms ? fmtT(e.first_seen_ms) : "—"}</dd>
-        <dt>最后确认</dt><dd>${e.last_confirm_ms ? fmtT(e.last_confirm_ms) : "—"}</dd>
+        <dt>首次有效发现</dt><dd>${firstSeen ? fmtT(firstSeen) : "—"}</dd>
+        <dt>首次确认</dt><dd>${e.confirm_ms ? fmtT(e.confirm_ms) : (firstSeen ? "同首次发现（或未记录）" : "—")}</dd>
+        <dt>最后确认</dt><dd>${lastConfirm ? fmtT(lastConfirm) : "—"}</dd>
+        <dt>前录（要求前 ${Math.round((c.policy_pre_ms || 0) / 1000)} 秒）</dt><dd>${esc(preText)}</dd>
         ${spans ? `<dt>可用区间</dt><dd>${esc(spans)}</dd>` : ""}
+        ${gapTexts.length ? `<dt>缺失/写入</dt><dd>${esc(gapTexts.slice(0, 8).join("；"))}${(c.gap_details_truncated || (c.gaps || []).length > 8) ? "（仅显示前 8 处）" : ""}</dd>` : ""}
         ${missing ? `<dt>缺失区间</dt><dd>${esc(missing)}${c.missing_truncated ? "（仅显示前 8 处）" : ""}</dd>` : ""}
         ${c.reason ? `<dt>说明</dt><dd>${esc(c.reason)}</dd>` : ""}
       </dl>
-      <div class="hint">「实际覆盖」按要求窗口（前录 + 目标 + 收尾）对照索引里可读的录像段；上方「原始录像」只看事件本体时间。索引可读不等于逐帧解码验证。</div></div>`;
+      <div class="hint">「实际覆盖」按要求窗口（首次有效发现前 ${Math.round((c.policy_pre_ms || 0) / 1000)} 秒 + 目标 + 最后确认后 ${Math.round((c.policy_post_ms || 0) / 1000)} 秒）对照已闭合可读录像段；收尾写入中不等于已覆盖，已发生的缺失不会被掩盖。上方「原始录像」只看事件本体时间；索引可读不等于逐帧解码验证。</div></div>`;
   }
 
   // Always renders the whole list from state.items. Re-rendering everything is
@@ -950,7 +979,8 @@ export function render(root, query = {}, opts = {}) {
         e.clip_width, e.clip_height, e.clip_codec, e.clip_actual_from_ms, e.clip_actual_to_ms].join("|");
     }
     function needsDetailPoll(e) {
-      return !!e && (e.clip_state === "pending" || thumbStateOf(e) === "pending");
+      return !!e && (e.clip_state === "pending" || thumbStateOf(e) === "pending"
+        || (e.coverage && e.coverage.status === "pending"));
     }
     // A snapshot-only change (clip still pending) swaps the cover box in place
     // so a waiting video is never torn down and recreated for nothing.
@@ -1054,7 +1084,8 @@ export function render(root, query = {}, opts = {}) {
           if (closed) return;
           if (current && eventChanged(current, fresh)) {
             applyFresh(id, fresh);
-            if (clipSig(current) !== clipSig(fresh)) paint(fresh);
+            const covChanged = JSON.stringify(current.coverage || null) !== JSON.stringify(fresh.coverage || null);
+            if (clipSig(current) !== clipSig(fresh) || covChanged) paint(fresh);
             else { current = fresh; refreshThumb(fresh); }
           }
           if (fresh && !needsDetailPoll(fresh)) stopPoll();

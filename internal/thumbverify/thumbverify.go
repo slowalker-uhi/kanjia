@@ -140,9 +140,17 @@ func CheckFileFull(path string) (bool, string) {
 	if st.Size() > MaxJPEGBytes {
 		return false, ReasonTooLarge
 	}
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return false, ReasonFileUnreadable
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxJPEGBytes+1))
+	if err != nil {
+		return false, ReasonFileUnreadable
+	}
+	if len(data) > MaxJPEGBytes {
+		return false, ReasonTooLarge
 	}
 	res := DecodeGo(data)
 	if res.OK {
@@ -159,11 +167,16 @@ type Verifier struct {
 
 	mu            sync.Mutex
 	calls         int64
+	goPrimary     int64
+	rustAttempts  int64
+	reference     int64
 	goCalls       int64
 	rustCalls     int64
 	rustInvalid   int64
 	fallbacks     int64
 	divergences   int64
+	infraErrors   int64
+	timeouts      int64
 	errors        int64
 	lastEngine    string
 	lastFallback  string
@@ -181,11 +194,31 @@ func NewVerifier(engine, bin string) *Verifier {
 	default:
 		engine = "go"
 	}
+	return &Verifier{engine: engine, bin: trustedHelperPath(bin)}
+}
+
+// trustedHelperPath accepts only an absolute, non-world-writable regular file
+// (after resolving symlinks). The helper path is deployment configuration; it
+// is never accepted from the settings API (KJ-R54-003). An invalid path is
+// returned as "" and treated as a missing helper (Go fallback, no execution).
+func trustedHelperPath(bin string) string {
 	bin = strings.TrimSpace(bin)
 	if bin == "" {
 		bin = "/opt/kanjia/kanjia-media-core"
 	}
-	return &Verifier{engine: engine, bin: filepath.Clean(bin)}
+	clean := filepath.Clean(bin)
+	if !filepath.IsAbs(clean) {
+		return ""
+	}
+	resolved, err := filepath.EvalSymlinks(clean)
+	if err != nil || !filepath.IsAbs(resolved) {
+		return ""
+	}
+	st, err := os.Stat(resolved)
+	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o002 != 0 {
+		return ""
+	}
+	return resolved
 }
 
 // Engine returns the configured engine.
@@ -261,26 +294,33 @@ func (v *Verifier) Verify(ctx context.Context, data []byte) Result {
 		res := DecodeGo(data)
 		res.Engine = "go"
 		res.ElapsedMS = time.Since(start).Milliseconds()
-		v.record(res, true)
+		v.mu.Lock()
+		v.calls++
+		v.goPrimary++
+		v.goCalls++
+		v.lastEngine = res.Engine
+		v.lastFallback = ""
+		v.lastReason = res.Reason
+		v.mu.Unlock()
 		return res
 	}
 	if ctx.Err() != nil {
 		res := Result{Reason: ReasonDeadlineExceeded, Engine: "rust"}
-		v.record(res, false)
+		v.recordRust(res, 0, 0, false)
 		return res
 	}
 	rr, infra := v.runRust(ctx, data)
 	if infra != "" {
 		if ctx.Err() != nil || infra == ReasonDeadlineExceeded {
 			res := Result{Reason: ReasonDeadlineExceeded, Engine: "rust", Fallback: infra}
-			v.record(res, false)
+			v.recordRust(res, 1, 0, false)
 			return res
 		}
 		res := DecodeGo(data)
 		res.Engine = "go"
 		res.Fallback = infra
 		res.ElapsedMS = time.Since(start).Milliseconds()
-		v.record(res, true)
+		v.recordRust(res, 1, 0, true)
 		return res
 	}
 	// Divergence check: the Go reference decoder must agree on validity,
@@ -290,43 +330,55 @@ func (v *Verifier) Verify(ctx context.Context, data []byte) Result {
 		(!rr.OK && !goRes.OK && rr.Reason != goRes.Reason) {
 		res := Result{Reason: ReasonDivergence, Engine: "rust"}
 		res.ElapsedMS = time.Since(start).Milliseconds()
-		v.record(res, false)
+		v.recordRust(res, 1, 1, false)
 		return res
 	}
 	rr.Engine = "rust"
 	rr.ElapsedMS = time.Since(start).Milliseconds()
-	v.record(rr, false)
+	v.recordRust(rr, 1, 1, false)
 	return rr
 }
 
-func (v *Verifier) record(res Result, goOnly bool) {
+func (v *Verifier) recordRust(res Result, attempts, reference int64, fallbackGo bool) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.calls++
+	v.rustAttempts += attempts
+	v.reference += reference
 	v.lastEngine = res.Engine
 	v.lastFallback = res.Fallback
 	v.lastReason = res.Reason
-	if goOnly {
+	if fallbackGo {
 		v.goCalls++
-	} else if res.Engine == "rust" && res.Fallback == "" {
-		v.rustCalls++
-		if !res.OK {
-			v.rustInvalid++
-		}
-	}
-	if res.Fallback != "" {
 		v.fallbacks++
+		v.infraErrors++
+	} else if res.Engine == "rust" && res.Fallback == "" {
+		if res.Reason != ReasonDeadlineExceeded && res.Reason != ReasonVerifierTimeout &&
+			res.Reason != ReasonVerifierCrash && res.Reason != ReasonVerifierProtocol &&
+			res.Reason != ReasonVerifierMissing && res.Reason != ReasonVerifierOutput {
+			v.rustCalls++
+			if !res.OK {
+				v.rustInvalid++
+			}
+		}
+		if res.Fallback != "" {
+			v.fallbacks++
+		}
 	}
 	if res.Reason == ReasonDivergence {
 		v.divergences++
 		v.errors++
 	}
-	if res.Reason == ReasonDeadlineExceeded {
+	if res.Reason == ReasonDeadlineExceeded || res.Reason == ReasonVerifierTimeout {
+		v.timeouts++
 		v.errors++
 	}
 }
 
 func (v *Verifier) runRust(ctx context.Context, data []byte) (Result, string) {
+	if v.bin == "" {
+		return Result{}, ReasonVerifierMissing
+	}
 	cctx, cancel := context.WithTimeout(ctx, ValidationTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, v.bin, "verify-jpeg")
@@ -386,6 +438,9 @@ func (v *Verifier) helperVersionString(ctx context.Context) string {
 		return out
 	}
 	v.mu.Unlock()
+	if v.bin == "" {
+		return ""
+	}
 	cctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, v.bin, "version")
@@ -414,19 +469,34 @@ func (v *Verifier) Stats() map[string]any {
 	if v == nil {
 		return map[string]any{"engine": "go"}
 	}
-	ver := v.helperVersionString(context.Background())
+	v.mu.Lock()
+	engine := v.engine
+	versionRead := v.versionRead
+	ver := v.helperVersion
+	v.mu.Unlock()
+	// In plain Go mode the configured helper is never executed: Go-only mode
+	// must work even when the helper is missing or suspicious (KJ-R54-003).
+	if engine != "go" && !versionRead {
+		ver = v.helperVersionString(context.Background())
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return map[string]any{
 		"engine":               v.engine,
 		"helper_version":       ver,
+		"helper_trusted":       v.bin != "",
 		"protocol":             Protocol,
 		"calls":                v.calls,
+		"go_primary_calls":     v.goPrimary,
+		"rust_attempts":        v.rustAttempts,
+		"reference_calls":      v.reference,
 		"go_calls":             v.goCalls,
 		"rust_calls":           v.rustCalls,
 		"rust_invalid":         v.rustInvalid,
 		"fallbacks":            v.fallbacks,
 		"divergences":          v.divergences,
+		"infra_errors":         v.infraErrors,
+		"timeouts":             v.timeouts,
 		"errors":               v.errors,
 		"last_engine":          v.lastEngine,
 		"last_fallback_reason": v.lastFallback,

@@ -136,6 +136,11 @@ type Options struct {
 	// (no pre-roll) and the runtime passes it explicitly.
 	AITargetPre  time.Duration
 	AITargetPost time.Duration
+	// AITargetConfirm is additional ring retention beyond aiConfirmGrace so a
+	// delayed confirmation (for example the static supplement's two-pass rule)
+	// can still reach the first observed frame. It is bounded by PrerollMax
+	// like all other pre-roll retention (KJ-R54-002).
+	AITargetConfirm time.Duration
 
 	// Event clip ring (KJ-R41): the compressed frames kept for the pre-roll
 	// of an event clip. It is a separate rolling ring so taking the target
@@ -658,6 +663,9 @@ type Recorder struct {
 	// Per-lens AI target window (KJ-R36 policy); defaults come from Options.
 	aiPreUS  int64
 	aiPostUS int64
+	// aiConfirmExtraUS extends the pre-roll ring retention when confirmation
+	// takes longer than the fixed grace (supplement two-pass confirmation).
+	aiConfirmExtraUS int64
 	// closed is set by Close (lens disabled or manager shutdown): a late
 	// frame or notification must not write into or revive this recorder.
 	closed bool
@@ -675,8 +683,9 @@ type gop struct {
 func NewRecorder(opt Options, lens, cam, lensIdx string) *Recorder {
 	return &Recorder{
 		opt: opt, lens: lens, cam: cam, lensIdx: lensIdx,
-		aiPreUS:  opt.AITargetPre.Microseconds(),
-		aiPostUS: opt.AITargetPost.Microseconds(),
+		aiPreUS:          opt.AITargetPre.Microseconds(),
+		aiPostUS:         opt.AITargetPost.Microseconds(),
+		aiConfirmExtraUS: opt.AITargetConfirm.Microseconds(),
 	}
 }
 
@@ -912,7 +921,7 @@ func (r *Recorder) holdAudio(f media.Frame) {
 	r.audioHeldBytes += int64(len(f.Data))
 	// Keep a window at least as long as the video pre-roll (plus one GOP of
 	// slack) and never more than 4 MiB of Opus.
-	cutoff := f.PTS - (r.aiPreUS + (5 * time.Second).Microseconds())
+	cutoff := f.PTS - (r.aiPreUS + aiConfirmGrace.Microseconds() + r.aiConfirmExtraUS)
 	drop := 0
 	for drop < len(r.audioHeld) &&
 		(r.audioHeld[drop].PTS < cutoff || r.audioHeldBytes > 4<<20) {
@@ -1152,7 +1161,8 @@ func (r *Recorder) trimHold() {
 		// periods after the track was first seen. Retaining that bounded grace
 		// on top of the pre-roll lets takeForTarget keep the footage from
 		// firstSeen-pre instead of confirm-pre (KJ-R35-001).
-		pre = time.Duration(r.aiPreUS)*time.Microsecond + aiConfirmGrace
+		pre = time.Duration(r.aiPreUS)*time.Microsecond + aiConfirmGrace +
+			time.Duration(r.aiConfirmExtraUS)*time.Microsecond
 	}
 	cutoff := r.holdPTS - pre.Microseconds()
 	for len(r.gops) > 1 && r.gops[1].startPTS <= cutoff {

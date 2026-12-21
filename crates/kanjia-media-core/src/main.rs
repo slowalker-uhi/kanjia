@@ -1,9 +1,102 @@
 use std::io::{self, Read};
 use std::process::ExitCode;
 
+use kanjia_media_core::timeline::{compute, Input, Result as TimelineResult};
 use kanjia_media_core::{verify_jpeg, VerifyResult, MAX_JPEG_BYTES, PROTOCOL};
+use serde::{Deserialize, Serialize};
 
 const MAX_OUTPUT_BYTES: usize = 4096;
+/// Coverage batch limits shared with the Go caller: at most 50 windows, at
+/// most 256 segments per window and a bounded stdin/stdout envelope.
+const MAX_COVERAGE_WINDOWS: usize = 50;
+const MAX_COVERAGE_SEGMENTS: usize = 256;
+const MAX_COVERAGE_INPUT_BYTES: usize = 1 << 20;
+const MAX_COVERAGE_OUTPUT_BYTES: usize = 256 << 10;
+const COVERAGE_PROTOCOL: u32 = 1;
+
+#[derive(Debug, Deserialize)]
+struct CoverageWindow {
+    #[serde(default)]
+    event_id: i64,
+    input: Input,
+}
+
+#[derive(Debug, Deserialize)]
+struct CoverageBatch {
+    protocol: u32,
+    windows: Vec<CoverageWindow>,
+}
+
+#[derive(Debug, Serialize)]
+struct CoverageRow {
+    event_id: i64,
+    #[serde(flatten)]
+    result: TimelineResult,
+}
+
+#[derive(Debug, Serialize)]
+struct CoverageBatchOut {
+    protocol: u32,
+    #[serde(rename = "coverage_protocol")]
+    coverage_protocol: u32,
+    results: Vec<CoverageRow>,
+}
+
+fn coverage_batch() -> ExitCode {
+    let mut data = Vec::new();
+    let stdin = io::stdin();
+    let mut handle = stdin.lock().take((MAX_COVERAGE_INPUT_BYTES + 1) as u64);
+    if handle.read_to_end(&mut data).is_err() || data.len() > MAX_COVERAGE_INPUT_BYTES {
+        eprintln!("coverage-batch: input too large or unreadable");
+        return ExitCode::from(2);
+    }
+    let batch: CoverageBatch = match serde_json::from_slice(&data) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("coverage-batch: invalid json: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if batch.protocol != COVERAGE_PROTOCOL {
+        eprintln!("coverage-batch: protocol mismatch");
+        return ExitCode::from(2);
+    }
+    if batch.windows.len() > MAX_COVERAGE_WINDOWS {
+        eprintln!("coverage-batch: too many windows");
+        return ExitCode::from(2);
+    }
+    let mut results = Vec::with_capacity(batch.windows.len());
+    for w in &batch.windows {
+        if w.input.segments.len() > MAX_COVERAGE_SEGMENTS {
+            eprintln!("coverage-batch: too many segments in window {}", w.event_id);
+            return ExitCode::from(2);
+        }
+        results.push(CoverageRow {
+            event_id: w.event_id,
+            result: compute(&w.input),
+        });
+    }
+    let out = CoverageBatchOut {
+        protocol: COVERAGE_PROTOCOL,
+        coverage_protocol: COVERAGE_PROTOCOL,
+        results,
+    };
+    let bytes = match serde_json::to_vec(&out) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("coverage-batch: encode failed: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if bytes.len() > MAX_COVERAGE_OUTPUT_BYTES {
+        eprintln!("coverage-batch: output too large");
+        return ExitCode::from(2);
+    }
+    match io::Write::write_all(&mut io::stdout().lock(), &bytes) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::from(2),
+    }
+}
 
 fn json_line(res: &VerifyResult) -> String {
     format!(
@@ -18,12 +111,14 @@ fn main() -> ExitCode {
     match cmd {
         "version" | "--version" | "-V" => {
             println!(
-                "kanjia-media-core {} protocol={}",
+                "kanjia-media-core {} protocol={} coverage_protocol={}",
                 env!("CARGO_PKG_VERSION"),
-                PROTOCOL
+                PROTOCOL,
+                COVERAGE_PROTOCOL
             );
             ExitCode::SUCCESS
         }
+        "coverage-batch" => coverage_batch(),
         "verify-jpeg" => {
             let stdin = io::stdin();
             let mut data = Vec::new();

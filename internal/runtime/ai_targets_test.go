@@ -266,14 +266,21 @@ func TestTargetFirstSeenMapsTrackLag(t *testing.T) {
 	at := time.UnixMicro(1_000_000_000)
 	nowMS := at.Add(2500 * time.Millisecond).UnixMilli()
 	det := []ai.Detection{{Class: 0, TrackFirstMS: nowMS - 1500}}
-	// first hit is 1.5s before the confirming frame; the anchor adds one
-	// sampling period (fps=2 → 500ms) and a 1s safety margin (KJ-R36-001).
-	if got, want := r.targetFirstSeen("lens1", det, nowMS, at), at.Add(-4500*time.Millisecond); !got.Equal(want) {
+	// first hit is 1.5s before the confirming frame; the lag is mapped onto
+	// the frame timeline exactly once (KJ-R54-001: no second subtraction, no
+	// hidden sampling/safety margin).
+	if got, want := r.targetFirstSeen("lens1", det, nowMS, at), at.Add(-1500*time.Millisecond); !got.Equal(want) {
 		t.Fatalf("first-seen anchor = %v, want %v", got, want)
 	}
-	// Untracked detections and classes outside the enabled set leave the anchor
-	// shifted only by the sampling period and safety margin.
-	untrackedWant := at.Add(-1500 * time.Millisecond)
+	// A track that is older than the confirmation bound belongs to an earlier
+	// sighting; a new event must not stretch its window back to it.
+	old := []ai.Detection{{Class: 0, TrackFirstMS: nowMS - 60_000}}
+	if got := r.targetFirstSeen("lens1", old, nowMS, at); !got.Equal(at) {
+		t.Fatalf("old-track anchor = %v, want confirm frame %v", got, at)
+	}
+	// Untracked detections and classes outside the enabled set have no first
+	// hit to map: the anchor is the confirming frame itself.
+	untrackedWant := at
 	if got := r.targetFirstSeen("lens1", []ai.Detection{{Class: 0}}, nowMS, at); !got.Equal(untrackedWant) {
 		t.Fatalf("untracked anchor = %v, want %v", got, untrackedWant)
 	}

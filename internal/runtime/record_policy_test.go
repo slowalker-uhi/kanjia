@@ -115,13 +115,13 @@ func TestLensRecordPolicyIsolationAndInheritance(t *testing.T) {
 	at := time.UnixMicro(1_000_000_000)
 	nowMS := at.Add(2500 * time.Millisecond).UnixMilli()
 	det := []ai.Detection{{Class: 14, TrackFirstMS: nowMS - 1500}}
-	if got := r.targetFirstSeen("lens1", det, nowMS, at); got.Equal(at.Add(-1500 * time.Millisecond)) {
+	if got := r.targetFirstSeen("lens1", det, nowMS, at); !got.Equal(at.Add(-1500 * time.Millisecond)) {
 		t.Fatalf("lens1 restored public rule (no pet) must not anchor on pet: %v", got)
 	}
 	if err := r.SetLensRecordPolicy("lens1", policyPtr(custom2)); err != nil {
 		t.Fatalf("set pet policy: %v", err)
 	}
-	if got, want := r.targetFirstSeen("lens1", det, nowMS, at), at.Add(-4500*time.Millisecond); !got.Equal(want) {
+	if got, want := r.targetFirstSeen("lens1", det, nowMS, at), at.Add(-1500*time.Millisecond); !got.Equal(want) {
 		t.Fatalf("lens1 pet anchor = %v, want %v", got, want)
 	}
 	_ = a

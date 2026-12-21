@@ -3,9 +3,9 @@ package httpapi
 import (
 	"context"
 	"os"
-	"sort"
 	"time"
 
+	"kanjia/internal/covcontract"
 	"kanjia/internal/store"
 )
 
@@ -17,44 +17,6 @@ const eventCoverageFreshMS = 60 * 1000
 type openSegment struct {
 	startMS     int64
 	lastVideoMS int64
-}
-
-// mergeIntervals unions [a,b] intervals, clamped to [from,to]. Overlapping
-// segments must not be counted twice (KJ-R36-005).
-func mergeIntervals(iv [][2]int64, from, to int64) [][2]int64 {
-	out := make([][2]int64, 0, len(iv))
-	for _, x := range iv {
-		a, b := max(from, x[0]), min(to, x[1])
-		if b <= a {
-			continue
-		}
-		out = append(out, [2]int64{a, b})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i][0] != out[j][0] {
-			return out[i][0] < out[j][0]
-		}
-		return out[i][1] < out[j][1]
-	})
-	merged := out[:0]
-	for _, x := range out {
-		if n := len(merged); n > 0 && x[0] <= merged[n-1][1] {
-			if x[1] > merged[n-1][1] {
-				merged[n-1][1] = x[1]
-			}
-			continue
-		}
-		merged = append(merged, x)
-	}
-	return merged
-}
-
-func intervalCoverage(iv [][2]int64) int64 {
-	var total int64
-	for _, x := range iv {
-		total += x[1] - x[0]
-	}
-	return total
 }
 
 // readableFile reports whether path is a regular, non-empty, openable file.
@@ -76,21 +38,15 @@ func readableFile(path string) bool {
 }
 
 // annotateEventMedia fills the non-persistent media fields of events from the
-// real recording index and the files on disk. A clip pointer is not evidence
-// that raw recording exists, and an event window overlapping a segment is not
-// evidence that the clip file does (KJ-R35-007).
-//
-// Coverage is the union of readable segments clamped to the event window: an
-// event whose window is covered in full is "full", anything else is "partial".
-// There is no 90% tolerance hiding a missing head or tail (KJ-R36-005).
+// real recording index and the files on disk. The policy window verdict comes
+// from the shared interval contract (internal/coverage, KJ-R54-002): readable
+// closed segments cover half-open intervals, a fresh open writer may extend
+// only the trailing gap from its own start, and every other gap is
+// unrecoverable even while the writer is healthy.
 func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 	if len(events) == 0 {
 		return
 	}
-	// One bounded query per lens over that lens' own event range, never the
-	// global min..max across all lenses. The policy-required window (first
-	// seen minus pre-roll .. last confirm plus post-roll) can extend beyond
-	// the event row's own start/end, so the query range includes it.
 	type lensRange struct{ from, to int64 }
 	ranges := map[string]lensRange{}
 	for _, e := range events {
@@ -115,14 +71,14 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		if to > r.to {
 			r.to = to
 		}
-		ranges[e.LensID] = r
+		ranges[e.LensID] = lensRange{from, to}
 	}
 	byLens := map[string][]store.Segment{}
-	var queryErr error
+	lensErr := map[string]bool{}
 	for lensID, r := range ranges {
 		segs, err := s.d.Store.SegmentsBetween(ctx, r.from, r.to)
 		if err != nil {
-			queryErr = err
+			lensErr[lensID] = true
 			continue
 		}
 		for _, sg := range segs {
@@ -149,117 +105,107 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		}
 		return ok
 	}
+	convertGaps := func(gs []covcontract.Gap) []store.CoverageGap {
+		if len(gs) == 0 {
+			return nil
+		}
+		out := make([]store.CoverageGap, len(gs))
+		for i, g := range gs {
+			out[i] = store.CoverageGap{From: g.From, To: g.To, Kind: g.Kind, Reason: g.Reason}
+		}
+		return out
+	}
 	for i := range events {
 		e := &events[i]
-		span := e.EndMS - e.StartMS
-		if span <= 0 {
-			span = 1
-		}
-		// The policy-required window: first-seen minus the applied pre-roll
-		// through the last confirmed detection plus the applied post-roll.
-		// Only events recorded with these anchors carry it; historical rows
-		// keep their raw status and say the policy window is unknown.
 		reqFrom, reqTo := policyWindow(*e)
 		hasPolicy := e.PolicyMode != "" && e.FirstSeenMS > 0 && e.LastConfirmMS > 0 && reqTo > reqFrom
-		// Canonical event anchor (KJ-R53): the persisted clip trigger anchor
-		// when known, else the tracker's first-seen time, else the start.
 		anchor := canonicalAnchorMS(*e)
-		// anchorReadable says whether the event's own start moment is inside
-		// a readable segment. The single-event snapshot repair reads exactly
-		// that frame, so an uncovered anchor is not offered as a repair even
-		// when other parts of the event window exist (KJ-R52).
 		anchorReadable := false
-		if queryErr != nil {
+		if lensErr[e.LensID] {
 			e.RawStatus = "unknown"
+			if hasPolicy {
+				e.Coverage = &store.EventCoverage{
+					Status:         "unknown",
+					RequiredFromMS: reqFrom,
+					RequiredToMS:   reqTo,
+					RequiredMS:     reqTo - reqFrom,
+					PreMS:          e.PolicyPreMS,
+					PostMS:         e.PolicyPostMS,
+					FirstSeenMS:    e.FirstSeenMS,
+					LastConfirmMS:  e.LastConfirmMS,
+					Reason:         "查询录像索引失败",
+				}
+			}
 		} else {
-			iv := make([][2]int64, 0, 4)
-			reqIV := make([][2]int64, 0, 4)
+			intervals := make([]covcontract.Interval, 0, len(byLens[e.LensID]))
 			segCount := 0
 			for _, sg := range byLens[e.LensID] {
-				if segReadable(sg.Path) {
-					iv = append(iv, [2]int64{sg.StartMS, sg.EndMS})
-					if sg.StartMS <= anchor && anchor < sg.EndMS {
-						anchorReadable = true
-					}
-					if hasPolicy && sg.EndMS > reqFrom && sg.StartMS < reqTo {
-						reqIV = append(reqIV, [2]int64{sg.StartMS, sg.EndMS})
-						segCount++
-					}
+				if !segReadable(sg.Path) {
+					continue
+				}
+				if sg.EndMS <= sg.StartMS {
+					continue
+				}
+				intervals = append(intervals, covcontract.Interval{From: sg.StartMS, To: sg.EndMS})
+				if sg.StartMS <= anchor && anchor < sg.EndMS {
+					anchorReadable = true
+				}
+				if hasPolicy && sg.EndMS > reqFrom && sg.StartMS < reqTo {
+					segCount++
 				}
 			}
 			osg, hasOpen := open[e.LensID]
 			openFresh := hasOpen && osg.lastVideoMS > 0 && nowMS-osg.lastVideoMS <= eventCoverageFreshMS
 
-			// Raw coverage: how much of the event row's own window is readable.
-			// This is a different question from the policy window below and
-			// keeps its historical meaning (KJ-R40-002).
-			merged := mergeIntervals(iv, e.StartMS, e.EndMS)
-			covered := intervalCoverage(merged)
-			e.RawCoverageMS = covered
-			rawGaps, _ := missingIntervalsFull(merged, e.StartMS, e.EndMS)
-			rawPending := gapPending(rawGaps, osg, openFresh)
-			switch {
-			case covered >= span:
-				e.RawStatus = "full"
-			case rawPending:
-				e.RawStatus = "pending"
-			case covered <= 0:
-				e.RawStatus = "none"
+			raw := covcontract.Compute(covcontract.Input{
+				RequiredFromMS: e.StartMS, RequiredToMS: e.EndMS, NowMS: nowMS,
+				Segments: intervals, OpenStartMS: osg.startMS, OpenLastVideoMS: osg.lastVideoMS,
+				OpenFresh: openFresh,
+			})
+			e.RawCoverageMS = raw.CoveredMS
+			switch raw.Status {
+			case "full", "pending", "partial", "none":
+				e.RawStatus = raw.Status
 			default:
-				e.RawStatus = "partial"
+				e.RawStatus = "unknown"
 			}
 			if hasPolicy {
-				mergedReq := mergeIntervals(reqIV, reqFrom, reqTo)
-				reqCovered := intervalCoverage(mergedReq)
-				reqSpan := reqTo - reqFrom
-				gaps, truncated := missingIntervalsFull(mergedReq, reqFrom, reqTo)
-				pending := gapPending(gaps, osg, openFresh)
-				st := "partial"
-				var pendingUntil int64
-				switch {
-				case reqCovered >= reqSpan:
-					st = "full"
-				case pending:
-					st = "pending"
-					if reqTo > nowMS {
-						pendingUntil = reqTo
-					}
-				case reqCovered <= 0:
-					st = "none"
-				}
-				spans := mergedReq
+				res := covcontract.Compute(covcontract.Input{
+					RequiredFromMS: reqFrom, RequiredToMS: reqTo, NowMS: nowMS,
+					PreMS: e.PolicyPreMS, Segments: intervals,
+					OpenStartMS: osg.startMS, OpenLastVideoMS: osg.lastVideoMS, OpenFresh: openFresh,
+				})
+				spans := res.Spans
 				if len(spans) > 12 {
 					spans = spans[:12]
 				}
-				cov := &store.EventCoverage{
-					Status:           st,
+				available := make([][2]int64, len(spans))
+				for j, sp := range spans {
+					available[j] = [2]int64{sp.From, sp.To}
+				}
+				e.Coverage = &store.EventCoverage{
+					Status:           res.Status,
 					RequiredFromMS:   reqFrom,
 					RequiredToMS:     reqTo,
-					CoveredMS:        reqCovered,
-					RequiredMS:       reqSpan,
+					CoveredMS:        res.CoveredMS,
+					RequiredMS:       res.RequiredMS,
 					Segments:         segCount,
 					PreMS:            e.PolicyPreMS,
 					PostMS:           e.PolicyPostMS,
-					Missing:          gaps,
-					MissingTruncated: truncated,
-					AvailableSpans:   spans,
-					PendingUntilMS:   pendingUntil,
+					Missing:          res.Missing,
+					MissingTruncated: res.MissingTruncated,
+					AvailableSpans:   available,
+					FirstAvailableMS: res.FirstAvailableMS,
+					PendingUntilMS:   res.PendingUntilMS,
+					Gaps:             convertGaps(res.Gaps),
+					PendingTailMS:    res.PendingTailMS,
+					UnrecoverableMS:  res.UnrecoverableMS,
+					PreMissingMS:     res.PreMissingMS,
+					PreOK:            res.PreOK,
+					FirstSeenMS:      e.FirstSeenMS,
+					LastConfirmMS:    e.LastConfirmMS,
+					WritingTail:      res.PendingTailMS > 0,
 				}
-				if len(mergedReq) > 0 {
-					cov.FirstAvailableMS = mergedReq[0][0]
-				}
-				e.Coverage = cov
-			}
-		}
-		if hasPolicy && queryErr != nil {
-			e.Coverage = &store.EventCoverage{
-				Status:         "unknown",
-				RequiredFromMS: reqFrom,
-				RequiredToMS:   reqTo,
-				RequiredMS:     reqTo - reqFrom,
-				PreMS:          e.PolicyPreMS,
-				PostMS:         e.PolicyPostMS,
-				Reason:         "查询录像索引失败",
 			}
 		}
 		if e.Coverage == nil && e.PolicyMode == "" && (e.Type == "person" || e.Type == "vehicle" || e.Type == "pet") {
@@ -326,46 +272,4 @@ func policyWindow(e store.Event) (from, to int64) {
 	}
 	to = e.LastConfirmMS + e.PolicyPostMS
 	return from, to
-}
-
-// missingIntervalsFull returns the gaps inside [from,to] not covered by merged
-// (sorted, non-overlapping) intervals, plus whether the list was truncated to
-// the first 8 gaps (KJ-R40-002).
-func missingIntervalsFull(merged [][2]int64, from, to int64) ([][2]int64, bool) {
-	out := make([][2]int64, 0, 4)
-	cur := from
-	for _, x := range merged {
-		if x[0] > cur {
-			out = append(out, [2]int64{cur, x[0]})
-		}
-		if x[1] > cur {
-			cur = x[1]
-		}
-	}
-	if cur < to {
-		out = append(out, [2]int64{cur, to})
-	}
-	if len(out) > 8 {
-		return out[:8], true
-	}
-	return out, false
-}
-
-// gapPending reports whether a fresh open segment could still fill one of the
-// gaps: a gap is pending when it ends after the open segment started. A gap
-// that lies entirely before the open segment cannot be filled by it
-// (KJ-R40-002).
-func gapPending(gaps [][2]int64, osg openSegment, openFresh bool) bool {
-	if !openFresh {
-		return false
-	}
-	for _, g := range gaps {
-		if g[1] <= g[0] {
-			continue
-		}
-		if g[1] > osg.startMS {
-			return true
-		}
-	}
-	return false
 }

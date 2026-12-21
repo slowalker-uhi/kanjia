@@ -44,7 +44,8 @@ def main() -> int:
         bad = [t for t in tokens(expr) if t not in ALLOWED]
         if bad:
             problems.append(f"{name} {version}: disallowed license token(s) {bad} in {expr!r}")
-        if f"{name} {version}" not in notice:
+        row = re.search(r"\|\s*%s\s*\|\s*%s\s*\|" % (re.escape(name), re.escape(version)), notice)
+        if f"{name} {version}" not in notice and not row:
             problems.append(f"{name} {version}: not listed in {NOTICE.name}")
     if count == 0:
         problems.append("no third-party Rust packages found in metadata")

@@ -158,6 +158,25 @@ type EventCoverage struct {
 	// future (post-roll not yet elapsed) or an open segment is expected to
 	// fill the remaining gaps: the status is pending until that time.
 	PendingUntilMS int64 `json:"pending_until_ms,omitempty"`
+	// Shared coverage contract fields (KJ-R54). Gaps are classified instead of
+	// being a single pending boolean; a fresh writer can never hide a prefix or
+	// middle gap that closed segments already failed to cover.
+	Gaps            []CoverageGap `json:"gaps,omitempty"`
+	PendingTailMS   int64         `json:"pending_tail_ms,omitempty"`
+	UnrecoverableMS int64         `json:"unrecoverable_ms,omitempty"`
+	PreMissingMS    int64         `json:"pre_missing_ms,omitempty"`
+	PreOK           bool          `json:"pre_ok,omitempty"`
+	FirstSeenMS     int64         `json:"first_seen_ms,omitempty"`
+	LastConfirmMS   int64         `json:"last_confirm_ms,omitempty"`
+	WritingTail     bool          `json:"writing_tail,omitempty"`
+}
+
+// CoverageGap is one missing interval classified by the shared contract.
+type CoverageGap struct {
+	From   int64  `json:"from"`
+	To     int64  `json:"to"`
+	Kind   string `json:"kind"`   // unrecoverable | pending
+	Reason string `json:"reason"` // pre_roll_missing | post_roll_missing | recording_gap | writing_tail
 }
 
 // EventFilter narrows ListEvents.

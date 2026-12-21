@@ -2,6 +2,21 @@
 
 本文件记录用户能感知的变更。内部重构、测试与文档改动不逐条列出。
 
+## v0.36.69 — 2026-12-21
+
+**AI 目标录像前录/收尾完整性修复 + 统一覆盖契约 + Rust 时间窗口模块（Phase 0.5）**
+
+- **前录缺口根因修复**：`targetFirstSeen` 不再对同一推理延迟做两次扣减并叠加采样安全边距；只有同一 track 的延迟在上限内才回退一次，超长/跨事件续接直接用当前帧时间，避免把新目标窗口错误回填到旧首次发现时间。
+- **预录环与音频保留**：AI 目标模式预录保留 `pre + 5s 确认宽限 + 实测确认余量`（静止补充确认间隔、一帧周期与 1s 余量，上限 5 分钟），确认时可取到配置 pre 秒前的完整 GOP；音频 hold 使用同一基准。
+- **统一覆盖契约**：新增 Go `internal/covcontract`、Rust `timeline`、Python `coverage_compute` 三端同规则与共享黄金样例（`testdata/coverage/cases.tsv`）；半开区间、去重合并、缺口按前录缺失/收尾缺失/录像中断/收尾写入中分类，收尾写入中不掩盖永久缺口。
+- **事件详情「本次录像范围」**：显示首次有效发现、首次确认、最后确认、要求窗口、实际覆盖、前录是否满足、可用区间与逐条缺口原因；缺失与写入尾分开呈现。
+- **部署验收加固**：最近目标按镜头分别取样（单镜头 50 条）；只统计已闭合且无错误的录像段；有打开中的写入尾时仍报告已发生的前录/中段缺口；查询失败按镜头隔离；Rust helper `coverage-batch` 只读对照同批样本，分歧失败，无样本报 NO_SAMPLE。
+- **安全加固**：`media_core_bin` 不再可通过设置接口修改（400 `read_only_setting`），必须绝对路径；helper 路径做绝对路径/符号链接/普通文件/非 world-writable 校验；Go-only 模式 Stats 不执行 helper；探针输出与文件读取加上界；Rust 统计拆分 primary/attempt/reference/fallback/timeout 等计数。
+- **集成测试修复**：`page_smoke.py` 回放页锚点更新为统一工作台 `#wsBar/#wsGridCard` 等，修复定时集成任务自 v0.36.64 起的 page smoke 失败。
+- **Rust**：`kanjia-media-core` 新增 `timeline` 库模块与 `coverage-batch` 子命令；新增 serde/serde_json 依赖并登记 THIRD-PARTY.md 与许可证门禁。
+- 无数据库结构变更。
+
+
 ## v0.36.68 — 2026-12-21
 
 **事件快照双来源恢复 + Rust 媒体核心首阶段（JPEG 完整解码校验）**

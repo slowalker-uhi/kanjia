@@ -1058,11 +1058,8 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	// AI target recording only arms on confirmed detections of the enabled
 	// classes; pixel motion alone must never open a segment in that mode.
 	targetKind := r.targetKindOf(a.lens, dets)
-	var targetFirst time.Time
 	if targetKind != "" {
 		a.lastTargetMS.Store(now)
-		targetFirst = r.targetFirstSeen(a.lens, dets, now, f.At)
-		r.NoteTarget(a.lens, f.At, targetFirst, targetKind)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -1098,6 +1095,18 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		gap = 20_000
 	}
 	cur := trackIDs(dets)
+	extend := a.extendOpen(now, kind, cur, gap)
+	// The pre-roll anchor is the first frame on which this sighting was
+	// observed. When an event is extended, the recorder already holds the
+	// original anchor; passing the current frame only moves the tail.
+	var targetFirst time.Time
+	if targetKind != "" {
+		targetFirst = f.At
+		if !extend {
+			targetFirst = r.targetFirstSeen(a.lens, dets, now, f.At)
+		}
+		r.NoteTarget(a.lens, f.At, targetFirst, targetKind)
+	}
 	// Snapshot the applied policy for this frame. Only confirmed target frames
 	// carry one; other frames of the same row keep the row's snapshot.
 	var (
@@ -1115,7 +1124,7 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		polPre = int64(pol.Applied.PreSec) * 1000
 		polPost = int64(pol.Applied.PostSec) * 1000
 	}
-	if a.extendOpen(now, kind, cur, gap) {
+	if extend {
 		polSame := true
 		if targetKind != "" && a.eventPolHas.Load() {
 			storedMode, _ := a.eventPolMode.Load().(string)
@@ -1148,6 +1157,9 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		}
 		// Policy or mode changed mid-event: fall through and start a new row
 		// so each event keeps one honest snapshot.
+		if targetKind != "" {
+			targetFirst = r.targetFirstSeen(a.lens, dets, now, f.At)
+		}
 	}
 
 	tr := r.writeThumbResult(a.lens, f, dets)
@@ -1256,10 +1268,11 @@ func (r *Runtime) targetKindOf(lensID string, dets []ai.Detection) string {
 }
 
 // targetFirstSeen maps the tracker's wall-clock first hit back onto the frame
-// timeline. Track.First is recorded when the tracker first matched the object on
-// an inference pass, a few sampling periods before the confirmation frame that
-// triggers a recording; taking the confirming frame's PTS minus that lag gives
-// a pre-roll anchor at the frame where the target was first seen (KJ-R35-001).
+// timeline. Track.First is recorded when the tracker first matched the object
+// on an inference pass; the lag between that pass and this frame is subtracted
+// exactly once (KJ-R54-001). A track older than the confirmation bound belongs
+// to an earlier sighting and is not used to stretch a new event window back in
+// time: its anchor is the confirming frame itself.
 func (r *Runtime) targetFirstSeen(lensID string, dets []ai.Detection, nowMS int64, at time.Time) time.Time {
 	enabled := r.lensTargetClasses(lensID)
 	allowed := make(map[string]bool, len(enabled))
@@ -1277,31 +1290,40 @@ func (r *Runtime) targetFirstSeen(lensID string, dets []ai.Detection, nowMS int6
 	}
 	us := at.UnixMicro()
 	if earliest > 0 && nowMS >= earliest {
-		if cand := us - (nowMS-earliest)*1000; cand < us {
-			us = cand
+		lag := nowMS - earliest
+		if lag <= r.aiConfirmLagMaxMS() {
+			if cand := us - lag*1000; cand > 0 {
+				us = cand
+			}
 		}
 	}
-	// The first model hit trails the physical appearance by at least one
-	// sampling period and the inference latency. Shift the anchor back by the
-	// measured confirm lag plus one sampling period and a one-second safety
-	// margin so the requested pre-roll covers the moment the target appeared,
-	// not just the moment the model first reported it (KJ-R36-001). The
-	// recorder keeps a confirm grace on top of the configured pre-roll, so the
-	// ring still holds this earlier anchor.
+	return time.UnixMicro(us)
+}
+
+// aiConfirmLagMaxMS is the longest first-hit -> confirmation lag that can
+// still be one sighting: a couple of tracking samples for the ordinary path,
+// or one supplement interval when the static backstop is enabled. Longer
+// lags are old tracks (or an old episode) and must not pull a new event's
+// first-seen anchor into the past.
+func (r *Runtime) aiConfirmLagMaxMS() int64 {
 	r.mu.Lock()
 	fps := r.cfg.AI.FPS
+	supp := r.cfg.AI.SupplementSec
 	r.mu.Unlock()
 	if fps <= 0 {
 		fps = 4
 	}
-	marginUS := int64(1000/fps)*1000 + 1_000_000
-	if earliest > 0 && nowMS >= earliest {
-		marginUS += (nowMS - earliest) * 1000
+	period := int64(1000) / int64(fps)
+	lag := 3*period + 2000
+	if supp > 0 {
+		if s := int64(supp)*1000 + 2*period + 2000; s > lag {
+			lag = s
+		}
 	}
-	if us-marginUS > 0 {
-		us -= marginUS
+	if lag < 2000 {
+		lag = 2000
 	}
-	return time.UnixMicro(us)
+	return lag
 }
 
 // recordRuleEvents stores one event per rule trigger. A dwell fires once per

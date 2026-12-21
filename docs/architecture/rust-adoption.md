@@ -54,3 +54,11 @@
 - 每轮报告列出 Rust 采用表：模块、代码/运行边界、默认引擎、Rust 调用/回退计数、测试/性能、发布/部署状态、下一模块准入/拒绝理由。
 - 日志/诊断只记 engine、version、protocol、validation_result、elapsed_ms、fallback_reason、counts 等，不记图像、数据库路径、完整 stderr 或敏感信息。
 - 依赖安全与许可证门禁：`cargo fmt --check`、`cargo clippy --locked --all-targets -- -D warnings`、`cargo test --locked`、`cargo build --release --locked`、`cargo audit`、`scripts/check_rust_licenses.py`（第三方包必须在 `crates/kanjia-media-core/THIRD-PARTY.md` 列出版本与许可证）。
+
+## Round 54（v0.36.69）：Phase 0.5 时间窗口模块与安全加固
+
+- `kanjia-media-core` 新增纯函数 `timeline` 模块（半开区间归一化/合并/覆盖/缺口分类），与 Go `internal/covcontract`、Python `deploy_guard.coverage_compute` 共用 `testdata/coverage/cases.tsv` 15 个黄金样例与属性测试。
+- helper 新增只读诊断子命令 `coverage-batch`（独立协议 `coverage_protocol=1`，单批 ≤50 窗口、每窗口 ≤256 段、输入/输出硬上限）；由部署验收在生产同一批只读样本上与 Python 实现对照，分歧即失败，无样本报 NO_SAMPLE。高频事件 API/SSE/列表路径仍由 Go 本地计算，不调用子进程。
+- 安全加固：`media_core_bin` 不可经 Web 设置接口修改（仅部署方配置，必须绝对路径）；helper 执行前校验绝对路径、符号链接解析、普通文件与非 world-writable；Go-only 模式统计不再执行 helper；Rust 计数字段拆分 `go_primary_calls/rust_attempts/reference_calls/infra_errors/timeouts` 并保留旧字段兼容。
+- 新增 serde/serde_json（及构建期 proc-macro 依赖），全部列入 THIRD-PARTY.md 并通过 cargo-audit/许可证门禁；`verify-jpeg` 行为与 R53 兼容。
+- 本模块为时间窗口正确性与安全边界服务，主交付（AI 目标录像前录修复）仍由 Go recorder/ai 路径完成，Rust 不参与实时帧路径。

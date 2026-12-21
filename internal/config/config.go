@@ -744,6 +744,11 @@ func (c Config) Validate() error {
 	default:
 		add("thumb_verify_engine", "必须是 go、rust 或 auto")
 	}
+	// The media-core helper is executable code. Its path comes from deployment
+	// configuration only and must be absolute (KJ-R54-003).
+	if c.Storage.MediaCoreBin != "" && !filepath.IsAbs(c.Storage.MediaCoreBin) {
+		add("media_core_bin", "必须是绝对路径")
+	}
 	checkInt("retain_days", c.Storage.RetainDays, 0, 3650)
 	checkInt("event_retain_days", c.Storage.EventRetainDays, 0, 3650)
 	checkInt("archive_after_days", c.Storage.ArchiveAfterDays, 0, 3650)

@@ -85,18 +85,25 @@ try:
                     "WHERE policy_mode <> '' AND type IN ('person','vehicle','pet') GROUP BY lens_id")}
         if {"first_seen_ms","last_confirm_ms","policy_pre_ms","policy_post_ms","policy_mode"} <= cols:
             since = int(time.time() * 1000) - 15 * 60 * 1000
+            # Per-lens limit: a global LIMIT 50 lets one busy lens push every
+            # other lens's target windows out of the sample (KJ-R54-002).
             out["recent_targets"] = [
-                {"lens": r[0], "first_seen": r[1], "last_confirm": r[2],
+                {"id": r[8], "lens": r[0], "first_seen": r[1], "last_confirm": r[2],
                  "pre": r[3], "post": r[4], "mode": r[5], "start_ms": r[6], "end_ms": r[7]}
                 for r in c.execute(
                     "SELECT lens_id, first_seen_ms, last_confirm_ms, policy_pre_ms, policy_post_ms, "
-                    "policy_mode, start_ms, end_ms FROM events WHERE policy_mode = 'ai_targets' "
-                    "AND type IN ('person','vehicle','pet') AND last_confirm_ms > ? "
-                    "ORDER BY last_confirm_ms DESC LIMIT 50", (since,))]
+                    "policy_mode, start_ms, end_ms, id FROM ("
+                    " SELECT id, lens_id, first_seen_ms, last_confirm_ms, policy_pre_ms, policy_post_ms,"
+                    " policy_mode, start_ms, end_ms,"
+                    " ROW_NUMBER() OVER (PARTITION BY lens_id ORDER BY last_confirm_ms DESC, id DESC) AS rn"
+                    " FROM events WHERE policy_mode = 'ai_targets'"
+                    " AND type IN ('person','vehicle','pet') AND last_confirm_ms > ?"
+                    ") WHERE rn <= 50 ORDER BY last_confirm_ms DESC", (since,))]
             out["recent_target_segments"] = [
-                {"lens": r[0], "start_ms": r[1], "end_ms": r[2]}
+                {"lens": r[0], "start_ms": r[1], "end_ms": r[2],
+                 "closed": r[3], "error": r[4] or ""}
                 for r in c.execute(
-                    "SELECT lens_id, start_ms, end_ms FROM segments WHERE end_ms > ?",
+                    "SELECT lens_id, start_ms, end_ms, closed, error FROM segments WHERE end_ms > ?",
                     (since - 60 * 1000,))]
 except Exception as exc:  # a probe must never mask the real state
     out["error"] = "%s: %s" % (type(exc).__name__, exc)
@@ -287,6 +294,125 @@ def window_gaps(intervals: list[tuple[float, float]], a: float, b: float) -> lis
     return gaps
 
 
+# Shared coverage interval contract (KJ-R54-002). The same rules and golden
+# fixtures (`testdata/coverage/cases.tsv`) are implemented by the Go
+# `internal/covcontract` package and the Rust `timeline` module.
+COVERAGE_MAX_MISSING = 8
+COVERAGE_MAX_GAP_DETAILS = 16
+COVERAGE_OPEN_TAIL_SLACK_MS = 1500
+
+
+def coverage_normalize(segments, required_from, required_to):
+    """Clamp to [required_from, required_to) and merge overlapping/touching intervals."""
+    if required_to <= required_from:
+        return []
+    out = []
+    for a, b in segments:
+        a, b = max(required_from, a), min(required_to, b)
+        if b > a:
+            out.append((a, b))
+    out.sort()
+    merged = []
+    for a, b in out:
+        if merged and a <= merged[-1][1]:
+            if b > merged[-1][1]:
+                merged[-1][1] = b
+        else:
+            merged.append([a, b])
+    return [(a, b) for a, b in merged]
+
+
+def coverage_compute(required_from_ms, required_to_ms, segments,
+                     open_start_ms=0, open_last_video_ms=0, open_fresh=False,
+                     now_ms=0, pre_ms=0):
+    """Evaluate one required window against real segment intervals.
+
+    Status: full | partial | pending | none | unknown. A pending tail never
+    hides an unrecoverable prefix/middle gap: any unrecoverable gap makes the
+    result partial/none even while the writer is still closing the tail.
+    """
+    res = {
+        "status": "unknown",
+        "required_from_ms": required_from_ms, "required_to_ms": required_to_ms,
+        "required_ms": 0, "covered_ms": 0, "spans": [], "first_available_ms": 0,
+        "missing": [], "missing_truncated": False, "gaps": [],
+        "gap_details_truncated": False, "pending_tail_ms": 0,
+        "unrecoverable_ms": 0, "pre_missing_ms": 0, "pre_ok": False,
+        "pending_until_ms": 0,
+    }
+    if required_to_ms <= required_from_ms:
+        return res
+    res["required_ms"] = required_to_ms - required_from_ms
+    spans = coverage_normalize(segments, required_from_ms, required_to_ms)
+    res["spans"] = spans
+    res["covered_ms"] = sum(b - a for a, b in spans)
+    if res["covered_ms"] > res["required_ms"]:
+        res["covered_ms"] = res["required_ms"]
+    if spans:
+        res["first_available_ms"] = spans[0][0]
+
+    def add_missing(a, b):
+        if b <= a:
+            return
+        if len(res["missing"]) < COVERAGE_MAX_MISSING:
+            res["missing"].append((a, b))
+        else:
+            res["missing_truncated"] = True
+        if len(res["gaps"]) < COVERAGE_MAX_GAP_DETAILS:
+            pending = (bool(open_fresh) and open_last_video_ms > 0
+                       and b == required_to_ms and a >= open_start_ms
+                       and a <= open_last_video_ms + COVERAGE_OPEN_TAIL_SLACK_MS)
+            if pending:
+                res["gaps"].append({"from": a, "to": b, "kind": "pending",
+                                    "reason": "writing_tail"})
+            else:
+                if a == required_from_ms:
+                    reason = "pre_roll_missing"
+                elif b == required_to_ms:
+                    reason = "post_roll_missing"
+                else:
+                    reason = "recording_gap"
+                res["gaps"].append({"from": a, "to": b, "kind": "unrecoverable",
+                                    "reason": reason})
+        else:
+            res["gap_details_truncated"] = True
+
+    cur = required_from_ms
+    for a, b in spans:
+        if a > cur:
+            add_missing(cur, a)
+        if b > cur:
+            cur = b
+    if cur < required_to_ms:
+        add_missing(cur, required_to_ms)
+
+    pre_end = min(required_from_ms + pre_ms, required_to_ms)
+    if pre_end > required_from_ms:
+        for g in res["gaps"]:
+            if g["kind"] != "unrecoverable":
+                continue
+            a, b = max(g["from"], required_from_ms), min(g["to"], pre_end)
+            if b > a:
+                res["pre_missing_ms"] += b - a
+    res["pre_ok"] = res["pre_missing_ms"] == 0
+
+    for g in res["gaps"]:
+        if g["kind"] == "pending":
+            res["pending_tail_ms"] += g["to"] - g["from"]
+        else:
+            res["unrecoverable_ms"] += g["to"] - g["from"]
+
+    if res["covered_ms"] >= res["required_ms"]:
+        res["status"] = "full"
+    elif res["unrecoverable_ms"] > 0:
+        res["status"] = "none" if res["covered_ms"] <= 0 else "partial"
+    else:
+        res["status"] = "pending"
+        if required_to_ms > now_ms:
+            res["pending_until_ms"] = required_to_ms
+    return res
+
+
 def log_since_arg(started_at: str, fallback: str = "10m") -> str:
     """Docker --since value for a container's start time (second precision).
 
@@ -371,6 +497,61 @@ def recording_verdicts(probe: dict, modes: dict, recorders: dict, alerts: list,
                         "last segment %.1f min ago (continuous)" % gap_min, False))
             continue
 
+        # Recent target windows first: an open recording session must not hide
+        # an unrecoverable gap that already happened earlier in the window.
+        mine = [t for t in recent_targets if t.get("lens") == lid]
+        if mine and runtime_ok:
+            segs = [(s.get("start_ms") or 0, s.get("end_ms") or 0)
+                    for s in recent_segments
+                    if s.get("lens") == lid and s.get("closed", 1) == 1
+                    and not s.get("error")]
+            osg = bool(rs.get("open")) and (rs.get("last_video_ms") or 0) > 0 and \
+                (now_ms - (rs.get("last_video_ms") or 0)) < 60_000
+            open_start = rs.get("start_ms") or 0
+            open_last = rs.get("last_video_ms") or 0
+            bad = []
+            pending_row = None
+            for t in mine:
+                a = (t.get("first_seen") or 0) - (t.get("pre") or 0)
+                b = (t.get("last_confirm") or 0) + (t.get("post") or 0)
+                if b <= a:
+                    continue
+                if container_start_ms is not None and a < container_start_ms:
+                    # This window began before the current container existed:
+                    # the deploy restart itself stopped the old recorder. The
+                    # new process cannot cover frames from the previous one.
+                    continue
+                cv = coverage_compute(
+                    a, b, segs, open_start_ms=open_start,
+                    open_last_video_ms=open_last, open_fresh=osg,
+                    now_ms=now_ms, pre_ms=(t.get("pre") or 0))
+                if cv["status"] == "full":
+                    continue
+                if cv["status"] == "pending" and osg:
+                    grace_ms = min(max(10_000, int(t.get("post") or 0) + 20_000), 60_000)
+                    if b > now_ms or now_ms <= b + grace_ms:
+                        pending_row = cv
+                        continue
+                first = next((g for g in cv["gaps"] if g["kind"] == "unrecoverable"),
+                             cv["gaps"][0] if cv["gaps"] else None)
+                bad.append((a, b, cv, first, t.get("last_confirm") or 0))
+            if bad:
+                a, b, cv, first, confirm = bad[0]
+                gap_s = ((first["to"] - first["from"]) / 1000) if first else 0.0
+                gap_n = len(cv["gaps"])
+                out.append((name, False,
+                            "target confirmed %.1f min ago: required window not fully covered "
+                            "(%d gap(s), first %.1fs; unrecoverable %.1fs, pending %.1fs)"
+                            % ((now_ms - (confirm or now_ms)) / 60000,
+                               gap_n, gap_s, cv["unrecoverable_ms"] / 1000,
+                               cv["pending_tail_ms"] / 1000), False))
+                continue
+            if pending_row:
+                out.append((name, True,
+                            "WARN: target window still writing (pending tail %.1fs)"
+                            % (pending_row["pending_tail_ms"] / 1000), True))
+                continue
+
         # Event-driven: motion / ai_targets / motion fallback.
         if rs.get("open"):
             last_video = rs.get("last_video_ms") or 0
@@ -382,41 +563,6 @@ def recording_verdicts(probe: dict, modes: dict, recorders: dict, alerts: list,
         if tf:
             out.append((name, False, "target_fail=%s" % tf, False))
             continue
-
-        # Recent target windows: every confirmed target's required pre/post
-        # window must be covered by real closed segments (or by a fresh open
-        # segment still filling the gap). MAX(end_ms) alone is not coverage.
-        mine = [t for t in recent_targets if t.get("lens") == lid]
-        if mine and runtime_ok:
-            segs = [(s.get("start_ms") or 0, s.get("end_ms") or 0)
-                    for s in recent_segments if s.get("lens") == lid]
-            bad = []
-            for t in mine:
-                a = (t.get("first_seen") or 0) - (t.get("pre") or 0)
-                b = (t.get("last_confirm") or 0) + (t.get("post") or 0)
-                if b <= a:
-                    continue
-                if container_start_ms is not None and a < container_start_ms:
-                    # This window began before the current container existed:
-                    # the deploy restart itself stopped the old recorder. The
-                    # new process cannot cover frames from the previous one.
-                    continue
-                gaps = window_gaps(segs, a, b)
-                if not gaps:
-                    continue
-                osg = rs.get("open") and (rs.get("last_video_ms") or 0) > 0 and \
-                    (now_ms - (rs.get("last_video_ms") or 0)) < 60_000
-                if osg and rs.get("start_ms") and any(g[1] > rs.get("start_ms") for g in gaps):
-                    continue  # still being written
-                bad.append((a, b, gaps, t.get("last_confirm") or 0))
-            if bad:
-                a, b, gaps, confirm = bad[0]
-                out.append((name, False,
-                            "target confirmed %.1f min ago: required window not fully covered "
-                            "(%d gap(s), first %.1fs)"
-                            % ((now_ms - (confirm or now_ms)) / 60000,
-                               len(gaps), (gaps[0][1] - gaps[0][0]) / 1000), False))
-                continue
 
         if not runtime_ok:
             out.append((name, True,
@@ -527,6 +673,7 @@ def check_recording(guard: Guard, probe: dict) -> None:
             probe, modes, recorders, alerts, global_mode, now_ms, runtime is not None,
             global_pre_sec=global_pre_sec, uptime_s=uptime_s):
         guard.check(name, ok, value, warn=warn)
+    coverage_rust_crosscheck(guard, probe, recorders, uptime_s)
 
     clips = None
     inventory = None
@@ -549,6 +696,103 @@ def check_recording(guard: Guard, probe: dict) -> None:
             guard.check("pipeline heartbeat", True, "UNKNOWN: system info: " + syerr, warn=True)
     for name, ok, value, warn in clip_verdicts(clips, inventory, pipeline, uptime_s):
         guard.check(name, ok, value, warn=warn)
+
+
+def build_coverage_windows(probe: dict, recorders: dict, uptime_s: float | None) -> list:
+    """Read-only diagnostic batch for the Rust timeline helper (KJ-R54)."""
+    now_ms = time.time() * 1000
+    container_start = now_ms - uptime_s * 1000 if uptime_s else None
+    segs_by_lens: dict = {}
+    for s in probe.get("recent_target_segments") or []:
+        if s.get("closed", 1) != 1 or s.get("error"):
+            continue
+        segs_by_lens.setdefault(s.get("lens"), []).append(
+            {"from": int(s.get("start_ms") or 0), "to": int(s.get("end_ms") or 0)})
+    windows = []
+    for t in probe.get("recent_targets") or []:
+        a = (t.get("first_seen") or 0) - (t.get("pre") or 0)
+        b = (t.get("last_confirm") or 0) + (t.get("post") or 0)
+        if b <= a:
+            continue
+        if container_start is not None and a < container_start:
+            continue
+        lid = t.get("lens")
+        rs = recorders.get(lid) or {}
+        last_video = rs.get("last_video_ms") or 0
+        fresh = bool(rs.get("open")) and last_video > 0 and (now_ms - last_video) < 60_000
+        windows.append({
+            "event_id": int(t.get("id") or 0),
+            "input": {
+                "required_from_ms": int(a), "required_to_ms": int(b),
+                "segments": segs_by_lens.get(lid, []),
+                "open_start_ms": int(rs.get("start_ms") or 0),
+                "open_last_video_ms": int(last_video),
+                "open_fresh": fresh, "now_ms": int(now_ms),
+                "pre_ms": int(t.get("pre") or 0),
+            },
+        })
+        if len(windows) >= 50:
+            break
+    return windows
+
+
+def coverage_rust_crosscheck(guard: Guard, probe: dict, recorders: dict,
+                             uptime_s: float | None) -> None:
+    """Compare the trusted in-image Rust timeline helper with the Python
+    contract on the same read-only sample. Divergence fails; no sample is
+    reported as NO_SAMPLE, never as a pass (KJ-R54)."""
+    windows = build_coverage_windows(probe, recorders, uptime_s)
+    if not windows:
+        guard.check("rust coverage parity", True,
+                    "NO_SAMPLE: no recent target window to compare (Rust not called)", warn=True)
+        return
+    payload = {"protocol": 1, "windows": windows}
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    b64 = base64.b64encode(raw).decode("ascii")
+    cmd = ("printf '%s' '%s' | base64 -d | docker exec -i kanjia "
+           "/opt/kanjia/kanjia-media-core coverage-batch" % ("%s", b64))
+    rc, out = guard.sh(cmd, timeout=30)
+    lines = [ln for ln in (out or "").splitlines() if ln.strip() and not ln.startswith("RC=")]
+    data = None
+    for ln in reversed(lines):
+        try:
+            data = json.loads(ln)
+            break
+        except ValueError:
+            continue
+    if rc != 0 or not isinstance(data, dict) or data.get("protocol") != 1:
+        guard.check("rust coverage parity", True,
+                    "UNKNOWN: rust helper unavailable or invalid output (rc=%s)" % rc, warn=True)
+        return
+    rows = {int(r.get("event_id") or 0): r for r in data.get("results") or [] if isinstance(r, dict)}
+    mismatches = []
+    for w in windows:
+        eid = w["event_id"]
+        got = rows.get(eid)
+        if not got:
+            mismatches.append("#%d missing" % eid)
+            continue
+        inp = w["input"]
+        py = coverage_compute(
+            inp["required_from_ms"], inp["required_to_ms"],
+            [(s["from"], s["to"]) for s in inp["segments"]],
+            open_start_ms=inp["open_start_ms"], open_last_video_ms=inp["open_last_video_ms"],
+            open_fresh=inp["open_fresh"], now_ms=inp["now_ms"], pre_ms=inp["pre_ms"])
+        for key in ("status", "covered_ms", "unrecoverable_ms", "pending_tail_ms",
+                    "pre_missing_ms", "pre_ok"):
+            if got.get(key) != py.get(key):
+                mismatches.append("#%d %s=%r want %r" % (eid, key, got.get(key), py.get(key)))
+                break
+        spans = [[s[0], s[1]] for s in got.get("spans") or []]
+        if spans != [[a, b] for a, b in py["spans"]]:
+            mismatches.append("#%d spans differ" % eid)
+    if mismatches:
+        guard.check("rust coverage parity", False,
+                    "divergence on %d window(s): %s" % (len(mismatches), "; ".join(mismatches[:4])))
+    else:
+        guard.check("rust coverage parity", True,
+                    "matched on %d window(s) (helper %s)" % (
+                        len(windows), "kanjia-media-core"))
 
 
 def clip_verdicts(clips: dict | None, inventory: dict | None = None,
