@@ -1,6 +1,6 @@
 # Round 54 报告 — AI 目标录像完整性、统一覆盖契约与 Rust 时间窗口
 
-日期：2026-12-21（Asia/Shanghai）｜主交付：**AI_TARGET 预录在确认延迟下丢失的修复 + 事件详情/诊断/guard 统一覆盖契约 + Rust timeline 模块（Phase 0.5/1）**
+日期：2026-12-21（Asia/Shanghai）｜主交付：**AI_TARGET 预录在确认延迟下丢失的修复 + 事件详情/诊断/guard 统一覆盖契约 + Rust timeline 模块（Phase 0.5/1）**｜文档提交 `1262c91`（CI 50823174755 success）
 
 ## 1. 用户成果表
 

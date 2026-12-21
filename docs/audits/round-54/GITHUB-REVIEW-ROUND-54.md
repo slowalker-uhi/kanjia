@@ -31,6 +31,7 @@
 
 - integration workflow dispatch：`50811413485` **success**（v0.36.69 提交后触发，验证 page smoke anchor 修复 KJ-R54-005）。
 - 生产当前运行 v0.36.70（镜像 `84f75684…`，binary `180a60f7…`，healthy，restarts=0）；回滚镜像 v0.36.69（`26d42043…`）保留。guard pre/post 均 0 failures。
+- 文档提交 `1262c91`（Round 54 审计 7 文件，删除 Round 53 跟踪文件 5 个）CI run `50823174755` **success**；main HEAD 与审计文件一致。
 
 ## 四、源码包（CODE-REVIEW-PACK-ROUND-54.zip）
 
