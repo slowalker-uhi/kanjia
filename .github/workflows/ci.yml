@@ -119,6 +119,24 @@ jobs:
             dist/buildinfo.txt
           retention-days: 7
 
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust gates (pinned toolchain container)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src rust:1.100.1-bookworm \
+            bash -c "cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked --bin kanjia-media-core"
+
+      - name: Rust dependency audit and licenses
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src rust:1.100.1-bookworm \
+            bash -c "cargo metadata --locked --format-version 1 --quiet > cargo-metadata.json && cargo install cargo-audit --locked --quiet && cargo audit"
+          python3 scripts/check_rust_licenses.py cargo-metadata.json
+          rm -f cargo-metadata.json
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -133,7 +151,9 @@ jobs:
             -t kanjia:ci .
 
       - name: version stamp
-        run: docker run --rm kanjia:ci -version
+        run: |
+          docker run --rm kanjia:ci -version
+          docker run --rm --entrypoint /opt/kanjia/kanjia-media-core kanjia:ci version
 
       # Minimal startup: no cameras, no models, no media. This is the check that
       # the binary and the image agree, and that a broken build cannot be tagged

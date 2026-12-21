@@ -2,7 +2,7 @@
 
 自托管的家庭 NVR：一个进程、一个二进制，接管米家与标准 RTSP 摄像头，负责连续录像、事件检测与回放。
 
-当前版本：**v0.36.42** · [发布记录](https://github.com/slowalker-uhi/kanjia/releases)
+当前版本：**v0.36.68** · [发布记录](https://github.com/slowalker-uhi/kanjia/releases)
 
 - **自托管**：配置、数据库、录像、模型都在自己的机器上，不经过第三方云。
 - **摄像头**：米家（MIoT / MISS / CS2）与标准 RTSP 摄像头共用一套镜头模型。
@@ -35,6 +35,7 @@
 - 区域规则：兴趣区、越线、停留三类，画在真实画面上。
 - 排除区 8×8 涂选，同时作用于运动与 AI。
 - 事件带框缩略图、pre/post 切片、已处理标记、批量删除。
+- 事件快照可单事件恢复：原始录像锚点（解码帧 PTS 对齐）→ 可信事件短片锚点 → 显式「从事件短片生成代表封面（非触发时刻）」；短片与快照状态相互独立。
 - 人脸库：从候选脸录入、按人通知、回扫历史录像。
 - 通知：MQTT（Home Assistant 自动发现）、Webhook（HMAC-SHA256）、邮件、ntfy / Telegram。
 
@@ -78,13 +79,14 @@
 | 多路复用 WebSocket 实时传输（Round 44 接入实时墙） | 正式 | 默认启用，无需开关；H.264 实时墙整页共用一条 `/api/live/ws`，最多 16 路同屏；HEVC 原画与无 MSE 浏览器仍走 HTTP 路径（四路预算） |
 | 主辅码流双路接入 | 计划 | 同一相机的主码流与辅码流分别接入；当前每个镜头只接一条 |
 | HLS / WebRTC 输出 | 部分 | WebRTC 仅内网实验 |
+| Rust 媒体核心（`kanjia-media-core`，快照 JPEG 完整解码校验） | 可选 | 随镜像发布，默认 Go 校验；配置 `storage.thumb_verify_engine: go/rust/auto` 启用，Go 完整回退；不在实时/列表/SSE 路径调用 |
 
 ## 安装
 
 ```yaml
 services:
   kanjia:
-    image: kanjia:v0.36.42
+    image: kanjia:v0.36.68
     ports: ["8600:8600"]
     volumes: ["/path/to/kanjia:/data"]
     restart: unless-stopped
@@ -135,6 +137,7 @@ services:
 - [docs/ui-ux-guidelines.md](docs/ui-ux-guidelines.md) — 界面规范、状态词表与无障碍检查表。
 - [docs/ui-feature-map.md](docs/ui-feature-map.md) — 功能 ↔ 接口 ↔ 前端入口对照。
 - [docs/development-workflow.md](docs/development-workflow.md) — 本地开发、门禁与提交。
+- [docs/architecture/rust-adoption.md](docs/architecture/rust-adoption.md) — Rust 媒体核心的采用路线、边界与门禁。
 - [docs/design-notes.md](docs/design-notes.md) — 设计取舍与踩坑记录。
 - [docs/audits/](docs/audits/) — 每轮审计报告与统一问题登记册。
 

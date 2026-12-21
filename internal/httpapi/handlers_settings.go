@@ -98,6 +98,10 @@ type settingsPayload struct {
 	FaceKeepUnknown bool     `json:"face_keep_unknown"`
 	NotifyPersons   []string `json:"notify_persons"`
 
+	// Low-frequency snapshot verification engine: go (default), rust or auto.
+	ThumbVerifyEngine string `json:"thumb_verify_engine"`
+	MediaCoreBin      string `json:"media_core_bin"`
+
 	// Read-only context for the UI.
 	DataDir string `json:"data_dir"`
 }
@@ -189,6 +193,9 @@ type settingsPatch struct {
 	FaceCooldownSec *int      `json:"face_cooldown_sec"`
 	FaceKeepUnknown *bool     `json:"face_keep_unknown"`
 	NotifyPersons   *[]string `json:"notify_persons"`
+
+	ThumbVerifyEngine *string `json:"thumb_verify_engine"`
+	MediaCoreBin      *string `json:"media_core_bin"`
 }
 
 func (s *Server) settingsFrom(cfg config.Config) settingsPayload {
@@ -287,6 +294,9 @@ func (s *Server) settingsFrom(cfg config.Config) settingsPayload {
 		FaceKeepUnknown: cfg.Face.KeepUnknown,
 		NotifyPersons:   notifyPersons(cfg.Notify.Persons),
 
+		ThumbVerifyEngine: cfg.Storage.ThumbVerifyEngine,
+		MediaCoreBin:      cfg.Storage.MediaCoreBin,
+
 		DataDir: cfg.DataDir,
 	}
 }
@@ -352,6 +362,8 @@ func applySettingsPatch(cfg config.Config, p settingsPatch) config.Config {
 	setInt(&cfg.Storage.MinFreeGB, p.MinFreeGB)
 	setString(&cfg.Storage.RecordingsDir, p.RecordingsDir)
 	setString(&cfg.Storage.ArchiveDir, p.ArchiveDir)
+	setString(&cfg.Storage.ThumbVerifyEngine, p.ThumbVerifyEngine)
+	setString(&cfg.Storage.MediaCoreBin, p.MediaCoreBin)
 	setInt(&cfg.Storage.ArchiveAfterDays, p.ArchiveAfterDays)
 	setBool(&cfg.Storage.ArchiveMove, p.ArchiveMove)
 	setBool(&cfg.Storage.Audio, p.Audio)

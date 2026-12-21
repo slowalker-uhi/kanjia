@@ -161,6 +161,9 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		// keep their raw status and say the policy window is unknown.
 		reqFrom, reqTo := policyWindow(*e)
 		hasPolicy := e.PolicyMode != "" && e.FirstSeenMS > 0 && e.LastConfirmMS > 0 && reqTo > reqFrom
+		// Canonical event anchor (KJ-R53): the persisted clip trigger anchor
+		// when known, else the tracker's first-seen time, else the start.
+		anchor := canonicalAnchorMS(*e)
 		// anchorReadable says whether the event's own start moment is inside
 		// a readable segment. The single-event snapshot repair reads exactly
 		// that frame, so an uncovered anchor is not offered as a repair even
@@ -175,7 +178,7 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 			for _, sg := range byLens[e.LensID] {
 				if segReadable(sg.Path) {
 					iv = append(iv, [2]int64{sg.StartMS, sg.EndMS})
-					if sg.StartMS <= e.StartMS && e.StartMS < sg.EndMS {
+					if sg.StartMS <= anchor && anchor < sg.EndMS {
 						anchorReadable = true
 					}
 					if hasPolicy && sg.EndMS > reqFrom && sg.StartMS < reqTo {
@@ -264,6 +267,14 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		}
 		e.ClipState = clipStateOf(*e)
 		annotateThumb(e)
+		clipPlayable := e.ClipState == "ready" || e.ClipState == "partial"
+		clipTimeVerified := e.ClipStatus == "ready" &&
+			e.ClipActualFromMS > 0 && e.ClipActualToMS > e.ClipActualFromMS &&
+			e.ClipAnchorMS >= e.ClipActualFromMS && e.ClipAnchorMS < e.ClipActualToMS &&
+			e.ClipDurationMS > 0 &&
+			abs64((e.ClipActualToMS-e.ClipActualFromMS)-e.ClipDurationMS) <= 1500 &&
+			e.ClipSource != "" && e.ClipAnchorMS == anchor
+		annotateThumbSource(e, anchorReadable, clipPlayable, clipTimeVerified)
 		annotateThumbRepair(e, anchorReadable, nowMS)
 	}
 }
@@ -277,6 +288,7 @@ func annotateEventLight(e *store.Event) {
 	}
 	e.ClipState = clipStateOf(*e)
 	annotateThumb(e)
+	annotateThumbProvenance(e)
 }
 
 // clipStateOf maps the persisted clip lifecycle to the state the events page

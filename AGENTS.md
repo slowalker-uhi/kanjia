@@ -11,6 +11,7 @@ Kanjia 是一个自托管的 NVR：Go + SQLite + FFmpeg + ONNX，前端是无构
 - 保留 Go + SQLite + FFmpeg + ONNX 这套栈；不引入 Redis / Kafka / 消息队列 / 额外数据库 / 微服务。
 - 不重写已经能工作的成熟模块（媒体引擎、录制、米家会话）。优先做增量改造。
 - 前端不引入打包器；`internal/web/dist` 就是源码，改完直接生效，靠 `internal/web/web.go` 的 `go:embed` 进二进制。
+- **Rust 作为可选、可测试、可回滚的媒体/视觉核心实现语言**（Round 53 起）：在 Go + SQLite + FFmpeg + ONNX 主栈之下，按证据逐步承接适合的媒体/视觉核心模块（首个模块是 `crates/kanjia-media-core` 的 JPEG 完整解码校验，由 Go 低频调用、Go 始终保留同语义回退）。不得借此引入 Redis / Kafka / 额外数据库 / 新常驻微服务，不得破坏米家会话、不得无必要重写成熟模块或强制全栈迁移；授权与生产红线保持不变。长期路线见 `docs/architecture/rust-adoption.md`。
 
 ## 二、长期授权（不必逐项再问）
 

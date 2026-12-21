@@ -108,6 +108,25 @@ type Event struct {
 	ThumbRepair       bool   `json:"thumb_repair,omitempty"`
 	ThumbRepairReason string `json:"thumb_repair_reason,omitempty"`
 	ThumbRetryAfterMS int64  `json:"thumb_retry_after_ms,omitempty"`
+	// ThumbSourceOffsetMS is the decoded frame's offset inside the source
+	// media (clip or segment), recorded so a representative cover can be
+	// audited without pretending it is the trigger frame (KJ-R53).
+	ThumbSourceOffsetMS int64  `json:"thumb_source_offset_ms,omitempty"`
+	ThumbVerifyEngine   string `json:"thumb_verify_engine,omitempty"`
+	ThumbVerifyMS       int64  `json:"thumb_verify_ms,omitempty"`
+	ThumbRequestedMode  string `json:"thumb_requested_mode,omitempty"`
+	// SourceCapability / SourceReason / ThumbSourceType / FrameTimeQuality /
+	// ThumbRepresentative are derived by the HTTP layer from the real source
+	// material and the persisted snapshot lifecycle (KJ-R53). Not columns.
+	SourceCapability    string `json:"source_capability,omitempty"`
+	SourceReason        string `json:"source_reason,omitempty"`
+	ThumbSourceType     string `json:"thumb_source_type,omitempty"`
+	FrameTimeQuality    string `json:"frame_time_quality,omitempty"`
+	ThumbRepresentative bool   `json:"thumb_representative,omitempty"`
+	// ThumbRepresentativeOffered tells the detail page that an explicit
+	// representative cover (not the trigger-time frame) can be generated from
+	// this event's own clip (KJ-R53).
+	ThumbRepresentativeOffered bool `json:"thumb_representative_offered,omitempty"`
 	// Coverage is filled by the HTTP layer (not a column): how much of the
 	// policy-required pre + target + post window the readable index really
 	// covers (KJ-R38-006).
@@ -242,14 +261,15 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 		                    face_scan_ms, first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms,
 		                    policy_mode, policy_rev, motion_quality, motion_reason,
 		                    thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt,
-		                    thumb_requested_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		                    thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms,
+		                    thumb_verify_engine, thumb_verify_ms)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.LensID, e.Type, e.Level, e.StartMS, e.EndMS, e.Score, boolInt(e.HasPerson),
 		e.Zones, e.ClipPath, e.ThumbPath, e.Detections, boolInt(e.Handled), e.HandledAt, e.CreatedAt, e.FaceStatus,
 		e.FaceScanMS, e.FirstSeenMS, e.ConfirmMS, e.LastConfirmMS, e.PolicyPreMS, e.PolicyPostMS,
 		e.PolicyMode, e.PolicyRev, e.MotionQuality, e.MotionReason,
 		e.ThumbState, e.ThumbError, e.ThumbUpdatedMS, e.ThumbFrameMS, e.ThumbSource, e.ThumbAttempt,
-		e.ThumbRequestedMS)
+		e.ThumbRequestedMS, e.ThumbRequestedMode, e.ThumbSourceOffsetMS, e.ThumbVerifyEngine, e.ThumbVerifyMS)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert event: %w", err)
 	}
@@ -259,10 +279,13 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 // EventThumbMeta is the explainable snapshot lifecycle written after the
 // trigger frame or a bounded backfill (KJ-R51).
 type EventThumbMeta struct {
-	State   string
-	Error   string
-	FrameMS int64
-	Source  string
+	State          string
+	Error          string
+	FrameMS        int64
+	Source         string
+	SourceOffsetMS int64
+	VerifyEngine   string
+	VerifyMS       int64
 }
 
 // UpdateEventThumb publishes a snapshot result only while attempt is still
@@ -274,9 +297,11 @@ func (s *Store) UpdateEventThumb(ctx context.Context, id int64, attempt int, pat
 	}
 	now := time.Now().UnixMilli()
 	res, err := s.exec(ctx, `UPDATE events SET thumb_path = ?, thumb_state = ?, thumb_error = ?,
-		thumb_updated_ms = ?, thumb_frame_ms = ?, thumb_source = ?
-		WHERE id = ? AND thumb_attempt = ?`,
-		path, meta.State, meta.Error, now, meta.FrameMS, meta.Source, id, attempt)
+		thumb_updated_ms = ?, thumb_frame_ms = ?, thumb_source = ?, thumb_source_offset_ms = ?,
+		thumb_verify_engine = ?, thumb_verify_ms = ?
+		WHERE id = ? AND thumb_attempt = ? AND thumb_state = 'pending'`,
+		path, meta.State, meta.Error, now, meta.FrameMS, meta.Source, meta.SourceOffsetMS,
+		meta.VerifyEngine, meta.VerifyMS, id, attempt)
 	if err != nil {
 		return false, fmt.Errorf("store: update event thumb: %w", err)
 	}
@@ -332,6 +357,72 @@ func (s *Store) ExpirePendingThumbs(ctx context.Context, beforeMS int64) (int64,
 	return n, nil
 }
 
+// ExpireAllPendingThumbs closes every snapshot task left pending by a previous
+// process. At startup there is no live worker or queue owner, so even a row
+// touched seconds ago is an orphan (KJ-R53-004). The error code is distinct
+// from source_frame_expired so a restart is never reported as a missing source.
+func (s *Store) ExpireAllPendingThumbs(ctx context.Context, errCode string) (int64, error) {
+	if errCode == "" {
+		errCode = "orphaned_restart"
+	}
+	now := time.Now().UnixMilli()
+	res, err := s.exec(ctx, `UPDATE events SET thumb_state = 'unavailable', thumb_error = ?,
+		thumb_updated_ms = ? WHERE thumb_state = 'pending'`, errCode, now)
+	if err != nil {
+		return 0, fmt.Errorf("store: expire all pending thumbs: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}
+
+// FailPendingThumb closes one orphaned pending task that has no live queue
+// owner. It only applies while the row is still pending.
+func (s *Store) FailPendingThumb(ctx context.Context, id int64, errCode string) (bool, error) {
+	if id <= 0 {
+		return false, nil
+	}
+	if errCode == "" {
+		errCode = "task_timeout"
+	}
+	res, err := s.exec(ctx, `UPDATE events SET thumb_state = 'unavailable', thumb_error = ?,
+		thumb_updated_ms = ? WHERE id = ? AND thumb_state = 'pending'`, errCode, time.Now().UnixMilli(), id)
+	if err != nil {
+		return false, fmt.Errorf("store: fail pending thumb: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// ThumbPendingRow is the bounded projection used by orphan reconciliation.
+type ThumbPendingRow struct {
+	ID        int64
+	Attempt   int
+	UpdatedMS int64
+}
+
+// PendingThumbRows lists pending snapshot rows last touched before beforeMS,
+// oldest first and bounded, so reconciliation stays index friendly (KJ-R53-004).
+func (s *Store) PendingThumbRows(ctx context.Context, beforeMS int64, limit int) ([]ThumbPendingRow, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 100
+	}
+	rows, err := s.query(ctx, `SELECT id, thumb_attempt, thumb_updated_ms FROM events
+		WHERE thumb_state = 'pending' AND thumb_updated_ms < ? ORDER BY id ASC LIMIT ?`, beforeMS, limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: pending thumb rows: %w", err)
+	}
+	defer rows.Close()
+	var out []ThumbPendingRow
+	for rows.Next() {
+		var r ThumbPendingRow
+		if err := rows.Scan(&r.ID, &r.Attempt, &r.UpdatedMS); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // ThumbRetryCooldownMS is the minimum gap between two on-demand snapshot
 // repair requests for the same event (KJ-R52).
 const ThumbRetryCooldownMS int64 = 3000
@@ -348,6 +439,7 @@ type ThumbRepairClaim struct {
 	OrigState       string
 	OrigError       string
 	PrevRequestedMS int64
+	PrevMode        string
 }
 
 // ClaimEventThumbRepair moves one event's snapshot from an explicit terminal
@@ -357,6 +449,16 @@ type ThumbRepairClaim struct {
 // the new task. The per-event cooldown (thumb_requested_ms) rejects a second
 // request that arrives too soon (KJ-R52).
 func (s *Store) ClaimEventThumbRepair(ctx context.Context, id int64, nowMS, cooldownMS int64) (ThumbRepairClaim, error) {
+	return s.ClaimEventThumbRepairEx(ctx, id, nowMS, cooldownMS, false, "", "")
+}
+
+// ClaimEventThumbRepairEx is ClaimEventThumbRepair with two additions for
+// KJ-R53-002: a persisted ready (or legacy) row whose file was proved invalid
+// may be moved to pending only when allowInvalidReady is true and the path
+// still matches expectPath. Healthy ready rows stay already_ready. mode is
+// stored as thumb_requested_mode so the UI and diagnostics can tell what was
+// asked for while the task is pending.
+func (s *Store) ClaimEventThumbRepairEx(ctx context.Context, id int64, nowMS, cooldownMS int64, allowInvalidReady bool, expectPath, mode string) (ThumbRepairClaim, error) {
 	if id <= 0 {
 		return ThumbRepairClaim{Reason: "not_found"}, nil
 	}
@@ -373,11 +475,12 @@ func (s *Store) ClaimEventThumbRepair(ctx context.Context, id int64, nowMS, cool
 	defer s.writeMu.Unlock()
 	var claim ThumbRepairClaim
 	err := s.retry(ctx, "claim thumb repair", func() error {
-		var state, errText string
+		var state, errText, path, prevMode string
 		var attempt int
 		var requested int64
-		err := s.wdb.QueryRowContext(ctx, `SELECT thumb_state, thumb_error, thumb_attempt, thumb_requested_ms
-			FROM events WHERE id = ?`, id).Scan(&state, &errText, &attempt, &requested)
+		err := s.wdb.QueryRowContext(ctx, `SELECT thumb_state, thumb_error, thumb_attempt, thumb_requested_ms,
+			thumb_path, thumb_requested_mode FROM events WHERE id = ?`, id).
+			Scan(&state, &errText, &attempt, &requested, &path, &prevMode)
 		if errors.Is(err, sql.ErrNoRows) {
 			claim = ThumbRepairClaim{Reason: "not_found"}
 			return nil
@@ -387,15 +490,17 @@ func (s *Store) ClaimEventThumbRepair(ctx context.Context, id int64, nowMS, cool
 		}
 		claim = ThumbRepairClaim{
 			State: state, Attempt: attempt, RequestedAtMS: requested,
-			OrigState: state, OrigError: errText, PrevRequestedMS: requested,
+			OrigState: state, OrigError: errText, PrevRequestedMS: requested, PrevMode: prevMode,
 		}
 		switch state {
 		case "pending":
 			claim.Reason = "already_pending"
 			return nil
 		case "ready":
-			claim.Reason = "already_ready"
-			return nil
+			if !allowInvalidReady || (expectPath != "" && path != expectPath) {
+				claim.Reason = "already_ready"
+				return nil
+			}
 		case "", "unavailable", "missing", "failed":
 		default:
 			claim.Reason = "state_not_repairable"
@@ -408,9 +513,10 @@ func (s *Store) ClaimEventThumbRepair(ctx context.Context, id int64, nowMS, cool
 		}
 		var newAttempt int
 		e := s.wdb.QueryRowContext(ctx, `UPDATE events SET thumb_state = 'pending', thumb_error = '',
-			thumb_attempt = thumb_attempt + 1, thumb_requested_ms = ?, thumb_updated_ms = ?
-			WHERE id = ? AND thumb_state = ? AND thumb_attempt = ? RETURNING thumb_attempt`,
-			nowMS, nowMS, id, state, attempt).Scan(&newAttempt)
+			thumb_attempt = thumb_attempt + 1, thumb_requested_ms = ?, thumb_requested_mode = ?,
+			thumb_updated_ms = ?, thumb_source_offset_ms = 0, thumb_verify_engine = '', thumb_verify_ms = 0
+			WHERE id = ? AND thumb_state = ? AND thumb_attempt = ? AND thumb_path = ? RETURNING thumb_attempt`,
+			nowMS, mode, nowMS, id, state, attempt, path).Scan(&newAttempt)
 		if errors.Is(e, sql.ErrNoRows) {
 			claim.Reason = "state_changed"
 			claim.State = ""
@@ -436,13 +542,14 @@ func (s *Store) ClaimEventThumbRepair(ctx context.Context, id int64, nowMS, cool
 // repair could not be queued (for example the queue was temporarily full).
 // Only the attempt that claimed the row may revert it, so a late rollback
 // cannot erase a newer task (KJ-R52).
-func (s *Store) RevertEventThumbRepair(ctx context.Context, id int64, attempt int, origState, origError string, prevRequestedMS int64) (bool, error) {
+func (s *Store) RevertEventThumbRepair(ctx context.Context, id int64, attempt int, origState, origError string, prevRequestedMS int64, prevMode string) (bool, error) {
 	if id <= 0 {
 		return false, nil
 	}
-	res, err := s.exec(ctx, `UPDATE events SET thumb_state = ?, thumb_error = ?, thumb_requested_ms = ?, thumb_updated_ms = ?
+	res, err := s.exec(ctx, `UPDATE events SET thumb_state = ?, thumb_error = ?, thumb_requested_ms = ?,
+		thumb_requested_mode = ?, thumb_updated_ms = ?
 		WHERE id = ? AND thumb_state = 'pending' AND thumb_attempt = ?`,
-		origState, origError, prevRequestedMS, time.Now().UnixMilli(), id, attempt)
+		origState, origError, prevRequestedMS, prevMode, time.Now().UnixMilli(), id, attempt)
 	if err != nil {
 		return false, fmt.Errorf("store: revert event thumb repair: %w", err)
 	}
@@ -1142,7 +1249,7 @@ const eventColumns = `SELECT id, lens_id, type, level, start_ms, end_ms, score, 
 	clip_anchor_ms, clip_duration_ms, clip_codec, clip_width, clip_height, clip_bytes, clip_source, clip_updated_ms,
 	clip_task_gen, motion_quality, motion_reason,
 	thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt,
-	thumb_requested_ms FROM events`
+	thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms, thumb_verify_engine, thumb_verify_ms FROM events`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -1159,7 +1266,7 @@ func scanEvent(row rowScanner) (Event, error) {
 		&e.ClipWidth, &e.ClipHeight, &e.ClipBytes, &e.ClipSource, &e.ClipUpdatedMS, &e.ClipTaskGen,
 		&e.MotionQuality, &e.MotionReason,
 		&e.ThumbState, &e.ThumbError, &e.ThumbUpdatedMS, &e.ThumbFrameMS, &e.ThumbSource, &e.ThumbAttempt,
-		&e.ThumbRequestedMS)
+		&e.ThumbRequestedMS, &e.ThumbRequestedMode, &e.ThumbSourceOffsetMS, &e.ThumbVerifyEngine, &e.ThumbVerifyMS)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Event{}, ErrNotFound
 	}

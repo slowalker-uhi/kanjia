@@ -13,6 +13,9 @@ web/dist/
 .DS_Store
 *.log
 
+# Rust build output
+/target/
+
 # local run artifacts: screenshots, captured frames, throwaway binaries
 runs/
 facetest

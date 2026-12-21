@@ -81,8 +81,11 @@ func TestRealMediaThumbRepairBackfillFromRawSegment(t *testing.T) {
 	if ev.ThumbState != ThumbReady {
 		t.Fatalf("thumb state = %q (%s), want ready", ev.ThumbState, ev.ThumbError)
 	}
-	if ev.ThumbError != "" || ev.ThumbSource != "raw_segment" || ev.ThumbFrameMS != eventStart {
-		t.Fatalf("thumb meta = state:%q err:%q source:%q frame:%d want frame:%d",
+	// Frame time is the decoded PTS of the selected frame near the anchor:
+	// at 15 fps the frame inside the red window may sit up to one interval
+	// before/after the requested anchor (KJ-R53).
+	if ev.ThumbError != "" || ev.ThumbSource != "raw_segment" || ev.ThumbFrameMS < eventStart-120 || ev.ThumbFrameMS > eventStart+120 {
+		t.Fatalf("thumb meta = state:%q err:%q source:%q frame:%d want within ±120ms of %d",
 			ev.ThumbState, ev.ThumbError, ev.ThumbSource, ev.ThumbFrameMS, eventStart)
 	}
 	if !strings.HasPrefix(ev.ThumbPath, r.cfg.ThumbsDir()) {

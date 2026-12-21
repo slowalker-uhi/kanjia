@@ -553,19 +553,21 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 
 	tr := r.writeThumbResult(m.lens, f, nil)
 	ev := store.Event{
-		LensID:         m.lens,
-		Type:           "motion",
-		StartMS:        now - 2000,
-		EndMS:          now + 8000,
-		Score:          score,
-		ThumbPath:      tr.Path,
-		ThumbState:     tr.State,
-		ThumbError:     tr.Error,
-		ThumbUpdatedMS: time.Now().UnixMilli(),
-		ThumbFrameMS:   tr.FrameMS,
-		ThumbSource:    tr.Source,
-		MotionQuality:  quality,
-		MotionReason:   reason,
+		LensID:            m.lens,
+		Type:              "motion",
+		StartMS:           now - 2000,
+		EndMS:             now + 8000,
+		Score:             score,
+		ThumbPath:         tr.Path,
+		ThumbState:        tr.State,
+		ThumbError:        tr.Error,
+		ThumbUpdatedMS:    time.Now().UnixMilli(),
+		ThumbFrameMS:      tr.FrameMS,
+		ThumbSource:       tr.Source,
+		ThumbVerifyEngine: tr.VerifyEngine,
+		ThumbVerifyMS:     tr.VerifyMS,
+		MotionQuality:     quality,
+		MotionReason:      reason,
 	}
 	id, err := r.st.InsertEvent(ctx, ev)
 	if err != nil {

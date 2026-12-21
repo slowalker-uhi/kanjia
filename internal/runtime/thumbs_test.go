@@ -102,6 +102,20 @@ func newThumbRepairRuntime(t *testing.T) (*Runtime, *store.Store) {
 	t.Cleanup(func() { _ = st.Close() })
 	cfg := config.Default()
 	cfg.DataDir = dir
+	cfg.Storage.RecordingsDir = filepath.Join(dir, "recordings")
+	if err := os.MkdirAll(filepath.Join(cfg.Storage.RecordingsDir, "cam"), 0o755); err != nil {
+		t.Fatalf("mkdir recordings: %v", err)
+	}
+	segPath := filepath.Join(cfg.Storage.RecordingsDir, "cam", "seg-0.mp4")
+	if err := os.WriteFile(segPath, []byte("fake-segment"), 0o644); err != nil {
+		t.Fatalf("write segment: %v", err)
+	}
+	if _, err := st.InsertSegment(context.Background(), store.Segment{
+		LensID: "cam#1", Path: segPath, StartMS: 0, EndMS: 100000,
+		Bytes: 12, Codec: "h264", Width: 64, Height: 48, Closed: true,
+	}); err != nil {
+		t.Fatalf("insert segment: %v", err)
+	}
 	r := &Runtime{cfg: cfg, log: slog.New(slog.NewTextHandler(io.Discard, nil)), st: st}
 	// No loop goroutine: these tests only inspect the claim/enqueue/rollback
 	// contract, never the ffmpeg backfill itself.
@@ -160,16 +174,17 @@ func TestRequestThumbRepairClaimCooldownAndIdempotency(t *testing.T) {
 		t.Fatalf("rate limited request changed row: %+v", evCool)
 	}
 	// Ready row is never rewritten or queued.
+	validJPEG, _ := filepath.Abs(filepath.Join("..", "..", "testdata", "thumbverify", "valid_640x360.jpg"))
 	readyID, _ := st.InsertEvent(ctx, store.Event{
 		LensID: "cam#1", Type: "person", StartMS: 3000, EndMS: 4000,
-		ThumbState: ThumbReady, ThumbPath: "/thumbs/keep.jpg", ThumbAttempt: 4,
+		ThumbState: ThumbReady, ThumbPath: validJPEG, ThumbAttempt: 4,
 	})
 	res3, err := r.RequestThumbRepair(ctx, readyID)
 	if err != nil || res3.Accepted || res3.Reason != "already_ready" || res3.ThumbAttempt != 4 {
 		t.Fatalf("ready = %+v, %v; want already_ready", res3, err)
 	}
 	ev, _ = st.GetEvent(ctx, readyID)
-	if ev.ThumbState != ThumbReady || ev.ThumbPath != "/thumbs/keep.jpg" || ev.ThumbAttempt != 4 {
+	if ev.ThumbState != ThumbReady || ev.ThumbPath != validJPEG || ev.ThumbAttempt != 4 {
 		t.Fatalf("ready row rewritten: %+v", ev)
 	}
 	// Pending row is also idempotent (no second job).

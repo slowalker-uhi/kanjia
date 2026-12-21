@@ -27,6 +27,7 @@ import (
 	"kanjia/internal/source/misssource"
 	"kanjia/internal/source/rtspsource"
 	"kanjia/internal/store"
+	"kanjia/internal/thumbverify"
 	"kanjia/internal/whep"
 	"kanjia/internal/xiaomi/miotspec"
 	"kanjia/internal/xiaomi/proto"
@@ -46,6 +47,10 @@ type Runtime struct {
 	// thumbs runs the bounded snapshot backfill for events whose trigger
 	// frame was unusable (KJ-R51).
 	thumbs *thumbManager
+	// thumbVerify selects the full-decode JPEG verifier (Go reference or the
+	// optional Rust media core helper) for the low-frequency snapshot path.
+	thumbVerify     *thumbverify.Verifier
+	thumbVerifyOnce sync.Once
 	// clipRetryMu guards clipRetry: one in-flight single-event retry per
 	// event, so a double click cannot cut the same clip twice (KJ-R46).
 	clipRetryMu sync.Mutex
@@ -375,8 +380,12 @@ func (r *Runtime) Start(ctx context.Context) error {
 	// Snapshot tasks left pending by a previous process can no longer be
 	// completed by the bounded worker that owned them; close them honestly so
 	// "pending" is never a permanent state (KJ-R51).
-	if n, err := r.st.ExpirePendingThumbs(r.ctx, time.Now().Add(-2*time.Minute).UnixMilli()); err == nil && n > 0 {
-		r.log.Info("event snapshot: expired stale pending tasks", "count", n)
+	r.thumbVerify = thumbverify.NewVerifier(r.cfg.Storage.ThumbVerifyEngine, r.cfg.Storage.MediaCoreBin)
+	// Every pending snapshot task belongs to the previous process: this
+	// process has no queue owner for it yet, so even a row touched seconds ago
+	// is an orphan and must converge (KJ-R53-004).
+	if n, err := r.st.ExpireAllPendingThumbs(r.ctx, "orphaned_restart"); err == nil && n > 0 {
+		r.log.Info("event snapshot: expired orphaned pending tasks", "count", n, "reason", "orphaned_restart")
 	}
 	r.thumbs = newThumbManager(r)
 

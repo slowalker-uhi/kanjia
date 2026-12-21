@@ -4,6 +4,7 @@
 # second, silent source of truth.
 .git
 dist
+target
 runs
 android
 *.apk

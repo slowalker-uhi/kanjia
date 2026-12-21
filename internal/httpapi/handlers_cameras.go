@@ -144,11 +144,15 @@ type Live interface {
 	ClipInventory(ctx context.Context) (runtime.ClipInventory, error)
 	// PipelineStats is the cheap per-lens heartbeat of the media pipeline.
 	PipelineStats() []runtime.LensPipelineStats
+	ThumbVerifyStats() map[string]any
 	// RetryEventClip re-cuts one event's clip from real source segments.
 	RetryEventClip(ctx context.Context, eventID int64) (string, error)
 	// RequestThumbRepair queues one on-demand snapshot regeneration for a
 	// single event (KJ-R52).
 	RequestThumbRepair(ctx context.Context, eventID int64) (runtime.ThumbRepairResult, error)
+	// RequestThumbRepairMode queues one on-demand snapshot regeneration with
+	// an explicit source mode: "anchor" (default) or "representative" (KJ-R53).
+	RequestThumbRepairMode(ctx context.Context, eventID int64, mode string) (runtime.ThumbRepairResult, error)
 	// Alerts: the operational watchdog (offline cameras, disk, record gaps).
 	Alerts(ctx context.Context, open bool, limit int) ([]store.Alert, error)
 	AckAlert(ctx context.Context, id int64) error

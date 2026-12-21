@@ -28,6 +28,15 @@ RUN CGO_ENABLED=1 go build -trimpath -tags "${BUILDTAGS}" \
       -ldflags "-s -w -X kanjia/internal/version.Version=${VERSION} -X kanjia/internal/version.Commit=${COMMIT}" \
       -o /out/kanjiad ./cmd/kanjiad
 
+# Optional media core: bounded full-decode JPEG verification used by the
+# low-frequency single-event snapshot repair path. The Go daemon keeps a full
+# fallback verifier, so the image stays functional if the helper is disabled.
+FROM rust:1.100.1-bookworm AS rustbuild
+WORKDIR /src
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY crates ./crates
+RUN cargo build --release --locked --bin kanjia-media-core
+
 FROM debian:bookworm-slim
 
 RUN apt-get update \
@@ -42,8 +51,9 @@ RUN apt-get update \
 ENV TZ=Asia/Shanghai
 
 COPY --from=build /out/kanjiad /opt/kanjia/kanjiad
+COPY --from=rustbuild /src/target/release/kanjia-media-core /opt/kanjia/kanjia-media-core
 COPY docker/entrypoint.sh /opt/kanjia/entrypoint.sh
-RUN chmod 0755 /opt/kanjia/kanjiad /opt/kanjia/entrypoint.sh
+RUN chmod 0755 /opt/kanjia/kanjiad /opt/kanjia/kanjia-media-core /opt/kanjia/entrypoint.sh
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8600/api/health || exit 1

@@ -48,6 +48,29 @@ jobs:
           name: release-binary
           path: dist/
 
+  # The optional Rust media core (snapshot JPEG full-decode verification) is a
+  # separate artefact with its own checksum. It is built in the pinned toolchain
+  # container so the tag build matches the image's Rust builder stage.
+  rust-helper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust gates and helper build
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src rust:1.100.1-bookworm \
+            bash -c "cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked --bin kanjia-media-core"
+          mkdir -p dist
+          cp target/release/kanjia-media-core dist/kanjia-media-core-linux-amd64
+          cd dist && sha256sum kanjia-media-core-linux-amd64 > kanjia-media-core-linux-amd64.sha256
+          ./kanjia-media-core-linux-amd64 version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-rust-helper
+          path: dist/
+
   # Build the deployable image once, with the BuildKit docker exporter (round 23
   # showed `docker save` stalling for 28 minutes on a hosted runner). The same
   # archive is then loaded, started, and rendered in a real browser: round 27's
@@ -93,6 +116,8 @@ jobs:
           docker run --rm --entrypoint /opt/kanjia/kanjiad "kanjia:$TAG" -version | tee dist/image-version.txt
           grep -q "$TAG" dist/image-version.txt
           docker run --rm --entrypoint sha256sum "kanjia:$TAG" /opt/kanjia/kanjiad | tee dist/image-binary.sha256
+          docker run --rm --entrypoint /opt/kanjia/kanjia-media-core "kanjia:$TAG" version | tee dist/image-rust-helper-version.txt
+          docker run --rm --entrypoint sha256sum "kanjia:$TAG" /opt/kanjia/kanjia-media-core | tee dist/image-rust-helper.sha256
 
       - name: install playwright
         run: |
@@ -163,6 +188,8 @@ jobs:
             dist/image-id.txt
             dist/image-version.txt
             dist/image-binary.sha256
+            dist/image-rust-helper-version.txt
+            dist/image-rust-helper.sha256
             dist/timing.txt
             page-smoke.json
             image-running.txt
@@ -173,7 +200,7 @@ jobs:
   # round 27 shipped a Release with two assets and the image tar was appended
   # later by hand, which is exactly what this job replaces.
   publish:
-    needs: [linux-amd64, image]
+    needs: [linux-amd64, image, rust-helper]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -193,6 +220,11 @@ jobs:
           # directly. Downloading to the workspace root puts both in dist/.
           path: .
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-rust-helper
+          path: dist/
+
       - name: Assemble the manifest
         env:
           TAG: ${{ github.ref_name }}
@@ -209,11 +241,14 @@ jobs:
               "assets": {
                   "binary": "kanjiad-linux-amd64",
                   "image": "kanjia-image-%s.tar" % tag,
+                  "rust_helper": "kanjia-media-core-linux-amd64",
               },
               "identity": {
                   "runner_image_id": open("dist/image-id.txt").read().strip(),
                   "version": open("dist/image-version.txt").read().strip(),
                   "in_image_binary": open("dist/image-binary.sha256").read().strip().split()[0],
+                  "rust_helper_version": open("dist/image-rust-helper-version.txt").read().strip(),
+                  "in_image_rust_helper": open("dist/image-rust-helper.sha256").read().strip().split()[0],
                   "export": open("dist/timing.txt").read().strip(),
               },
               "smoke": "page smoke ran against this image's container (page-smoke.json in the run)",
@@ -224,7 +259,7 @@ jobs:
           echo "tar_bytes=$tar_bytes tar_sha=$tar_sha"
           ls -l dist/
 
-      - name: Publish all five assets from a draft
+      - name: Publish all seven assets from a draft
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -238,6 +273,7 @@ jobs:
           fi
           gh release upload "$TAG" \
             dist/kanjiad-linux-amd64 dist/kanjiad-linux-amd64.sha256 \
+            dist/kanjia-media-core-linux-amd64 dist/kanjia-media-core-linux-amd64.sha256 \
             "dist/kanjia-image-${TAG}.tar" "dist/kanjia-image-${TAG}.tar.sha256" \
             "dist/kanjia-image-${TAG}.manifest.json"
           # A draft is not reachable through /releases/tags/{tag} (404), so the
@@ -251,8 +287,8 @@ jobs:
           fi
           count=$(gh api "repos/${GITHUB_REPOSITORY}/releases/${id}" --jq '.assets | length')
           echo "assets on the draft: $count (id ${id})"
-          if [ "$count" != "5" ]; then
-            echo "expected five assets, got $count" >&2
+          if [ "$count" != "7" ]; then
+            echo "expected seven assets, got $count" >&2
             exit 1
           fi
           gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" -F draft=false --jq '.html_url'

@@ -527,3 +527,13 @@
 | 事件卡片 | 二级入口 | 服务端 `thumb_repair=true` 时卡片显示「打开详情重新生成快照」，点击只打开详情并聚焦修复按钮，不在列表直接提交；短片仍是主状态与主操作；无批量入口 | 可用 | UI 夹具 + 生产 AFTER 截图 |
 | 快照修复接口 | `POST /api/events/{id}/thumb/retry` | 单事件；ready/pending 幂等 200；终态+覆盖 → 202；409 no_source/source_pending、429 冷却、503 队列满/索引未知；400 拒绝批量；CAS 防旧任务覆盖；冷却期间按钮禁用倒计时 | 可用 | Go 测试 + 生产 API 探测 |
 | 独立生命周期 | 快照修复与短片/检测/人脸解耦 | 修复快照不重建短片 video、不改动 detections/motion_quality/face_status；失败不阻断短片播放 | 可用 | UI 夹具 + Go 测试 |
+## Round 53 变更（v0.36.68）
+
+| 页面 | 功能 | 变化 | 状态 | 证据 |
+|---|---|---|---|---|
+| 事件详情 | 双来源快照恢复 | 短片时间可信时显示「重新生成快照」（clip_anchor，事件时刻回补帧，帧时间来自解码 PTS）；原始录像严格覆盖时仍走 raw_anchor；不再把无原始录像等同于无可用来源 | 可用 | UI 夹具 106/106 + LAB 真实媒体 |
+| 事件详情 | 显式代表封面 | 旧短片/时间不可信时显示「从事件短片生成代表封面」并说明不代表触发瞬间；POST {"mode":"representative"}；仅用户点击执行，默认不降级 | 可用 | UI 夹具 106/106 + LAB 真实媒体 |
+| 事件详情/卡片 | 来源标记与原因 | 卡片与详情区分 快照可用（从原始录像回溯）/事件时刻回补帧/代表封面（非触发时刻）；新增 representative_required、clip_pending、no_clip_source、anchor_frame_gap、jpeg_verify_failed、task_timeout、task_cancelled、orphaned_task 等中文原因 | 可用 | UI 夹具 + Go 测试 |
+| 事件详情 | 损坏/缺失快照修复 | 记录为 ready 但文件缺失/损坏时按实际文件状态显示，允许单事件修复，CAS 防旧任务覆盖；修复不打断短片播放 | 可用 | Go 测试 + LAB 真实媒体 |
+| 后端/运维 | 完整 JPEG 校验与 Rust 可选引擎 | 发布前完整解码；`thumb_verify_engine` go/rust/auto（默认 go）+ `media_core_bin`；系统信息 `thumb_verify` 计数；Rust 基础设施错误回退 Go 并计数，无效判定不回退，分歧阻止切换 | 可用 | Rust/Go 共享黄金样例 + CI 门禁 |
+| 发布/镜像 | Rust helper 资产 | 镜像内置 `/opt/kanjia/kanjia-media-core`；Release 7 个资产含 helper 与 sha256；manifest 记录 helper 版本与镜像内 sha256 | 可用 | release workflow + 生产校验 |

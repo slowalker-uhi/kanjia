@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,41 +14,70 @@ import (
 	"kanjia/internal/store"
 )
 
-// thumbRepairSource tells the page whether a snapshot repair has a real
-// recording frame to read (KJ-R52).
+// thumbRepairSource tells the page which real source can provide a snapshot
+// frame and what is known about its time mapping (KJ-R52/KJ-R53). It never
+// carries a local path.
 type thumbRepairSource struct {
-	RawStatus     string `json:"raw_status,omitempty"`
-	RawCoverageMS int64  `json:"raw_coverage_ms,omitempty"`
-	SpanMS        int64  `json:"span_ms,omitempty"`
-	Available     bool   `json:"available"`
+	RawStatus        string `json:"raw_status,omitempty"`
+	RawCoverageMS    int64  `json:"raw_coverage_ms,omitempty"`
+	SpanMS           int64  `json:"span_ms,omitempty"`
+	Available        bool   `json:"available"`
+	AnchorMS         int64  `json:"anchor_ms,omitempty"`
+	ClipState        string `json:"clip_state,omitempty"`
+	ClipPlayable     bool   `json:"clip_playable,omitempty"`
+	ClipTimeVerified bool   `json:"clip_time_verified,omitempty"`
+	ClipAnchorMS     int64  `json:"clip_anchor_ms,omitempty"`
+	ClipActualFromMS int64  `json:"clip_actual_from_ms,omitempty"`
+	ClipActualToMS   int64  `json:"clip_actual_to_ms,omitempty"`
+	RepresentativeOK bool   `json:"representative_available,omitempty"`
 }
 
 // thumbRepairResponse is the contract of POST /api/events/{id}/thumb/retry.
 // It never carries a local path: only stable machine codes and readable text.
 type thumbRepairResponse struct {
-	EventID        int64             `json:"event_id"`
-	ThumbState     string            `json:"thumb_state"`
-	ThumbError     string            `json:"thumb_error,omitempty"`
-	ThumbAttempt   int               `json:"thumb_attempt,omitempty"`
-	RequestedAtMS  int64             `json:"requested_at_ms"`
-	Accepted       bool              `json:"accepted"`
-	Reason         string            `json:"reason,omitempty"`
-	Code           string            `json:"code,omitempty"`
-	Error          string            `json:"error,omitempty"`
-	RetryAfterMS   int64             `json:"retry_after_ms,omitempty"`
-	SourceCoverage thumbRepairSource `json:"source_coverage"`
+	EventID             int64             `json:"event_id"`
+	ThumbState          string            `json:"thumb_state"`
+	ThumbError          string            `json:"thumb_error,omitempty"`
+	ThumbAttempt        int               `json:"thumb_attempt,omitempty"`
+	RequestedAtMS       int64             `json:"requested_at_ms"`
+	Accepted            bool              `json:"accepted"`
+	Reason              string            `json:"reason,omitempty"`
+	Code                string            `json:"code,omitempty"`
+	Error               string            `json:"error,omitempty"`
+	RetryAfterMS        int64             `json:"retry_after_ms,omitempty"`
+	Mode                string            `json:"mode,omitempty"`
+	SourceCapability    string            `json:"source_capability,omitempty"`
+	SourceReason        string            `json:"source_reason,omitempty"`
+	ThumbSourceType     string            `json:"thumb_source_type,omitempty"`
+	FrameTimeQuality    string            `json:"frame_time_quality,omitempty"`
+	ThumbRepresentative bool              `json:"thumb_representative,omitempty"`
+	SourceCoverage      thumbRepairSource `json:"source_coverage"`
 }
 
-func sourceCoverageOf(e store.Event) thumbRepairSource {
+func sourceCoverageOf(e store.Event, mode string) thumbRepairSource {
 	span := e.EndMS - e.StartMS
 	if span < 0 {
 		span = 0
 	}
+	clipPlayable := e.ClipState == "ready" || e.ClipState == "partial"
+	clipTimeVerified := e.SourceCapability == sourceCapabilityClipAnchor
+	avail := e.ThumbRepair
+	if mode == "representative" {
+		avail = e.ThumbRepresentativeOffered
+	}
 	return thumbRepairSource{
-		RawStatus:     e.RawStatus,
-		RawCoverageMS: e.RawCoverageMS,
-		SpanMS:        span,
-		Available:     e.ThumbRepair,
+		RawStatus:        e.RawStatus,
+		RawCoverageMS:    e.RawCoverageMS,
+		SpanMS:           span,
+		Available:        avail,
+		AnchorMS:         canonicalAnchorMS(e),
+		ClipState:        e.ClipState,
+		ClipPlayable:     clipPlayable,
+		ClipTimeVerified: clipTimeVerified,
+		ClipAnchorMS:     e.ClipAnchorMS,
+		ClipActualFromMS: e.ClipActualFromMS,
+		ClipActualToMS:   e.ClipActualToMS,
+		RepresentativeOK: e.ThumbRepresentativeOffered,
 	}
 }
 
@@ -60,14 +90,58 @@ var batchThumbParams = []string{
 	"thumb_state", "dry_run", "force", "background",
 }
 
+type thumbRepairRequest struct {
+	Mode string `json:"mode"`
+}
+
+// parseThumbRepairBody accepts an empty body, {} or {"mode":"anchor"} as the
+// default anchor repair, and only {"mode":"representative"} as the explicit
+// legacy cover action. Unknown fields, oversized bodies and batch shapes are
+// rejected (KJ-R53).
+func parseThumbRepairBody(r *http.Request) (string, error) {
+	if r.Body == nil {
+		return "anchor", nil
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 4096+1))
+	if err != nil {
+		return "", errBadRequest("读取请求失败")
+	}
+	if len(body) > 4096 {
+		return "", errBadRequest("请求体过大")
+	}
+	trimmed := strings.TrimSpace(string(body))
+	if trimmed == "" || trimmed == "{}" {
+		return "anchor", nil
+	}
+	dec := json.NewDecoder(strings.NewReader(trimmed))
+	dec.DisallowUnknownFields()
+	var req thumbRepairRequest
+	if err := dec.Decode(&req); err != nil {
+		return "", errBadRequest("快照重新生成只支持单个事件，且只接受 mode 字段")
+	}
+	if dec.More() {
+		return "", errBadRequest("快照重新生成只支持单个事件，且只接受 mode 字段")
+	}
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	switch mode {
+	case "", "anchor":
+		return "anchor", nil
+	case "representative":
+		return "representative", nil
+	default:
+		return "", errBadRequest("mode 必须是 anchor 或 representative")
+	}
+}
+
 // handleEventThumbRetry serves POST /api/events/{id}/thumb/retry: one
 // explicit, protected on-demand regeneration of one event's snapshot.
 //
-// The server re-reads the event and checks its real recording coverage before
+// The server re-reads the event and checks its real source coverage before
 // touching the queue: a ready or pending snapshot is answered idempotently, a
-// terminal snapshot with a readable anchor frame is moved to pending under a
-// CAS attempt and queued once, and an event without usable raw coverage is
-// refused with a stable code and never enqueued (KJ-R52).
+// terminal snapshot with a real raw anchor or trustworthy clip anchor is moved
+// to pending under a CAS attempt and queued once. The default anchor request
+// never downgrades to a representative cover; that is a separate explicit mode
+// for legacy clips without trustworthy time metadata (KJ-R52/KJ-R53).
 func (s *Server) handleEventThumbRetry(w http.ResponseWriter, r *http.Request) {
 	id, err := pathInt64(r, "id")
 	if err != nil {
@@ -81,13 +155,10 @@ func (s *Server) handleEventThumbRetry(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if r.Body != nil {
-		body, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
-		trimmed := strings.TrimSpace(string(body))
-		if trimmed != "" && trimmed != "{}" {
-			writeErr(w, errBadRequest("快照重新生成只支持单个事件"))
-			return
-		}
+	mode, berr := parseThumbRepairBody(r)
+	if berr != nil {
+		writeErr(w, berr)
+		return
 	}
 	if s.d.Live == nil {
 		writeErr(w, errors.New("runtime is not available"))
@@ -104,13 +175,19 @@ func (s *Server) handleEventThumbRetry(w http.ResponseWriter, r *http.Request) {
 	s.annotateEventMedia(ctx, events)
 	ev = events[0]
 	resp := thumbRepairResponse{
-		EventID:        id,
-		ThumbState:     ev.ThumbState,
-		ThumbError:     ev.ThumbError,
-		ThumbAttempt:   ev.ThumbAttempt,
-		RequestedAtMS:  ev.ThumbRequestedMS,
-		SourceCoverage: sourceCoverageOf(ev),
-		RetryAfterMS:   ev.ThumbRetryAfterMS,
+		EventID:             id,
+		ThumbState:          ev.ThumbState,
+		ThumbError:          ev.ThumbError,
+		ThumbAttempt:        ev.ThumbAttempt,
+		RequestedAtMS:       ev.ThumbRequestedMS,
+		Mode:                mode,
+		SourceCapability:    ev.SourceCapability,
+		SourceReason:        ev.SourceReason,
+		ThumbSourceType:     ev.ThumbSourceType,
+		FrameTimeQuality:    ev.FrameTimeQuality,
+		ThumbRepresentative: ev.ThumbRepresentative,
+		SourceCoverage:      sourceCoverageOf(ev, mode),
+		RetryAfterMS:        ev.ThumbRetryAfterMS,
 	}
 	switch ev.ThumbState {
 	case thumbStateReady:
@@ -122,19 +199,27 @@ func (s *Server) handleEventThumbRetry(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
-	if !ev.ThumbRepair {
+	if mode == "anchor" && !ev.ThumbRepair {
 		resp.Accepted = false
 		status := http.StatusConflict
 		switch ev.ThumbRepairReason {
-		case "source_pending":
+		case sourceReasonSourcePending:
 			resp.Reason = "source_pending"
 			resp.Code = "thumb_source_pending"
 			resp.Error = "原始录像还在写入，暂时不能重新生成快照"
-		case "coverage_unknown":
+		case sourceReasonCoverageUnknown:
 			status = http.StatusServiceUnavailable
 			resp.Reason = "coverage_unknown"
 			resp.Code = "thumb_coverage_unknown"
 			resp.Error = "录像索引暂时无法查询，请稍后再试"
+		case sourceReasonClipPending:
+			resp.Reason = "clip_pending"
+			resp.Code = "thumb_clip_pending"
+			resp.Error = "事件短片还在生成，稍后再试"
+		case sourceReasonRepresentativeRequired:
+			resp.Reason = "representative_required"
+			resp.Code = "thumb_representative_required"
+			resp.Error = "原始录像没有可回补的帧；可从事件短片生成代表封面（非触发时刻）"
 		default:
 			resp.Reason = "no_source"
 			resp.Code = "thumb_no_source"
@@ -143,7 +228,23 @@ func (s *Server) handleEventThumbRetry(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, resp)
 		return
 	}
-	res, err := s.d.Live.RequestThumbRepair(ctx, id)
+	if mode == "representative" && !ev.ThumbRepresentativeOffered {
+		resp.Accepted = false
+		status := http.StatusConflict
+		switch {
+		case ev.ClipState == thumbStatePending:
+			resp.Reason = "clip_pending"
+			resp.Code = "thumb_clip_pending"
+			resp.Error = "事件短片还在生成，稍后再试"
+		default:
+			resp.Reason = "no_clip_source"
+			resp.Code = "thumb_no_clip_source"
+			resp.Error = "该事件没有可生成代表封面的短片"
+		}
+		writeJSON(w, status, resp)
+		return
+	}
+	res, err := s.d.Live.RequestThumbRepairMode(ctx, id, mode)
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrNotFound):
@@ -152,9 +253,10 @@ func (s *Server) handleEventThumbRetry(w http.ResponseWriter, r *http.Request) {
 			resp.Code = "not_found"
 			resp.Error = "事件不存在"
 			writeJSON(w, http.StatusNotFound, resp)
+		case errors.Is(err, runtime.ErrThumbBadMode):
+			writeErr(w, errBadRequest("mode 必须是 anchor 或 representative"))
 		case errors.Is(err, runtime.ErrThumbRateLimited):
 			resp.ThumbState = res.ThumbState
-			resp.ThumbError = ev.ThumbError
 			resp.ThumbAttempt = res.ThumbAttempt
 			resp.RequestedAtMS = res.RequestedAtMS
 			resp.Accepted = false
@@ -190,7 +292,7 @@ func (s *Server) handleEventThumbRetry(w http.ResponseWriter, r *http.Request) {
 			who = p.Username
 		}
 		_ = s.d.Store.Audit(r.Context(), who, "events.thumb_retry",
-			fmt.Sprintf("event=%d attempt=%d", id, res.ThumbAttempt),
+			fmt.Sprintf("event=%d attempt=%d mode=%s", id, res.ThumbAttempt, mode),
 			clientIP(r, s.d.Cfg.HTTP.TrustProxy))
 		writeJSON(w, http.StatusAccepted, resp)
 		return

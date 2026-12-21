@@ -24,12 +24,17 @@ type clipTestLive struct {
 	retryStatus       string
 	retryErr          error
 	thumbRepairID     int64
+	thumbRepairMode   string
 	thumbRepairResult runtime.ThumbRepairResult
 	thumbRepairErr    error
 	recStats          []recorder.RecorderStats
 }
 
 func (c *clipTestLive) RecorderStats() []recorder.RecorderStats { return c.recStats }
+
+func (c *clipTestLive) ThumbVerifyStats() map[string]any {
+	return map[string]any{"engine": "go", "calls": 0}
+}
 
 func (c *clipTestLive) StreamClipPlayback(ctx context.Context, clipPath string, w io.Writer, opt runtime.PlayOptions) error {
 	c.compatCalls++
@@ -46,6 +51,12 @@ func (c *clipTestLive) RetryEventClip(ctx context.Context, id int64) (string, er
 
 func (c *clipTestLive) RequestThumbRepair(ctx context.Context, id int64) (runtime.ThumbRepairResult, error) {
 	c.thumbRepairID = id
+	return c.thumbRepairResult, c.thumbRepairErr
+}
+
+func (c *clipTestLive) RequestThumbRepairMode(ctx context.Context, id int64, mode string) (runtime.ThumbRepairResult, error) {
+	c.thumbRepairID = id
+	c.thumbRepairMode = mode
 	return c.thumbRepairResult, c.thumbRepairErr
 }
 

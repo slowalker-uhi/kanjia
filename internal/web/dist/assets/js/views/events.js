@@ -99,6 +99,8 @@ function thumbLineOf(e) {
   const err = thumbErrOf(e);
   if (err) text += `（${err}）`;
   if (ts === "ready" && e.thumb_source === "raw_segment") text += "（从原始录像回溯）";
+  if (ts === "ready" && e.thumb_source === "clip_anchor") text += "（事件时刻回补帧）";
+  if (ts === "ready" && e.thumb_source === "event_clip_representative") text += "（代表封面，非触发时刻）";
   return text;
 }
 // On-demand snapshot repair (KJ-R52): the server only offers it when the
@@ -109,10 +111,27 @@ const THUMB_REPAIR_REASON_LABEL = {
   source_pending: "原始录像还在写入，等写入闭合后再重新生成快照",
   coverage_unknown: "录像索引暂时无法查询，稍后再试",
   no_source: "没有可回补的原始画面（原始录像没有覆盖触发时刻）",
+  representative_required: "原始录像没有覆盖事件时刻，可从事件短片生成代表封面（非触发时刻）",
+  clip_pending: "事件短片还在生成，完成后可从短片回补封面",
+  no_clip_source: "没有可用的短片或原始录像",
+  anchor_frame_gap: "原始录像没有覆盖事件时刻的画面",
+  no_frame_at_anchor: "事件时刻没有可用画面",
+  clip_decode_failed: "短片无法解码取帧",
+  jpeg_verify_failed: "快照文件校验未通过",
+  verifier_divergence: "校验引擎结果不一致",
+  source_changed: "原始素材已变化，请重试",
+  unsafe_source_path: "素材路径不安全",
+  task_timeout: "快照生成超时",
+  task_cancelled: "快照任务已取消",
+  orphaned_task: "快照任务被中断",
 };
 function thumbRepairOffered(e) {
   const ts = thumbStateOf(e);
   return (ts === "unavailable" || ts === "missing" || ts === "failed") && !!e && e.thumb_repair === true;
+}
+function thumbRepresentativeOffered(e) {
+  const ts = thumbStateOf(e);
+  return (ts === "unavailable" || ts === "missing" || ts === "failed") && !!e && e.thumb_representative_offered === true;
 }
 function thumbRepairReasonText(e) {
   const r = (e && e.thumb_repair_reason) || "";
@@ -121,7 +140,7 @@ function thumbRepairReasonText(e) {
 // Fields that, when changed by a poll, mean the one card can stay mounted and
 // only its lifecycle text/cover updated.
 function eventChanged(a, b) {
-  for (const k of ["thumb_state", "thumb_error", "thumb_updated_ms", "thumb_source", "thumb_attempt", "thumb_requested_ms", "thumb_retry_after_ms", "thumb_repair", "thumb_repair_reason", "clip_state", "clip_error", "clip_path", "clip_bytes", "clip_duration_ms", "clip_width", "clip_height", "clip_codec", "raw_status"]) {
+  for (const k of ["thumb_state", "thumb_error", "thumb_updated_ms", "thumb_source", "thumb_attempt", "thumb_requested_ms", "thumb_retry_after_ms", "thumb_repair", "thumb_repair_reason", "thumb_requested_mode", "thumb_source_offset_ms", "thumb_verify_engine", "source_capability", "source_reason", "thumb_source_type", "frame_time_quality", "thumb_representative", "thumb_representative_offered", "clip_state", "clip_error", "clip_path", "clip_bytes", "clip_duration_ms", "clip_width", "clip_height", "clip_codec", "raw_status"]) {
     if ((a[k] || "") !== (b[k] || "")) return true;
   }
   return false;
@@ -579,14 +598,15 @@ export function render(root, query = {}, opts = {}) {
         <span class="ev-main-state ${main.cls}">${esc(main.state)}</span>
         <span class="ev-main-acts">
           ${(main.act === "why" && e.raw_status !== "none") ? `<button class="btn sm ghost" data-card-act="jump" data-id="${e.id}">跳转原始录像</button>` : ""}
-          ${thumbRepairOffered(e) ? `<button class="btn sm ghost" data-card-act="thumb" data-id="${e.id}" title="打开详情后重新读取该事件的原始录像帧生成快照；不会在列表中直接提交任务">打开详情重新生成快照</button>` : ""}
+          ${thumbRepairOffered(e) ? `<button class="btn sm ghost" data-card-act="thumb" data-id="${e.id}" title="打开详情后重新读取该事件的原始录像帧生成快照；不会在列表中直接提交任务">打开详情重新生成快照</button>`
+            : (thumbRepresentativeOffered(e) ? `<button class="btn sm ghost" data-card-act="thumb" data-id="${e.id}" title="打开详情后可从事件短片生成代表封面（非触发时刻）；不会在列表中直接提交任务">打开详情生成代表封面</button>` : "")}
           <button class="btn sm ${main.cls === "ok" ? "" : "ghost"}" data-card-act="${main.act}" data-id="${e.id}">${esc(main.label)}</button>
         </span>
       </div>
       <div class="ev-sub">
         <span>${e._n > 1 ? `组内 ${e._n} 次 · 最高分 ${(e._score || 0).toFixed(2)}` : (e.score ? "分数 " + e.score.toFixed(2) : "无分数")}</span>
         <span>${durText}</span>
-        <span class="ev-raw-state">${esc(rawText)}</span>${e.handled ? " · 已处理" : ""}
+        <span class="ev-raw-state">${esc(rawText)}</span>${thumbStateOf(e) === "ready" && e.thumb_source === "event_clip_representative" ? " · 代表封面（非触发时刻）" : ""}${e.handled ? " · 已处理" : ""}
       </div>
       ${ruleName(e) ? `<div class="ev-rule">${icon("filter")}<span>${esc(ruleName(e))}</span></div>` : ""}
       ${memberHtml}
@@ -948,23 +968,33 @@ export function render(root, query = {}, opts = {}) {
 
     function bindThumbAct() {
       const tb = m.body.querySelector("#evThumbRetry");
-      if (tb) tb.onclick = doThumbRepair;
+      if (tb) tb.onclick = () => doThumbRepair("anchor");
+      const rb = m.body.querySelector("#evThumbRepresentative");
+      if (rb) rb.onclick = () => doThumbRepair("representative");
     }
 
     // Snapshot repair is its own lifecycle: it never touches the clip player
-    // or the clip retry controls. The button exists only when the API proved
-    // the event's start frame is covered by a readable raw segment (KJ-R52).
+    // or the clip retry controls. Anchor repair exists only when the API
+    // proved the event anchor is covered by a readable raw segment or a
+    // trustworthy completed clip (KJ-R53); a legacy clip without trustworthy
+    // time metadata gets a separate, explicit representative-cover action.
     function thumbRepairBlock(e) {
       const ts = thumbStateOf(e);
       if (ts === "pending") {
         const at = thumbAt || (e.thumb_requested_ms || 0);
+        const rep = e.thumb_requested_mode === "representative";
         return `<div class="ev-snap-act" data-thumb-act>
           <span class="badge info">快照生成中</span>
-          <span class="hint">${esc(thumbMsg || "正在从原始录像取帧，完成后会自动换成新快照。")}${at ? ` · 请求时间 ${fmtHMS(at)}` : ""}${e.thumb_attempt ? ` · 第 ${e.thumb_attempt} 次` : ""}</span>
+          <span class="hint">${esc(thumbMsg || (rep ? "正在从事件短片取帧生成代表封面，完成后会自动换成新封面。" : "正在从原始录像取帧，完成后会自动换成新快照。"))}${at ? ` · 请求时间 ${fmtHMS(at)}` : ""}${e.thumb_attempt ? ` · 第 ${e.thumb_attempt} 次` : ""}</span>
         </div>`;
       }
       if (ts === "ready") {
-        return `<div class="ev-snap-act" data-thumb-act><span class="hint">快照可用。${e.thumb_source === "raw_segment" ? "（从原始录像回溯）" : ""}</span></div>`;
+        const src = e.thumb_source;
+        let text = "快照可用。";
+        if (src === "raw_segment") text += "（从原始录像回溯）";
+        else if (src === "clip_anchor") text += "（事件时刻回补帧）";
+        else if (src === "event_clip_representative") text = "代表封面（非触发时刻）：从事件短片选取的一帧，不代表事件触发瞬间。";
+        return `<div class="ev-snap-act" data-thumb-act><span class="hint">${esc(text)}</span></div>`;
       }
       const cd = Math.max(0, Number(e.thumb_retry_after_ms) || 0);
       if (thumbRepairOffered(e)) {
@@ -981,9 +1011,29 @@ export function render(root, query = {}, opts = {}) {
           ? esc(thumbMsg)
           : (cd > 0
             ? `请约 ${Math.max(1, Math.ceil(cd / 1000))} 秒后再试`
-            : "只重新读取该事件在原始录像里的触发帧；不会改动检测结果、人脸状态或短片。");
+            : "只重新读取该事件在原始录像或事件短片里的触发帧；不会改动检测结果、人脸状态或短片。");
         return `<div class="ev-snap-act" data-thumb-act>
           <button class="btn sm" id="evThumbRetry" data-act="thumb-retry" ${thumbBusy || cd > 0 ? "disabled" : ""}>${thumbBusy ? "正在请求…" : "重新生成快照"}</button>
+          <span class="hint">${tip}${thumbAt && !thumbMsg ? ` · 请求时间 ${fmtHMS(thumbAt)}` : ""}</span>
+        </div>`;
+      }
+      if (thumbRepresentativeOffered(e)) {
+        if (thumbCdTimer) { clearTimeout(thumbCdTimer); thumbCdTimer = null; }
+        if (cd > 0) {
+          thumbCdTimer = setTimeout(() => {
+            thumbCdTimer = null;
+            if (!closed && current && current.thumb_state !== "ready") {
+              paint({ ...current, thumb_retry_after_ms: 0 });
+            }
+          }, cd + 120);
+        }
+        const tip = thumbMsg
+          ? esc(thumbMsg)
+          : (cd > 0
+            ? `请约 ${Math.max(1, Math.ceil(cd / 1000))} 秒后再试`
+            : "原始录像没有覆盖事件时刻；将从该事件短片选取一帧作为代表封面，不代表触发瞬间；不会改动短片、检测结果或人脸状态。");
+        return `<div class="ev-snap-act" data-thumb-act>
+          <button class="btn sm" id="evThumbRepresentative" data-act="thumb-representative" ${thumbBusy || cd > 0 ? "disabled" : ""}>${thumbBusy ? "正在请求…" : "从事件短片生成代表封面"}</button>
           <span class="hint">${tip}${thumbAt && !thumbMsg ? ` · 请求时间 ${fmtHMS(thumbAt)}` : ""}</span>
         </div>`;
       }
@@ -1138,8 +1188,9 @@ export function render(root, query = {}, opts = {}) {
     // Single-event retry: one POST, anti-double-click, then poll the event in
     // place. The modal stays open the whole time; a failure keeps the event ID,
     // request time and backend state visible with a "再次重试" button.
-    async function doThumbRepair() {
+    async function doThumbRepair(mode = "anchor") {
       if (thumbBusy || closed) return;
+      const rep = mode === "representative";
       thumbBusy = true;
       thumbAt = Date.now();
       thumbMsg = "";
@@ -1149,11 +1200,14 @@ export function render(root, query = {}, opts = {}) {
       let errText = "";
       let accepted = false;
       try {
-        const res = await api(`/api/events/${id}/thumb/retry`, { method: "POST" });
+        const res = await api(`/api/events/${id}/thumb/retry`, {
+          method: "POST",
+          body: rep ? { mode: "representative" } : undefined,
+        });
         if (res && res.accepted) {
           accepted = true;
-          thumbMsg = "请求已提交，正在从原始录像取帧…";
-          toast("已提交快照重新生成请求", "ok");
+          thumbMsg = rep ? "请求已提交，正在从事件短片取帧…" : "请求已提交，正在从原始录像取帧…";
+          toast(rep ? "已提交代表封面生成请求" : "已提交快照重新生成请求", "ok");
         } else if (res && res.reason === "already_ready") {
           thumbMsg = "快照已经可用，无需重新生成。";
           toast(thumbMsg, "info");
@@ -1236,7 +1290,7 @@ export function render(root, query = {}, opts = {}) {
       paint(e);
       if (opts.retry && (e.clip_state === "failed" || e.clip_state === "none")) doRetry();
       if (opts.thumb) {
-        const tb = m.body.querySelector("#evThumbRetry");
+        const tb = m.body.querySelector("#evThumbRetry") || m.body.querySelector("#evThumbRepresentative");
         if (tb && !tb.disabled) tb.focus();
       }
     } catch (e) {

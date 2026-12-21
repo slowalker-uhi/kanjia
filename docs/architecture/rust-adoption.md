@@ -1,0 +1,56 @@
+# Rust 媒体核心采用路线（长期）
+
+本文件是 `AGENTS.md` 第一节的展开：Kanjia 的主栈仍是 **Go + SQLite + FFmpeg + ONNX**，前端仍是 `internal/web/dist` 下无构建步骤的原生 ES 模块。Rust 作为**可选、可测试、可回滚**的媒体/视觉核心实现语言，只在有真实交付、可量化收益和明确回退路径的模块上逐步采用；不引入 Redis / Kafka / 额外数据库 / 新常驻微服务，不破坏米家会话，不做无必要的成熟模块重写或全栈迁移。
+
+## 为什么采用（边界）
+
+- 新出现的、复杂的、高频或安全敏感的媒体/视觉核心，可以优先评估 Rust：所有权/枚举/`Result`、编译器与 clippy、成熟 crate 生态有利于内存安全与边界清晰。
+- AI 代理能借助编译器、clippy 与测试提高效率，但**不会自动消除**业务错误、时间戳/索引语义错误、AI 误判、FFmpeg/ONNX/GPU FFI 风险与异步死锁；"AI 更擅长 Rust" 不是采用理由。
+- Rust 代码占比不是 KPI。每个模块按证据准入，按验收结果决定保留、替换或回退。
+
+## 当前状态（Round 53 / v0.36.68）
+
+| 模块 | 位置 | 运行边界 | 默认引擎 | 调用方式 | 回退 | 状态 |
+|---|---|---|---|---|---|---|
+| 快照 JPEG 完整解码校验 | `crates/kanjia-media-core` | 纯 Rust 库 + CLI `verify-jpeg`（stdin 有界字节 → 有界 JSON） | Go 完整解码（`internal/thumbverify`） | 低频单事件快照修复/发布前校验，≤1 个短生命周期子进程；不在实时帧、列表卡片或 SSE 路径调用 | `thumb_verify_engine: go/rust/auto`；基础设施错误（缺失/协议不兼容/超时/崩溃）自动回退 Go 并计数；Rust 判无效不回退、Go/Rust 分歧阻止切换 | 已发布（Go 默认，Rust 可按配置启用） |
+
+接口约定：`crates/kanjia-media-core` 不链接 FFmpeg/ONNX、不访问数据库/网络/摄像头/任意路径；校验输入上限 16 MiB、4096×4096、1600 万像素，验证超时 2s，输出 ≤4 KiB。共享黄金样例在 `testdata/thumbverify/`，Go 与 Rust 测试读同一组文件。
+
+## 分阶段路线
+
+### Phase 0（R53）：双来源快照恢复 + Rust JPEG 完整解码校验
+
+- 事件快照按"原始录像锚点 → 可信事件短片锚点 → 显式代表封面"恢复；时间来自解码帧 PTS，不用请求时间冒充帧时间。
+- 首个 Rust 能力：发布前完整 JPEG 解码校验（关闭 KJ-R53-003 的"只看头部/配置"缺口）。
+- Go 保留完整回退；CI/发布构建真实 Rust helper（版本/架构/SHA256、镜像内校验）；性能对照 ≥30 样本，若 Rust 端到端 p95 超过 Go 的 1.1 倍或 100ms 则默认保持 Go。
+
+### Phase 1（R54 候选）：按真实数据选一个用户问题
+
+- 结合 395 条 `recoverable` 短片、运动/AI 事件数据，选一个真实可感知问题：例如已确认的运动误报/重复事件 → 标注采样、混淆矩阵、昼夜/镜头/阴影分层，再把纯像素帧差/区域统计/降噪/质量评分迁到 Rust（同输入/同阈值/同输出，不偷偷改策略）；若运动侧证据不足，则优先短片失败恢复或时间元数据。
+- 不迁移模型、不改录制策略/人脸阈值/实时源；运动事件占比不是误报率。
+
+### Phase 2：基于 profile 的视觉热路径
+
+- 例如缩放/色彩转换/前后处理/NMS/几何/质量评分，或受控的短片时序/缓存。
+- 先影子运行 → 少量镜头 → 看 p95/p99、CPU/RSS、掉帧、误报/漏报与 AI_TARGET 完整性。
+- 高频路径使用批量 ABI 或可复用 worker，不用"每帧一个 CLI 进程"；ONNX Runtime provider 不随意改；Go 负责调度。
+
+### Phase 3：媒体引擎边缘组件
+
+- 帧队列、时间索引、容器操作等有证据的组件可评估纯 Rust 库；不重写 FFmpeg。
+- 米家 MIoT/MISS/TUTK/CS2、RTSP、录制、实时、回放等成熟核心不整体迁移；每个替换可切回。
+
+### Phase 4（有条件）：控制面或数据层
+
+- HTTP/async（axum/Tokio）或数据访问（sqlx/rusqlite）仅在 profile、维护性、安全性有明确收益时评估垂直切片。
+- 保持 API/鉴权/Schema/SQLite WAL/事务语义与历史数据；单写者，不做双写或新数据库；Go HTTP/SQLite 成熟模块不默认替换。
+- Web 端保持原生 ES 模块；Android 保持 Kotlin。仅当浏览器端重计算成为瓶颈才评估 Rust/WASM；不做全栈 Rust 或前端打包器。
+
+## 准入与验收规则
+
+- 每个 Rust 模块必须有：真实用户可见交付、基线/对照、支持矩阵、回退路径、可审计 CI、生产资源上限。
+- 性能目标作为门禁而非承诺：热点 ≥15% 提升，或安全/可维护性收益可量化；不能造成全局回归，否则保持 Go 或实验状态。没有测量就不宣称 Rust 更快。
+- 不做永久双实现：观察/回滚窗口后决定保留或删除旧实现（不删除用户数据）。
+- 每轮报告列出 Rust 采用表：模块、代码/运行边界、默认引擎、Rust 调用/回退计数、测试/性能、发布/部署状态、下一模块准入/拒绝理由。
+- 日志/诊断只记 engine、version、protocol、validation_result、elapsed_ms、fallback_reason、counts 等，不记图像、数据库路径、完整 stderr 或敏感信息。
+- 依赖安全与许可证门禁：`cargo fmt --check`、`cargo clippy --locked --all-targets -- -D warnings`、`cargo test --locked`、`cargo build --release --locked`、`cargo audit`、`scripts/check_rust_licenses.py`（第三方包必须在 `crates/kanjia-media-core/THIRD-PARTY.md` 列出版本与许可证）。

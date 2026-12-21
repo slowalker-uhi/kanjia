@@ -1,10 +1,13 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
+
+	"kanjia/internal/store"
 )
 
 // The event stream is how a phone learns that someone walked past without
@@ -76,12 +79,20 @@ func (s *Server) handleEventStream(w http.ResponseWriter, r *http.Request) {
 			}
 			// A freshly stored event leaves the runtime without the derived
 			// lifecycle fields (clip_state, raw_status, coverage, snapshot
-			// state). Without annotating it here, a live card would show a
-			// different state than the same event fetched after a refresh
-			// (KJ-R51). Only the cheap file-backed fields are filled here so a
-			// stream never queries the recording index per event.
+			// state, source capability). The stream annotates one event per
+			// note (events are low-frequency, never per frame) so a live card
+			// matches the list/detail API; without a store it falls back to
+			// the cheap file-backed fields (KJ-R51/KJ-R53).
 			if note.Kind == "event" {
-				annotateEventLight(&note.Event)
+				if s.d.Store != nil && note.Event.LensID != "" {
+					ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+					evs := []store.Event{note.Event}
+					s.annotateEventMedia(ctx, evs)
+					note.Event = evs[0]
+					cancel()
+				} else {
+					annotateEventLight(&note.Event)
+				}
 			}
 			body, err := json.Marshal(note)
 			if err != nil {

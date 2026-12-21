@@ -1,0 +1,18 @@
+[package]
+name = "kanjia-media-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Kanjia optional media core: bounded full-decode verification of snapshot JPEGs"
+publish = false
+
+[lib]
+name = "kanjia_media_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kanjia-media-core"
+path = "src/main.rs"
+
+[dependencies]
+jpeg-decoder = { version = "=0.3.2", default-features = false }

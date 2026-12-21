@@ -22,8 +22,12 @@ type r45Live struct {
 	stats []runtime.MotionStat
 }
 
-func (l *r45Live) RecorderStats() []recorder.RecorderStats              { return l.rec }
-func (l *r45Live) PipelineStats() []runtime.LensPipelineStats           { return l.pipe }
+func (l *r45Live) RecorderStats() []recorder.RecorderStats    { return l.rec }
+func (l *r45Live) PipelineStats() []runtime.LensPipelineStats { return l.pipe }
+
+func (l *r45Live) ThumbVerifyStats() map[string]any {
+	return map[string]any{"engine": "go"}
+}
 func (l *r45Live) RecordModeStates() map[string]runtime.RecordModeState { return l.modes }
 func (l *r45Live) MotionStats() []runtime.MotionStat                    { return l.stats }
 

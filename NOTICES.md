@@ -14,6 +14,7 @@
 | [eclipse/paho.mqtt.golang](https://github.com/eclipse/paho.mqtt.golang) | EPL-2.0 / EDL-1.0 | MQTT 客户端 |
 | [Microsoft ONNX Runtime](https://github.com/microsoft/onnxruntime)（`libonnxruntime.so`） | MIT | 推理运行时；由使用者自行获取，见下 |
 | [mpegts.js](https://github.com/xqq/mpegts.js)（若前端采用） | Apache-2.0 | 浏览器 MPEG-TS 播放回退 |
+| [jpeg-decoder](https://github.com/image-rs/jpeg-decoder) 0.3.2 | MIT OR Apache-2.0 | Rust 媒体核心 kanjia-media-core 的 JPEG 完整解码校验（随镜像与发布资产分发；详见 crates/kanjia-media-core/THIRD-PARTY.md） |
 
 完整依赖树以 `go.mod` / `go.sum` 与前端 `package.json` 为准；构建产物内 `kanjiad -version` 可打印本表摘要。
 

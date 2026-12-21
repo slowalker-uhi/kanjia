@@ -145,7 +145,7 @@ func TestEventThumbRepairClaimAndRevert(t *testing.T) {
 	}
 
 	// A refused enqueue rolls the row back to its original terminal state.
-	ok, err := st.RevertEventThumbRepair(ctx, id, 3, claim.OrigState, claim.OrigError, claim.PrevRequestedMS)
+	ok, err := st.RevertEventThumbRepair(ctx, id, 3, claim.OrigState, claim.OrigError, claim.PrevRequestedMS, claim.PrevMode)
 	if err != nil || !ok {
 		t.Fatalf("revert = %v, %v; want true", ok, err)
 	}
@@ -155,7 +155,7 @@ func TestEventThumbRepairClaimAndRevert(t *testing.T) {
 		t.Fatalf("reverted row = %+v", ev)
 	}
 	// A stale revert attempt cannot touch a newer claim.
-	if ok, _ := st.RevertEventThumbRepair(ctx, id, 3, "unavailable", "source_frame_expired", 0); ok {
+	if ok, _ := st.RevertEventThumbRepair(ctx, id, 3, "unavailable", "source_frame_expired", 0, ""); ok {
 		t.Fatalf("stale revert reported success")
 	}
 
