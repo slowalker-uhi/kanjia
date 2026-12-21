@@ -119,3 +119,22 @@ func TestIoU(t *testing.T) {
 		t.Fatalf("half overlap IoU = %v, want ~1/3", got)
 	}
 }
+
+// KJ-R55-002: the tracker records the media timestamp of the first observed
+// frame, independent of the wall-clock time of the inference call.
+func TestTrackKeepsMediaFirstSeen(t *testing.T) {
+	tr := New()
+	wall := time.Unix(5000, 0)
+	b := box(0.4, 0.4, 0.1, 0.2)
+	out := tr.Update([]Det{{Class: 0, Score: 0.9, Box: b, AtMS: 1000}}, wall)
+	if out[0] == nil || out[0].FirstMediaMS != 1000 {
+		t.Fatalf("first media anchor = %+v, want 1000", out[0])
+	}
+	out = tr.Update([]Det{{Class: 0, Score: 0.9, Box: b, AtMS: 1500}}, wall.Add(2*time.Second))
+	if out[0].FirstMediaMS != 1000 || out[0].LastMediaMS != 1500 {
+		t.Fatalf("media anchors after second frame = %+v", out[0])
+	}
+	if out[0].First.Unix() != 5000 {
+		t.Fatalf("wall First changed: %v", out[0].First)
+	}
+}

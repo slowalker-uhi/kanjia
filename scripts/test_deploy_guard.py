@@ -6,10 +6,13 @@ Run: py -3 scripts/test_deploy_guard.py   (or python3 -m unittest scripts.test_d
 import os
 import sys
 import unittest
+import json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deploy_guard import (recording_verdicts, clip_verdicts, log_since_arg,  # noqa: E402
-                          coverage_compute)
+                          coverage_compute, coverage_rust_compare,
+                          build_coverage_windows, COVERAGE_MAX_MISSING,
+                          COVERAGE_MAX_GAP_DETAILS)
 
 NOW = 1_800_000_000_000
 
@@ -456,6 +459,79 @@ class CoverageContract(unittest.TestCase):
         r = coverage_compute(0, 10000, [], open_start_ms=0, open_last_video_ms=0,
                              open_fresh=False, now_ms=20000)
         self.assertEqual(r["status"], "none")
+
+    def test_many_gaps_aggregate_totals_use_all_gaps(self):
+        # KJ-R55-003: 30 covered 10ms pieces separated by 10ms gaps.
+        segs = [(i * 20, i * 20 + 10) for i in range(30)]
+        r = coverage_compute(0, 700, segs, now_ms=1000, pre_ms=700)
+        self.assertEqual(r["required_ms"], 700)
+        self.assertEqual(r["covered_ms"], 300)
+        self.assertEqual(r["unrecoverable_ms"], 400)
+        self.assertEqual(r["pre_missing_ms"], 400)
+        self.assertEqual(r["pending_tail_ms"], 0)
+        self.assertFalse(r["pre_ok"])
+        self.assertEqual(r["status"], "partial")
+        self.assertTrue(r["missing_truncated"])
+        self.assertTrue(r["gap_details_truncated"])
+        self.assertEqual(len(r["missing"]), COVERAGE_MAX_MISSING)
+        self.assertEqual(len(r["gaps"]), COVERAGE_MAX_GAP_DETAILS)
+        self.assertEqual(r["covered_ms"] + r["unrecoverable_ms"] + r["pending_tail_ms"],
+                         r["required_ms"])
+
+    def test_pending_tail_beyond_gap_details_is_still_counted(self):
+        segs = []
+        t = 0
+        for _ in range(17):
+            segs.append((t, t + 10))
+            t += 20
+        r = coverage_compute(0, 830, segs, open_start_ms=330, open_last_video_ms=400,
+                             open_fresh=True, now_ms=1000, pre_ms=0)
+        self.assertEqual(r["pending_tail_ms"], 500)
+        self.assertEqual(r["unrecoverable_ms"], 160)
+        self.assertEqual(r["covered_ms"], 170)
+        self.assertEqual(r["status"], "partial")
+        self.assertTrue(r["gap_details_truncated"])
+        self.assertEqual(r["covered_ms"] + r["unrecoverable_ms"] + r["pending_tail_ms"],
+                         r["required_ms"])
+
+    def test_rust_compare_accepts_matching_output_and_rejects_bad_envelopes(self):
+        windows = [{"event_id": 42, "input": {
+            "required_from_ms": 0, "required_to_ms": 1000,
+            "segments": [{"from": 0, "to": 1000}], "open_start_ms": 0,
+            "open_last_video_ms": 0, "open_fresh": False, "now_ms": 5000, "pre_ms": 0}}]
+        py = json.loads(json.dumps(coverage_compute(0, 1000, [(0, 1000)], now_ms=5000, pre_ms=0)))
+        good = json.loads(json.dumps({"protocol": 1, "coverage_protocol": 1,
+                                      "results": [dict(py, event_id=42)]}))
+        self.assertIsNone(coverage_rust_compare(windows, good))
+        # missing coverage_protocol
+        bad = dict(good); bad.pop("coverage_protocol")
+        self.assertIn("protocol", coverage_rust_compare(windows, bad))
+        # extra result row
+        extra = dict(good); extra["results"] = good["results"] + [dict(py, event_id=43)]
+        self.assertIn("count", coverage_rust_compare(windows, extra))
+        # duplicate event id (same count as two requested windows)
+        windows2 = [windows[0], dict(windows[0], event_id=43)]
+        dup = dict(good); dup["results"] = [dict(py, event_id=42), dict(py, event_id=42)]
+        self.assertIn("duplicate", coverage_rust_compare(windows2, dup))
+        # field mismatch
+        wrong = dict(py, event_id=42, pre_missing_ms=1)
+        self.assertIn("pre_missing_ms", coverage_rust_compare(
+            windows, {"protocol": 1, "coverage_protocol": 1, "results": [wrong]}))
+
+    def test_historical_coverage_windows_ignore_container_start(self):
+        p = {"historical_windows": [{
+            "id": 7, "lens": "l1", "first_seen": 100_000, "last_confirm": 104_000,
+            "pre": 5_000, "post": 10_000,
+            "segments": [{"start_ms": 90_000, "end_ms": 120_000, "closed": 1, "error": ""}]}]}
+        ws = build_coverage_windows(p, {}, 10.0, "historical")
+        self.assertEqual(len(ws), 1)
+        self.assertEqual(ws[0]["event_id"], 7)
+        self.assertEqual(ws[0]["input"]["required_from_ms"], 95_000)
+        self.assertEqual(ws[0]["input"]["required_to_ms"], 114_000)
+        self.assertFalse(ws[0]["input"]["open_fresh"])
+        self.assertEqual(ws[0]["input"]["segments"], [{"from": 90_000, "to": 120_000}])
+        # recent cohort has no targets here
+        self.assertEqual(build_coverage_windows(p, {}, 10.0, "recent"), [])
 
 
 if __name__ == "__main__":

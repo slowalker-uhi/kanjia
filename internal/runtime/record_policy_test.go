@@ -114,7 +114,7 @@ func TestLensRecordPolicyIsolationAndInheritance(t *testing.T) {
 	// targetFirstSeen uses the lens's own class set for the anchor.
 	at := time.UnixMicro(1_000_000_000)
 	nowMS := at.Add(2500 * time.Millisecond).UnixMilli()
-	det := []ai.Detection{{Class: 14, TrackFirstMS: nowMS - 1500}}
+	det := []ai.Detection{{Class: 14, TrackFirstMS: at.UnixMilli() - 1500}}
 	if got := r.targetFirstSeen("lens1", det, nowMS, at); !got.Equal(at.Add(-1500 * time.Millisecond)) {
 		t.Fatalf("lens1 restored public rule (no pet) must not anchor on pet: %v", got)
 	}

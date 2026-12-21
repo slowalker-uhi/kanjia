@@ -158,3 +158,98 @@ func TestRecordAIEventSplitsWhenPolicyChanges(t *testing.T) {
 		t.Fatalf("first event snapshot changed after policy edit: %+v", evs[0])
 	}
 }
+
+// KJ-R55-002: an open row created while the class was not a target has no
+// policy snapshot. When the lens later becomes an AI target for that class the
+// next confirmed frame must open a new row carrying the applied policy, with
+// the pre-roll anchor at this observation — not extend the old row without a
+// policy and drop the pre-roll boundary.
+func TestRecordAIEventStartsNewRowWhenOpenRowHasNoTargetPolicy(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(cfgPath, []byte("data_dir: "+filepath.ToSlash(dir)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AI.Enabled = true
+	cfg.AI.EventGapSec = 20
+	cfg.Storage.RecordMode = recorder.ModeAITargets
+	cfg.Storage.AITargetClasses = []string{"vehicle"}
+	cfg.Storage.AITargetPreSec = 5
+	cfg.Storage.AITargetPostSec = 10
+	cfg.Storage.AITargetFallback = false
+	if err := cfg.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := context.Background()
+	if err := st.PutCamera(ctx, store.Camera{ID: "cam1", Name: "cam", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutLens(ctx, store.Lens{ID: "cam1#1", CameraID: "cam1", Channel: 1, Name: "lens", Enabled: true, Record: true, Detect: true, Quality: 3}); err != nil {
+		t.Fatal(err)
+	}
+	m := &lensMotion{lens: "cam1#1"}
+	m.motionOn.Store(true)
+	m.planMotion.Store(-1)
+	m.planAI.Store(-1)
+	now := time.Now().UnixMilli()
+	m.lastFrameMS.Store(now)
+	a := &lensAI{lens: "cam1#1"}
+	a.lastOfferMS.Store(now)
+	a.lastStartMS.Store(now)
+	a.lastOKMS.Store(now)
+	a.lastSkipMS.Store(now)
+	rec := recorder.NewManager(recorder.Options{Root: cfg.Storage.RecordingsDir})
+	rec.SetLens("cam1#1", true)
+	r := &Runtime{
+		cfg:   cfg,
+		log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		st:    st,
+		rec:   rec,
+		aiDet: new(ai.Detector),
+		cams: map[string]*cameraRun{
+			"cam1": {id: "cam1", motions: map[string]*lensMotion{"cam1#1": m}, ais: map[string]*lensAI{"cam1#1": a}},
+		},
+		lensModes: map[string]string{"cam1#1": recorder.ModeAITargets},
+	}
+	r.setLensPolicyConfigured("cam1#1", nil)
+	t0 := time.Now()
+	frame := func(at time.Time) decode.Frame {
+		return decode.Frame{At: at, W: 2, H: 2, RGB: make([]byte, 2*2*3)}
+	}
+	person := []ai.Detection{{Class: 0, Score: 0.9, TrackID: 7, TrackFirstMS: t0.Add(-1500 * time.Millisecond).UnixMilli()}}
+	r.recordAIEvent(a, frame(t0), person)
+	evs, err := st.ListEvents(ctx, store.EventFilter{LensID: "cam1#1", Limit: 10})
+	if err != nil || len(evs) != 1 {
+		t.Fatalf("events after non-target frame = %d err=%v, want 1", len(evs), err)
+	}
+	if evs[0].PolicyRev != 0 {
+		t.Fatalf("non-target row must not carry a target policy: %+v", evs[0])
+	}
+	// Enable person as a target; same kind and track, so extendOpen is true.
+	if err := r.SetLensRecordPolicy("cam1#1", &recorder.TargetPolicy{Classes: []string{"person"}, PreSec: 5, PostSec: 10, Fallback: false}); err != nil {
+		t.Fatal(err)
+	}
+	pol := r.RecordPolicy("cam1#1")
+	t1 := t0.Add(2 * time.Second)
+	r.recordAIEvent(a, frame(t1), person)
+	evs, err = st.ListEvents(ctx, store.EventFilter{LensID: "cam1#1", Limit: 10})
+	if err != nil || len(evs) != 2 {
+		t.Fatalf("events after target policy enabled = %d err=%v, want 2", len(evs), err)
+	}
+	// ListEvents returns newest first.
+	if evs[0].PolicyRev != pol.AppliedRevision || evs[0].PolicyPreMS != 5000 {
+		t.Fatalf("new row lacks applied policy snapshot: %+v", evs[0])
+	}
+	if evs[0].FirstSeenMS != t1.UnixMilli() {
+		t.Fatalf("new row first_seen = %d, want this observation %d (old track anchor must not stretch the window)", evs[0].FirstSeenMS, t1.UnixMilli())
+	}
+}

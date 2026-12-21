@@ -62,3 +62,11 @@
 - 安全加固：`media_core_bin` 不可经 Web 设置接口修改（仅部署方配置，必须绝对路径）；helper 执行前校验绝对路径、符号链接解析、普通文件与非 world-writable；Go-only 模式统计不再执行 helper；Rust 计数字段拆分 `go_primary_calls/rust_attempts/reference_calls/infra_errors/timeouts` 并保留旧字段兼容。
 - 新增 serde/serde_json（及构建期 proc-macro 依赖），全部列入 THIRD-PARTY.md 并通过 cargo-audit/许可证门禁；`verify-jpeg` 行为与 R53 兼容。
 - 本模块为时间窗口正确性与安全边界服务，主交付（AI 目标录像前录修复）仍由 Go recorder/ai 路径完成，Rust 不参与实时帧路径。
+
+## Round 55（v0.36.71）：录像真实性契约、Rust 历史只读对照与 helper 信任边界
+
+- **契约修复**：Go `covcontract`、Python `deploy_guard`、Rust `timeline` 三端把缺口汇总与明细截断分开——`pending_tail_ms` / `unrecoverable_ms` / `pre_missing_ms` 按全部缺口累计，明细数组仍限制 8/16 条；新增多缺口/待写入尾回归与属性测试。
+- **Rust 生产对照**：`coverage-batch`（`coverage_protocol=1`）在部署验收中对两套只读队列运行：历史闭合窗口（每镜头最近 3 个已结束 AI_TARGET 窗口，不受容器启动时间过滤）与近期自然窗口；严格校验协议版本、事件 ID 精确集合、无重复/多余、16 个字段逐项一致。分歧即 FAIL，无样本报 NO_SAMPLE，不作为新自然录像验收的替代。
+- **安全边界**：helper 信任路径校验新增拒绝符号链接、组/其他用户可写、不可执行文件与可写父目录；`media_core_bin` 仍禁止经 Web 设置修改；Go-only 模式统计不执行 helper。
+- **边界不变**：Rust 仍为只读诊断/对照参考，Go 持有生产真相与控制面；时间窗口热路径不调用子进程；不改变 JPEG/时间窗口协议互不绕过原则。
+- **下一步准入**：本轮的录像真实锚点/覆盖契约修复仍由 Go recorder/runtime 完成；Rust 的下一阶段准入需在多批真实样本、完整对照与稳定观察后再评估，不以语言占比为目标。

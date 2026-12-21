@@ -197,10 +197,12 @@ func NewVerifier(engine, bin string) *Verifier {
 	return &Verifier{engine: engine, bin: trustedHelperPath(bin)}
 }
 
-// trustedHelperPath accepts only an absolute, non-world-writable regular file
-// (after resolving symlinks). The helper path is deployment configuration; it
-// is never accepted from the settings API (KJ-R54-003). An invalid path is
-// returned as "" and treated as a missing helper (Go fallback, no execution).
+// trustedHelperPath accepts only an absolute, non-writable-by-others regular
+// executable file whose parent directory is also not writable by group/other.
+// The helper path is deployment configuration; it is never accepted from the
+// settings API (KJ-R54-003/R55-006). An invalid path is returned as "" and
+// treated as a missing helper (Go fallback, no execution). Symlinks are
+// rejected outright so a writable link cannot redirect execution.
 func trustedHelperPath(bin string) string {
 	bin = strings.TrimSpace(bin)
 	if bin == "" {
@@ -211,11 +213,15 @@ func trustedHelperPath(bin string) string {
 		return ""
 	}
 	resolved, err := filepath.EvalSymlinks(clean)
-	if err != nil || !filepath.IsAbs(resolved) {
+	if err != nil || !filepath.IsAbs(resolved) || resolved != clean {
 		return ""
 	}
 	st, err := os.Stat(resolved)
-	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o002 != 0 {
+	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o022 != 0 || st.Mode().Perm()&0o111 == 0 {
+		return ""
+	}
+	pst, err := os.Stat(filepath.Dir(resolved))
+	if err != nil || !pst.IsDir() || pst.Mode().Perm()&0o022 != 0 {
 		return ""
 	}
 	return resolved

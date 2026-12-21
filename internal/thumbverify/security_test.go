@@ -32,6 +32,43 @@ func TestTrustedHelperPathRejectsUntrusted(t *testing.T) {
 	if got := trustedHelperPath(filepath.Join(dir, "missing")); got != "" {
 		t.Fatalf("missing helper accepted: %q", got)
 	}
+	// group-writable / non-executable files are refused
+	if err := os.Chmod(open, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if got := trustedHelperPath(open); got != "" {
+		t.Fatalf("group-writable helper accepted: %q", got)
+	}
+	if err := os.Chmod(open, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := trustedHelperPath(open); got != "" {
+		t.Fatalf("non-executable helper accepted: %q", got)
+	}
+	if err := os.Chmod(open, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// symlink is refused even when the target is trusted
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(open, link); err != nil {
+		t.Fatal(err)
+	}
+	if got := trustedHelperPath(link); got != "" {
+		t.Fatalf("symlink helper accepted: %q", got)
+	}
+	// a group-writable parent directory is refused
+	if err := os.Chmod(dir, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if got := trustedHelperPath(open); got != "" {
+		t.Fatalf("helper in group-writable dir accepted: %q", got)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := trustedHelperPath(open); got == "" {
+		t.Fatalf("helper rejected after restoring dir permissions")
+	}
 }
 
 // Go-only mode must never execute the configured helper, not even to read its

@@ -24,6 +24,10 @@ type Det struct {
 	Class int
 	Score float64
 	Box   Box
+	// AtMS is the media timestamp (source frame PTS, Unix ms) of the frame
+	// this detection came from. It anchors first/last observation on the
+	// recording clock instead of the inference wall clock (KJ-R55-002).
+	AtMS int64
 }
 
 // Track is one object followed across frames.
@@ -41,6 +45,12 @@ type Track struct {
 
 	First time.Time
 	Last  time.Time
+
+	// FirstMediaMS / LastMediaMS are the media timestamps of the first and
+	// most recent frames this track was actually observed on. They come from
+	// the decoded frame, not from time.Now().
+	FirstMediaMS int64
+	LastMediaMS  int64
 
 	// Travel is the summed centre displacement over the track's life, in
 	// normalized units. A lamp accumulates ~0, a walking person does not.
@@ -161,6 +171,12 @@ func (t *Track) update(d Det, now time.Time) {
 	t.Hits++
 	t.Misses = 0
 	t.Last = now
+	if d.AtMS > 0 {
+		if t.FirstMediaMS == 0 {
+			t.FirstMediaMS = d.AtMS
+		}
+		t.LastMediaMS = d.AtMS
+	}
 	cx, cy := center(d.Box)
 	if t.hasPrev {
 		step := math.Hypot(cx-t.prevCx, cy-t.prevCy)

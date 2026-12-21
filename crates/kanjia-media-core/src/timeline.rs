@@ -167,9 +167,28 @@ pub fn compute(input: &Input) -> Result {
         res.first_available_ms = first.from;
     }
 
+    let pre_end = input
+        .required_from_ms
+        .saturating_add(input.pre_ms)
+        .min(input.required_to_ms);
     let add_missing = |a: i64, b: i64, res: &mut Result| {
         if b <= a {
             return;
+        }
+        // Totals accumulate over every gap; the bounded arrays below only cap
+        // the detail output (KJ-R55-003).
+        let g = classify_gap(input, a, b);
+        if g.kind == "pending" {
+            res.pending_tail_ms = res.pending_tail_ms.saturating_add(b - a);
+        } else {
+            res.unrecoverable_ms = res.unrecoverable_ms.saturating_add(b - a);
+            if pre_end > input.required_from_ms {
+                let pa = a.max(input.required_from_ms);
+                let pb = b.min(pre_end);
+                if pb > pa {
+                    res.pre_missing_ms = res.pre_missing_ms.saturating_add(pb - pa);
+                }
+            }
         }
         if res.missing.len() < MAX_MISSING {
             res.missing.push([a, b]);
@@ -177,7 +196,7 @@ pub fn compute(input: &Input) -> Result {
             res.missing_truncated = true;
         }
         if res.gaps.len() < MAX_GAP_DETAILS {
-            res.gaps.push(classify_gap(input, a, b));
+            res.gaps.push(g);
         } else {
             res.gap_details_truncated = true;
         }
@@ -195,31 +214,7 @@ pub fn compute(input: &Input) -> Result {
         add_missing(cursor, input.required_to_ms, &mut res);
     }
 
-    let pre_end = input
-        .required_from_ms
-        .saturating_add(input.pre_ms)
-        .min(input.required_to_ms);
-    if pre_end > input.required_from_ms {
-        for g in &res.gaps {
-            if g.kind != "unrecoverable" {
-                continue;
-            }
-            let a = g.from.max(input.required_from_ms);
-            let b = g.to.min(pre_end);
-            if b > a {
-                res.pre_missing_ms = res.pre_missing_ms.saturating_add(b - a);
-            }
-        }
-    }
     res.pre_ok = res.pre_missing_ms == 0;
-
-    for g in &res.gaps {
-        if g.kind == "pending" {
-            res.pending_tail_ms = res.pending_tail_ms.saturating_add(g.to - g.from);
-        } else {
-            res.unrecoverable_ms = res.unrecoverable_ms.saturating_add(g.to - g.from);
-        }
-    }
 
     if res.covered_ms >= res.required_ms {
         res.status = "full".to_string();

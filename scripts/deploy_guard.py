@@ -105,6 +105,37 @@ try:
                 for r in c.execute(
                     "SELECT lens_id, start_ms, end_ms, closed, error FROM segments WHERE end_ms > ?",
                     (since - 60 * 1000,))]
+            # Historical closed target windows inside the current retention
+            # (KJ-R55-005): read-only parity input that does not depend on the
+            # container start or on new natural events. Up to 3 ended windows
+            # per lens with their overlapping segment rows.
+            hist = []
+            lens_rows = [r[0] for r in c.execute(
+                "SELECT DISTINCT lens_id FROM events WHERE policy_mode = 'ai_targets'"
+                " AND last_confirm_ms > 0 AND type IN ('person','vehicle','pet')")]
+            for lid in lens_rows:
+                rows = c.execute(
+                    "SELECT id, first_seen_ms, last_confirm_ms, policy_pre_ms, policy_post_ms,"
+                    " start_ms, end_ms FROM events WHERE lens_id = ? AND policy_mode = 'ai_targets'"
+                    " AND last_confirm_ms > 0 AND type IN ('person','vehicle','pet')"
+                    " ORDER BY last_confirm_ms DESC, id DESC LIMIT 3", (lid,)).fetchall()
+                for r in rows:
+                    a = (r[1] or 0) - (r[3] or 0)
+                    b = (r[2] or 0) + (r[4] or 0)
+                    if b <= a:
+                        continue
+                    segs = c.execute(
+                        "SELECT start_ms, end_ms, closed, error FROM segments"
+                        " WHERE lens_id = ? AND end_ms > ? AND start_ms < ?"
+                        " ORDER BY start_ms LIMIT 257", (lid, a, b)).fetchall()
+                    hist.append({
+                        "id": r[0], "lens": lid, "first_seen": r[1], "last_confirm": r[2],
+                        "pre": r[3], "post": r[4], "start_ms": r[5], "end_ms": r[6],
+                        "over_budget": len(segs) > 256,
+                        "segments": [{"start_ms": s[0], "end_ms": s[1],
+                                      "closed": s[2], "error": s[3] or ""} for s in segs],
+                    })
+            out["historical_windows"] = hist
 except Exception as exc:  # a probe must never mask the real state
     out["error"] = "%s: %s" % (type(exc).__name__, exc)
 print(json.dumps(out))
@@ -351,29 +382,38 @@ def coverage_compute(required_from_ms, required_to_ms, segments,
     if spans:
         res["first_available_ms"] = spans[0][0]
 
+    pre_end = min(required_from_ms + pre_ms, required_to_ms)
+
     def add_missing(a, b):
         if b <= a:
             return
+        # Totals accumulate over every gap; the bounded arrays below only cap
+        # the detail output (KJ-R55-003).
+        pending = (bool(open_fresh) and open_last_video_ms > 0
+                   and b == required_to_ms and a >= open_start_ms
+                   and a <= open_last_video_ms + COVERAGE_OPEN_TAIL_SLACK_MS)
+        if pending:
+            res["pending_tail_ms"] += b - a
+            gap = {"from": a, "to": b, "kind": "pending", "reason": "writing_tail"}
+        else:
+            res["unrecoverable_ms"] += b - a
+            if pre_end > required_from_ms:
+                pa, pb = max(a, required_from_ms), min(b, pre_end)
+                if pb > pa:
+                    res["pre_missing_ms"] += pb - pa
+            if a == required_from_ms:
+                reason = "pre_roll_missing"
+            elif b == required_to_ms:
+                reason = "post_roll_missing"
+            else:
+                reason = "recording_gap"
+            gap = {"from": a, "to": b, "kind": "unrecoverable", "reason": reason}
         if len(res["missing"]) < COVERAGE_MAX_MISSING:
             res["missing"].append((a, b))
         else:
             res["missing_truncated"] = True
         if len(res["gaps"]) < COVERAGE_MAX_GAP_DETAILS:
-            pending = (bool(open_fresh) and open_last_video_ms > 0
-                       and b == required_to_ms and a >= open_start_ms
-                       and a <= open_last_video_ms + COVERAGE_OPEN_TAIL_SLACK_MS)
-            if pending:
-                res["gaps"].append({"from": a, "to": b, "kind": "pending",
-                                    "reason": "writing_tail"})
-            else:
-                if a == required_from_ms:
-                    reason = "pre_roll_missing"
-                elif b == required_to_ms:
-                    reason = "post_roll_missing"
-                else:
-                    reason = "recording_gap"
-                res["gaps"].append({"from": a, "to": b, "kind": "unrecoverable",
-                                    "reason": reason})
+            res["gaps"].append(gap)
         else:
             res["gap_details_truncated"] = True
 
@@ -386,21 +426,7 @@ def coverage_compute(required_from_ms, required_to_ms, segments,
     if cur < required_to_ms:
         add_missing(cur, required_to_ms)
 
-    pre_end = min(required_from_ms + pre_ms, required_to_ms)
-    if pre_end > required_from_ms:
-        for g in res["gaps"]:
-            if g["kind"] != "unrecoverable":
-                continue
-            a, b = max(g["from"], required_from_ms), min(g["to"], pre_end)
-            if b > a:
-                res["pre_missing_ms"] += b - a
     res["pre_ok"] = res["pre_missing_ms"] == 0
-
-    for g in res["gaps"]:
-        if g["kind"] == "pending":
-            res["pending_tail_ms"] += g["to"] - g["from"]
-        else:
-            res["unrecoverable_ms"] += g["to"] - g["from"]
 
     if res["covered_ms"] >= res["required_ms"]:
         res["status"] = "full"
@@ -698,23 +724,58 @@ def check_recording(guard: Guard, probe: dict) -> None:
         guard.check(name, ok, value, warn=warn)
 
 
-def build_coverage_windows(probe: dict, recorders: dict, uptime_s: float | None) -> list:
-    """Read-only diagnostic batch for the Rust timeline helper (KJ-R54)."""
+COVERAGE_RESULT_FIELDS = ("status", "required_from_ms", "required_to_ms", "required_ms",
+                          "covered_ms", "spans", "first_available_ms", "missing",
+                          "missing_truncated", "gaps", "gap_details_truncated",
+                          "pending_tail_ms", "unrecoverable_ms", "pre_missing_ms",
+                          "pre_ok", "pending_until_ms")
+
+
+def build_coverage_windows(probe: dict, recorders: dict, uptime_s: float | None,
+                           cohort: str = "historical") -> list:
+    """Read-only diagnostic batch for the Rust timeline helper (KJ-R54/R55).
+
+    cohort="historical": ended target windows from existing retention with
+    closed non-error segments, not filtered by container start. This proves
+    the helper runs and agrees on real production metadata without waiting
+    for a new natural event. cohort="recent": the recent natural targets.
+    """
     now_ms = time.time() * 1000
-    container_start = now_ms - uptime_s * 1000 if uptime_s else None
+    windows = []
+    if cohort == "historical":
+        for t in probe.get("historical_windows") or []:
+            if t.get("over_budget"):
+                continue
+            a = (t.get("first_seen") or 0) - (t.get("pre") or 0)
+            b = (t.get("last_confirm") or 0) + (t.get("post") or 0)
+            if b <= a:
+                continue
+            segs = [{"from": int(s.get("start_ms") or 0), "to": int(s.get("end_ms") or 0)}
+                    for s in t.get("segments") or []
+                    if s.get("closed", 1) == 1 and not s.get("error")]
+            windows.append({
+                "event_id": int(t.get("id") or 0),
+                "input": {
+                    "required_from_ms": int(a), "required_to_ms": int(b),
+                    "segments": segs,
+                    "open_start_ms": 0, "open_last_video_ms": 0,
+                    "open_fresh": False, "now_ms": int(now_ms),
+                    "pre_ms": int(t.get("pre") or 0),
+                },
+            })
+            if len(windows) >= 50:
+                break
+        return windows
     segs_by_lens: dict = {}
     for s in probe.get("recent_target_segments") or []:
         if s.get("closed", 1) != 1 or s.get("error"):
             continue
         segs_by_lens.setdefault(s.get("lens"), []).append(
             {"from": int(s.get("start_ms") or 0), "to": int(s.get("end_ms") or 0)})
-    windows = []
     for t in probe.get("recent_targets") or []:
         a = (t.get("first_seen") or 0) - (t.get("pre") or 0)
         b = (t.get("last_confirm") or 0) + (t.get("post") or 0)
         if b <= a:
-            continue
-        if container_start is not None and a < container_start:
             continue
         lid = t.get("lens")
         rs = recorders.get(lid) or {}
@@ -736,63 +797,89 @@ def build_coverage_windows(probe: dict, recorders: dict, uptime_s: float | None)
     return windows
 
 
-def coverage_rust_crosscheck(guard: Guard, probe: dict, recorders: dict,
-                             uptime_s: float | None) -> None:
-    """Compare the trusted in-image Rust timeline helper with the Python
-    contract on the same read-only sample. Divergence fails; no sample is
-    reported as NO_SAMPLE, never as a pass (KJ-R54)."""
-    windows = build_coverage_windows(probe, recorders, uptime_s)
-    if not windows:
-        guard.check("rust coverage parity", True,
-                    "NO_SAMPLE: no recent target window to compare (Rust not called)", warn=True)
-        return
-    payload = {"protocol": 1, "windows": windows}
-    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    b64 = base64.b64encode(raw).decode("ascii")
-    cmd = ("printf '%s' '%s' | base64 -d | docker exec -i kanjia "
-           "/opt/kanjia/kanjia-media-core coverage-batch" % ("%s", b64))
-    rc, out = guard.sh(cmd, timeout=30)
-    lines = [ln for ln in (out or "").splitlines() if ln.strip() and not ln.startswith("RC=")]
-    data = None
-    for ln in reversed(lines):
-        try:
-            data = json.loads(ln)
-            break
-        except ValueError:
-            continue
-    if rc != 0 or not isinstance(data, dict) or data.get("protocol") != 1:
-        guard.check("rust coverage parity", True,
-                    "UNKNOWN: rust helper unavailable or invalid output (rc=%s)" % rc, warn=True)
-        return
-    rows = {int(r.get("event_id") or 0): r for r in data.get("results") or [] if isinstance(r, dict)}
-    mismatches = []
+def coverage_rust_compare(windows: list, data: dict) -> str | None:
+    """Strict full-field comparison of the helper output against Python.
+
+    Every requested event must have exactly one result, no extra/duplicate
+    ids, the protocol envelope must match, and every result field must agree.
+    """
+    if not isinstance(data, dict):
+        return "output is not an object"
+    if data.get("protocol") != 1 or data.get("coverage_protocol") != 1:
+        return "protocol mismatch (protocol=%r coverage_protocol=%r)" % (
+            data.get("protocol"), data.get("coverage_protocol"))
+    results = data.get("results")
+    if not isinstance(results, list):
+        return "results is not a list"
+    if len(results) != len(windows):
+        return "result count %d != window count %d" % (len(results), len(windows))
+    rows = {}
+    for r in results:
+        if not isinstance(r, dict) or not isinstance(r.get("event_id"), int):
+            return "malformed result row"
+        eid = r["event_id"]
+        if eid in rows:
+            return "duplicate event_id %d" % eid
+        rows[eid] = r
+    want_ids = sorted(w["event_id"] for w in windows)
+    if sorted(rows) != want_ids:
+        return "event ids differ (got %d, want %d)" % (len(rows), len(want_ids))
     for w in windows:
         eid = w["event_id"]
-        got = rows.get(eid)
-        if not got:
-            mismatches.append("#%d missing" % eid)
-            continue
+        got = rows[eid]
         inp = w["input"]
-        py = coverage_compute(
+        py = json.loads(json.dumps(coverage_compute(
             inp["required_from_ms"], inp["required_to_ms"],
             [(s["from"], s["to"]) for s in inp["segments"]],
             open_start_ms=inp["open_start_ms"], open_last_video_ms=inp["open_last_video_ms"],
-            open_fresh=inp["open_fresh"], now_ms=inp["now_ms"], pre_ms=inp["pre_ms"])
-        for key in ("status", "covered_ms", "unrecoverable_ms", "pending_tail_ms",
-                    "pre_missing_ms", "pre_ok"):
+            open_fresh=inp["open_fresh"], now_ms=inp["now_ms"], pre_ms=inp["pre_ms"])))
+        for key in COVERAGE_RESULT_FIELDS:
+            if key not in got:
+                return "#%d missing field %s" % (eid, key)
             if got.get(key) != py.get(key):
-                mismatches.append("#%d %s=%r want %r" % (eid, key, got.get(key), py.get(key)))
+                return "#%d %s=%r want %r" % (eid, key, got.get(key), py.get(key))
+    return None
+
+
+def coverage_rust_crosscheck(guard: Guard, probe: dict, recorders: dict,
+                             uptime_s: float | None) -> None:
+    """Compare the trusted in-image Rust timeline helper with the Python
+    contract on the same read-only input: historical closed cohort first,
+    recent natural cohort second. Divergence or protocol violation fails;
+    no sample is NO_SAMPLE, never a pass (KJ-R54/KJ-R55-005)."""
+    for cohort in ("historical", "recent"):
+        label = "rust coverage parity (%s)" % cohort
+        windows = build_coverage_windows(probe, recorders, uptime_s, cohort)
+        if not windows:
+            guard.check(label, True,
+                        "NO_SAMPLE: no %s target window to compare (Rust not called)" % cohort,
+                        warn=True)
+            continue
+        payload = {"protocol": 1, "windows": windows}
+        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        b64 = base64.b64encode(raw).decode("ascii")
+        cmd = ("printf '%s' '%s' | base64 -d | docker exec -i kanjia "
+               "/opt/kanjia/kanjia-media-core coverage-batch" % ("%s", b64))
+        rc, out = guard.sh(cmd, timeout=30)
+        lines = [ln for ln in (out or "").splitlines() if ln.strip() and not ln.startswith("RC=")]
+        data = None
+        for ln in reversed(lines):
+            try:
+                data = json.loads(ln)
                 break
-        spans = [[s[0], s[1]] for s in got.get("spans") or []]
-        if spans != [[a, b] for a, b in py["spans"]]:
-            mismatches.append("#%d spans differ" % eid)
-    if mismatches:
-        guard.check("rust coverage parity", False,
-                    "divergence on %d window(s): %s" % (len(mismatches), "; ".join(mismatches[:4])))
-    else:
-        guard.check("rust coverage parity", True,
-                    "matched on %d window(s) (helper %s)" % (
-                        len(windows), "kanjia-media-core"))
+            except ValueError:
+                continue
+        if rc != 0 or not isinstance(data, dict):
+            guard.check(label, True,
+                        "UNKNOWN: rust helper unavailable or invalid output (rc=%s)" % rc, warn=True)
+            continue
+        err = coverage_rust_compare(windows, data)
+        if err:
+            guard.check(label, False, "divergence: %s" % err)
+        else:
+            guard.check(label, True,
+                        "matched on %d window(s) (helper kanjia-media-core, coverage_protocol=1)"
+                        % len(windows))
 
 
 def clip_verdicts(clips: dict | None, inventory: dict | None = None,

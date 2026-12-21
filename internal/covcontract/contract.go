@@ -133,9 +133,34 @@ func Compute(in Input) Result {
 
 	// Missing intervals are the complement of the covered spans.
 	cursor := in.RequiredFromMS
+	preEnd := in.RequiredFromMS + in.PreMS
+	if preEnd > in.RequiredToMS {
+		preEnd = in.RequiredToMS
+	}
 	addMissing := func(a, b int64) {
 		if b <= a {
 			return
+		}
+		// Aggregate totals are computed over EVERY gap, not only over the
+		// bounded details slice (KJ-R55-003). MaxMissing/MaxGapDetails cap
+		// only the output arrays.
+		g := classifyGap(in, a, b)
+		if g.Kind == "pending" {
+			res.PendingTailMS += b - a
+		} else {
+			res.UnrecoverableMS += b - a
+			if preEnd > in.RequiredFromMS {
+				pa, pb := a, b
+				if pa < in.RequiredFromMS {
+					pa = in.RequiredFromMS
+				}
+				if pb > preEnd {
+					pb = preEnd
+				}
+				if pb > pa {
+					res.PreMissingMS += pb - pa
+				}
+			}
 		}
 		if len(res.Missing) < MaxMissing {
 			res.Missing = append(res.Missing, [2]int64{a, b})
@@ -143,7 +168,7 @@ func Compute(in Input) Result {
 			res.MissingTruncated = true
 		}
 		if len(res.Gaps) < MaxGapDetails {
-			res.Gaps = append(res.Gaps, classifyGap(in, a, b))
+			res.Gaps = append(res.Gaps, g)
 		} else {
 			res.GapDetailsTrunc = true
 		}
@@ -160,40 +185,7 @@ func Compute(in Input) Result {
 		addMissing(cursor, in.RequiredToMS)
 	}
 
-	preEnd := in.RequiredFromMS + in.PreMS
-	if preEnd > in.RequiredToMS {
-		preEnd = in.RequiredToMS
-	}
-	if preEnd > in.RequiredFromMS {
-		// Only definitively lost footage counts as a missing pre-roll. A
-		// pending writing tail is neither covered nor proven lost; it is
-		// reported separately in PendingTailMS and never hides a real gap
-		// that closed segments failed to cover.
-		for _, g := range res.Gaps {
-			if g.Kind != "unrecoverable" {
-				continue
-			}
-			a, b := g.From, g.To
-			if a < in.RequiredFromMS {
-				a = in.RequiredFromMS
-			}
-			if b > preEnd {
-				b = preEnd
-			}
-			if b > a {
-				res.PreMissingMS += b - a
-			}
-		}
-	}
 	res.PreOK = res.PreMissingMS == 0
-
-	for _, g := range res.Gaps {
-		if g.Kind == "pending" {
-			res.PendingTailMS += g.To - g.From
-		} else {
-			res.UnrecoverableMS += g.To - g.From
-		}
-	}
 
 	covered := res.CoveredMS
 	req := res.RequiredMS

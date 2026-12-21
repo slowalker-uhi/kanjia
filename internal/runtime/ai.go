@@ -895,7 +895,7 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		now = time.Now()
 		if floor {
 			var remembered int
-			dets, remembered = a.floorConfirm(dets, now)
+			dets, remembered = a.floorConfirm(dets, now, f.At.UnixMilli())
 			// remembered: seen once, not yet an event. confirmed: the same class in
 			// the same place on two passes, which is what the tracker's two-hit
 			// rule would have said at 2 fps.
@@ -905,7 +905,7 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 				continue
 			}
 		} else {
-			dets = a.attachTracks(dets, now)
+			dets = a.attachTracks(dets, now, f.At.UnixMilli())
 		}
 		// An interest area narrows the lens to what matters; without one every
 		// box the gates let through stays.
@@ -1004,17 +1004,25 @@ const aiTrackConfirmHits = 2
 // two used to live in different id spaces (1<<40 vs 1), so the open event
 // could not match a supplement confirmation and a single stay was written as
 // several events (KJ-AI-R29-001).
-func (a *lensAI) floorConfirm(dets []ai.Detection, now time.Time) ([]ai.Detection, int) {
+func (a *lensAI) floorConfirm(dets []ai.Detection, now time.Time, mediaMS ...int64) ([]ai.Detection, int) {
+	var ms int64
+	if len(mediaMS) > 0 {
+		ms = mediaMS[0]
+	}
 	ins := make([]track.Det, len(dets))
 	for i, d := range dets {
 		ins[i] = track.Det{Class: d.Class, Score: d.Score,
-			Box: track.Box{X: d.Box.X, Y: d.Box.Y, W: d.Box.W, H: d.Box.H}}
+			Box: track.Box{X: d.Box.X, Y: d.Box.Y, W: d.Box.W, H: d.Box.H}, AtMS: ms}
 	}
 	tracks := a.tracker.Update(ins, now)
 	for i := range dets {
 		if tracks[i] != nil {
 			dets[i].TrackID = tracks[i].ID
-			dets[i].TrackFirstMS = tracks[i].First.UnixMilli()
+			if tracks[i].FirstMediaMS > 0 {
+				dets[i].TrackFirstMS = tracks[i].FirstMediaMS
+			} else {
+				dets[i].TrackFirstMS = tracks[i].First.UnixMilli()
+			}
 		}
 	}
 	return a.still.confirm(dets, now.UnixMilli(), a.supp.Milliseconds())
@@ -1022,7 +1030,11 @@ func (a *lensAI) floorConfirm(dets []ai.Detection, now time.Time) ([]ai.Detectio
 
 // attachTracks gives every detection an identity and drops the ones the tracker
 // has only seen once. The returned slice keeps the order of the input.
-func (a *lensAI) attachTracks(dets []ai.Detection, now time.Time) []ai.Detection {
+func (a *lensAI) attachTracks(dets []ai.Detection, now time.Time, mediaMS ...int64) []ai.Detection {
+	var ms int64
+	if len(mediaMS) > 0 {
+		ms = mediaMS[0]
+	}
 	if len(dets) == 0 {
 		a.tracker.Update(nil, now)
 		return nil
@@ -1033,6 +1045,7 @@ func (a *lensAI) attachTracks(dets []ai.Detection, now time.Time) []ai.Detection
 			Class: d.Class,
 			Score: d.Score,
 			Box:   track.Box{X: d.Box.X, Y: d.Box.Y, W: d.Box.W, H: d.Box.H},
+			AtMS:  ms,
 		}
 	}
 	tracks := a.tracker.Update(ins, now)
@@ -1044,7 +1057,11 @@ func (a *lensAI) attachTracks(dets []ai.Detection, now time.Time) []ai.Detection
 			continue
 		}
 		d.TrackID = t.ID
-		d.TrackFirstMS = t.First.UnixMilli()
+		if t.FirstMediaMS > 0 {
+			d.TrackFirstMS = t.FirstMediaMS
+		} else {
+			d.TrackFirstMS = t.First.UnixMilli()
+		}
 		kept = append(kept, d)
 	}
 	return kept
@@ -1096,17 +1113,6 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	}
 	cur := trackIDs(dets)
 	extend := a.extendOpen(now, kind, cur, gap)
-	// The pre-roll anchor is the first frame on which this sighting was
-	// observed. When an event is extended, the recorder already holds the
-	// original anchor; passing the current frame only moves the tail.
-	var targetFirst time.Time
-	if targetKind != "" {
-		targetFirst = f.At
-		if !extend {
-			targetFirst = r.targetFirstSeen(a.lens, dets, now, f.At)
-		}
-		r.NoteTarget(a.lens, f.At, targetFirst, targetKind)
-	}
 	// Snapshot the applied policy for this frame. Only confirmed target frames
 	// carry one; other frames of the same row keep the row's snapshot.
 	var (
@@ -1126,12 +1132,25 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	}
 	if extend {
 		polSame := true
-		if targetKind != "" && a.eventPolHas.Load() {
-			storedMode, _ := a.eventPolMode.Load().(string)
-			polSame = a.eventPolRev.Load() == pol.AppliedRevision && storedMode == polMode &&
-				a.eventPolPre.Load() == polPre && a.eventPolPost.Load() == polPost
+		if targetKind != "" {
+			if !a.eventPolHas.Load() {
+				// The open row was created before this lens/class had a target
+				// policy. Attaching a target window to it would leave the row
+				// without a policy snapshot and hide the pre-roll boundary;
+				// start a new row instead (KJ-R55-002).
+				polSame = false
+			} else {
+				storedMode, _ := a.eventPolMode.Load().(string)
+				polSame = a.eventPolRev.Load() == pol.AppliedRevision && storedMode == polMode &&
+					a.eventPolPre.Load() == polPre && a.eventPolPost.Load() == polPost
+			}
 		}
 		if polSame {
+			if targetKind != "" {
+				// Same episode and policy: the recorder already holds the
+				// original first-seen anchor; this frame only moves the tail.
+				r.NoteTarget(a.lens, f.At, f.At, targetKind)
+			}
 			openID := a.eventID.Load()
 			openTracks, _ := a.eventTracks.Load().(idSet)
 			a.eventTracks.Store(openTracks.with(cur))
@@ -1157,9 +1176,19 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		}
 		// Policy or mode changed mid-event: fall through and start a new row
 		// so each event keeps one honest snapshot.
-		if targetKind != "" {
+	}
+	// The pre-roll anchor is the media timestamp of the first frame on which
+	// this sighting was observed (KJ-R55-002). When a policy change forces a
+	// new row mid-track, the new window starts with this observation instead
+	// of an unreachable old track anchor.
+	var targetFirst time.Time
+	if targetKind != "" {
+		if extend {
+			targetFirst = f.At
+		} else {
 			targetFirst = r.targetFirstSeen(a.lens, dets, now, f.At)
 		}
+		r.NoteTarget(a.lens, f.At, targetFirst, targetKind)
 	}
 
 	tr := r.writeThumbResult(a.lens, f, dets)
@@ -1288,16 +1317,20 @@ func (r *Runtime) targetFirstSeen(lensID string, dets []ai.Detection, nowMS int6
 			earliest = d.TrackFirstMS
 		}
 	}
-	us := at.UnixMicro()
-	if earliest > 0 && nowMS >= earliest {
-		lag := nowMS - earliest
-		if lag <= r.aiConfirmLagMaxMS() {
-			if cand := us - lag*1000; cand > 0 {
-				us = cand
-			}
-		}
+	atMS := at.UnixMilli()
+	if earliest <= 0 || earliest > atMS {
+		// No trustworthy media anchor: report the confirming frame rather
+		// than inventing pre-roll.
+		return at
 	}
-	return time.UnixMicro(us)
+	// TrackFirstMS is already the media timestamp of the first candidate
+	// frame; the tracker carries it from the decoded frame (KJ-R55-002).
+	// A track older than the confirmation bound belongs to an earlier
+	// episode and must not stretch this event's window back to it.
+	if atMS-earliest > r.aiConfirmLagMaxMS() {
+		return at
+	}
+	return time.UnixMilli(earliest)
 }
 
 // aiConfirmLagMaxMS is the longest first-hit -> confirmation lag that can
@@ -1310,13 +1343,17 @@ func (r *Runtime) aiConfirmLagMaxMS() int64 {
 	fps := r.cfg.AI.FPS
 	supp := r.cfg.AI.SupplementSec
 	r.mu.Unlock()
-	if fps <= 0 {
-		fps = 4
+	// Keep the same validity rule as aiLoop (ai.go ~645): a zero, negative,
+	// out-of-range or non-finite FPS falls back to 2 fps. Fractional rates such
+	// as 0.5 or 1.5 are legitimate (config allows 0.1–10) and must not be
+	// truncated to an integer before dividing (KJ-R55-001).
+	if fps <= 0 || fps > 10 || math.IsNaN(fps) || math.IsInf(fps, 0) {
+		fps = 2
 	}
-	period := int64(1000) / int64(fps)
-	lag := 3*period + 2000
+	periodMS := 1000.0 / fps
+	lag := int64(math.Ceil(3*periodMS)) + 2000
 	if supp > 0 {
-		if s := int64(supp)*1000 + 2*period + 2000; s > lag {
+		if s := int64(supp)*1000 + int64(math.Ceil(2*periodMS)) + 2000; s > lag {
 			lag = s
 		}
 	}

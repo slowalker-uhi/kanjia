@@ -932,6 +932,8 @@ export function render(root, query = {}, opts = {}) {
 
   async function openDetail(id, opts = {}) {
     let poll = null;
+    let pollTries = 0;
+    let pollStopped = "";
     let closed = false;
     let current = null;
     let retryBusy = false;
@@ -945,7 +947,7 @@ export function render(root, query = {}, opts = {}) {
       title: "事件", html: `<div class="spin-row">加载中…</div>`, wide: true,
       onClose: () => { closed = true; stopPoll(); if (thumbCdTimer) { clearTimeout(thumbCdTimer); thumbCdTimer = null; } },
     });
-    function stopPoll() { if (poll) { clearInterval(poll); poll = null; } }
+    function stopPoll() { if (poll) { clearTimeout(poll); poll = null; } }
 
     // The clip player (also reused when a pending clip becomes ready while the
     // detail is open — the modal is updated in place, never closed/reopened).
@@ -978,9 +980,70 @@ export function render(root, query = {}, opts = {}) {
       return [e.clip_state, e.clip_error, e.clip_path, e.clip_bytes, e.clip_duration_ms,
         e.clip_width, e.clip_height, e.clip_codec, e.clip_actual_from_ms, e.clip_actual_to_ms].join("|");
     }
+    // The writing tail is an independent dimension: a mixed partial/none
+    // result can still have pending_tail_ms > 0 after clip and snapshot are
+    // ready (KJ-R55-004).
+    function coveragePending(e) {
+      const c = e && e.coverage;
+      if (!c || c.historical) return false;
+      return (Number(c.pending_tail_ms) || 0) > 0 || c.status === "pending";
+    }
     function needsDetailPoll(e) {
       return !!e && (e.clip_state === "pending" || thumbStateOf(e) === "pending"
-        || (e.coverage && e.coverage.status === "pending"));
+        || coveragePending(e));
+    }
+    function covWrapHTML(e) {
+      const note = pollStopped
+        ? `<div class="hint" data-poll-note>${esc(pollStopped)} <button class="btn sm" data-cov-refresh>刷新</button></div>`
+        : "";
+      return coverageBlock(e) + note;
+    }
+    function bindCoverageNote() {
+      const btn = m.body.querySelector("[data-cov-refresh]");
+      if (btn) btn.onclick = () => refreshDetailNow();
+    }
+    // Coverage-only updates patch the coverage block and the jump button in
+    // place; the video element, playback state, focus and scroll stay intact.
+    function refreshCoverage(e) {
+      const wrap = m.body.querySelector("[data-cov-wrap]");
+      if (wrap) { wrap.innerHTML = covWrapHTML(e); bindCoverageNote(); }
+      refreshJumpPre(e);
+    }
+    function refreshJumpPre(e) {
+      const cov = e && e.coverage && !e.coverage.historical ? e.coverage : null;
+      const preStart = cov && cov.first_available_ms ? cov.first_available_ms : 0;
+      const rawKept = e.raw_status !== "none";
+      const hasPre = rawKept && preStart > 0 && preStart < e.start_ms - 500;
+      const jp = m.foot.querySelector('[data-act="jump-pre"]');
+      if (hasPre && !jp) {
+        const b = document.createElement("button");
+        b.className = "btn"; b.dataset.act = "jump-pre"; b.textContent = "从已保存的前录开始";
+        b.onclick = () => { m.close(); jumpRaw(current, preStart); };
+        const del = m.foot.querySelector('[data-act="del"]');
+        if (del) m.foot.insertBefore(b, del); else m.foot.appendChild(b);
+      } else if (!hasPre && jp) {
+        jp.remove();
+      }
+    }
+    async function refreshDetailNow() {
+      if (closed) return;
+      try {
+        const fresh = await api("/api/events/" + id);
+        if (closed || !fresh) return;
+        applyFresh(id, fresh);
+        if (current && clipSig(current) !== clipSig(fresh)) {
+          paint(fresh);
+        } else {
+          current = fresh;
+          refreshThumb(fresh);
+          pollStopped = "";
+          refreshCoverage(fresh);
+          if (needsDetailPoll(fresh)) { pollTries = 0; startPoll(); } else stopPoll();
+        }
+      } catch (err) {
+        pollStopped = "刷新失败：" + ((err && err.message) || "请求失败");
+        if (current) refreshCoverage(current);
+      }
     }
     // A snapshot-only change (clip still pending) swaps the cover box in place
     // so a waiting video is never torn down and recreated for nothing.
@@ -1072,26 +1135,47 @@ export function render(root, query = {}, opts = {}) {
 
     function startPoll() {
       if (poll || closed) return;
-      let tries = 0;
       let busy = false;
-      poll = setInterval(async () => {
+      const startedAt = Date.now();
+      const MAX_TRIES = 60;
+      const MAX_MS = 300000;
+      const schedule = (delay) => {
+        poll = setTimeout(tick, delay);
+      };
+      const tick = async () => {
+        poll = null;
         if (busy || closed) return;
-        tries++;
-        if (tries > 20) { stopPoll(); return; }
+        if (pollTries >= MAX_TRIES || Date.now() - startedAt >= MAX_MS) {
+          pollStopped = `尚未完成，最后检查时间 ${fmtHMS(Date.now())}`;
+          if (current) refreshCoverage(current);
+          return;
+        }
         busy = true;
         try {
           const fresh = await api("/api/events/" + id);
           if (closed) return;
-          if (current && eventChanged(current, fresh)) {
-            applyFresh(id, fresh);
-            const covChanged = JSON.stringify(current.coverage || null) !== JSON.stringify(fresh.coverage || null);
-            if (clipSig(current) !== clipSig(fresh) || covChanged) paint(fresh);
-            else { current = fresh; refreshThumb(fresh); }
+          if (fresh) {
+            if (current && eventChanged(current, fresh)) {
+              applyFresh(id, fresh);
+              if (clipSig(current) !== clipSig(fresh)) paint(fresh);
+              else {
+                current = fresh;
+                refreshThumb(fresh);
+                refreshCoverage(fresh);
+              }
+            } else if (current && current.coverage && fresh.coverage
+              && JSON.stringify(current.coverage) !== JSON.stringify(fresh.coverage)) {
+              current = fresh;
+              refreshCoverage(fresh);
+            }
+            if (!needsDetailPoll(fresh)) { stopPoll(); return; }
           }
-          if (fresh && !needsDetailPoll(fresh)) stopPoll();
         } catch { /* keep polling until the bound */ }
         busy = false;
-      }, THUMB_POLL_MS);
+        pollTries++;
+        if (!closed) schedule(Math.min(10000, Math.round(THUMB_POLL_MS * (1 + pollTries * 0.5))));
+      };
+      schedule(THUMB_POLL_MS);
     }
 
     function paint(e) {
@@ -1132,6 +1216,7 @@ export function render(root, query = {}, opts = {}) {
       const retryInfo = (retryAt || retryBusy || retryMsg || e.clip_state === "failed")
         ? `<div class="hint ev-retry-info">事件 #${id}${retryAt ? ` · 请求时间 ${fmtHMS(retryAt)}` : ""} · 后端状态：${esc(stateText)}${clipErr ? `（${esc(clipErr)}）` : ""}${retryMsg ? ` · ${esc(retryMsg)}` : ""}</div>`
         : "";
+      pollStopped = "";
       m.body.innerHTML = `
         <div class="ev-detail">
           <div class="ev-media">${media}</div>
@@ -1154,7 +1239,7 @@ export function render(root, query = {}, opts = {}) {
               <dt>原始录像（事件本体）</dt><dd>${esc(rawLabel(e))}${e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : ""}</dd>
             </dl>
             ${thumbRepairBlock(e)}
-            ${coverageBlock(e)}
+            <div data-cov-wrap>${covWrapHTML(e)}</div>
             ${mediaHint}
             ${retryInfo}
             ${(e.faces || []).length ? `<div><div class="section-title">识别到的人</div><div class="chips">${
@@ -1180,6 +1265,7 @@ export function render(root, query = {}, opts = {}) {
         <button class="btn danger" data-act="del">删除</button>`;
       attachVideo(m.body);
       bindThumbAct();
+      bindCoverageNote();
       if (needsDetailPoll(e)) startPoll(); else stopPoll();
 
       m.foot.querySelector('[data-act="handled"]').onclick = async () => {

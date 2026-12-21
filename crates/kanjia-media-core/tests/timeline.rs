@@ -243,3 +243,73 @@ fn truncation_flags_stay_bounded() {
     assert_eq!(got.gaps.len(), MAX_GAP_DETAILS);
     assert!(got.gap_details_truncated);
 }
+
+#[test]
+fn many_gaps_aggregate_totals_use_all_gaps() {
+    let mut segs = Vec::new();
+    for i in 0..30i64 {
+        let from = i * 20;
+        segs.push(Interval {
+            from,
+            to: from + 10,
+        });
+    }
+    let input = Input {
+        required_from_ms: 0,
+        required_to_ms: 700,
+        now_ms: 1000,
+        pre_ms: 700,
+        open_start_ms: 0,
+        open_last_video_ms: 0,
+        open_fresh: false,
+        segments: segs,
+    };
+    let got = compute(&input);
+    assert_eq!(got.required_ms, 700);
+    assert_eq!(got.covered_ms, 300);
+    assert_eq!(got.unrecoverable_ms, 400);
+    assert_eq!(got.pre_missing_ms, 400);
+    assert_eq!(got.pending_tail_ms, 0);
+    assert!(!got.pre_ok);
+    assert_eq!(got.status, "partial");
+    assert!(got.missing_truncated && got.gap_details_truncated);
+    assert_eq!(got.missing.len(), MAX_MISSING);
+    assert_eq!(got.gaps.len(), MAX_GAP_DETAILS);
+    assert_eq!(
+        got.covered_ms + got.unrecoverable_ms + got.pending_tail_ms,
+        got.required_ms
+    );
+}
+
+#[test]
+fn pending_tail_beyond_gap_details_is_still_counted() {
+    let mut segs = Vec::new();
+    let mut t = 0i64;
+    for _ in 0..17 {
+        segs.push(Interval {
+            from: t,
+            to: t + 10,
+        });
+        t += 20;
+    }
+    let input = Input {
+        required_from_ms: 0,
+        required_to_ms: 830,
+        now_ms: 1000,
+        pre_ms: 0,
+        open_start_ms: 330,
+        open_last_video_ms: 400,
+        open_fresh: true,
+        segments: segs,
+    };
+    let got = compute(&input);
+    assert_eq!(got.pending_tail_ms, 500);
+    assert_eq!(got.unrecoverable_ms, 160);
+    assert_eq!(got.covered_ms, 170);
+    assert_eq!(got.status, "partial");
+    assert!(got.gap_details_truncated);
+    assert_eq!(
+        got.covered_ms + got.unrecoverable_ms + got.pending_tail_ms,
+        got.required_ms
+    );
+}

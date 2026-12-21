@@ -3,6 +3,7 @@ package runtime
 import (
 	"io"
 	"log/slog"
+	"math"
 	"testing"
 	"time"
 
@@ -265,16 +266,16 @@ func TestTargetFirstSeenMapsTrackLag(t *testing.T) {
 	r := &Runtime{cfg: cfg, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	at := time.UnixMicro(1_000_000_000)
 	nowMS := at.Add(2500 * time.Millisecond).UnixMilli()
-	det := []ai.Detection{{Class: 0, TrackFirstMS: nowMS - 1500}}
-	// first hit is 1.5s before the confirming frame; the lag is mapped onto
-	// the frame timeline exactly once (KJ-R54-001: no second subtraction, no
-	// hidden sampling/safety margin).
+	det := []ai.Detection{{Class: 0, TrackFirstMS: at.UnixMilli() - 1500}}
+	// first hit is the media timestamp 1.5s before the confirming frame; the
+	// tracker carries it from the decoded frame, so no wall-clock lag mapping
+	// or hidden margin is involved (KJ-R55-002).
 	if got, want := r.targetFirstSeen("lens1", det, nowMS, at), at.Add(-1500*time.Millisecond); !got.Equal(want) {
 		t.Fatalf("first-seen anchor = %v, want %v", got, want)
 	}
 	// A track that is older than the confirmation bound belongs to an earlier
 	// sighting; a new event must not stretch its window back to it.
-	old := []ai.Detection{{Class: 0, TrackFirstMS: nowMS - 60_000}}
+	old := []ai.Detection{{Class: 0, TrackFirstMS: at.UnixMilli() - 60_000}}
 	if got := r.targetFirstSeen("lens1", old, nowMS, at); !got.Equal(at) {
 		t.Fatalf("old-track anchor = %v, want confirm frame %v", got, at)
 	}
@@ -287,7 +288,7 @@ func TestTargetFirstSeenMapsTrackLag(t *testing.T) {
 	cfg2 := config.Default()
 	cfg2.Storage.AITargetClasses = []string{"pet"}
 	r2 := &Runtime{cfg: cfg2, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	if got := r2.targetFirstSeen("lens1", []ai.Detection{{Class: 0, TrackFirstMS: nowMS - 1500}}, nowMS, at); !got.Equal(untrackedWant) {
+	if got := r2.targetFirstSeen("lens1", []ai.Detection{{Class: 0, TrackFirstMS: at.UnixMilli() - 1500}}, nowMS, at); !got.Equal(untrackedWant) {
 		t.Fatalf("disabled-class anchor = %v, want %v", got, untrackedWant)
 	}
 }
@@ -360,5 +361,42 @@ func TestPresenceReconfirmStartsBeforeFirstTargetConfirm(t *testing.T) {
 	f3 := &aiFrame{f: decode.Frame{At: now}}
 	if a.presenceDue(now.Add(presenceHoldMax+time.Second), f3) {
 		t.Fatalf("presence re-confirm must stop %v after the last real motion", presenceHoldMax)
+	}
+}
+
+// KJ-R55-001: fractional FPS values allowed by config (0.1–10) must never
+// truncate to zero or compute the wrong sample period. Invalid values fall back
+// to the same 2 fps default used by aiLoop.
+func TestAIConfirmLagMaxMSFractionalFPS(t *testing.T) {
+	cases := []struct {
+		fps  float64
+		want int64
+	}{
+		{0.1, 32000}, {0.5, 8000}, {0.99, 5031}, {1, 5000}, {1.5, 4000},
+		{2, 3500}, {4, 2750}, {10, 2300},
+		{0, 3500}, {-1, 3500}, {11, 3500}, {math.NaN(), 3500},
+		{math.Inf(1), 3500}, {math.Inf(-1), 3500},
+	}
+	for _, c := range cases {
+		r := &Runtime{}
+		r.cfg.AI.FPS = c.fps
+		r.cfg.AI.SupplementSec = 0
+		if got := r.aiConfirmLagMaxMS(); got != c.want {
+			t.Errorf("fps=%v: aiConfirmLagMaxMS() = %d, want %d", c.fps, got, c.want)
+		}
+	}
+}
+
+func TestTargetFirstSeenFractionalFPSNoPanic(t *testing.T) {
+	cfg := config.Default()
+	cfg.AI.FPS = 0.5
+	cfg.AI.SupplementSec = 0
+	r := &Runtime{cfg: cfg}
+	nowMS := time.Now().UnixMilli()
+	at := time.UnixMilli(nowMS)
+	d := ai.Detection{Class: 0, TrackFirstMS: at.UnixMilli() - 1000}
+	got := r.targetFirstSeen("lens-x", []ai.Detection{d}, nowMS, at)
+	if !got.Equal(at.Add(-time.Second)) {
+		t.Fatalf("targetFirstSeen = %v, want %v", got, at.Add(-time.Second))
 	}
 }

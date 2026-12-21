@@ -133,3 +133,49 @@ func TestDuplicateSegmentsDoNotDoubleCount(t *testing.T) {
 		t.Fatalf("result = %+v", got)
 	}
 }
+
+// KJ-R55-003: aggregate totals must be computed over ALL gaps, not only the
+// bounded details slice. 30 covered 10ms pieces separated by 10ms gaps inside
+// a 700ms required window: covered 300, unrecoverable 400, pre_missing 400.
+func TestManyGapsAggregateTotals(t *testing.T) {
+	var segs []Interval
+	for i := 0; i < 30; i++ {
+		from := int64(i * 20)
+		segs = append(segs, Interval{From: from, To: from + 10})
+	}
+	got := Compute(Input{RequiredFromMS: 0, RequiredToMS: 700, NowMS: 1000, PreMS: 700, Segments: segs})
+	if got.RequiredMS != 700 || got.CoveredMS != 300 || got.UnrecoverableMS != 400 || got.PreMissingMS != 400 {
+		t.Fatalf("totals = %+v", got)
+	}
+	if got.PendingTailMS != 0 || got.PreOK || got.Status != "partial" {
+		t.Fatalf("flags = %+v", got)
+	}
+	if !got.MissingTruncated || !got.GapDetailsTrunc || len(got.Gaps) != MaxGapDetails || len(got.Missing) != MaxMissing {
+		t.Fatalf("detail caps = %+v", got)
+	}
+	if got.CoveredMS+got.UnrecoverableMS+got.PendingTailMS != got.RequiredMS {
+		t.Fatalf("invariant broken: %+v", got)
+	}
+}
+
+// A pending tail that is the 17th gap must still be counted in totals.
+func TestPendingTailBeyondGapDetailsStillCounted(t *testing.T) {
+	var segs []Interval
+	t0 := int64(0)
+	for i := 0; i < 17; i++ {
+		segs = append(segs, Interval{From: t0, To: t0 + 10})
+		t0 += 20
+	}
+	// Last closed segment ends at 330; tail gap [330, 830) is pending.
+	got := Compute(Input{RequiredFromMS: 0, RequiredToMS: 830, NowMS: 1000, PreMS: 0,
+		OpenStartMS: 330, OpenLastVideoMS: 400, OpenFresh: true, Segments: segs})
+	if got.PendingTailMS != 500 || got.UnrecoverableMS != 16*10 || got.CoveredMS != 170 {
+		t.Fatalf("totals = %+v", got)
+	}
+	if got.Status != "partial" || !got.GapDetailsTrunc {
+		t.Fatalf("flags = %+v", got)
+	}
+	if got.CoveredMS+got.UnrecoverableMS+got.PendingTailMS != got.RequiredMS {
+		t.Fatalf("invariant broken: %+v", got)
+	}
+}
