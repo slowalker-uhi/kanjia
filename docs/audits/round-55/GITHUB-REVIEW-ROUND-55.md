@@ -33,4 +33,4 @@
 - `CODE-REVIEW-PACK-ROUND-55.zip`：2,661,983 B，1035 条目，快照 1015 文件；范围 v0.36.70 → v0.36.71（产品 20 文件 +884/−210；全量 30 文件 +3681/−3663）。
 - `KANJIA-UI-ROUND-55-v0.36.71.zip`：9,787,831 B，90 条目，64 张截图（BEFORE v0.36.70 / AFTER v0.36.71）。
 - 证据 JSON：`ui-ai-recording-truth-round-55.json`（60,377 B）。
-- 文档提交见最终 main（Round 55 文件夹 + 删除 round-54 跟踪文件）。
+- 文档提交：`014fbac`（Round 55 文件夹 7 个文件 + 删除 round-54 跟踪文件；ZIP 被 gitignore 不入库），CI run `50870401304`。
