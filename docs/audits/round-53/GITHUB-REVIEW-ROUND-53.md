@@ -56,7 +56,8 @@
 - 产品变更范围：Go 后端（`internal/config`、`internal/store`、`internal/runtime`、`internal/httpapi`、新 `internal/thumbverify`）、前端 `internal/web/dist/assets/js/views/events.js` 与 `app.css`、Rust workspace（`Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、`crates/kanjia-media-core/**`、`testdata/thumbverify/**`）、`Dockerfile`、`docker/Dockerfile`、`.github/workflows/ci.yml`、`.github/workflows/release.yml`、`scripts/check_rust_licenses.py`、`AGENTS.md`、`README.md`、`CHANGELOG.md`、`NOTICES.md`、`docs/architecture/rust-adoption.md`、`docs/release-notes-v0.36.68.md`、`docs/ui-feature-map.md`。
 - 无删除真实数据/无破坏性迁移；仅增量列 `thumb_requested_mode`、`thumb_source_offset_ms`、`thumb_verify_engine`、`thumb_verify_ms`。
 - 代码提交时 CI 记录：`50757459801` success（test、rust、docker 三作业）；`50757466685` release success。
-- 文档提交：`53d3b75` — `docs(audit): round 53 dual-source snapshot recovery, representative cover and Rust JPEG verification report; remove round 52`（10 个文件：删除 round-52 的 5 个跟踪文件，新增 round-53 的 5 个跟踪文件——4 个 MD + 1 个 JSON；2 个 ZIP 按 .gitignore 不跟踪）；CI run `50769328404` success。提交后 `main` = `53d3b75`（v0.36.68 代码提交 `9863e62` + Round 53 文档）。
+- 文档提交：`53d3b75` — `docs(audit): round 53 dual-source snapshot recovery, representative cover and Rust JPEG verification report; remove round 52`（10 个文件：删除 round-52 的 5 个跟踪文件，新增 round-53 的 5 个跟踪文件——4 个 MD + 1 个 JSON；2 个 ZIP 按 .gitignore 不跟踪）；CI run `50769328404` success。
+- 文档补充提交：`f808b0e` — `docs(audit): round 53 record docs commit and CI verification`（1 个文件：本复审文档补记文档提交与 CI）；CI run `50771098493` success。提交后 `main` = `f808b0e`（v0.36.68 代码提交 `9863e62` + Round 53 文档）。
 - v0.36.67...main 全量差异（含文档）：代码提交 + 文档提交，无其它变更。
 
 ## 四、Round 53 文档与复审包
@@ -75,4 +76,4 @@
 
 - 基线、代码提交、tag、Release、CI、镜像与生产运行版本五者可追溯一致：`9863e62` → CI `50757459801` → Release `50757466685` → 资产 sha256 → 镜像 `6e3c64d4…` → 生产容器（v0.36.68，`in_image_binary=1dedbc69…`，helper `751a7d9e…`）。
 - 定时 integration run `50722857426` 的失败为历史遗留（`c622387`，Round 52 文档提交），不在本轮代码范围内，未修复，已登记。
-- 文档提交 `53d3b75` 后 `main` 指向文档提交；CI `50769328404` success；本地 `docs/audits/` 仅保留 round-53（7 个文件）+ README + MEDIA-PIPELINE-BASELINE，上一轮 round-52 已从工作区移除。
+- 文档提交 `53d3b75`、补充提交 `f808b0e` 后 `main` 指向 `f808b0e`；CI `50769328404` 与 `50771098493` 均 success；本地 `docs/audits/` 仅保留 round-53（7 个文件）+ README + MEDIA-PIPELINE-BASELINE，上一轮 round-52 已从工作区移除。
