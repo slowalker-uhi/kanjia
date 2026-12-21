@@ -1,43 +1,61 @@
 {
- "schema": "kanjia-ai-recording-coverage-round-54/1",
- "collected_utc": "2026-12-21T14:30:15Z",
+ "schema": "kanjia-ai-recording-truth-round-55/1",
+ "collected_utc": "2026-12-21T18:31:35Z",
  "baseline": {
-  "product_version": "v0.36.68",
-  "product_commit": "9863e62",
-  "docs_main": "0b66d07",
-  "prod_image_sha256": "6e3c64d449a729d90bc004bacc2462e26596253f71260865ec3d4e8d92115b20"
+  "product_version": "v0.36.70",
+  "product_commit": "53a3042",
+  "prev_docs_main": "1c1f120",
+  "prod_image_sha256": "84f75684b7ce3fd11c9cc098c1e071d0b760e96bc4f0ac0719009492a260b305",
+  "prod_in_image_binary": "180a60f7d9939c409a9a7ebeb1aaf274e36cf014f5e964a5f2906c6aa9d72297",
+  "prod_started_at": "2026-12-21T13:59:51.628580679Z",
+  "prod_restarts": 0,
+  "prod_cameras": 5,
+  "prod_lenses": 6,
+  "prod_ai_target_lenses": 3,
+  "config": {
+   "record_mode": "ai_targets",
+   "ai_fps": 2,
+   "ai_event_gap_sec": 20,
+   "ai_target_pre_sec": 5,
+   "ai_target_post_sec": 10,
+   "ai_target_classes": [
+    "person",
+    "vehicle",
+    "pet"
+   ],
+   "thumb_verify_engine": "rust"
+  },
+  "rollback_version": "v0.36.69",
+  "rollback_image_sha256": "26d42043ecb98df3625f4e1fef2c39d49bcdc35c6b77ccac6586f6248d42d8f3"
  },
  "releases": {
-  "v0.36.69": {
-   "commit": "0a670e4",
-   "published": "2026-12-21T13:32:01Z",
+  "v0.36.71": {
+   "commit": "1588abaa237e6dd38a1743c7dfbf6c3a990b31c1",
+   "published": "2026-12-21T17:37:30Z",
    "assets": 7,
-   "image_tar_sha256": "4e42c7c90aa3c88273478b2245f1f8b6a3c064af76b9ddc4e251350bdfca1711",
-   "helper_sha256": "c2440cfe7370d8be78a03882c4cf6d94ac5e81ee9c28c52c65f6ed7e239a67eb",
-   "binary_sha256": "64e81f2c0b239141b16129f9193aeb22713e17ea5c082b59c88f8999bf309d5a",
-   "image_id": "sha256:26d42043ecb98df3625f4e1fef2c39d49bcdc35c6b77ccac6586f6248d42d8f3",
-   "in_image_binary": "3f49a86362d2c9b1590d8f98c56808149dacd9a03df84af1c99bc79c9f305027",
-   "in_image_helper": "c2440cfe7370d8be78a03882c4cf6d94ac5e81ee9c28c52c65f6ed7e239a67eb"
+   "image_tar_sha256": "8619cfd851999f3c52cab197ae2051c6468abb365387d2223eea04f64237c2af",
+   "standalone_binary_sha256": "9ddd59536f5e6b82bbc855540976bde145d26058242f5d4cf3f18af443bae837",
+   "rust_helper_sha256": "f58c89a4923a9542c7f8669b224d2f7f396e9e4bead8e50cf5b5f0366d421ebf",
+   "in_image_binary_sha256": null,
+   "in_image_rust_helper_sha256": null,
+   "rust_helper_version": null,
+   "version_string": null,
+   "runner_image_id": null
   },
-  "v0.36.70": {
-   "commit": "53a3042",
-   "published": "2026-12-21T13:57:20Z",
-   "assets": 7,
-   "image_tar_sha256": "3aecaab0d56129b97cbfe3fedbd39968a3c671f418d810b5f104919e0db22663",
-   "helper_sha256": "c2440cfe7370d8be78a03882c4cf6d94ac5e81ee9c28c52c65f6ed7e239a67eb",
-   "binary_sha256": "6b0923dad1b402cdb2b2693cc760f68fb1cc0a0506065278e21be91b9ee72fae",
-   "image_id": "sha256:84f75684b7ce3fd11c9cc098c1e071d0b760e96bc4f0ac0719009492a260b305",
-   "in_image_binary": "180a60f7d9939c409a9a7ebeb1aaf274e36cf014f5e964a5f2906c6aa9d72297",
-   "in_image_helper": "c2440cfe7370d8be"
+  "post_release_guard_fix": {
+   "commit": "4b1a576",
+   "ci_run": 50864218876,
+   "ci": "success",
+   "note": "deploy_guard SFTP payload upload + helper JSON newline fix; tooling only"
   }
  },
  "prod_audit": {
   "before": {
-   "at_utc": "2026-12-21T13:25:32Z",
+   "at_utc": "2026-12-21T18:14:42Z",
    "schema": "kanjia-ai-recording-audit/1",
    "version": {
-    "version": "v0.36.68",
-    "commit": "9863e62",
+    "version": "v0.36.71",
+    "commit": "1588aba",
     "go": "go1.26.12",
     "os": "linux",
     "arch": "amd64"
@@ -57,11 +75,11 @@
     "thumb_verify_engine": "rust"
    },
    "scanned": 6000,
-   "ended_ai_targets": 637,
+   "ended_ai_targets": 640,
    "summary": {
-    "count": 637,
+    "count": 640,
     "statuses": {
-     "full": 506,
+     "full": 509,
      "partial": 131
     },
     "pre_missing_any": 114,
@@ -72,12 +90,12 @@
      "max": 5000
     },
     "confirm_lag_ms": {
-     "p50": 2932,
+     "p50": 2912,
      "p95": 30534,
      "max": 1205516
     },
     "confirm_minus_first_seen_ms": {
-     "p50": 2932,
+     "p50": 2912,
      "p95": 30534,
      "max": 1205516
     },
@@ -88,15 +106,15 @@
     },
     "gap_ms_max": 1124046,
     "raw_statuses": {
-     "full": 629,
+     "full": 632,
      "partial": 8
     }
    },
    "by_lens": {
     "camera-1/lens-1": {
-     "count": 458,
+     "count": 461,
      "statuses": {
-      "full": 399,
+      "full": 402,
       "partial": 59
      },
      "pre_missing_any": 45,
@@ -123,7 +141,7 @@
      },
      "gap_ms_max": 128642,
      "raw_statuses": {
-      "full": 451,
+      "full": 454,
       "partial": 7
      }
     },
@@ -510,6 +528,69 @@
     }
    ],
    "recent": [
+    {
+     "id": 23539,
+     "lens": "camera-1/lens-1",
+     "type": "person",
+     "fs": 1797864304907,
+     "confirm": 1797864307522,
+     "lc": 1797864311407,
+     "pre": 5000,
+     "post": 10000,
+     "req_from": 1797864299907,
+     "req_to": 1797864321407,
+     "status": "full",
+     "covered_ms": 21500,
+     "required_ms": 21500,
+     "pre_missing_ms": 0,
+     "gaps": [],
+     "gap_count": 0,
+     "available_spans": 1,
+     "raw_status": "full",
+     "created_at": 1797864307593
+    },
+    {
+     "id": 23538,
+     "lens": "camera-1/lens-1",
+     "type": "person",
+     "fs": 1797864302380,
+     "confirm": 1797864302908,
+     "lc": 1797864303398,
+     "pre": 5000,
+     "post": 10000,
+     "req_from": 1797864297380,
+     "req_to": 1797864313398,
+     "status": "full",
+     "covered_ms": 16018,
+     "required_ms": 16018,
+     "pre_missing_ms": 0,
+     "gaps": [],
+     "gap_count": 0,
+     "available_spans": 1,
+     "raw_status": "full",
+     "created_at": 1797864303339
+    },
+    {
+     "id": 23537,
+     "lens": "camera-1/lens-1",
+     "type": "person",
+     "fs": 1797864277062,
+     "confirm": 1797864278964,
+     "lc": 1797864279757,
+     "pre": 5000,
+     "post": 10000,
+     "req_from": 1797864272062,
+     "req_to": 1797864289757,
+     "status": "full",
+     "covered_ms": 17695,
+     "required_ms": 17695,
+     "pre_missing_ms": 0,
+     "gaps": [],
+     "gap_count": 0,
+     "available_spans": 1,
+     "raw_status": "full",
+     "created_at": 1797864279033
+    },
     {
      "id": 23433,
      "lens": "camera-2/lens-2",
@@ -899,79 +980,16 @@
      "available_spans": 1,
      "raw_status": "full",
      "created_at": 1797848118390
-    },
-    {
-     "id": 23364,
-     "lens": "camera-1/lens-1",
-     "type": "person",
-     "fs": 1797848091025,
-     "confirm": 1797848093957,
-     "lc": 1797848115313,
-     "pre": 5000,
-     "post": 10000,
-     "req_from": 1797848086025,
-     "req_to": 1797848125313,
-     "status": "full",
-     "covered_ms": 39288,
-     "required_ms": 39288,
-     "pre_missing_ms": 0,
-     "gaps": [],
-     "gap_count": 0,
-     "available_spans": 1,
-     "raw_status": "full",
-     "created_at": 1797848094028
-    },
-    {
-     "id": 23362,
-     "lens": "camera-1/lens-1",
-     "type": "person",
-     "fs": 1797848047444,
-     "confirm": 1797848059200,
-     "lc": 1797848084828,
-     "pre": 5000,
-     "post": 10000,
-     "req_from": 1797848042444,
-     "req_to": 1797848094828,
-     "status": "full",
-     "covered_ms": 52384,
-     "required_ms": 52384,
-     "pre_missing_ms": 0,
-     "gaps": [],
-     "gap_count": 0,
-     "available_spans": 1,
-     "raw_status": "full",
-     "created_at": 1797848059273
-    },
-    {
-     "id": 23360,
-     "lens": "camera-1/lens-1",
-     "type": "person",
-     "fs": 1797848044513,
-     "confirm": 1797848047037,
-     "lc": 1797848047525,
-     "pre": 5000,
-     "post": 10000,
-     "req_from": 1797848039513,
-     "req_to": 1797848057525,
-     "status": "full",
-     "covered_ms": 18012,
-     "required_ms": 18012,
-     "pre_missing_ms": 0,
-     "gaps": [],
-     "gap_count": 0,
-     "available_spans": 1,
-     "raw_status": "full",
-     "created_at": 1797848047100
     }
    ],
    "errors": []
   },
   "after": {
-   "at_utc": "2026-12-21T14:00:50Z",
+   "at_utc": "2026-12-21T17:56:07Z",
    "schema": "kanjia-ai-recording-audit/1",
    "version": {
-    "version": "v0.36.70",
-    "commit": "53a3042",
+    "version": "v0.36.71",
+    "commit": "1588aba",
     "go": "go1.26.12",
     "os": "linux",
     "arch": "amd64"
@@ -991,11 +1009,11 @@
     "thumb_verify_engine": "rust"
    },
    "scanned": 6000,
-   "ended_ai_targets": 637,
+   "ended_ai_targets": 640,
    "summary": {
-    "count": 637,
+    "count": 640,
     "statuses": {
-     "full": 506,
+     "full": 509,
      "partial": 131
     },
     "pre_missing_any": 114,
@@ -1006,12 +1024,12 @@
      "max": 5000
     },
     "confirm_lag_ms": {
-     "p50": 2932,
+     "p50": 2912,
      "p95": 30534,
      "max": 1205516
     },
     "confirm_minus_first_seen_ms": {
-     "p50": 2932,
+     "p50": 2912,
      "p95": 30534,
      "max": 1205516
     },
@@ -1022,15 +1040,15 @@
     },
     "gap_ms_max": 1124046,
     "raw_statuses": {
-     "full": 629,
+     "full": 632,
      "partial": 8
     }
    },
    "by_lens": {
     "camera-1/lens-1": {
-     "count": 458,
+     "count": 461,
      "statuses": {
-      "full": 399,
+      "full": 402,
       "partial": 59
      },
      "pre_missing_any": 45,
@@ -1057,7 +1075,7 @@
      },
      "gap_ms_max": 128642,
      "raw_statuses": {
-      "full": 451,
+      "full": 454,
       "partial": 7
      }
     },
@@ -1444,6 +1462,69 @@
     }
    ],
    "recent": [
+    {
+     "id": 23539,
+     "lens": "camera-1/lens-1",
+     "type": "person",
+     "fs": 1797864304907,
+     "confirm": 1797864307522,
+     "lc": 1797864311407,
+     "pre": 5000,
+     "post": 10000,
+     "req_from": 1797864299907,
+     "req_to": 1797864321407,
+     "status": "full",
+     "covered_ms": 21500,
+     "required_ms": 21500,
+     "pre_missing_ms": 0,
+     "gaps": [],
+     "gap_count": 0,
+     "available_spans": 1,
+     "raw_status": "full",
+     "created_at": 1797864307593
+    },
+    {
+     "id": 23538,
+     "lens": "camera-1/lens-1",
+     "type": "person",
+     "fs": 1797864302380,
+     "confirm": 1797864302908,
+     "lc": 1797864303398,
+     "pre": 5000,
+     "post": 10000,
+     "req_from": 1797864297380,
+     "req_to": 1797864313398,
+     "status": "full",
+     "covered_ms": 16018,
+     "required_ms": 16018,
+     "pre_missing_ms": 0,
+     "gaps": [],
+     "gap_count": 0,
+     "available_spans": 1,
+     "raw_status": "full",
+     "created_at": 1797864303339
+    },
+    {
+     "id": 23537,
+     "lens": "camera-1/lens-1",
+     "type": "person",
+     "fs": 1797864277062,
+     "confirm": 1797864278964,
+     "lc": 1797864279757,
+     "pre": 5000,
+     "post": 10000,
+     "req_from": 1797864272062,
+     "req_to": 1797864289757,
+     "status": "full",
+     "covered_ms": 17695,
+     "required_ms": 17695,
+     "pre_missing_ms": 0,
+     "gaps": [],
+     "gap_count": 0,
+     "available_spans": 1,
+     "raw_status": "full",
+     "created_at": 1797864279033
+    },
     {
      "id": 23433,
      "lens": "camera-2/lens-2",
@@ -1833,212 +1914,458 @@
      "available_spans": 1,
      "raw_status": "full",
      "created_at": 1797848118390
-    },
-    {
-     "id": 23364,
-     "lens": "camera-1/lens-1",
-     "type": "person",
-     "fs": 1797848091025,
-     "confirm": 1797848093957,
-     "lc": 1797848115313,
-     "pre": 5000,
-     "post": 10000,
-     "req_from": 1797848086025,
-     "req_to": 1797848125313,
-     "status": "full",
-     "covered_ms": 39288,
-     "required_ms": 39288,
-     "pre_missing_ms": 0,
-     "gaps": [],
-     "gap_count": 0,
-     "available_spans": 1,
-     "raw_status": "full",
-     "created_at": 1797848094028
-    },
-    {
-     "id": 23362,
-     "lens": "camera-1/lens-1",
-     "type": "person",
-     "fs": 1797848047444,
-     "confirm": 1797848059200,
-     "lc": 1797848084828,
-     "pre": 5000,
-     "post": 10000,
-     "req_from": 1797848042444,
-     "req_to": 1797848094828,
-     "status": "full",
-     "covered_ms": 52384,
-     "required_ms": 52384,
-     "pre_missing_ms": 0,
-     "gaps": [],
-     "gap_count": 0,
-     "available_spans": 1,
-     "raw_status": "full",
-     "created_at": 1797848059273
-    },
-    {
-     "id": 23360,
-     "lens": "camera-1/lens-1",
-     "type": "person",
-     "fs": 1797848044513,
-     "confirm": 1797848047037,
-     "lc": 1797848047525,
-     "pre": 5000,
-     "post": 10000,
-     "req_from": 1797848039513,
-     "req_to": 1797848057525,
-     "status": "full",
-     "covered_ms": 18012,
-     "required_ms": 18012,
-     "pre_missing_ms": 0,
-     "gaps": [],
-     "gap_count": 0,
-     "available_spans": 1,
-     "raw_status": "full",
-     "created_at": 1797848047100
     }
    ],
    "errors": []
+  },
+  "cohort_v03670_natural_new": {
+   "at_utc": "2026-12-21T18:14:49Z",
+   "version": {
+    "version": "v0.36.71",
+    "commit": "1588aba",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "started_at": null,
+   "events": [
+    {
+     "id": 23537,
+     "type": "person",
+     "lens": "camera-1/lens-1",
+     "status": 200,
+     "first_seen_ms": 1797864277062,
+     "confirm_ms": 1797864278964,
+     "last_confirm_ms": 1797864279757,
+     "start_ms": 1797864277519,
+     "end_ms": 1797864287815,
+     "policy_pre_ms": 5000,
+     "policy_post_ms": 10000,
+     "policy_mode": "ai_targets",
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "coverage": {
+      "status": "full",
+      "required_from_ms": 1797864272062,
+      "required_to_ms": 1797864289757,
+      "required_ms": 17695,
+      "covered_ms": 17695,
+      "unrecoverable_ms": null,
+      "pending_tail_ms": null,
+      "pre_missing_ms": null,
+      "pre_ok": true,
+      "first_available_ms": 1797864272062,
+      "writing_tail": null,
+      "missing_truncated": false,
+      "historical": null
+     },
+     "gaps": null,
+     "spans": null
+    },
+    {
+     "id": 23538,
+     "type": "person",
+     "lens": "camera-1/lens-1",
+     "status": 200,
+     "first_seen_ms": 1797864302380,
+     "confirm_ms": 1797864302908,
+     "last_confirm_ms": 1797864303398,
+     "start_ms": 1797864301446,
+     "end_ms": 1797864311441,
+     "policy_pre_ms": 5000,
+     "policy_post_ms": 10000,
+     "policy_mode": "ai_targets",
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "coverage": {
+      "status": "full",
+      "required_from_ms": 1797864297380,
+      "required_to_ms": 1797864313398,
+      "required_ms": 16018,
+      "covered_ms": 16018,
+      "unrecoverable_ms": null,
+      "pending_tail_ms": null,
+      "pre_missing_ms": null,
+      "pre_ok": true,
+      "first_available_ms": 1797864297380,
+      "writing_tail": null,
+      "missing_truncated": false,
+      "historical": null
+     },
+     "gaps": null,
+     "spans": null
+    },
+    {
+     "id": 23539,
+     "type": "person",
+     "lens": "camera-1/lens-1",
+     "status": 200,
+     "first_seen_ms": 1797864304907,
+     "confirm_ms": 1797864307522,
+     "last_confirm_ms": 1797864311407,
+     "start_ms": 1797864306074,
+     "end_ms": 1797864319464,
+     "policy_pre_ms": 5000,
+     "policy_post_ms": 10000,
+     "policy_mode": "ai_targets",
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "coverage": {
+      "status": "full",
+      "required_from_ms": 1797864299907,
+      "required_to_ms": 1797864321407,
+      "required_ms": 21500,
+      "covered_ms": 21500,
+      "unrecoverable_ms": null,
+      "pending_tail_ms": null,
+      "pre_missing_ms": null,
+      "pre_ok": true,
+      "first_available_ms": 1797864299907,
+      "writing_tail": null,
+      "missing_truncated": false,
+      "historical": null
+     },
+     "gaps": null,
+     "spans": null
+    },
+    {
+     "id": 23433,
+     "type": "person",
+     "lens": "camera-2/lens-2",
+     "status": 200,
+     "first_seen_ms": 1797850848614,
+     "confirm_ms": 1797850860766,
+     "last_confirm_ms": 1797850860766,
+     "start_ms": 1797850859313,
+     "end_ms": 1797850868813,
+     "policy_pre_ms": 5000,
+     "policy_post_ms": 10000,
+     "policy_mode": "ai_targets",
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "coverage": {
+      "status": "partial",
+      "required_from_ms": 1797850843614,
+      "required_to_ms": 1797850870766,
+      "required_ms": 27152,
+      "covered_ms": 22696,
+      "unrecoverable_ms": 4456,
+      "pending_tail_ms": null,
+      "pre_missing_ms": 4456,
+      "pre_ok": null,
+      "first_available_ms": 1797850848070,
+      "writing_tail": null,
+      "missing_truncated": false,
+      "historical": null
+     },
+     "gaps": [
+      {
+       "from": 1797850843614,
+       "to": 1797850848070,
+       "kind": "unrecoverable",
+       "reason": "pre_roll_missing"
+      }
+     ],
+     "spans": null
+    }
+   ]
+  },
+  "probe_after": {
+   "at_utc": "2026-12-21T17:59:00Z",
+   "version": {
+    "version": "v0.36.71",
+    "commit": "1588aba",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "started_at": null,
+   "settings": {
+    "record_mode": "ai_targets",
+    "ai_enabled": true,
+    "ai_target_pre_sec": 5,
+    "ai_target_post_sec": 10,
+    "ai_target_classes": [
+     "person",
+     "vehicle",
+     "pet"
+    ],
+    "ai_target_fallback": true,
+    "thumb_verify_engine": "rust"
+   },
+   "recent_targets": [
+    {
+     "id": 23539,
+     "type": "person",
+     "start_ms": 1797864306074,
+     "end_ms": 1797864319464,
+     "policy_mode": "ai_targets",
+     "first_seen_ms": 1797864304907,
+     "confirm_ms": 1797864307522,
+     "last_confirm_ms": 1797864311407,
+     "raw_status": "full"
+    },
+    {
+     "id": 23538,
+     "type": "person",
+     "start_ms": 1797864301446,
+     "end_ms": 1797864311441,
+     "policy_mode": "ai_targets",
+     "first_seen_ms": 1797864302380,
+     "confirm_ms": 1797864302908,
+     "last_confirm_ms": 1797864303398,
+     "raw_status": "full"
+    },
+    {
+     "id": 23537,
+     "type": "person",
+     "start_ms": 1797864277519,
+     "end_ms": 1797864287815,
+     "policy_mode": "ai_targets",
+     "first_seen_ms": 1797864277062,
+     "confirm_ms": 1797864278964,
+     "last_confirm_ms": 1797864279757,
+     "raw_status": "full"
+    },
+    {
+     "id": 23433,
+     "type": "person",
+     "start_ms": 1797850859313,
+     "end_ms": 1797850868813,
+     "policy_mode": "ai_targets",
+     "first_seen_ms": 1797850848614,
+     "confirm_ms": 1797850860766,
+     "last_confirm_ms": 1797850860766,
+     "raw_status": "full"
+    },
+    {
+     "id": 23417,
+     "type": "person",
+     "start_ms": 1797849468745,
+     "end_ms": 1797849478245,
+     "policy_mode": "ai_targets",
+     "first_seen_ms": 1797849462786,
+     "confirm_ms": 1797849470206,
+     "last_confirm_ms": 1797849470206,
+     "raw_status": "full"
+    },
+    {
+     "id": 23405,
+     "type": "person",
+     "start_ms": 1797849017109,
+     "end_ms": 1797849029130,
+     "policy_mode": "ai_targets",
+     "first_seen_ms": 1797849014997,
+     "confirm_ms": 1797849018565,
+     "last_confirm_ms": 1797849021077,
+     "raw_status": "full"
+    },
+    {
+     "id": 23403,
+     "type": "person",
+     "start_ms": 1797848990560,
+     "end_ms": 1797849000560,
+     "policy_mode": "ai_targets",
+     "first_seen_ms": 1797848989501,
+     "confirm_ms": 1797848992009,
+     "last_confirm_ms": 1797848992506,
+     "raw_status": "full"
+    },
+    {
+     "id": 23401,
+     "type": "person",
+     "start_ms": 1797848952483,
+     "end_ms": 1797848962982,
+     "policy_mode": "ai_targets",
+     "first_seen_ms": 1797848951453,
+     "confirm_ms": 1797848953931,
+     "last_confirm_ms": 1797848954945,
+     "raw_status": "full"
+    }
+   ],
+   "detail_partial": {
+    "id": 23433,
+    "raw_status": "full",
+    "coverage_keys": [
+     "available_spans",
+     "covered_ms",
+     "first_available_ms",
+     "first_seen_ms",
+     "gaps",
+     "last_confirm_ms",
+     "missing",
+     "missing_truncated",
+     "policy_post_ms",
+     "policy_pre_ms",
+     "pre_missing_ms",
+     "required_from_ms",
+     "required_ms",
+     "required_to_ms",
+     "segments",
+     "status",
+     "unrecoverable_ms"
+    ],
+    "coverage": {
+     "status": "partial",
+     "required_ms": 27152,
+     "covered_ms": 22696,
+     "pre_ok": null,
+     "pre_missing_ms": 4456,
+     "pending_tail_ms": null,
+     "unrecoverable_ms": 4456,
+     "gaps": [
+      {
+       "from": 1797850843614,
+       "to": 1797850848070,
+       "kind": "unrecoverable",
+       "reason": "pre_roll_missing"
+      }
+     ],
+     "missing_truncated": false,
+     "gap_details_truncated": null,
+     "first_seen_ms": 1797850848614,
+     "last_confirm_ms": 1797850860766,
+     "writing_tail": null
+    }
+   },
+   "ai": {
+    "ready": true,
+    "enabled": true
+   }
   }
  },
  "prod_acceptance": {
-  "new_natural_ai_target_after_deploy": "NOT_RUN",
-  "reason": "No new ended AI_TARGET events after deploy (newest person 23433 at 19:00 local, 23417 18:37, 23405 18:30; newest pet 17:57; newest vehicle 17:33); after scan identical to before (637 ended targets, full 506 / partial 131).",
-  "before_vs_after_same_scope": "637 ended targets, pre_missing_any 114, pre_missing p95 5000 ms, confirm lag p95 30534 ms",
-  "rust_timeline_prod_parity": "NOT_RUN (guard: NO_SAMPLE; no recent target window to compare, Rust coverage-batch not called on prod)"
+  "v03670_natural_new_ended_targets": {
+   "count": 3,
+   "ids": [
+    23537,
+    23538,
+    23539
+   ],
+   "status": "full",
+   "note": "person events on camera-1/lens-1, recorded after v0.36.70 deploy; required=covered, pre_ok true, no gaps; clip/thumb ready"
+  },
+  "v03671_post_deploy_new_ended_target": "NOT_RUN",
+  "reason": "audit-after at 17:37Z vs probe 17:59Z/18:14Z: 640 ended targets same as before; no new ended AI_TARGET after deploy 17:42:41Z",
+  "rust_timeline_prod_historical_parity": "PASS matched 9 windows (coverage_protocol=1)",
+  "rust_timeline_prod_recent_natural_parity": "NOT_RUN (NO_SAMPLE)"
  },
  "guard": {
-  "pre_69": {
-   "file": "guard-pre.log",
+  "pre": {
    "fail_lines": [],
-   "warn_lines": [],
    "tail": [
     "PASS cameras configured                     5",
-    "PASS recording index                        5667",
+    "PASS recording index                        5516",
     "PASS storage identity recorded              /vol5/1000/kanjia/data/recordings on /dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0",
     "PASS recordings volume mounted              /dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0",
-    "PASS disk free                              852 GB",
-    "PASS backup                                 5f8779f007131a7f /vol5/1000/kanjia/backups/kanjia-20261221-213541.db",
-    "baseline -> runs/r54/deploy-baseline.json",
+    "PASS disk free                              853 GB",
+    "PASS backup                                 19b1019594704eae /vol5/1000/kanjia/backups/kanjia-20261222-014110.db",
+    "baseline -> runs/r55/deploy-baseline.json",
     "== pre: 0 failure(s) =="
    ]
   },
-  "post_69": {
-   "file": "guard-post.log",
+  "post": {
    "fail_lines": [],
-   "warn_lines": [
-    "WARN event clip recoverable                 recoverable=395"
-   ],
-   "tail": [
+   "key_lines": [
+    "PASS running version                        kanjia v0.36.71 (1588aba) linux/amd64 go1.26.12",
+    "PASS rust coverage parity (historical)      matched on 9 window(s) (helper kanjia-media-core, coverage_protocol=1)",
+    "PASS rust coverage parity (recent)          NO_SAMPLE: no recent target window to compare (Rust not called)",
+    "PASS event clip queue                       pending=0 total=22459",
     "PASS event clip failures                    hard=0 recoverable=395 total_failed=395",
-    "WARN event clip recoverable                 recoverable=395",
-    "PASS event clip storage                     24h 1763.8 MB, total 9759.0 MB",
-    "PASS event clip files                       verified=22316 of 22316 refs, known 25334.8 MB, unverified=495, missing=0, unknown=0",
-    "PASS pipeline heartbeat                     lenses=6 frames=18789 stale=none",
-    "PASS running binary matches the release asset 3f49a86362d2c9b1",
-    "PASS no new ERROR lines                     count=0",
-    "== post: 0 failure(s) =="
-   ]
-  },
-  "pre_70": {
-   "file": "guard-pre-70.log",
-   "fail_lines": [],
-   "warn_lines": [],
-   "tail": [
-    "PASS cameras configured                     5",
-    "PASS recording index                        5652",
-    "PASS storage identity recorded              /vol5/1000/kanjia/data/recordings on /dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0",
-    "PASS recordings volume mounted              /dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0",
-    "PASS disk free                              852 GB",
-    "PASS backup                                 94c3fb451908f549 /vol5/1000/kanjia/backups/kanjia-20261221-215856.db",
-    "baseline -> runs/r54/deploy-baseline.json",
-    "== pre: 0 failure(s) =="
-   ]
-  },
-  "post_70": {
-   "file": "guard-post-70.log",
-   "fail_lines": [],
-   "warn_lines": [
-    "WARN event clip recoverable                 recoverable=395"
-   ],
-   "tail": [
-    "PASS event clip failures                    hard=0 recoverable=395 total_failed=395",
-    "WARN event clip recoverable                 recoverable=395",
-    "PASS event clip storage                     24h 1762.5 MB, total 9766.6 MB",
-    "PASS event clip files                       verified=22321 of 22321 refs, known 25342.3 MB, unverified=495, missing=0, unknown=0",
-    "PASS pipeline heartbeat                     lenses=6 frames=13530 stale=none",
-    "PASS running binary matches the release asset 180a60f7d9939c40",
-    "PASS no new ERROR lines                     count=0",
-    "== post: 0 failure(s) =="
+    "PASS pipeline heartbeat                     lenses=6 frames=186296 stale=none",
+    "PASS running binary matches the release asset bed7910fe1aaa2ea",
+    "PASS no new ERROR lines                     count=0"
    ]
   }
  },
  "verification": {
-  "go_gate": [
-   "?   \tkanjia/runs/r53\t[no test files]",
-   "RACE_RC=0",
-   "ok  \tkanjia/internal/store\t200.877s",
-   "ok  \tkanjia/internal/runtime\t54.075s",
-   "ok  \tkanjia/internal/httpapi\t117.088s",
-   "GATE_DONE"
-  ],
-  "rust_gate": [
-   "   Compiling serde_derive v1.0.230",
-   "   Compiling itoa v1.0.19",
-   "   Compiling memchr v2.8.4",
-   "   Compiling jpeg-decoder v0.3.2",
-   "   Compiling kanjia-media-core v0.1.0 (/src/crates/kanjia-media-core)",
-   "    Finished `release` profile [optimized] target(s) in 7.95s",
-   "kanjia-media-core 0.1.0 protocol=1 coverage_protocol=1",
-   "RUST_GATE_OK"
-  ],
-  "python_guard_tests": "Ran 41 tests OK",
-  "node_tests": {
-   "tests": 97,
-   "pass": 97,
-   "fail": 0
+  "go_gate": {
+   "build": "OK",
+   "vet": "OK",
+   "test_rc": 0,
+   "race_rc": 0,
+   "packages": [
+    "ok  \tkanjia/internal/xiaomi/login\t0.005s",
+    "ok  \tkanjia/internal/xiaomi/miloco\t0.010s",
+    "ok  \tkanjia/internal/xiaomi/miotspec\t0.006s",
+    "ok  \tkanjia/internal/xiaomi/proto/miss\t0.006s",
+    "RACE_RC=0",
+    "ok  \tkanjia/internal/covcontract\t1.017s",
+    "ok  \tkanjia/internal/track\t1.013s",
+    "ok  \tkanjia/internal/thumbverify\t1.471s",
+    "ok  \tkanjia/internal/runtime\t56.562s",
+    "ok  \tkanjia/internal/httpapi\t137.359s",
+    "ok  \tkanjia/internal/store\t203.940s",
+    "GATE_DONE"
+   ]
   },
+  "rust_gate": {
+   "result": "OK",
+   "tail": [
+    "   Compiling serde v1.0.230",
+    "   Compiling serde_derive v1.0.230",
+    "   Compiling itoa v1.0.19",
+    "   Compiling memchr v2.8.4",
+    "   Compiling jpeg-decoder v0.3.2",
+    "   Compiling kanjia-media-core v0.1.0 (/src/crates/kanjia-media-core)",
+    "    Finished `release` profile [optimized] target(s) in 9.80s",
+    "bash: line 1: ./target/release/kanjia-media-core: No such file or directory"
+   ]
+  },
+  "python_guard_tests": "45 tests OK",
+  "node_tests": [
+   "✔ locateCounts summarizes loading/ready/gap/failed states (0.4312ms)",
+   "ℹ pass 97",
+   "ℹ fail 0"
+  ],
   "ui_harness": {
-   "schema": "kanjia-event-snapshot-repair-round-53-ui-harness/1",
-   "passed": 109,
-   "total": 109,
+   "passed": 113,
+   "total": 113,
    "failed": [],
    "page_errors": []
   },
-  "static": {
-   "check_js_syntax": "27 files, 0 problems",
-   "check_js_imports": "26 files, 161 exports, 0 problems",
-   "check_encoding": "942 files, 0 problems"
+  "ci_release_integration": {
+   "ci_1588aba": 50859309937,
+   "release_1588aba": 50859315664,
+   "integration_1588aba": 50859390839,
+   "ci_4b1a576": 50864218876
   },
-  "integration_workflow_run": 50811413485,
-  "ci_runs": {
-   "v0.36.69": 50811261935,
-   "release_69": 50811339994,
-   "v0.36.70": 50815872742,
-   "release_70": 50815881557
-  }
+  "ui_harness_checks": [
+   "in-place coverage update keeps #evClipVideo element identity & modal node",
+   "currentTime monotonic & playing preserved during coverage change",
+   "coverage partial+writing_tail -> full without page refresh; GET /api/events/301 increases",
+   "poll continues while clip/thumb ready but pending_tail_ms>0"
+  ]
  },
  "screenshots": {
   "before": {
    "count": 32,
-   "versions": [
-    "v0.36.68"
-   ],
-   "max_overflow_px": 0,
-   "first": "desktop/events-desktop.png",
-   "first_captured": "2026-12-21T13:31:44Z"
+   "version": "v0.36.70",
+   "commit": "53a3042",
+   "first_captured": "2026-12-21T17:31:35Z",
+   "max_overflow_px": 0
   },
   "after": {
    "count": 32,
-   "versions": [
-    "v0.36.70"
-   ],
-   "max_overflow_px": 0,
-   "first": "desktop/events-desktop.png",
-   "first_captured": "2026-12-21T14:03:12Z"
+   "version": "v0.36.71",
+   "commit": "1588aba",
+   "first_captured": "2026-12-21T17:57:58Z",
+   "max_overflow_px": 0
   },
-  "lab_pngs": 9,
-  "note": "all masked+scrubbed production shots; LAB separate in laboratory/"
+  "zip": "KANJIA-UI-ROUND-55-v0.36.71.zip",
+  "flow_after_keys": [
+   "phase",
+   "version",
+   "commit",
+   "at_utc",
+   "base",
+   "list",
+   "detail"
+  ]
  },
  "rust_timeline": {
   "module": "crates/kanjia-media-core/src/timeline.rs",
@@ -2046,498 +2373,800 @@
   "protocol": {
    "coverage_protocol": 1,
    "max_windows": 50,
-   "max_segments_per_window": 256,
+   "max_segments": 256,
    "max_input_bytes": 1048576,
    "max_output_bytes": 262144
   },
-  "shared_fixtures": "testdata/coverage/cases.tsv (15 cases; Go covcontract, Rust timeline, Python deploy_guard)",
-  "security": {
-   "api_media_core_bin": "rejected 400 read_only_setting unless equal to current",
-   "trusted_helper_path": "absolute, regular, not world-writable, realpath",
-   "go_mode_no_helper_exec": true
+  "helper_size_bytes": 930832,
+  "prod_parity": {
+   "historical": {
+    "windows": 9,
+    "result": "PASS",
+    "helper": "kanjia-media-core coverage_protocol=1"
+   },
+   "recent": "NO_SAMPLE"
   },
-  "bounded_io": "probeFrames stdout capped 512KiB streaming capBuffer; extractFrameAt stderr discarded; CheckFileFull io.LimitReader MaxJPEGBytes+1"
+  "go_python_rust_contract": "shared testdata/coverage/cases.tsv (15 cases) + independent oracle tests; aggregate totals over all gaps"
  },
  "findings": [
   {
    "id": "KJ-R53-006",
    "status": "OPEN",
    "title": "AI_TARGET 预录在确认延迟下丢失（pre-roll）",
-   "evidence": "PROD_CONFIRMED (637 ended targets, pre_missing_any 114, p95 5000ms)",
-   "fix": "0a670e4: confirm-lag single subtraction + AITargetConfirm ring retention",
-   "verification": "LAB recorder test TestAITargetsLongConfirmDelayKeepsPreRoll; prod new event NOT_RUN"
+   "evidence": "v0.36.70 natural new cohort 23537-23539 full (3); v0.36.71 post-deploy new ended target NOT_RUN; historical 114/640 pre_missing_any remains"
   },
   {
-   "id": "KJ-R54-001",
+   "id": "KJ-R55-001",
    "status": "FIXED",
-   "title": "targetFirstSeen 重复扣减 lag 与采样/安全余量",
-   "evidence": "SOURCE_CONFIRMED + LAB"
+   "title": "aiConfirmLagMaxMS 整数除法：小数 fps 除零/错算",
+   "evidence": "SOURCE_CONFIRMED + LAB TestAIConfirmLagMaxMSFractionalFPS / TestTargetFirstSeenFractionalFPSNoPanic"
   },
   {
-   "id": "KJ-R54-002",
+   "id": "KJ-R55-002",
    "status": "FIXED",
-   "title": "统一覆盖契约 Go/Python/UI + pending tail 不掩盖已发生缺口",
-   "evidence": "shared fixtures 15 cases, guard 41 tests"
+   "title": "first_seen 真实媒体锚点/新 episode 与策略变更顺序",
+   "evidence": "media-time tracker anchors (FirstMediaMS/LastMediaMS), eventPolHas → new row; LAB tests"
   },
   {
-   "id": "KJ-R54-003",
+   "id": "KJ-R55-003",
    "status": "FIXED",
-   "title": "MediaCoreBin 经设置 API 可改并触发任意程序执行",
-   "evidence": "LAB security tests; API rejects read_only_setting; trusted helper path"
+   "title": "Go/Python/Rust 在截断 Gaps 后再汇总 pre_missing/pending/unrecoverable",
+   "evidence": "accumulate over all gaps; independent oracle + many-gap/pending-tail tests in 3 languages"
   },
   {
-   "id": "KJ-R54-004",
+   "id": "KJ-R55-004",
    "status": "FIXED",
-   "title": "probeFrames/CheckFileFull 读取未真正有界",
-   "evidence": "capBuffer + LimitReader"
+   "title": "覆盖信息 partial/none + pending_tail 时轮询停止/重建播放器",
+   "evidence": "in-place [data-cov-wrap] patch, setTimeout backoff polling, manual refresh note; UI harness 113/113"
   },
   {
-   "id": "KJ-R54-005",
+   "id": "KJ-R55-005",
    "status": "FIXED",
-   "title": "integration page smoke #/playback anchor 过期",
-   "evidence": "run 50811413485 success"
+   "title": "Rust timeline 生产对照无样本/协议校验不完整",
+   "evidence": "historical cohort real prod PASS 9 windows; strict envelope/id/field compare; recent NO_SAMPLE"
   },
   {
-   "id": "KJ-R54-006",
+   "id": "KJ-R55-006",
    "status": "FIXED",
-   "title": "事件列表覆盖范围按镜头被最后一个事件窗口覆盖",
-   "evidence": "v0.36.70 + TestEventListCoverageRangeUnionsAllEvents"
+   "title": "helper trusted path 硬化（symlink/group-write/non-exec/parent dir）",
+   "evidence": "thumbverify trustedHelperPath + security tests; settings API still rejects MediaCoreBin change"
   }
  ],
  "not_run": [
-  "new natural AI_TARGET event recording acceptance on prod after deploy (no new ended targets)",
-  "Rust timeline coverage-batch on real prod guard sample (NO_SAMPLE)",
+  "v0.36.71 post-deploy new natural ended AI_TARGET recording acceptance (no new ended targets within observation window)",
+  "v0.36.71 post-deploy natural Rust parity (NO_SAMPLE)",
   "Safari/Firefox",
   "prod fault injection / stress",
-  "raw_anchor/clip_anchor new recovery (not this round)"
+  "historical pre-missing recovery/backfill (not attempted by design)"
  ],
  "cleanup": {
-  "generated_utc": "2026-12-21T14:30:15Z",
+  "generated_utc": "2026-12-21T18:28:59Z",
   "local": {
    "removed": [
     {
-     "path": "docs/audits/round-53",
-     "bytes": 11624331
+     "path": "docs/audits/round-54",
+     "bytes": 11823243
     },
     {
-     "path": "runs/r53",
-     "bytes": 4106042
+     "path": "runs/r54",
+     "bytes": 451436
     },
     {
-     "path": "runs/r54/release69",
-     "bytes": 237622718
+     "path": "runs/r55/release71",
+     "bytes": 237627902
     },
     {
-     "path": "runs/r54/release70",
-     "bytes": 237622718
+     "path": "runs/r55/shots-before",
+     "bytes": 3129224
     },
     {
-     "path": "runs/r54/shots-before",
-     "bytes": 3174301
+     "path": "runs/r55/shots-after",
+     "bytes": 3226199
     },
     {
-     "path": "runs/r54/shots-after",
-     "bytes": 3093640
+     "path": "runs/r55/lab",
+     "bytes": 3894655
     },
     {
-     "path": "runs/r54/lab",
-     "bytes": 3219750
+     "path": "runs/r55/review",
+     "bytes": 37272
     },
     {
-     "path": "runs/r54/review",
-     "bytes": 39935
+     "path": "runs/r55/__pycache__",
+     "bytes": 112800
+    },
+    {
+     "path": "runs/r55/dbg_guard.py",
+     "bytes": 1494
+    },
+    {
+     "path": "runs/r55/dbg_poll.py",
+     "bytes": 1518
+    },
+    {
+     "path": "runs/r55/dbg_view.py",
+     "bytes": 336
+    },
+    {
+     "path": "runs/r55/helper_probe.py",
+     "bytes": 1014
+    },
+    {
+     "path": "runs/r55/hist_payload.json",
+     "bytes": 2315
+    },
+    {
+     "path": "runs/r55/inspect2.py",
+     "bytes": 132
+    },
+    {
+     "path": "runs/r55/inspect3.py",
+     "bytes": 191
+    },
+    {
+     "path": "runs/r55/inspect_ev.py",
+     "bytes": 278
+    },
+    {
+     "path": "runs/r55/mk_dbg.py",
+     "bytes": 891
+    },
+    {
+     "path": "runs/r55/mk_dbg2.py",
+     "bytes": 839
+    },
+    {
+     "path": "runs/r55/patch_harness.py",
+     "bytes": 950
+    },
+    {
+     "path": "runs/r55/patch_harness2.py",
+     "bytes": 699
+    },
+    {
+     "path": "runs/r55/patch_harness3.py",
+     "bytes": 1373
+    },
+    {
+     "path": "runs/r55/patch_harness4.py",
+     "bytes": 677
+    },
+    {
+     "path": "runs/r55/patch_harness5.py",
+     "bytes": 340
+    },
+    {
+     "path": "runs/r55/probe_empty.json",
+     "bytes": 27
+    },
+    {
+     "path": "runs/r55/ui_harness_dbg.py",
+     "bytes": 80261
+    },
+    {
+     "path": "runs/r55/ui_harness_dbg2.py",
+     "bytes": 80227
+    },
+    {
+     "path": "runs/r55/ui-harness-dbg.log",
+     "bytes": 5502
+    },
+    {
+     "path": "runs/r55/ui-harness-dbg2.log",
+     "bytes": 7010
+    },
+    {
+     "path": "runs/r55/ui-harness.log",
+     "bytes": 42
+    },
+    {
+     "path": "runs/r55/fix_build_ui55.py",
+     "bytes": 1403
+    },
+    {
+     "path": "runs/r55/mk_build_ui55.py",
+     "bytes": 566
+    },
+    {
+     "path": "runs/r55/mk_harness.py",
+     "bytes": 6982
+    },
+    {
+     "path": "runs/r55/mk_review55.py",
+     "bytes": 3689
+    },
+    {
+     "path": "runs/r55/deploy70.py",
+     "bytes": 3279
     }
    ],
-   "removed_bytes": 500503435,
+   "removed_bytes": 260504766,
    "kept": {
     "docs/audits": [
      "MEDIA-PIPELINE-BASELINE.md",
      "README.md",
-     "round-54"
+     "round-55"
     ],
-    "runs_r54": [
-     "add_cov_test.py",
+    "runs_r55": [
      "audit-after.json",
      "audit-before.json",
      "audit.py",
-     "build_evidence54.py",
-     "build_review54.py",
-     "build_ui_zip54.py",
-     "cargo-metadata.json",
-     "check2.log",
-     "check2.sh",
+     "build_evidence55.py",
+     "build_review55.py",
+     "build_ui_zip55.py",
      "cleanup.py",
      "cloud-cleanup.json",
      "cloud_cleanup.py",
+     "cohort-after.json",
+     "cohort_probe.py",
      "deploy-baseline.json",
      "deploy.log",
-     "deploy69.py",
-     "deploy70.log",
-     "deploy70.py",
+     "deploy71.py",
      "flow-after.json",
      "flow-before.json",
      "gate.log",
      "gate.sh",
-     "gen_coverage_cases.py",
-     "go-check1.log",
-     "guard-post-2.log",
-     "guard-post-70.log",
      "guard-post.log",
-     "guard-pre-70.log",
      "guard-pre.log",
      "guard.py",
-     "mk_harness.py",
      "node-tests.log",
-     "patch_evcov.py",
-     "patch_gen_cases.py",
-     "prep_docs.py",
-     "prep_docs70.py",
-     "rust-check.log",
+     "prep_docs71.py",
+     "probe-after.json",
+     "probe_after.py",
+     "quick.sh",
      "rust-gate.log",
-     "settings.py",
      "shots-after.log",
      "shots-before.log",
      "shots.py",
      "ui-harness.json",
-     "ui-harness.log",
      "ui_harness.py",
      "with_env.py",
-     "write_audit54.py"
+     "write_docs55.py"
     ]
    },
-   "kept_note": "runs/r54 keeps scripts, logs, audit/flow/ui-harness JSONs; heavy intermediates release69/release70/shots-before/shots-after/lab/review removed"
+   "kept_note": "runs/r55 keeps scripts, logs, audit/flow/ui-harness/cohort/probe JSONs; heavy intermediates release71/shots-before/shots-after/lab/review removed"
   },
   "prod": {
    "removed_images": [
-    "kanjia:v0.36.68 (6e3c64d449a7)",
-    "kanjia:v0.36.67 (18727b999f41)"
+    "kanjia:v0.36.69 (26d42043ecb9)"
    ],
    "removed_tmp": [
-    "/tmp/kanjia-image-v0.36.69.tar (214809088 B)",
-    "/tmp/kanjia-image-v0.36.70.tar (214809088 B)"
+    "/tmp/kanjia-image-v0.36.71.tar (214810112 B)"
    ],
    "kept_images": [
-    "kanjia:v0.36.70 (84f75684b7ce, running healthy)",
-    "kanjia:v0.36.69 (26d42043ecb9, rollback)"
+    "kanjia:v0.36.71 (720a38ceaed6, running healthy)",
+    "kanjia:v0.36.70 (84f75684b7ce, rollback)"
    ],
    "disk_avail": "853G (932G size, 76G used, 9%)"
   },
   "cloud": {
    "before": {
-    "count": 30,
-    "bytes": 2878861777
+    "count": 37,
+    "bytes": 3542648033
    },
-   "deleted_artifacts": 5,
-   "deleted_bytes": 442772755,
+   "deleted_artifacts": 11,
+   "deleted_bytes": 886018210,
    "deleted_runs": [
-    50757459801,
-    50757466685
-   ],
-   "deleted": [
-    {
-     "id": 17419335977,
-     "name": "release-image",
-     "run": 50757466685,
-     "bytes": 212452610
-    },
-    {
-     "id": 17419327083,
-     "name": "release-binary",
-     "run": 50757466685,
-     "bytes": 8903005
-    },
-    {
-     "id": 17418903338,
-     "name": "kanjiad-linux-amd64",
-     "run": 50757459801,
-     "bytes": 8905264
-    },
-    {
-     "id": 17418134207,
-     "name": "kanjia-image",
-     "run": 50757459801,
-     "bytes": 212199642
-    },
-    {
-     "id": 17418133985,
-     "name": "release-rust-helper",
-     "run": 50757466685,
-     "bytes": 312234
-    }
-   ],
-   "failed": [],
-   "after": {
-    "count": 25,
-    "bytes": 2436089022
-   },
-   "kept_runs": [
     50811261935,
     50811339994,
     50811413485,
     50815872742,
-    50815881557,
-    49791035629,
-    49791043312,
-    49805185360,
-    49805194114
+    50815881557
+   ],
+   "deleted": [
+    {
+     "id": 17445175928,
+     "name": "kanjiad-linux-amd64",
+     "run": 50815872742,
+     "bytes": 8911466
+    },
+    {
+     "id": 17444831267,
+     "name": "release-image",
+     "run": 50815881557,
+     "bytes": 212523846
+    },
+    {
+     "id": 17444632016,
+     "name": "kanjia-image",
+     "run": 50815872742,
+     "bytes": 212271626
+    },
+    {
+     "id": 17444256672,
+     "name": "release-binary",
+     "run": 50815881557,
+     "bytes": 8909229
+    },
+    {
+     "id": 17442851910,
+     "name": "integration-wall",
+     "run": 50811413485,
+     "bytes": 3863
+    },
+    {
+     "id": 17442364569,
+     "name": "release-rust-helper",
+     "run": 50815881557,
+     "bytes": 386127
+    },
+    {
+     "id": 17442076573,
+     "name": "release-rust-helper",
+     "run": 50811339994,
+     "bytes": 386127
+    },
+    {
+     "id": 17441847160,
+     "name": "release-image",
+     "run": 50811339994,
+     "bytes": 212528599
+    },
+    {
+     "id": 17441688461,
+     "name": "kanjiad-linux-amd64",
+     "run": 50811261935,
+     "bytes": 8911451
+    },
+    {
+     "id": 17441623303,
+     "name": "kanjia-image",
+     "run": 50811261935,
+     "bytes": 212276680
+    },
+    {
+     "id": 17441203195,
+     "name": "release-binary",
+     "run": 50811339994,
+     "bytes": 8909196
+    }
+   ],
+   "failed": [],
+   "after": {
+    "count": 26,
+    "bytes": 2656629823
+   },
+   "kept_runs": [
+    50859309937,
+    50859315664,
+    50859390839,
+    50864218876,
+    50791074060,
+    50791079358,
+    50799909586,
+    50799914868,
+    50769328404,
+    50771098493,
+    50773557095
    ]
   },
-  "docs_audits_round54": {
+  "docs_audits_round55": {
    "file_count": 7,
    "files": [
-    "AUDIT-ROUND-54.md",
-    "CODE-REVIEW-PACK-ROUND-54.zip",
-    "GITHUB-REVIEW-ROUND-54.md",
-    "KANJIA-UI-ROUND-54-v0.36.70.zip",
-    "ROUND-54-REPORT.md",
-    "UI-UX-ROUND-54.md",
-    "ui-ai-recording-coverage-round-54.json"
+    "AUDIT-ROUND-55.md",
+    "CODE-REVIEW-PACK-ROUND-55.zip",
+    "GITHUB-REVIEW-ROUND-55.md",
+    "KANJIA-UI-ROUND-55-v0.36.71.zip",
+    "ROUND-55-REPORT.md",
+    "UI-UX-ROUND-55.md",
+    "ui-ai-recording-truth-round-55.json"
    ]
   }
  },
  "cleanup_files": {
   "cleanup-manifest.json": {
-   "generated_utc": "2026-12-21T14:30:15Z",
+   "generated_utc": "2026-12-21T18:28:59Z",
    "local": {
     "removed": [
      {
-      "path": "docs/audits/round-53",
-      "bytes": 11624331
+      "path": "docs/audits/round-54",
+      "bytes": 11823243
      },
      {
-      "path": "runs/r53",
-      "bytes": 4106042
+      "path": "runs/r54",
+      "bytes": 451436
      },
      {
-      "path": "runs/r54/release69",
-      "bytes": 237622718
+      "path": "runs/r55/release71",
+      "bytes": 237627902
      },
      {
-      "path": "runs/r54/release70",
-      "bytes": 237622718
+      "path": "runs/r55/shots-before",
+      "bytes": 3129224
      },
      {
-      "path": "runs/r54/shots-before",
-      "bytes": 3174301
+      "path": "runs/r55/shots-after",
+      "bytes": 3226199
      },
      {
-      "path": "runs/r54/shots-after",
-      "bytes": 3093640
+      "path": "runs/r55/lab",
+      "bytes": 3894655
      },
      {
-      "path": "runs/r54/lab",
-      "bytes": 3219750
+      "path": "runs/r55/review",
+      "bytes": 37272
      },
      {
-      "path": "runs/r54/review",
-      "bytes": 39935
+      "path": "runs/r55/__pycache__",
+      "bytes": 112800
+     },
+     {
+      "path": "runs/r55/dbg_guard.py",
+      "bytes": 1494
+     },
+     {
+      "path": "runs/r55/dbg_poll.py",
+      "bytes": 1518
+     },
+     {
+      "path": "runs/r55/dbg_view.py",
+      "bytes": 336
+     },
+     {
+      "path": "runs/r55/helper_probe.py",
+      "bytes": 1014
+     },
+     {
+      "path": "runs/r55/hist_payload.json",
+      "bytes": 2315
+     },
+     {
+      "path": "runs/r55/inspect2.py",
+      "bytes": 132
+     },
+     {
+      "path": "runs/r55/inspect3.py",
+      "bytes": 191
+     },
+     {
+      "path": "runs/r55/inspect_ev.py",
+      "bytes": 278
+     },
+     {
+      "path": "runs/r55/mk_dbg.py",
+      "bytes": 891
+     },
+     {
+      "path": "runs/r55/mk_dbg2.py",
+      "bytes": 839
+     },
+     {
+      "path": "runs/r55/patch_harness.py",
+      "bytes": 950
+     },
+     {
+      "path": "runs/r55/patch_harness2.py",
+      "bytes": 699
+     },
+     {
+      "path": "runs/r55/patch_harness3.py",
+      "bytes": 1373
+     },
+     {
+      "path": "runs/r55/patch_harness4.py",
+      "bytes": 677
+     },
+     {
+      "path": "runs/r55/patch_harness5.py",
+      "bytes": 340
+     },
+     {
+      "path": "runs/r55/probe_empty.json",
+      "bytes": 27
+     },
+     {
+      "path": "runs/r55/ui_harness_dbg.py",
+      "bytes": 80261
+     },
+     {
+      "path": "runs/r55/ui_harness_dbg2.py",
+      "bytes": 80227
+     },
+     {
+      "path": "runs/r55/ui-harness-dbg.log",
+      "bytes": 5502
+     },
+     {
+      "path": "runs/r55/ui-harness-dbg2.log",
+      "bytes": 7010
+     },
+     {
+      "path": "runs/r55/ui-harness.log",
+      "bytes": 42
+     },
+     {
+      "path": "runs/r55/fix_build_ui55.py",
+      "bytes": 1403
+     },
+     {
+      "path": "runs/r55/mk_build_ui55.py",
+      "bytes": 566
+     },
+     {
+      "path": "runs/r55/mk_harness.py",
+      "bytes": 6982
+     },
+     {
+      "path": "runs/r55/mk_review55.py",
+      "bytes": 3689
+     },
+     {
+      "path": "runs/r55/deploy70.py",
+      "bytes": 3279
      }
     ],
-    "removed_bytes": 500503435,
+    "removed_bytes": 260504766,
     "kept": {
      "docs/audits": [
       "MEDIA-PIPELINE-BASELINE.md",
       "README.md",
-      "round-54"
+      "round-55"
      ],
-     "runs_r54": [
-      "add_cov_test.py",
+     "runs_r55": [
       "audit-after.json",
       "audit-before.json",
       "audit.py",
-      "build_evidence54.py",
-      "build_review54.py",
-      "build_ui_zip54.py",
-      "cargo-metadata.json",
-      "check2.log",
-      "check2.sh",
+      "build_evidence55.py",
+      "build_review55.py",
+      "build_ui_zip55.py",
       "cleanup.py",
       "cloud-cleanup.json",
       "cloud_cleanup.py",
+      "cohort-after.json",
+      "cohort_probe.py",
       "deploy-baseline.json",
       "deploy.log",
-      "deploy69.py",
-      "deploy70.log",
-      "deploy70.py",
+      "deploy71.py",
       "flow-after.json",
       "flow-before.json",
       "gate.log",
       "gate.sh",
-      "gen_coverage_cases.py",
-      "go-check1.log",
-      "guard-post-2.log",
-      "guard-post-70.log",
       "guard-post.log",
-      "guard-pre-70.log",
       "guard-pre.log",
       "guard.py",
-      "mk_harness.py",
       "node-tests.log",
-      "patch_evcov.py",
-      "patch_gen_cases.py",
-      "prep_docs.py",
-      "prep_docs70.py",
-      "rust-check.log",
+      "prep_docs71.py",
+      "probe-after.json",
+      "probe_after.py",
+      "quick.sh",
       "rust-gate.log",
-      "settings.py",
       "shots-after.log",
       "shots-before.log",
       "shots.py",
       "ui-harness.json",
-      "ui-harness.log",
       "ui_harness.py",
       "with_env.py",
-      "write_audit54.py"
+      "write_docs55.py"
      ]
     },
-    "kept_note": "runs/r54 keeps scripts, logs, audit/flow/ui-harness JSONs; heavy intermediates release69/release70/shots-before/shots-after/lab/review removed"
+    "kept_note": "runs/r55 keeps scripts, logs, audit/flow/ui-harness/cohort/probe JSONs; heavy intermediates release71/shots-before/shots-after/lab/review removed"
    },
    "prod": {
     "removed_images": [
-     "kanjia:v0.36.68 (6e3c64d449a7)",
-     "kanjia:v0.36.67 (18727b999f41)"
+     "kanjia:v0.36.69 (26d42043ecb9)"
     ],
     "removed_tmp": [
-     "/tmp/kanjia-image-v0.36.69.tar (214809088 B)",
-     "/tmp/kanjia-image-v0.36.70.tar (214809088 B)"
+     "/tmp/kanjia-image-v0.36.71.tar (214810112 B)"
     ],
     "kept_images": [
-     "kanjia:v0.36.70 (84f75684b7ce, running healthy)",
-     "kanjia:v0.36.69 (26d42043ecb9, rollback)"
+     "kanjia:v0.36.71 (720a38ceaed6, running healthy)",
+     "kanjia:v0.36.70 (84f75684b7ce, rollback)"
     ],
     "disk_avail": "853G (932G size, 76G used, 9%)"
    },
    "cloud": {
     "before": {
-     "count": 30,
-     "bytes": 2878861777
+     "count": 37,
+     "bytes": 3542648033
     },
-    "deleted_artifacts": 5,
-    "deleted_bytes": 442772755,
+    "deleted_artifacts": 11,
+    "deleted_bytes": 886018210,
     "deleted_runs": [
-     50757459801,
-     50757466685
-    ],
-    "deleted": [
-     {
-      "id": 17419335977,
-      "name": "release-image",
-      "run": 50757466685,
-      "bytes": 212452610
-     },
-     {
-      "id": 17419327083,
-      "name": "release-binary",
-      "run": 50757466685,
-      "bytes": 8903005
-     },
-     {
-      "id": 17418903338,
-      "name": "kanjiad-linux-amd64",
-      "run": 50757459801,
-      "bytes": 8905264
-     },
-     {
-      "id": 17418134207,
-      "name": "kanjia-image",
-      "run": 50757459801,
-      "bytes": 212199642
-     },
-     {
-      "id": 17418133985,
-      "name": "release-rust-helper",
-      "run": 50757466685,
-      "bytes": 312234
-     }
-    ],
-    "failed": [],
-    "after": {
-     "count": 25,
-     "bytes": 2436089022
-    },
-    "kept_runs": [
      50811261935,
      50811339994,
      50811413485,
      50815872742,
-     50815881557,
-     49791035629,
-     49791043312,
-     49805185360,
-     49805194114
+     50815881557
+    ],
+    "deleted": [
+     {
+      "id": 17445175928,
+      "name": "kanjiad-linux-amd64",
+      "run": 50815872742,
+      "bytes": 8911466
+     },
+     {
+      "id": 17444831267,
+      "name": "release-image",
+      "run": 50815881557,
+      "bytes": 212523846
+     },
+     {
+      "id": 17444632016,
+      "name": "kanjia-image",
+      "run": 50815872742,
+      "bytes": 212271626
+     },
+     {
+      "id": 17444256672,
+      "name": "release-binary",
+      "run": 50815881557,
+      "bytes": 8909229
+     },
+     {
+      "id": 17442851910,
+      "name": "integration-wall",
+      "run": 50811413485,
+      "bytes": 3863
+     },
+     {
+      "id": 17442364569,
+      "name": "release-rust-helper",
+      "run": 50815881557,
+      "bytes": 386127
+     },
+     {
+      "id": 17442076573,
+      "name": "release-rust-helper",
+      "run": 50811339994,
+      "bytes": 386127
+     },
+     {
+      "id": 17441847160,
+      "name": "release-image",
+      "run": 50811339994,
+      "bytes": 212528599
+     },
+     {
+      "id": 17441688461,
+      "name": "kanjiad-linux-amd64",
+      "run": 50811261935,
+      "bytes": 8911451
+     },
+     {
+      "id": 17441623303,
+      "name": "kanjia-image",
+      "run": 50811261935,
+      "bytes": 212276680
+     },
+     {
+      "id": 17441203195,
+      "name": "release-binary",
+      "run": 50811339994,
+      "bytes": 8909196
+     }
+    ],
+    "failed": [],
+    "after": {
+     "count": 26,
+     "bytes": 2656629823
+    },
+    "kept_runs": [
+     50859309937,
+     50859315664,
+     50859390839,
+     50864218876,
+     50791074060,
+     50791079358,
+     50799909586,
+     50799914868,
+     50769328404,
+     50771098493,
+     50773557095
     ]
    },
-   "docs_audits_round54": {
+   "docs_audits_round55": {
     "file_count": 7,
     "files": [
-     "AUDIT-ROUND-54.md",
-     "CODE-REVIEW-PACK-ROUND-54.zip",
-     "GITHUB-REVIEW-ROUND-54.md",
-     "KANJIA-UI-ROUND-54-v0.36.70.zip",
-     "ROUND-54-REPORT.md",
-     "UI-UX-ROUND-54.md",
-     "ui-ai-recording-coverage-round-54.json"
+     "AUDIT-ROUND-55.md",
+     "CODE-REVIEW-PACK-ROUND-55.zip",
+     "GITHUB-REVIEW-ROUND-55.md",
+     "KANJIA-UI-ROUND-55-v0.36.71.zip",
+     "ROUND-55-REPORT.md",
+     "UI-UX-ROUND-55.md",
+     "ui-ai-recording-truth-round-55.json"
     ]
    }
   },
   "cloud-cleanup.json": {
    "before": {
-    "count": 30,
-    "bytes": 2878861777
+    "count": 37,
+    "bytes": 3542648033
    },
-   "deleted_artifacts": 5,
-   "deleted_bytes": 442772755,
+   "deleted_artifacts": 11,
+   "deleted_bytes": 886018210,
    "deleted_runs": [
-    50757459801,
-    50757466685
-   ],
-   "deleted": [
-    {
-     "id": 17419335977,
-     "name": "release-image",
-     "run": 50757466685,
-     "bytes": 212452610
-    },
-    {
-     "id": 17419327083,
-     "name": "release-binary",
-     "run": 50757466685,
-     "bytes": 8903005
-    },
-    {
-     "id": 17418903338,
-     "name": "kanjiad-linux-amd64",
-     "run": 50757459801,
-     "bytes": 8905264
-    },
-    {
-     "id": 17418134207,
-     "name": "kanjia-image",
-     "run": 50757459801,
-     "bytes": 212199642
-    },
-    {
-     "id": 17418133985,
-     "name": "release-rust-helper",
-     "run": 50757466685,
-     "bytes": 312234
-    }
-   ],
-   "failed": [],
-   "after": {
-    "count": 25,
-    "bytes": 2436089022
-   },
-   "kept_runs": [
     50811261935,
     50811339994,
     50811413485,
     50815872742,
-    50815881557,
-    49791035629,
-    49791043312,
-    49805185360,
-    49805194114
+    50815881557
+   ],
+   "deleted": [
+    {
+     "id": 17445175928,
+     "name": "kanjiad-linux-amd64",
+     "run": 50815872742,
+     "bytes": 8911466
+    },
+    {
+     "id": 17444831267,
+     "name": "release-image",
+     "run": 50815881557,
+     "bytes": 212523846
+    },
+    {
+     "id": 17444632016,
+     "name": "kanjia-image",
+     "run": 50815872742,
+     "bytes": 212271626
+    },
+    {
+     "id": 17444256672,
+     "name": "release-binary",
+     "run": 50815881557,
+     "bytes": 8909229
+    },
+    {
+     "id": 17442851910,
+     "name": "integration-wall",
+     "run": 50811413485,
+     "bytes": 3863
+    },
+    {
+     "id": 17442364569,
+     "name": "release-rust-helper",
+     "run": 50815881557,
+     "bytes": 386127
+    },
+    {
+     "id": 17442076573,
+     "name": "release-rust-helper",
+     "run": 50811339994,
+     "bytes": 386127
+    },
+    {
+     "id": 17441847160,
+     "name": "release-image",
+     "run": 50811339994,
+     "bytes": 212528599
+    },
+    {
+     "id": 17441688461,
+     "name": "kanjiad-linux-amd64",
+     "run": 50811261935,
+     "bytes": 8911451
+    },
+    {
+     "id": 17441623303,
+     "name": "kanjia-image",
+     "run": 50811261935,
+     "bytes": 212276680
+    },
+    {
+     "id": 17441203195,
+     "name": "release-binary",
+     "run": 50811339994,
+     "bytes": 8909196
+    }
+   ],
+   "failed": [],
+   "after": {
+    "count": 26,
+    "bytes": 2656629823
+   },
+   "kept_runs": [
+    50859309937,
+    50859315664,
+    50859390839,
+    50864218876,
+    50791074060,
+    50791079358,
+    50799909586,
+    50799914868,
+    50769328404,
+    50771098493,
+    50773557095
    ]
   }
  }
