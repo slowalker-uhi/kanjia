@@ -53,6 +53,8 @@
 - 云端产物：清理前 20 个 artifacts / 2,211,391,200 B（含 R52 两次 run、R51 四次旧 run 与受保护历史产物）；删除 R51 四个 run 的 8 个 artifacts（882,964,731 B），保留 R52 两次 run 与受保护旧产物，剩余 12 个 / 1,328,426,469 B（`runs/r52/cloud-cleanup.json`）。
 - 复审包（`CODE-REVIEW-PACK-ROUND-52.zip`）按固定 commit `8916db9` 生成：`round52_product` 18 文件 +1392/−30；`since_v03666_full` 28 文件 +3601/−1812；源码快照不含 `docs/audits` 历史（丢弃 76 个审计条目）；`meta/`、`diffs/`、`source/`、`manifest.json` 完整；不含凭据、真实画面或数据库。
 
-## 五、文档提交与 CI（待补：提交后填写）
+## 五、文档提交与 CI
 
-- 本轮交付后由 `docs(audit)` 提交删除 Round 51 审计目录并新增 Round 52 的 4 个 MD + 1 个 JSON（两个 ZIP 被 `.gitignore` 忽略、不入库）；CI 结果与提交 SHA 在交付记录中补齐。
+- 文档提交 `21f2507203429cb28d0e9d3fbcbcd05ea874771f`（`docs(audit): round 52 single-event snapshot repair report, evidence and cleanup; remove round 51`，10 文件改动：删除 Round 51 审计目录的 5 个入库文件、新增 Round 52 的 4 个 MD + 1 个 JSON；两个 ZIP 被 `.gitignore` 忽略、不入库），CI `50718559617` success。
+- 复审包 `CODE-REVIEW-PACK-ROUND-52.zip` 按固定 commit `8916db9` 生成（不含文档提交，与以往一致）；文档/证据包在 `docs/audits/round-52/` 一并交付。
+- 结论：v0.36.67 可追溯到唯一 commit `8916db9`，CI `50710865293` / release `50710869617` 均 success；文档提交 `21f2507` 的 CI `50718559617` success；生产镜像 `18727b999f41` 与发布 manifest 二进制 `6650fb78…` 一致；上一轮无 OPEN，OBSERVING/DEFERRED/NOT_RUN 均已带入本轮登记册。
