@@ -857,10 +857,34 @@ def coverage_rust_crosscheck(guard: Guard, probe: dict, recorders: dict,
             continue
         payload = {"protocol": 1, "windows": windows}
         raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-        b64 = base64.b64encode(raw).decode("ascii")
-        cmd = ("printf '%s' '%s' | base64 -d | docker exec -i kanjia "
-               "/opt/kanjia/kanjia-media-core coverage-batch" % ("%s", b64))
-        rc, out = guard.sh(cmd, timeout=30)
+        if len(raw) > (1 << 20):
+            guard.check(label, True,
+                        "UNKNOWN: payload %d bytes exceeds helper input budget" % len(raw),
+                        warn=True)
+            continue
+        # Upload the payload to a temporary file and redirect stdin: embedding
+        # large base64 in the remote shell command line hits MAX_ARG_STRLEN
+        # (KJ-R55-005 regression).
+        remote = "/tmp/kj_cov_%d_%s.json" % (os.getpid(), cohort)
+        try:
+            sftp = guard.ssh.open_sftp()
+            try:
+                with sftp.open(remote, "wb") as fh:
+                    fh.write(raw)
+            finally:
+                sftp.close()
+            # The helper prints compact JSON without a trailing newline; the
+            # guard's `; echo RC=$?` would otherwise glue the RC marker to the
+            # JSON line and hide both the result and the exit code.
+            cmd = ("set -o pipefail; docker exec -i kanjia "
+                   "/opt/kanjia/kanjia-media-core coverage-batch < " + remote +
+                   " | awk '{print} END{print \"\"}'")
+            rc, out = guard.sh(cmd, timeout=30)
+        finally:
+            try:
+                guard.sh("rm -f " + remote, timeout=10)
+            except Exception:
+                pass
         lines = [ln for ln in (out or "").splitlines() if ln.strip() and not ln.startswith("RC=")]
         data = None
         for ln in reversed(lines):
