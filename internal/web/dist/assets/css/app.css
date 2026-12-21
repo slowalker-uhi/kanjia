@@ -687,6 +687,9 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
 .ev-shot-ph-state.warn{color:var(--warn)}
 .ev-shot-ph-state.err{color:var(--danger)}
 .ev-retry-info{overflow-wrap:anywhere}
+.ev-snap-act{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2)}
+.ev-snap-act .hint{margin:0;min-width:0;overflow-wrap:anywhere}
+.ev-snap-act .btn{flex:0 0 auto}
 
 /* ============================== 11. settings ============================== */
 .set{display:grid;grid-template-columns:212px 1fr;gap:var(--sp-4);align-items:start}

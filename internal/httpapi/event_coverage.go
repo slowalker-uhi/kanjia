@@ -161,6 +161,11 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		// keep their raw status and say the policy window is unknown.
 		reqFrom, reqTo := policyWindow(*e)
 		hasPolicy := e.PolicyMode != "" && e.FirstSeenMS > 0 && e.LastConfirmMS > 0 && reqTo > reqFrom
+		// anchorReadable says whether the event's own start moment is inside
+		// a readable segment. The single-event snapshot repair reads exactly
+		// that frame, so an uncovered anchor is not offered as a repair even
+		// when other parts of the event window exist (KJ-R52).
+		anchorReadable := false
 		if queryErr != nil {
 			e.RawStatus = "unknown"
 		} else {
@@ -170,6 +175,9 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 			for _, sg := range byLens[e.LensID] {
 				if segReadable(sg.Path) {
 					iv = append(iv, [2]int64{sg.StartMS, sg.EndMS})
+					if sg.StartMS <= e.StartMS && e.StartMS < sg.EndMS {
+						anchorReadable = true
+					}
 					if hasPolicy && sg.EndMS > reqFrom && sg.StartMS < reqTo {
 						reqIV = append(reqIV, [2]int64{sg.StartMS, sg.EndMS})
 						segCount++
@@ -256,6 +264,7 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		}
 		e.ClipState = clipStateOf(*e)
 		annotateThumb(e)
+		annotateThumbRepair(e, anchorReadable, nowMS)
 	}
 }
 

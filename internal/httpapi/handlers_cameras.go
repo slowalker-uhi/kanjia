@@ -146,6 +146,9 @@ type Live interface {
 	PipelineStats() []runtime.LensPipelineStats
 	// RetryEventClip re-cuts one event's clip from real source segments.
 	RetryEventClip(ctx context.Context, eventID int64) (string, error)
+	// RequestThumbRepair queues one on-demand snapshot regeneration for a
+	// single event (KJ-R52).
+	RequestThumbRepair(ctx context.Context, eventID int64) (runtime.ThumbRepairResult, error)
 	// Alerts: the operational watchdog (offline cameras, disk, record gaps).
 	Alerts(ctx context.Context, open bool, limit int) ([]store.Alert, error)
 	AckAlert(ctx context.Context, id int64) error

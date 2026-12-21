@@ -101,10 +101,27 @@ function thumbLineOf(e) {
   if (ts === "ready" && e.thumb_source === "raw_segment") text += "（从原始录像回溯）";
   return text;
 }
+// On-demand snapshot repair (KJ-R52): the server only offers it when the
+// event's own start moment is covered by a readable raw segment. The page
+// renders thumb_repair / thumb_repair_reason verbatim and never invents the
+// offer, so a "no source" event cannot be clicked into a pointless task.
+const THUMB_REPAIR_REASON_LABEL = {
+  source_pending: "原始录像还在写入，等写入闭合后再重新生成快照",
+  coverage_unknown: "录像索引暂时无法查询，稍后再试",
+  no_source: "没有可回补的原始画面（原始录像没有覆盖触发时刻）",
+};
+function thumbRepairOffered(e) {
+  const ts = thumbStateOf(e);
+  return (ts === "unavailable" || ts === "missing" || ts === "failed") && !!e && e.thumb_repair === true;
+}
+function thumbRepairReasonText(e) {
+  const r = (e && e.thumb_repair_reason) || "";
+  return THUMB_REPAIR_REASON_LABEL[r] || (r ? r : "当前无法重新生成快照");
+}
 // Fields that, when changed by a poll, mean the one card can stay mounted and
 // only its lifecycle text/cover updated.
 function eventChanged(a, b) {
-  for (const k of ["thumb_state", "thumb_error", "thumb_updated_ms", "thumb_source", "clip_state", "clip_error", "clip_path", "clip_bytes", "clip_duration_ms", "clip_width", "clip_height", "clip_codec", "raw_status"]) {
+  for (const k of ["thumb_state", "thumb_error", "thumb_updated_ms", "thumb_source", "thumb_attempt", "thumb_requested_ms", "thumb_retry_after_ms", "thumb_repair", "thumb_repair_reason", "clip_state", "clip_error", "clip_path", "clip_bytes", "clip_duration_ms", "clip_width", "clip_height", "clip_codec", "raw_status"]) {
     if ((a[k] || "") !== (b[k] || "")) return true;
   }
   return false;
@@ -562,6 +579,7 @@ export function render(root, query = {}, opts = {}) {
         <span class="ev-main-state ${main.cls}">${esc(main.state)}</span>
         <span class="ev-main-acts">
           ${(main.act === "why" && e.raw_status !== "none") ? `<button class="btn sm ghost" data-card-act="jump" data-id="${e.id}">跳转原始录像</button>` : ""}
+          ${thumbRepairOffered(e) ? `<button class="btn sm ghost" data-card-act="thumb" data-id="${e.id}" title="打开详情后重新读取该事件的原始录像帧生成快照；不会在列表中直接提交任务">打开详情重新生成快照</button>` : ""}
           <button class="btn sm ${main.cls === "ok" ? "" : "ghost"}" data-card-act="${main.act}" data-id="${e.id}">${esc(main.label)}</button>
         </span>
       </div>
@@ -816,6 +834,7 @@ export function render(root, query = {}, opts = {}) {
           return;
         }
         if (act === "retry") { openDetail(id, { retry: true }); return; }
+        if (act === "thumb") { openDetail(id, { thumb: true }); return; }
         openDetail(id);
       };
     });
@@ -869,9 +888,13 @@ export function render(root, query = {}, opts = {}) {
     let retryBusy = false;
     let retryAt = 0;
     let retryMsg = "";
+    let thumbBusy = false;
+    let thumbMsg = "";
+    let thumbAt = 0;
+    let thumbCdTimer = null;
     const m = modal({
       title: "事件", html: `<div class="spin-row">加载中…</div>`, wide: true,
-      onClose: () => { closed = true; stopPoll(); },
+      onClose: () => { closed = true; stopPoll(); if (thumbCdTimer) { clearTimeout(thumbCdTimer); thumbCdTimer = null; } },
     });
     function stopPoll() { if (poll) { clearInterval(poll); poll = null; } }
 
@@ -919,6 +942,52 @@ export function render(root, query = {}, opts = {}) {
       }
       const info = m.body.querySelector("[data-thumb-info]");
       if (info) info.textContent = thumbLineOf(e);
+      const act = m.body.querySelector("[data-thumb-act]");
+      if (act) { act.outerHTML = thumbRepairBlock(e); bindThumbAct(); }
+    }
+
+    function bindThumbAct() {
+      const tb = m.body.querySelector("#evThumbRetry");
+      if (tb) tb.onclick = doThumbRepair;
+    }
+
+    // Snapshot repair is its own lifecycle: it never touches the clip player
+    // or the clip retry controls. The button exists only when the API proved
+    // the event's start frame is covered by a readable raw segment (KJ-R52).
+    function thumbRepairBlock(e) {
+      const ts = thumbStateOf(e);
+      if (ts === "pending") {
+        const at = thumbAt || (e.thumb_requested_ms || 0);
+        return `<div class="ev-snap-act" data-thumb-act>
+          <span class="badge info">快照生成中</span>
+          <span class="hint">${esc(thumbMsg || "正在从原始录像取帧，完成后会自动换成新快照。")}${at ? ` · 请求时间 ${fmtHMS(at)}` : ""}${e.thumb_attempt ? ` · 第 ${e.thumb_attempt} 次` : ""}</span>
+        </div>`;
+      }
+      if (ts === "ready") {
+        return `<div class="ev-snap-act" data-thumb-act><span class="hint">快照可用。${e.thumb_source === "raw_segment" ? "（从原始录像回溯）" : ""}</span></div>`;
+      }
+      const cd = Math.max(0, Number(e.thumb_retry_after_ms) || 0);
+      if (thumbRepairOffered(e)) {
+        if (thumbCdTimer) { clearTimeout(thumbCdTimer); thumbCdTimer = null; }
+        if (cd > 0) {
+          thumbCdTimer = setTimeout(() => {
+            thumbCdTimer = null;
+            if (!closed && current && current.thumb_state !== "ready") {
+              paint({ ...current, thumb_retry_after_ms: 0 });
+            }
+          }, cd + 120);
+        }
+        const tip = thumbMsg
+          ? esc(thumbMsg)
+          : (cd > 0
+            ? `请约 ${Math.max(1, Math.ceil(cd / 1000))} 秒后再试`
+            : "只重新读取该事件在原始录像里的触发帧；不会改动检测结果、人脸状态或短片。");
+        return `<div class="ev-snap-act" data-thumb-act>
+          <button class="btn sm" id="evThumbRetry" data-act="thumb-retry" ${thumbBusy || cd > 0 ? "disabled" : ""}>${thumbBusy ? "正在请求…" : "重新生成快照"}</button>
+          <span class="hint">${tip}${thumbAt && !thumbMsg ? ` · 请求时间 ${fmtHMS(thumbAt)}` : ""}</span>
+        </div>`;
+      }
+      return `<div class="ev-snap-act" data-thumb-act><span class="hint">${esc(thumbMsg || thumbRepairReasonText(e))}</span></div>`;
     }
 
     function startPoll() {
@@ -1003,6 +1072,7 @@ export function render(root, query = {}, opts = {}) {
               <dt>事件短片</dt><dd>${esc(clipLabel(e))}${clipErr ? `（${esc(clipErr)}）` : ""}${clipInfo ? `（${esc(clipInfo)}）` : ""}</dd>
               <dt>原始录像（事件本体）</dt><dd>${esc(rawLabel(e))}${e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : ""}</dd>
             </dl>
+            ${thumbRepairBlock(e)}
             ${coverageBlock(e)}
             ${mediaHint}
             ${retryInfo}
@@ -1028,6 +1098,7 @@ export function render(root, query = {}, opts = {}) {
         ${clipReady ? `<button class="btn" data-act="dl">下载短片</button>` : ""}
         <button class="btn danger" data-act="del">删除</button>`;
       attachVideo(m.body);
+      bindThumbAct();
       if (needsDetailPoll(e)) startPoll(); else stopPoll();
 
       m.foot.querySelector('[data-act="handled"]').onclick = async () => {
@@ -1067,6 +1138,61 @@ export function render(root, query = {}, opts = {}) {
     // Single-event retry: one POST, anti-double-click, then poll the event in
     // place. The modal stays open the whole time; a failure keeps the event ID,
     // request time and backend state visible with a "再次重试" button.
+    async function doThumbRepair() {
+      if (thumbBusy || closed) return;
+      thumbBusy = true;
+      thumbAt = Date.now();
+      thumbMsg = "";
+      // Only the snapshot action block changes while the request is in flight —
+      // the modal (and any playing clip video) stays exactly where it was.
+      if (current) refreshThumb(current);
+      let errText = "";
+      let accepted = false;
+      try {
+        const res = await api(`/api/events/${id}/thumb/retry`, { method: "POST" });
+        if (res && res.accepted) {
+          accepted = true;
+          thumbMsg = "请求已提交，正在从原始录像取帧…";
+          toast("已提交快照重新生成请求", "ok");
+        } else if (res && res.reason === "already_ready") {
+          thumbMsg = "快照已经可用，无需重新生成。";
+          toast(thumbMsg, "info");
+        } else if (res && res.reason === "already_pending") {
+          thumbMsg = "已有快照任务在生成中，未重复提交。";
+          toast(thumbMsg, "info");
+        } else {
+          thumbMsg = "快照任务当前无法接受新请求。";
+          toast(thumbMsg, "warn");
+        }
+      } catch (err) {
+        errText = (err && err.message) || "提交失败";
+        thumbMsg = errText;
+        toast(errText, "err");
+      }
+      thumbBusy = false;
+      if (closed) return;
+      let fresh = null;
+      try { fresh = await api("/api/events/" + id); } catch { /* keep current */ }
+      if (closed) return;
+      if (fresh) {
+        applyFresh(id, fresh);
+        if (!current || clipSig(current) === clipSig(fresh)) {
+          current = fresh;
+          refreshThumb(fresh);
+        } else {
+          paint(fresh);
+        }
+        if (needsDetailPoll(fresh)) {
+          stopPoll();
+          startPoll();
+        }
+      } else {
+        refreshThumb(current);
+      }
+      void accepted;
+      void errText;
+    }
+
     async function doRetry() {
       if (retryBusy || closed) return;
       retryBusy = true;
@@ -1109,6 +1235,10 @@ export function render(root, query = {}, opts = {}) {
       if (closed) return;
       paint(e);
       if (opts.retry && (e.clip_state === "failed" || e.clip_state === "none")) doRetry();
+      if (opts.thumb) {
+        const tb = m.body.querySelector("#evThumbRetry");
+        if (tb && !tb.disabled) tb.focus();
+      }
     } catch (e) {
       m.body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
     }

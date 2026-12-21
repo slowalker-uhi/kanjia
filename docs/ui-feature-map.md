@@ -518,3 +518,12 @@
 | 事件 | 详情弹窗 | 新增「事件快照」行（状态/原因/来源）；短片未就绪不渲染黑色 video；就绪原位切换播放器并显示首帧/转码/失败状态 | 可用 | UI 夹具 + 生产 AFTER 截图 |
 | 事件 | 快照失败原因 | writeThumbResult 记录明确状态与原因码；触发帧不可用时单工作线程从原始录像有界回溯（3 次/128 队列/20s 超时），失败记 unavailable/failed | 可用 | Go 测试 + LAB 夹具 |
 | API | /api/events 与 /thumb | 列表/详情新增 thumb_state/thumb_error/thumb_updated_ms/thumb_frame_ms/thumb_source；/thumb 非就绪返回 425/404/500 且 no-store；SSE 发布前补全 clip_state 与快照状态 | 可用 | Go 测试 + 生产 API 探测 |
+
+## Round 52 变更（v0.36.67）
+
+| 页面 | 功能 | 变化 | 状态 | 证据 |
+|---|---|---|---|---|
+| 事件详情 | 按需重新生成快照 | 终态快照且服务端确认有可读原始录像覆盖时，事件快照区域显示「重新生成快照」；pending 显示快照生成中/请求时间/第 N 次；ready 原位换新封面并显示从原始录像回溯；无源/写入中/索引不可查只给原因不给按钮 | 可用 | UI 夹具 81/81 + 生产 AFTER 截图 |
+| 事件卡片 | 二级入口 | 服务端 `thumb_repair=true` 时卡片显示「打开详情重新生成快照」，点击只打开详情并聚焦修复按钮，不在列表直接提交；短片仍是主状态与主操作；无批量入口 | 可用 | UI 夹具 + 生产 AFTER 截图 |
+| 快照修复接口 | `POST /api/events/{id}/thumb/retry` | 单事件；ready/pending 幂等 200；终态+覆盖 → 202；409 no_source/source_pending、429 冷却、503 队列满/索引未知；400 拒绝批量；CAS 防旧任务覆盖；冷却期间按钮禁用倒计时 | 可用 | Go 测试 + 生产 API 探测 |
+| 独立生命周期 | 快照修复与短片/检测/人脸解耦 | 修复快照不重建短片 video、不改动 detections/motion_quality/face_status；失败不阻断短片播放 | 可用 | UI 夹具 + Go 测试 |

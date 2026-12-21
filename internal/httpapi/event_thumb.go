@@ -84,3 +84,34 @@ func annotateThumb(e *store.Event) {
 		e.ThumbError = ""
 	}
 }
+
+// annotateThumbRepair derives whether the on-demand single-event snapshot
+// repair is offered for this event (KJ-R52). It never changes the persisted
+// row: only a terminal snapshot (unavailable/missing/failed) whose event start
+// frame is covered by a readable segment can be regenerated. Legacy rows with
+// no usable source get an explicit reason instead of a button.
+func annotateThumbRepair(e *store.Event, anchorReadable bool, nowMS int64) {
+	e.ThumbRepair = false
+	e.ThumbRepairReason = ""
+	e.ThumbRetryAfterMS = 0
+	switch e.ThumbState {
+	case thumbStateUnavailable, thumbStateMissing, thumbStateFailed:
+	default:
+		return
+	}
+	if e.ThumbRequestedMS > 0 {
+		if remain := e.ThumbRequestedMS + store.ThumbRetryCooldownMS - nowMS; remain > 0 {
+			e.ThumbRetryAfterMS = remain
+		}
+	}
+	switch {
+	case anchorReadable:
+		e.ThumbRepair = true
+	case e.RawStatus == "pending":
+		e.ThumbRepairReason = "source_pending"
+	case e.RawStatus == "unknown" || e.RawStatus == "":
+		e.ThumbRepairReason = "coverage_unknown"
+	default:
+		e.ThumbRepairReason = "no_source"
+	}
+}

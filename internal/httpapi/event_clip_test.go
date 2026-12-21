@@ -17,15 +17,19 @@ import (
 
 type clipTestLive struct {
 	Live
-	compatCalls int
-	compatPath  string
-	compatOpt   runtime.PlayOptions
-	retryID     int64
-	retryStatus string
-	retryErr    error
+	compatCalls       int
+	compatPath        string
+	compatOpt         runtime.PlayOptions
+	retryID           int64
+	retryStatus       string
+	retryErr          error
+	thumbRepairID     int64
+	thumbRepairResult runtime.ThumbRepairResult
+	thumbRepairErr    error
+	recStats          []recorder.RecorderStats
 }
 
-func (c *clipTestLive) RecorderStats() []recorder.RecorderStats { return nil }
+func (c *clipTestLive) RecorderStats() []recorder.RecorderStats { return c.recStats }
 
 func (c *clipTestLive) StreamClipPlayback(ctx context.Context, clipPath string, w io.Writer, opt runtime.PlayOptions) error {
 	c.compatCalls++
@@ -38,6 +42,11 @@ func (c *clipTestLive) StreamClipPlayback(ctx context.Context, clipPath string, 
 func (c *clipTestLive) RetryEventClip(ctx context.Context, id int64) (string, error) {
 	c.retryID = id
 	return c.retryStatus, c.retryErr
+}
+
+func (c *clipTestLive) RequestThumbRepair(ctx context.Context, id int64) (runtime.ThumbRepairResult, error) {
+	c.thumbRepairID = id
+	return c.thumbRepairResult, c.thumbRepairErr
 }
 
 func TestEventClipEndpointStatesAndCompat(t *testing.T) {
