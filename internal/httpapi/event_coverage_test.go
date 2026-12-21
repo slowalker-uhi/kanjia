@@ -383,3 +383,53 @@ func TestClipStateLifecycleMapping(t *testing.T) {
 		}
 	}
 }
+
+// One list page can span several segments over hours. The per-lens query range
+// must union every event on the page (KJ-R54 regression): previously the last
+// event's window overwrote the map entry and every other event read as "none".
+func TestEventListCoverageRangeUnionsAllEvents(t *testing.T) {
+	h := newHarness(t)
+	seedLens(t, h)
+	token := h.login(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	write := func(name string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, make([]byte, 64), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	base := time.Now().UnixMilli() - 10*60_000
+	for _, seg := range []struct {
+		name     string
+		from, to int64
+	}{{"a.mp4", base, base + 60_000}, {"b.mp4", base + 120_000, base + 180_000}} {
+		if _, err := h.st.InsertSegment(ctx, store.Segment{
+			LensID: "cam1#1", Path: write(seg.name), StartMS: seg.from, EndMS: seg.to,
+			Bytes: 1 << 20, Codec: "h264", Width: 1280, Height: 720, Closed: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldID, err := h.st.InsertEvent(ctx, store.Event{LensID: "cam1#1", Type: "motion", StartMS: base + 10_000, EndMS: base + 20_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newID, err := h.st.InsertEvent(ctx, store.Event{LensID: "cam1#1", Type: "motion", StartMS: base + 130_000, EndMS: base + 140_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, body := h.do(t, http.MethodGet, fmt.Sprintf("/api/events?from=%d&to=%d&limit=50", base-1000, base+200_000), token, nil)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("list events: %d %v", res.StatusCode, body)
+	}
+	got := map[int64]string{}
+	for _, raw := range body["events"].([]any) {
+		ev := raw.(map[string]any)
+		got[int64(ev["id"].(float64))] = ev["raw_status"].(string)
+	}
+	if got[oldID] != "full" || got[newID] != "full" {
+		t.Fatalf("raw_status = %v, want both full (old=%d new=%d)", got, oldID, newID)
+	}
+}

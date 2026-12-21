@@ -71,7 +71,7 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		if to > r.to {
 			r.to = to
 		}
-		ranges[e.LensID] = lensRange{from, to}
+		ranges[e.LensID] = r
 	}
 	byLens := map[string][]store.Segment{}
 	lensErr := map[string]bool{}
