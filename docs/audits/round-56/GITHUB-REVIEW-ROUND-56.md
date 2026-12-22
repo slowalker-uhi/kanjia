@@ -39,4 +39,4 @@
 ## 文档
 
 - 本目录（`docs/audits/round-56/`）：`ROUND-56-REPORT.md`、`AUDIT-ROUND-56.md`、`GITHUB-REVIEW-ROUND-56.md`、`UI-UX-ROUND-56.md`、`ui-ai-recording-provenance-round-56.json`、`CODE-REVIEW-PACK-ROUND-56.zip`、`KANJIA-UI-ROUND-56-v0.36.74.zip`（7 文件）。
-- 文档提交：__DOCS_COMMIT__。
+- 文档提交：ca73e3d（docs 提交；CI 50969216810 success，2026-12-22T04:16:39Z 完成）。
