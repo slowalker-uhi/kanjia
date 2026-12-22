@@ -577,7 +577,7 @@ export function render(root, query = {}, opts = {}) {
     // 短片是第一入口：卡片只给一个主状态与一个主操作；原始录像是否存在
     // 仍是独立一行（KJ-R41 / KJ-R35-007），不与短片状态混写。
     const main = clipMain(e);
-    const rawText = e.raw_status === "none" ? "原始录像未保留" : rawLabel(e);
+    const rawText = rawLabel(e);
     const memberHtml = e._n > 1 ? `<div class="ev-members" hidden>${e._members.map((m) => {
       const st = clipLabel(m);
       return `<button class="btn sm ev-member" data-open="${m.id}">
@@ -616,10 +616,51 @@ export function render(root, query = {}, opts = {}) {
 
   // 原始录像与事件切片是两个不同的资源：切片指针存在不代表文件还在，
   // 没有切片也不代表原始录像没保存（KJ-R35-007）。
+  const RAW_STATE_LABEL = {
+    available: "原始录像已保存",
+    partial: "原始录像部分保存",
+    writing: "原始录像写入中",
+    missing: "原始录像缺失",
+    blocked: "录像已关闭",
+    expired: "原始录像已过期",
+    unknown: "原始录像状态未知",
+  };
+  const RAW_REASON_LABEL = {
+    ok: "索引有记录，文件可读",
+    partial: "只覆盖了部分要求窗口",
+    writing: "正在写入，尚未闭合",
+    not_recorded: "没有找到对应录像",
+    record_disabled: "录像已关闭",
+    policy_not_triggered: "录像策略未触发",
+    file_missing: "索引有记录但文件缺失",
+    storage_unavailable: "源存储暂不可用",
+    expired: "已过期或被容量回收",
+    query_failed: "录像索引查询失败",
+    clip_only: "仅保留事件短片",
+    unknown: "原因未知",
+  };
+  // raw_status 只是覆盖分类；raw_media_state/raw_reason_code 说明实际发生了什么（KJ-R58-003）。
+  function rawStateOf(e) {
+    const c = e.coverage || {};
+    if (c.raw_media_state) return c.raw_media_state;
+    if (e.raw_status === "full") return "available";
+    if (e.raw_status === "partial") return "partial";
+    if (e.raw_status === "pending") return "writing";
+    return "";
+  }
+  function rawReasonOf(e) {
+    const c = e.coverage || {};
+    return c.raw_reason_code || "";
+  }
   function rawLabel(e) {
-    if (e.raw_status === "full") return "原始录像可用";
-    if (e.raw_status === "partial") return "原始录像部分覆盖";
-    if (e.raw_status === "pending") return "原始录像写入中";
+    const st = rawStateOf(e);
+    if (st === "blocked") {
+      const r = rawReasonOf(e);
+      if (r === "record_disabled") return "录像已关闭";
+      if (r === "policy_not_triggered") return "当时计划未允许";
+      return "原始录像未保留";
+    }
+    if (RAW_STATE_LABEL[st]) return RAW_STATE_LABEL[st];
     if (e.raw_status === "none") return "当前无对应录像";
     return "原始录像状态未知";
   }
@@ -856,11 +897,18 @@ export function render(root, query = {}, opts = {}) {
 
   function rawIndexText(e) {
     const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
+    const st = rawStateOf(e);
+    const reason = rawReasonOf(e);
+    const rtext = reason && RAW_REASON_LABEL[reason] ? RAW_REASON_LABEL[reason] : "";
     const part = e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : "";
-    if (e.raw_status === "full") return `索引有记录，覆盖事件本体${part}`;
-    if (e.raw_status === "partial") return `索引有记录，部分覆盖事件本体${part}`;
-    if (e.raw_status === "pending") return "索引显示写入中";
-    if (e.raw_status === "none") return "索引中没有对应录像";
+    if (st === "available") return `原始录像已保存，覆盖事件本体${part}${rtext ? "；" + rtext : ""}`;
+    if (st === "partial") return `原始录像部分保存${part}${rtext ? "；" + rtext : ""}`;
+    if (st === "writing") return "原始录像写入中";
+    if (st === "missing") return `原始录像缺失${rtext ? "（" + rtext + "）" : ""}`;
+    if (st === "blocked") return `原始录像未保留（${rtext || "录像已关闭"}）`;
+    if (st === "expired") return `原始录像已过期${rtext ? "（" + rtext + "）" : ""}`;
+    if (st === "unknown") return `原始录像状态未知${rtext ? "（" + rtext + "）" : ""}`;
+    if (e.raw_status === "none") return `索引中没有对应录像${rtext ? "（" + rtext + "）" : ""}`;
     if (cov && cov.status === "unknown" && cov.reason) return `索引状态未知（${cov.reason}）`;
     return "索引状态未知";
   }
@@ -1302,6 +1350,40 @@ export function render(root, query = {}, opts = {}) {
       if (tb) tb.onclick = () => doThumbRepair("anchor");
       const rb = m.body.querySelector("#evThumbRepresentative");
       if (rb) rb.onclick = () => doThumbRepair("representative");
+      const sb = m.body.querySelector("#evThumbReselect");
+      if (sb) sb.onclick = () => doThumbReselect();
+    }
+
+    // 对已就绪但内容不理想的封面重新选帧；旧封面在新帧通过校验并 CAS 发布前保持不变（KJ-R58-004）。
+    async function doThumbReselect() {
+      if (ctl.thumbBusy || ctl.closed) return;
+      ctl.thumbBusy = true;
+      ctl.thumbAt = Date.now();
+      ctl.thumbMsg = "";
+      if (ctl.current) refreshThumbAct(ctl.current);
+      let msg = "";
+      try {
+        const res = await api(`/api/events/${id}/thumb/reselect`, { method: "POST" });
+        if (res && res.accepted) {
+          msg = "已提交重新选择封面请求，正在从原始录像/短片中选取较有内容的画面…";
+          toast("已提交重新选择封面请求", "ok");
+        } else if (res && res.reason === "rate_limited") {
+          msg = "请求过于频繁，请稍后再试。";
+        } else if (res && res.reason === "already_pending") {
+          msg = "已有封面任务在生成中。";
+        } else if (res && res.reason === "not_ready") {
+          msg = "当前封面尚未就绪，无需重新选择。";
+        } else {
+          msg = "当前无法重新选择封面。";
+        }
+      } catch (err) {
+        msg = (err && err.message) || "提交失败";
+      }
+      ctl.thumbBusy = false;
+      ctl.thumbMsg = msg;
+      if (ctl.closed) return;
+      if (msg) toast(msg, "info");
+      refreshDetailNow();
     }
 
     // The cooldown timer only patches the snapshot action block; painting the
@@ -1339,7 +1421,13 @@ export function render(root, query = {}, opts = {}) {
         if (src === "raw_segment") text += "（从原始录像回溯）";
         else if (src === "clip_anchor") text += "（事件时刻回补帧）";
         else if (src === "event_clip_representative") text = "代表封面（非触发时刻）：从事件短片选取的一帧，不代表事件触发瞬间。";
-        return `<div class="ev-snap-act" data-thumb-act><span class="hint">${esc(text)}</span></div>`;
+        if (e.thumb_quality === "motion_nearby") text += " 当前封面为附近较有内容的画面（非目标验证）。";
+        else if (e.thumb_quality === "unverified") text += " 封面内容未验证。";
+        const canRe = (e.raw_status === "full" || e.raw_status === "partial" ||
+          e.clip_state === "ready" || e.clip_state === "partial");
+        return `<div class="ev-snap-act" data-thumb-act><span class="hint">${esc(text)}</span>${canRe
+          ? `<button class="btn sm" id="evThumbReselect" data-act="thumb-reselect" ${ctl.thumbBusy ? "disabled" : ""}>${ctl.thumbBusy ? "正在请求…" : "重新选择事件封面"}</button>`
+          : ""}</div>`;
       }
       const cd = Math.max(0, Number(e.thumb_retry_after_ms) || 0);
       if (thumbRepairOffered(e)) {

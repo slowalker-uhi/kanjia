@@ -1344,6 +1344,38 @@ func (r *Runtime) NoteTarget(lensID string, at, firstSeen time.Time, kind string
 	}
 }
 
+// NoteEvidence tells the recorder that a valid visible event which is not an
+// AI target needs a bounded raw evidence window (KJ-R58-001). Only AI target
+// mode acts on it; motion mode arms through NoteMotion and continuous mode
+// always writes.
+func (r *Runtime) NoteEvidence(lensID string, at time.Time, kind string) {
+	if r.rec != nil {
+		r.rec.NoteEvidence(lensID, at, kind)
+	}
+}
+
+// eventRecordIntent snapshots the recording obligation an event was created
+// under (KJ-R58-001). A target event is recorded as "target", everything else
+// follows the effective mode of the lens (evidence = ai_targets non-target,
+// motion, continuous) or "none" when recording is off for the lens.
+func (r *Runtime) eventRecordIntent(lensID string, target bool) string {
+	if r.rec == nil || !r.rec.LensEnabled(lensID) {
+		return "none"
+	}
+	if target {
+		return "target"
+	}
+	switch r.RecordModeState(lensID).Effective {
+	case recorder.ModeContinuous:
+		return "continuous"
+	case recorder.ModeMotion:
+		return "motion"
+	case recorder.ModeAITargets:
+		return "evidence"
+	}
+	return "none"
+}
+
 // ApplyConfig swaps in a new configuration and restarts every camera session so
 // the detectors pick up new thresholds. Segment length is fixed when the
 // recorder is built, so changing it needs a daemon restart.
@@ -1425,6 +1457,27 @@ func (r *Runtime) enforceRetention() {
 
 	r.enforceEventRetention(ctx)
 
+	// Raw evidence of live events is protected from ordinary retention
+	// (KJ-R58-002): a segment intersecting an event's evidence window stays
+	// while the event row exists. Event retention itself still runs above, so
+	// protection is bounded by the event lifetime, not pinned forever.
+	prot, perr := r.st.EventProtection(ctx, 0, time.Now().UnixMilli()+1)
+	if perr != nil {
+		r.log.Warn("event protection query failed", "err", perr)
+	}
+	protMap := map[string][][2]int64{}
+	for _, p := range prot {
+		protMap[p.LensID] = append(protMap[p.LensID], [2]int64{p.FromMS, p.ToMS})
+	}
+	protected := func(seg store.Segment) bool {
+		for _, iv := range protMap[seg.LensID] {
+			if iv[0] < seg.EndMS && iv[1] > seg.StartMS {
+				return true
+			}
+		}
+		return false
+	}
+
 	if days := r.cfg.Storage.RetainDays; days > 0 {
 		cut := time.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
 		segs, err := r.st.SegmentsBefore(ctx, cut, 500)
@@ -1432,6 +1485,9 @@ func (r *Runtime) enforceRetention() {
 			r.log.Warn("retention query failed", "err", err)
 		}
 		for _, seg := range segs {
+			if protected(seg) {
+				continue
+			}
 			r.removeSegment(ctx, seg)
 		}
 	}
@@ -1450,8 +1506,18 @@ func (r *Runtime) enforceRetention() {
 		if err != nil || len(segs) == 0 {
 			return
 		}
+		removed := 0
 		for _, seg := range segs {
+			if protected(seg) {
+				continue
+			}
 			r.removeSegment(ctx, seg)
+			removed++
+		}
+		if removed == 0 {
+			// Every candidate is protected by a live event: stop instead of
+			// spinning on the same rows until the event retention releases them.
+			return
 		}
 	}
 }

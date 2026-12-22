@@ -589,6 +589,44 @@ func (s *Store) DeleteSegment(ctx context.Context, id int64) (string, error) {
 	return seg.Path, nil
 }
 
+// EventProtect is a media interval that a live event still needs its raw
+// recording for (KJ-R58-002). A segment intersecting any protection window of
+// its lens must not be reclaimed while the event row still exists.
+type EventProtect struct {
+	LensID string
+	FromMS int64
+	ToMS   int64
+}
+
+// EventProtection lists the raw-evidence windows of events that overlap
+// [fromMS, toMS). Policy events protect the applied policy window
+// (first_seen-pre .. last_confirm+post); other events protect their display
+// window padded by the bounded evidence window (5s before, 10s after).
+func (s *Store) EventProtection(ctx context.Context, fromMS, toMS int64) ([]EventProtect, error) {
+	if toMS <= fromMS {
+		return nil, nil
+	}
+	const exprFrom = `CASE WHEN policy_mode <> '' AND first_seen_ms > 0 AND last_confirm_ms > 0
+		THEN first_seen_ms - policy_pre_ms ELSE start_ms - 5000 END`
+	const exprTo = `CASE WHEN policy_mode <> '' AND first_seen_ms > 0 AND last_confirm_ms > 0
+		THEN last_confirm_ms + policy_post_ms ELSE end_ms + 10000 END`
+	rows, err := s.query(ctx, `SELECT lens_id, `+exprFrom+` AS pfrom, `+exprTo+` AS pto
+		FROM events WHERE `+exprTo+` > ? AND `+exprFrom+` < ?`, fromMS, toMS)
+	if err != nil {
+		return nil, fmt.Errorf("store: event protection: %w", err)
+	}
+	defer rows.Close()
+	var out []EventProtect
+	for rows.Next() {
+		var p EventProtect
+		if err := rows.Scan(&p.LensID, &p.FromMS, &p.ToMS); err != nil {
+			return nil, fmt.Errorf("store: scan event protection: %w", err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 // SegmentStats aggregates storage usage.
 type SegmentStats struct {
 	Count  int64 `json:"count"`

@@ -538,6 +538,10 @@ func (r *Runtime) motionLoop(m *lensMotion) {
 
 func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64, quality, reason string) {
 	now := time.Now().UnixMilli()
+	// A valid visible motion event is a raw evidence obligation in AI target
+	// mode too (KJ-R58-001): arm the bounded evidence window before the event
+	// row is created. Motion mode already armed through NoteMotion.
+	r.NoteEvidence(m.lens, f.At, "motion")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -566,6 +570,8 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 		ThumbSource:       tr.Source,
 		ThumbVerifyEngine: tr.VerifyEngine,
 		ThumbVerifyMS:     tr.VerifyMS,
+		ThumbQuality:      tr.Quality,
+		RecordIntent:      r.eventRecordIntent(m.lens, false),
 		MotionQuality:     quality,
 		MotionReason:      reason,
 	}

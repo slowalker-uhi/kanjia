@@ -306,3 +306,62 @@ func (s *Server) handleEventThumbRetry(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, resp)
 	}
 }
+
+// handleEventThumbReselect requests a new cover for an event whose cover is
+// already ready (for example an empty scene). The old cover stays until the
+// new candidate is validated and published (KJ-R58-004).
+func (s *Server) handleEventThumbReselect(w http.ResponseWriter, r *http.Request) {
+	id, err := pathInt64(r, "id")
+	if err != nil {
+		writeErr(w, errBadRequest("bad event id"))
+		return
+	}
+	if s.d.Live == nil {
+		writeErr(w, errors.New("runtime is not available"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	res, err := s.d.Live.RequestThumbReselect(ctx, id)
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			writeErr(w, errNotFound("event not found"))
+		case errors.Is(err, runtime.ErrThumbRateLimited):
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{
+				"ok": false, "accepted": false, "reason": "rate_limited",
+				"retry_after_ms": res.RetryAfterMS, "thumb_state": res.ThumbState,
+			})
+		case errors.Is(err, runtime.ErrThumbQueueFull):
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+				"ok": false, "accepted": false, "reason": "queue_full",
+				"retry_after_ms": res.RetryAfterMS, "thumb_state": res.ThumbState,
+			})
+		default:
+			writeErr(w, err)
+		}
+		return
+	}
+	if res.Accepted {
+		who := "unknown"
+		if p, ok := principalFrom(ctx); ok && p.Username != "" {
+			who = p.Username
+		}
+		_ = s.d.Store.Audit(r.Context(), who, "events.thumb_reselect",
+			fmt.Sprintf("event=%d attempt=%d", id, res.ThumbAttempt),
+			clientIP(r, s.d.Cfg.HTTP.TrustProxy))
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"ok": true, "accepted": true, "event_id": id, "thumb_state": res.ThumbState,
+			"thumb_attempt": res.ThumbAttempt, "requested_at_ms": res.RequestedAtMS,
+		})
+		return
+	}
+	status := http.StatusConflict
+	if res.Reason == "not_ready" || res.Reason == "already_pending" {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, map[string]any{
+		"ok": false, "accepted": false, "event_id": id, "reason": res.Reason,
+		"thumb_state": res.ThumbState,
+	})
+}

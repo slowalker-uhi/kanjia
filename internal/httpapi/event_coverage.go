@@ -147,6 +147,7 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) [
 		if e.Coverage == nil && e.PolicyMode == "" && (e.Type == "person" || e.Type == "vehicle" || e.Type == "pet") {
 			e.Coverage = &store.EventCoverage{Status: "unknown", Historical: true, Reason: "历史策略窗口未知"}
 		}
+		rawMediaContract(e, em)
 		e.ClipState = clipStateOf(*e)
 		annotateThumb(e)
 		clipPlayable := e.ClipState == "ready" || e.ClipState == "partial"
@@ -160,6 +161,86 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) [
 		annotateThumbRepair(e, em.AnchorReadable, nowMS)
 	}
 	return ems
+}
+
+// rawMediaContract fills the explainable raw-media fields (KJ-R58-003).
+// raw_status is a coverage classification ("none" only means the required
+// window has no qualified readable coverage); raw_media_state and
+// raw_reason_code say what actually happened, based on the recorded intent,
+// the eligibility counts of the lens and the policy result.
+func rawMediaContract(e *store.Event, em covinput.EventMedia) {
+	if e.Coverage == nil {
+		e.Coverage = &store.EventCoverage{}
+	}
+	cov := e.Coverage
+	cov.RecordingIntent = e.RecordIntent
+	cov.EventAnchorMS = em.AnchorMS
+	level := "index_only"
+	if em.LensErr || e.RawStatus == "unknown" {
+		cov.RawEvidenceLevel = "unknown"
+		cov.RawMediaState = "unknown"
+		cov.RawReasonCode = "query_failed"
+		return
+	}
+	switch e.RawStatus {
+	case "full":
+		cov.RawEvidenceLevel = level
+		cov.RawMediaState = "available"
+		cov.RawReasonCode = "ok"
+		return
+	case "partial":
+		cov.RawEvidenceLevel = level
+		cov.RawMediaState = "partial"
+		cov.RawReasonCode = "partial"
+		return
+	case "pending":
+		cov.RawEvidenceLevel = level
+		cov.RawMediaState = "writing"
+		cov.RawReasonCode = "writing"
+		return
+	}
+	cov.RawEvidenceLevel = "none"
+	if em.HasPolicy {
+		if e.RecordIntent == "none" {
+			cov.RawMediaState = "blocked"
+			cov.RawReasonCode = "record_disabled"
+			return
+		}
+		if em.PolicyResult != nil && em.PolicyResult.PendingTailMS > 0 {
+			cov.RawMediaState = "writing"
+			cov.RawReasonCode = "writing"
+			return
+		}
+		cov.RawMediaState = "missing"
+		cov.RawReasonCode = "not_recorded"
+		return
+	}
+	switch e.RecordIntent {
+	case "":
+		// Historical rows recorded before record_intent existed: do not claim
+		// a physical cause we cannot prove.
+		cov.RawMediaState = "unknown"
+		cov.RawReasonCode = "unknown"
+	case "none":
+		cov.RawMediaState = "blocked"
+		cov.RawReasonCode = "record_disabled"
+	case "continuous", "motion", "target", "evidence":
+		if em.Eligibility.Total > 0 && em.Eligibility.Readable == 0 {
+			cov.RawMediaState = "missing"
+			cov.RawReasonCode = "file_missing"
+			return
+		}
+		if em.Eligibility.Readable > 0 {
+			cov.RawMediaState = "missing"
+			cov.RawReasonCode = "no_overlap"
+			return
+		}
+		cov.RawMediaState = "missing"
+		cov.RawReasonCode = "not_recorded"
+	default:
+		cov.RawMediaState = "unknown"
+		cov.RawReasonCode = "unknown"
+	}
 }
 
 // annotateEventLight fills the lifecycle fields that need no recording-index

@@ -100,6 +100,15 @@ type Event struct {
 	// environment_change, static_suspect, low_area_noise or needs_review.
 	MotionQuality string `json:"motion_quality,omitempty"`
 	MotionReason  string `json:"motion_reason,omitempty"`
+	// RecordIntent says what kind of raw recording obligation this event was
+	// created under (KJ-R58-001): continuous | motion | target | evidence | none.
+	// It is a snapshot of the effective recording mode at creation time; empty
+	// on rows recorded before the column existed (reported as unknown).
+	RecordIntent string `json:"record_intent,omitempty"`
+	// ThumbQuality classifies the content of the cover image (KJ-R58-004):
+	// trigger_visible | target_present | motion_nearby | representative |
+	// unverified | no_target | suspect_environment. Empty on old rows.
+	ThumbQuality string `json:"thumb_quality,omitempty"`
 	// Snapshot (thumbnail) lifecycle (KJ-R51), independent of the clip: the
 	// picture of the trigger frame can be pending while the clip is ready and
 	// the other way round. ThumbState is '' (legacy), pending, ready,
@@ -200,6 +209,14 @@ type EventCoverage struct {
 	PreSavedFromMS int64 `json:"pre_saved_from_ms,omitempty"`
 	PreSavedToMS   int64 `json:"pre_saved_to_ms,omitempty"`
 	PreSavedMS     int64 `json:"pre_saved_ms,omitempty"`
+	// Raw media contract (KJ-R58-003): raw_status=none is only a coverage
+	// classification, not a physical cause. These fields explain why.
+	RawMediaState    string `json:"raw_media_state,omitempty"`    // available | partial | writing | missing | blocked | expired | unknown
+	RawReasonCode    string `json:"raw_reason_code,omitempty"`    // ok | partial | writing | not_recorded | record_disabled | policy_not_triggered | file_missing | storage_unavailable | expired | query_failed | clip_only | unknown
+	RawEvidenceLevel string `json:"raw_evidence_level,omitempty"` // index_only | none
+	RecordingIntent  string `json:"recording_intent,omitempty"`   // continuous | motion | target | evidence | none
+	EventAnchorMS    int64  `json:"event_anchor_ms,omitempty"`
+	RetainedUntilMS  int64  `json:"retained_until_ms,omitempty"`
 }
 
 // CoverageGap is one missing interval classified by the shared contract.
@@ -310,18 +327,19 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 		                    zones, clip_path, thumb_path, detections, handled, handled_at, created_at, face_status,
 		                    face_scan_ms, first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms,
 		                    policy_mode, policy_rev, anchor_quality, anchor_source, anchor_reason,
-		                    motion_quality, motion_reason,
+		                    motion_quality, motion_reason, record_intent,
 		                    thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt,
 		                    thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms,
-		                    thumb_verify_engine, thumb_verify_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		                    thumb_verify_engine, thumb_verify_ms, thumb_quality)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.LensID, e.Type, e.Level, e.StartMS, e.EndMS, e.Score, boolInt(e.HasPerson),
 		e.Zones, e.ClipPath, e.ThumbPath, e.Detections, boolInt(e.Handled), e.HandledAt, e.CreatedAt, e.FaceStatus,
 		e.FaceScanMS, e.FirstSeenMS, e.ConfirmMS, e.LastConfirmMS, e.PolicyPreMS, e.PolicyPostMS,
 		e.PolicyMode, e.PolicyRev, e.AnchorQuality, e.AnchorSource, e.AnchorReason,
-		e.MotionQuality, e.MotionReason,
+		e.MotionQuality, e.MotionReason, e.RecordIntent,
 		e.ThumbState, e.ThumbError, e.ThumbUpdatedMS, e.ThumbFrameMS, e.ThumbSource, e.ThumbAttempt,
-		e.ThumbRequestedMS, e.ThumbRequestedMode, e.ThumbSourceOffsetMS, e.ThumbVerifyEngine, e.ThumbVerifyMS)
+		e.ThumbRequestedMS, e.ThumbRequestedMode, e.ThumbSourceOffsetMS, e.ThumbVerifyEngine, e.ThumbVerifyMS,
+		e.ThumbQuality)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert event: %w", err)
 	}
@@ -338,6 +356,9 @@ type EventThumbMeta struct {
 	SourceOffsetMS int64
 	VerifyEngine   string
 	VerifyMS       int64
+	// Quality classifies the cover content (KJ-R58-004): trigger_visible,
+	// motion_nearby, representative, unverified ...
+	Quality string
 }
 
 // UpdateEventThumb publishes a snapshot result only while attempt is still
@@ -350,10 +371,10 @@ func (s *Store) UpdateEventThumb(ctx context.Context, id int64, attempt int, pat
 	now := time.Now().UnixMilli()
 	res, err := s.exec(ctx, `UPDATE events SET thumb_path = ?, thumb_state = ?, thumb_error = ?,
 		thumb_updated_ms = ?, thumb_frame_ms = ?, thumb_source = ?, thumb_source_offset_ms = ?,
-		thumb_verify_engine = ?, thumb_verify_ms = ?
+		thumb_verify_engine = ?, thumb_verify_ms = ?, thumb_quality = ?
 		WHERE id = ? AND thumb_attempt = ? AND thumb_state = 'pending'`,
 		path, meta.State, meta.Error, now, meta.FrameMS, meta.Source, meta.SourceOffsetMS,
-		meta.VerifyEngine, meta.VerifyMS, id, attempt)
+		meta.VerifyEngine, meta.VerifyMS, meta.Quality, id, attempt)
 	if err != nil {
 		return false, fmt.Errorf("store: update event thumb: %w", err)
 	}
@@ -1300,9 +1321,10 @@ const eventColumns = `SELECT id, lens_id, type, level, start_ms, end_ms, score, 
 	anchor_quality, anchor_source, anchor_reason,
 	clip_status, clip_error, clip_requested_from_ms, clip_requested_to_ms, clip_actual_from_ms, clip_actual_to_ms,
 	clip_anchor_ms, clip_duration_ms, clip_codec, clip_width, clip_height, clip_bytes, clip_source, clip_updated_ms,
-	clip_task_gen, motion_quality, motion_reason,
+	clip_task_gen, motion_quality, motion_reason, record_intent,
 	thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt,
-	thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms, thumb_verify_engine, thumb_verify_ms FROM events`
+	thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms, thumb_verify_engine, thumb_verify_ms,
+	thumb_quality FROM events`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -1318,9 +1340,10 @@ func scanEvent(row rowScanner) (Event, error) {
 		&e.ClipStatus, &e.ClipError, &e.ClipRequestedFromMS, &e.ClipRequestedToMS,
 		&e.ClipActualFromMS, &e.ClipActualToMS, &e.ClipAnchorMS, &e.ClipDurationMS, &e.ClipCodec,
 		&e.ClipWidth, &e.ClipHeight, &e.ClipBytes, &e.ClipSource, &e.ClipUpdatedMS, &e.ClipTaskGen,
-		&e.MotionQuality, &e.MotionReason,
+		&e.MotionQuality, &e.MotionReason, &e.RecordIntent,
 		&e.ThumbState, &e.ThumbError, &e.ThumbUpdatedMS, &e.ThumbFrameMS, &e.ThumbSource, &e.ThumbAttempt,
-		&e.ThumbRequestedMS, &e.ThumbRequestedMode, &e.ThumbSourceOffsetMS, &e.ThumbVerifyEngine, &e.ThumbVerifyMS)
+		&e.ThumbRequestedMS, &e.ThumbRequestedMode, &e.ThumbSourceOffsetMS, &e.ThumbVerifyEngine, &e.ThumbVerifyMS,
+		&e.ThumbQuality)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Event{}, ErrNotFound
 	}

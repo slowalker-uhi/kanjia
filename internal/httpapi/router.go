@@ -204,6 +204,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("DELETE /api/events/{id}", s.requireAuth(s.handleDeleteEvent))
 	mux.HandleFunc("GET /api/events/{id}/thumb", s.requireAuth(s.handleEventThumb))
 	mux.HandleFunc("POST /api/events/{id}/thumb/retry", s.requireAuth(s.handleEventThumbRetry))
+	mux.HandleFunc("POST /api/events/{id}/thumb/reselect", s.requireAuth(s.handleEventThumbReselect))
 	mux.HandleFunc("GET /api/events/{id}/clip", s.requireAuth(s.handleEventClip))
 	mux.HandleFunc("POST /api/events/{id}/clip", s.requireAuth(s.handleEventClipRetry))
 	mux.HandleFunc("POST /api/events/{id}/media-check", s.requireAuth(s.handleEventMediaCheck))

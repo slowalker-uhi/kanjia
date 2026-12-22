@@ -1093,6 +1093,12 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	if kind == "object" {
 		kind = ai.Kind(dets[0].Class)
 	}
+	if targetKind == "" {
+		// A visible AI class that is not an enabled recording target is still
+		// a valid visible event: give it a bounded raw evidence window in AI
+		// target mode (KJ-R58-001). targetKind != "" keeps the target policy.
+		r.NoteEvidence(a.lens, f.At, kind)
+	}
 	score := 0.0
 	for _, d := range dets {
 		if d.Score > score {
@@ -1210,6 +1216,8 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		ThumbSource:       tr.Source,
 		ThumbVerifyEngine: tr.VerifyEngine,
 		ThumbVerifyMS:     tr.VerifyMS,
+		ThumbQuality:      tr.Quality,
+		RecordIntent:      r.eventRecordIntent(a.lens, targetKind != ""),
 	}
 	if targetKind != "" {
 		ev.FirstSeenMS = targetFirst.UnixMilli()
@@ -1377,6 +1385,10 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for _, t := range trig {
+		// A rule event is a valid visible event: in AI target mode it gets a
+		// bounded raw evidence window even when no recording target matched
+		// (KJ-R58-001).
+		r.NoteEvidence(a.lens, f.At, t.Rule.Kind)
 		hit := make([]ai.Detection, 0, len(dets))
 		for _, d := range dets {
 			if d.TrackID == t.TrackID {
@@ -1421,6 +1433,8 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 			ThumbSource:       tr.Source,
 			ThumbVerifyEngine: tr.VerifyEngine,
 			ThumbVerifyMS:     tr.VerifyMS,
+			ThumbQuality:      tr.Quality,
+			RecordIntent:      r.eventRecordIntent(a.lens, false),
 		}
 		id, err := r.st.InsertEvent(ctx, ev)
 		if err != nil {

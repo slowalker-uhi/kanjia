@@ -2,6 +2,16 @@
 
 本文件记录用户能感知的变更。内部重构、测试与文档改动不逐条列出。
 
+## v0.36.77
+
+### 修复
+- AI 目标模式下，运动/规则/未启用目标类的可见 AI 事件在创建时申请有界原始录像证据窗口（KJ-R58-001）。
+- 事件存活期内其原始录像证据窗口受保留保护，事件过期/删除后释放；容量回收跳过受保护段（KJ-R58-002）。
+- 事件 API 增加原始录像状态原因字段（raw_media_state/raw_reason_code/raw_evidence_level/recording_intent/event_anchor_ms）；卡片/详情不再把 raw_status=none 一律显示为「原始录像未保留」（KJ-R58-003）。
+- 封面记录内容分类 thumb_quality；触发帧文件名加入唯一序号（KJ-R58-004）。
+
+### 新增
+- 事件详情「重新选择事件封面」（POST /api/events/{id}/thumb/reselect）：候选帧内容评分、JPEG 校验、CAS 原子替换，失败保留旧封面。
 ## v0.36.76
 
 ### 新增

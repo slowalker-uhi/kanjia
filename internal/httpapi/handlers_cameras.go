@@ -153,6 +153,9 @@ type Live interface {
 	// RequestThumbRepairMode queues one on-demand snapshot regeneration with
 	// an explicit source mode: "anchor" (default) or "representative" (KJ-R53).
 	RequestThumbRepairMode(ctx context.Context, eventID int64, mode string) (runtime.ThumbRepairResult, error)
+	// RequestThumbReselect asks for a new cover for an already-ready event
+	// cover, keeping the old image unless a better candidate validates.
+	RequestThumbReselect(ctx context.Context, eventID int64) (runtime.ThumbRepairResult, error)
 	// Alerts: the operational watchdog (offline cameras, disk, record gaps).
 	Alerts(ctx context.Context, open bool, limit int) ([]store.Alert, error)
 	AckAlert(ctx context.Context, id int64) error

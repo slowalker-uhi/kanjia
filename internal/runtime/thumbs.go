@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"kanjia/internal/ai"
@@ -19,6 +20,10 @@ import (
 // They are independent from the clip lifecycle: an event can have a ready
 // snapshot and a pending clip, or a failed snapshot and a playable clip
 // (KJ-R51).
+const (
+	ThumbErrNoBetterFrame = "no_better_frame"
+)
+
 const (
 	ThumbPending     = "pending"
 	ThumbReady       = "ready"
@@ -89,7 +94,14 @@ type thumbOutcome struct {
 	SourceOffsetMS int64
 	VerifyEngine   string
 	VerifyMS       int64
+	// Quality classifies the content of the cover image (KJ-R58-004).
+	Quality string
 }
+
+// thumbFileSeq makes trigger-frame file names unique even when several events
+// (for example several rules on one frame) are written in the same millisecond
+// (KJ-R58-004).
+var thumbFileSeq atomic.Int64
 
 // eventAnchorMS is the canonical event anchor: the persisted clip trigger
 // anchor when known, else the tracker's first-seen media time, else the event
@@ -152,13 +164,27 @@ func (r *Runtime) writeThumbResult(lens string, f decode.Frame, dets []ai.Detect
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return thumbOutcome{State: ThumbFailed, Error: ThumbErrDir, VerifyEngine: "go", VerifyMS: v.ElapsedMS}
 	}
-	path := filepath.Join(dir, fmt.Sprintf("%d.jpg", time.Now().UnixMilli()))
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	path := filepath.Join(dir, fmt.Sprintf("%d-%d.jpg", time.Now().UnixMilli(), thumbFileSeq.Add(1)))
+	fh, oerr := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if oerr != nil {
 		return thumbOutcome{State: ThumbFailed, Error: ThumbErrWrite, VerifyEngine: "go", VerifyMS: v.ElapsedMS}
+	}
+	if _, werr := fh.Write(data); werr != nil {
+		_ = fh.Close()
+		_ = os.Remove(path)
+		return thumbOutcome{State: ThumbFailed, Error: ThumbErrWrite, VerifyEngine: "go", VerifyMS: v.ElapsedMS}
+	}
+	if cerr := fh.Close(); cerr != nil {
+		_ = os.Remove(path)
+		return thumbOutcome{State: ThumbFailed, Error: ThumbErrWrite, VerifyEngine: "go", VerifyMS: v.ElapsedMS}
+	}
+	quality := "motion_nearby"
+	if len(dets) > 0 {
+		quality = "target_present"
 	}
 	return thumbOutcome{
 		Path: path, State: ThumbReady, Source: ThumbSourceTrigger, FrameMS: f.At.UnixMilli(),
-		VerifyEngine: "go", VerifyMS: v.ElapsedMS,
+		VerifyEngine: "go", VerifyMS: v.ElapsedMS, Quality: quality,
 	}
 }
 
@@ -193,6 +219,11 @@ type thumbJob struct {
 	// token is the CAS attempt already claimed by the requester. Zero means
 	// the worker claims it itself (automatic bounded backfill).
 	token int
+	// reselect keeps the previous snapshot on failure (KJ-R58-004).
+	origState       string
+	origError       string
+	prevRequestedMS int64
+	prevMode        string
 }
 
 // thumbManager runs the bounded snapshot recovery: one serialised worker so a
@@ -494,6 +525,10 @@ func (r *Runtime) backfillThumb(job thumbJob) {
 	if mode == "" {
 		mode = "anchor"
 	}
+	if mode == "reselect" {
+		r.reselectThumb(job)
+		return
+	}
 	started := time.Now()
 	attempt := job.token
 	if attempt <= 0 {
@@ -639,6 +674,7 @@ func (r *Runtime) backfillThumb(job thumbJob) {
 		meta := store.EventThumbMeta{
 			State: ThumbReady, Error: "", FrameMS: frameMS, Source: thumbSourceType(src.Kind),
 			SourceOffsetMS: fr.OffsetMS, VerifyEngine: vres.Engine, VerifyMS: vres.ElapsedMS,
+			Quality: qualityOfEvent(ev, mode),
 		}
 		okp, pubErr := r.st.UpdateEventThumb(ctx, job.eventID, attempt, path, meta)
 		if pubErr == nil && okp {
@@ -674,6 +710,260 @@ func (r *Runtime) backfillThumb(job thumbJob) {
 		state = ThumbFailed
 	}
 	finalize(state, lastErr)
+}
+
+func qualityOfEvent(ev store.Event, mode string) string {
+	if mode == "representative" {
+		return "representative"
+	}
+	if ev.Type == "motion" {
+		return "motion_nearby"
+	}
+	return "unverified"
+}
+
+// contentScore returns the mean luminance gradient energy of a frame. It is a
+// bounded, cheap heuristic used only to pick the busiest frame among a few
+// candidates for an explicit cover reselect (KJ-R58-004); it never claims a
+// target was recognised.
+func contentScore(rgb []byte, w, h int) float64 {
+	if w < 8 || h < 8 || len(rgb) < w*h*3 {
+		return 0
+	}
+	luma := func(i int) int {
+		return (int(rgb[i])*299 + int(rgb[i+1])*587 + int(rgb[i+2])*114) / 1000
+	}
+	var sum int64
+	var n int64
+	for y := 1; y < h-1; y += 2 {
+		for x := 1; x < w-1; x += 2 {
+			i := (y*w + x) * 3
+			c := luma(i)
+			sum += int64(absInt(c-luma(i+3)) + absInt(c-luma(i+w*3)))
+			n++
+		}
+	}
+	if n == 0 {
+		return 0
+	}
+	return float64(sum) / float64(n)
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// reselectThumb picks the busiest decodable frame inside the event window and
+// atomically replaces the cover; on any failure the previous cover and state
+// are restored (KJ-R58-004).
+func (r *Runtime) reselectThumb(job thumbJob) {
+	ctx, cancel := context.WithTimeout(context.Background(), thumbJobTimeout)
+	defer cancel()
+	started := time.Now()
+	revert := func(reason string) {
+		fctx, fcancel := context.WithTimeout(context.Background(), thumbFinalizeGrace)
+		defer fcancel()
+		_, _ = r.st.RevertEventThumbRepair(fctx, job.eventID, job.token, job.origState, job.origError, job.prevRequestedMS, job.prevMode)
+		r.log.Info("event snapshot reselect", "event", job.eventID, "lens", job.lens,
+			"state", job.origState, "reason", reason, "duration_ms", time.Since(started).Milliseconds())
+	}
+	if r.Stopping() {
+		revert(ThumbErrTaskCancelled)
+		return
+	}
+	ev, err := r.st.GetEvent(ctx, job.eventID)
+	if err != nil {
+		revert(ThumbErrNoSource)
+		return
+	}
+	src := r.resolveThumbSource(ctx, ev, "anchor")
+	if src.Kind != "raw_anchor" && src.Kind != "clip_anchor" && src.Kind != "clip_representative" {
+		revert(ThumbErrNoSource)
+		return
+	}
+	var root string
+	switch src.Kind {
+	case "raw_anchor":
+		root = r.cfg.Storage.RecordingsDir
+	default:
+		root = r.cfg.ClipsDir()
+	}
+	real, before, err := safeMediaFile(root, src.Path)
+	if err != nil {
+		revert(ThumbErrNoSource)
+		return
+	}
+	from := ev.StartMS
+	to := ev.EndMS
+	if to <= from {
+		to = from + 1000
+	}
+	if from < src.MediaStartMS {
+		from = src.MediaStartMS
+	}
+	if to <= from {
+		revert(ThumbErrNoBetterFrame)
+		return
+	}
+	const candidates = 6
+	bestScore := -1.0
+	var bestRGB []byte
+	var bestW, bestH int
+	var bestOff float64
+	for i := 0; i < candidates; i++ {
+		tms := from + (to-from)*int64(i)/(candidates-1)
+		off := float64(tms-src.MediaStartMS) / 1000
+		if off < 0 {
+			continue
+		}
+		rgb, w, h, ferr := r.extractFrameAt(ctx, real, off)
+		if ferr != nil {
+			continue
+		}
+		if decode.IsConcealment(rgb) {
+			continue
+		}
+		sc := contentScore(rgb, w, h)
+		if sc > bestScore {
+			bestScore, bestRGB, bestW, bestH, bestOff = sc, rgb, w, h, off
+		}
+	}
+	if bestRGB == nil || bestScore < 6.0 {
+		revert(ThumbErrNoBetterFrame)
+		return
+	}
+	f := decode.Frame{RGB: bestRGB, W: bestW, H: bestH, At: time.Now()}
+	data, encErr := encodeJPEG(f, nil, 80)
+	if encErr != nil {
+		revert(ThumbErrJPEGEncode)
+		return
+	}
+	vres := r.verifier().Verify(ctx, data)
+	if !vres.OK {
+		revert(ThumbErrJPEGVerify)
+		return
+	}
+	after, serr := os.Stat(real)
+	if serr != nil || !sameFileIdentity(before, after) {
+		revert(ThumbErrSourceExpired)
+		return
+	}
+	dir := filepath.Join(r.cfg.ThumbsDir(), sanitizeLens(job.lens), time.Now().Format("20060102"))
+	if mkErr := os.MkdirAll(dir, 0o755); mkErr != nil {
+		revert(ThumbErrDir)
+		return
+	}
+	path := filepath.Join(dir, fmt.Sprintf("%d-r%d.jpg", job.eventID, job.token))
+	fh, openErr := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if openErr != nil {
+		revert(ThumbErrWrite)
+		return
+	}
+	if _, werr := fh.Write(data); werr != nil {
+		_ = fh.Close()
+		_ = os.Remove(path)
+		revert(ThumbErrWrite)
+		return
+	}
+	if cerr := fh.Close(); cerr != nil {
+		_ = os.Remove(path)
+		revert(ThumbErrWrite)
+		return
+	}
+	quality := "unverified"
+	if ev.Type == "motion" {
+		quality = "motion_nearby"
+	}
+	meta := store.EventThumbMeta{
+		State: ThumbReady, Error: "", FrameMS: 0, Source: thumbSourceType(src.Kind),
+		SourceOffsetMS: int64(bestOff*1000 + 0.5), VerifyEngine: vres.Engine, VerifyMS: vres.ElapsedMS,
+		Quality: quality,
+	}
+	okp, pubErr := r.st.UpdateEventThumb(ctx, job.eventID, job.token, path, meta)
+	if pubErr != nil || !okp {
+		_ = os.Remove(path)
+		revert(ThumbErrWrite)
+		return
+	}
+	if ev.ThumbPath != "" && ev.ThumbPath != path {
+		_ = os.Remove(ev.ThumbPath)
+	}
+	r.log.Info("event snapshot reselect", "event", job.eventID, "lens", job.lens, "state", ThumbReady,
+		"source", meta.Source, "offset_ms", meta.SourceOffsetMS, "quality", quality,
+		"score", bestScore, "duration_ms", time.Since(started).Milliseconds())
+}
+
+// RequestThumbReselect asks for a new cover for an event whose cover is
+// already ready (for example a decodable but empty frame). The old cover is
+// preserved unless a new candidate passes validation and CAS publication.
+func (r *Runtime) RequestThumbReselect(ctx context.Context, id int64) (ThumbRepairResult, error) {
+	if r.thumbs == nil {
+		return ThumbRepairResult{}, errors.New("runtime: thumb manager is not running")
+	}
+	ev, err := r.st.GetEvent(ctx, id)
+	if err != nil {
+		return ThumbRepairResult{}, err
+	}
+	if ev.ThumbState != ThumbReady || ev.ThumbPath == "" {
+		return ThumbRepairResult{EventID: id, ThumbState: ev.ThumbState, ThumbAttempt: ev.ThumbAttempt,
+			RequestedAtMS: ev.ThumbRequestedMS, Accepted: false, Reason: "not_ready"}, nil
+	}
+	src := r.resolveThumbSource(ctx, ev, "anchor")
+	if src.Kind == "none" {
+		reason := src.Reason
+		if reason == "" {
+			reason = ThumbErrNoSource
+		}
+		return ThumbRepairResult{EventID: id, ThumbState: ev.ThumbState, ThumbAttempt: ev.ThumbAttempt,
+			RequestedAtMS: ev.ThumbRequestedMS, Accepted: false, Reason: reason}, nil
+	}
+	nowMS := time.Now().UnixMilli()
+	claim, err := r.st.ClaimEventThumbRepairEx(ctx, id, nowMS, store.ThumbRetryCooldownMS, true, ev.ThumbPath, "reselect")
+	if err != nil {
+		return ThumbRepairResult{}, err
+	}
+	res := ThumbRepairResult{
+		EventID: id, ThumbState: claim.State, ThumbAttempt: claim.Attempt,
+		RequestedAtMS: claim.RequestedAtMS, Accepted: claim.Accepted, Reason: claim.Reason,
+		RetryAfterMS: claim.RetryAfterMS,
+	}
+	if !claim.Accepted {
+		if claim.Reason == "rate_limited" {
+			return res, ErrThumbRateLimited
+		}
+		return res, nil
+	}
+	job := thumbJob{
+		eventID: id, lens: ev.LensID, atMS: eventAnchorMS(ev),
+		source: "manual_reselect", requestedBy: "ui", mode: "reselect", token: claim.Attempt,
+		origState: claim.OrigState, origError: claim.OrigError,
+		prevRequestedMS: claim.PrevRequestedMS, prevMode: claim.PrevMode,
+	}
+	ok, why := r.thumbs.enqueueJob(job)
+	if !ok {
+		rctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_, _ = r.st.RevertEventThumbRepair(rctx, id, claim.Attempt, claim.OrigState, claim.OrigError, claim.PrevRequestedMS, claim.PrevMode)
+		cancel()
+		res.Accepted = false
+		res.ThumbState = claim.OrigState
+		res.RequestedAtMS = claim.PrevRequestedMS
+		if why == "queue_full" {
+			res.Reason = "queue_full"
+			res.RetryAfterMS = store.ThumbRetryCooldownMS
+			return res, ErrThumbQueueFull
+		}
+		if why == "" {
+			why = "not_accepted"
+		}
+		res.Reason = why
+		return res, nil
+	}
+	r.log.Info("event snapshot reselect", "event", id, "lens", ev.LensID, "requested_by", "ui",
+		"attempt", claim.Attempt, "accepted", true)
+	return res, nil
 }
 
 // Errors returned by RequestThumbRepair for outcomes the HTTP layer has to

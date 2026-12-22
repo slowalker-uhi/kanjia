@@ -370,6 +370,26 @@ func (m *Manager) NoteTarget(lens string, at, firstSeen time.Time, kind string) 
 	}
 }
 
+// NoteEvidence tells the recorder that a valid visible event which is not an
+// AI target (motion-only or rule event) needs a bounded raw evidence window.
+// Only AI target mode needs it: motion mode already arms through NoteMotion
+// and continuous mode always writes. The window uses the lens's applied
+// target pre/post, so it stays bounded and matches the event promise
+// (KJ-R58-001).
+func (m *Manager) NoteEvidence(lens string, at time.Time, kind string) {
+	m.mu.Lock()
+	r := m.recs[lens]
+	if r == nil && !m.closed && !m.enabled[lens] && NormalizeMode(m.modes[lens]) == ModeAITargets {
+		r = m.newRecorderLocked(lens)
+		r.mode = ModeAITargets
+		m.recs[lens] = r
+	}
+	m.mu.Unlock()
+	if r != nil {
+		r.NoteEvidence(at, kind)
+	}
+}
+
 // SetLens enables or disables recording for a lens.
 func (m *Manager) SetLens(lens string, on bool) {
 	m.mu.Lock()
@@ -1083,6 +1103,32 @@ func (r *Recorder) NoteTarget(at, firstSeen time.Time, kind string) {
 		r.targetFirstUS = us
 	}
 	if kind != "" {
+		r.targetKind = kind
+	}
+	r.targetArmed = true
+	r.targetFail = ""
+}
+
+// NoteEvidence arms a bounded raw evidence window for a non-target event
+// (motion-only, rule, or a visible AI class that is not an enabled target)
+// while the lens is in AI target mode (KJ-R58-001). It shares the target
+// anchor/window state so a motion and a target event close to each other use
+// one segment instead of opening a second recording pipeline.
+func (r *Recorder) NoteEvidence(at time.Time, kind string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed || r.mode != ModeAITargets {
+		return
+	}
+	if us := at.UnixMicro(); us > 0 {
+		if us > r.targetUS {
+			r.targetUS = us
+		}
+		if r.targetFirstUS == 0 || us < r.targetFirstUS {
+			r.targetFirstUS = us
+		}
+	}
+	if kind != "" && r.targetKind == "" {
 		r.targetKind = kind
 	}
 	r.targetArmed = true
