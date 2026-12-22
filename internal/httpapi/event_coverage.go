@@ -2,109 +2,65 @@ package httpapi
 
 import (
 	"context"
-	"os"
 	"time"
 
 	"kanjia/internal/covcontract"
+	"kanjia/internal/covinput"
 	"kanjia/internal/store"
 )
 
-// eventCoverageFreshMS is how recently an open segment must have received
-// video for "pending" to mean "still being written". An open file whose writer
-// stopped long ago is not evidence that coverage is on its way.
-const eventCoverageFreshMS = 60 * 1000
+// readableFile reports whether path is a regular, non-empty, openable file.
+// The implementation lives in covinput so the online API and the read-only
+// coverage diagnostics use the exact same eligibility rule (KJ-R57-003).
+func readableFile(path string) bool { return covinput.ReadableFile(path) }
 
-type openSegment struct {
-	startMS     int64
-	lastVideoMS int64
+// recordingRoots returns the configured recording/archive roots. Segment
+// paths outside these roots are never counted as coverage evidence.
+func (s *Server) recordingRoots() []string {
+	var roots []string
+	if s.d.Cfg.Storage.RecordingsDir != "" {
+		roots = append(roots, s.d.Cfg.Storage.RecordingsDir)
+	}
+	if s.d.Cfg.Storage.ArchiveDir != "" {
+		roots = append(roots, s.d.Cfg.Storage.ArchiveDir)
+	}
+	return roots
 }
 
-// readableFile reports whether path is a regular, non-empty, openable file.
-// Size alone does not prove the player can read it (KJ-R36-005).
-func readableFile(path string) bool {
-	if path == "" {
-		return false
+// openLensStats returns the recorder writer state snapshot in the canonical
+// form shared with the diagnostics.
+func (s *Server) openLensStats() map[string]covinput.OpenStat {
+	open := map[string]covinput.OpenStat{}
+	if s.d.Live == nil {
+		return open
 	}
-	st, err := os.Stat(path)
-	if err != nil || !st.Mode().IsRegular() || st.Size() <= 0 {
-		return false
+	for _, rs := range s.d.Live.RecorderStats() {
+		if rs.Open && rs.StartMS > 0 {
+			open[rs.Lens] = covinput.OpenStat{StartMS: rs.StartMS, LastVideoMS: rs.LastVideoMS}
+		}
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	_ = f.Close()
-	return true
+	return open
 }
 
 // annotateEventMedia fills the non-persistent media fields of events from the
 // real recording index and the files on disk. The policy window verdict comes
-// from the shared interval contract (internal/coverage, KJ-R54-002): readable
-// closed segments cover half-open intervals, a fresh open writer may extend
-// only the trailing gap from its own start, and every other gap is
-// unrecoverable even while the writer is healthy.
-func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
+// from the shared interval contract (internal/covcontract): readable closed
+// segments cover half-open intervals, a fresh open writer may extend only the
+// trailing gap from its own start, and every other gap is unrecoverable even
+// while the writer is healthy. The canonical input (eligibility, roots,
+// readability, open writer state, window construction) is assembled by
+// internal/covinput, the same code the read-only diagnostics call.
+func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) []covinput.EventMedia {
 	if len(events) == 0 {
-		return
-	}
-	type lensRange struct{ from, to int64 }
-	ranges := map[string]lensRange{}
-	for _, e := range events {
-		from, to := e.StartMS, e.EndMS
-		if e.FirstSeenMS > 0 && e.PolicyMode != "" {
-			reqFrom, reqTo := policyWindow(e)
-			if reqFrom > 0 && reqFrom < from {
-				from = reqFrom
-			}
-			if reqTo > to {
-				to = reqTo
-			}
-		}
-		r, ok := ranges[e.LensID]
-		if !ok {
-			ranges[e.LensID] = lensRange{from, to}
-			continue
-		}
-		if from < r.from {
-			r.from = from
-		}
-		if to > r.to {
-			r.to = to
-		}
-		ranges[e.LensID] = r
-	}
-	byLens := map[string][]store.Segment{}
-	lensErr := map[string]bool{}
-	for lensID, r := range ranges {
-		segs, err := s.d.Store.SegmentsBetween(ctx, r.from, r.to)
-		if err != nil {
-			lensErr[lensID] = true
-			continue
-		}
-		for _, sg := range segs {
-			if sg.LensID == lensID {
-				byLens[lensID] = append(byLens[lensID], sg)
-			}
-		}
-	}
-	open := map[string]openSegment{}
-	if s.d.Live != nil {
-		for _, rs := range s.d.Live.RecorderStats() {
-			if rs.Open && rs.StartMS > 0 {
-				open[rs.Lens] = openSegment{startMS: rs.StartMS, lastVideoMS: rs.LastVideoMS}
-			}
-		}
+		return nil
 	}
 	nowMS := time.Now().UnixMilli()
-	readable := map[string]bool{}
-	segReadable := func(path string) bool {
-		ok, seen := readable[path]
-		if !seen {
-			ok = readableFile(path)
-			readable[path] = ok
-		}
-		return ok
-	}
+	ems := covinput.Build(ctx, events, covinput.Options{
+		Segments: s.d.Store.SegmentsBetween,
+		Open:     s.openLensStats(),
+		Roots:    s.recordingRoots(),
+		NowMS:    nowMS,
+	})
 	convertGaps := func(gs []covcontract.Gap) []store.CoverageGap {
 		if len(gs) == 0 {
 			return nil
@@ -115,106 +71,57 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		}
 		return out
 	}
-	anchorFields := func(e store.Event) (quality, source, reason string) {
-		if e.AnchorQuality != "" {
-			return e.AnchorQuality, e.AnchorSource, e.AnchorReason
-		}
-		if e.FirstSeenMS > 0 && e.PolicyMode != "" {
-			return "legacy", "legacy_unspecified", "历史事件未记录锚点来源，沿用旧版解码读取时间"
-		}
-		return "unavailable", "", "缺少可追溯的目标锚点"
-	}
 	for i := range events {
 		e := &events[i]
-		reqFrom, reqTo := policyWindow(*e)
-		hasPolicy := e.PolicyMode != "" && e.FirstSeenMS > 0 && e.LastConfirmMS > 0 && reqTo > reqFrom
-		anchor := canonicalAnchorMS(*e)
-		anchorReadable := false
-		if lensErr[e.LensID] {
+		em := ems[i]
+		e.MediaFingerprint = em.Fingerprint
+		if em.LensErr {
 			e.RawStatus = "unknown"
-			if hasPolicy {
-				aq, asrc, areason := anchorFields(*e)
+			if em.HasPolicy {
 				e.Coverage = &store.EventCoverage{
 					Status:         "unknown",
-					RequiredFromMS: reqFrom,
-					RequiredToMS:   reqTo,
-					RequiredMS:     reqTo - reqFrom,
+					RequiredFromMS: em.ReqFrom,
+					RequiredToMS:   em.ReqTo,
+					RequiredMS:     em.ReqTo - em.ReqFrom,
 					PreMS:          e.PolicyPreMS,
 					PostMS:         e.PolicyPostMS,
 					FirstSeenMS:    e.FirstSeenMS,
 					LastConfirmMS:  e.LastConfirmMS,
 					Reason:         "查询录像索引失败",
-					AnchorQuality:  aq,
-					AnchorSource:   asrc,
-					AnchorReason:   areason,
+					AnchorQuality:  em.AnchorQuality,
+					AnchorSource:   em.AnchorSource,
+					AnchorReason:   em.AnchorReason,
 					PreState:       "unknown",
 					Evidence:       "unknown",
 				}
 			}
 		} else {
-			intervals := make([]covcontract.Interval, 0, len(byLens[e.LensID]))
-			segCount := 0
-			for _, sg := range byLens[e.LensID] {
-				// KJ-R56-002: only a closed, error-free, readable file is
-				// recording evidence. An open row that happens to have an
-				// end timestamp, or a segment whose close failed, must not
-				// count as covered.
-				if !sg.Closed || sg.Error != "" {
-					continue
-				}
-				if !segReadable(sg.Path) {
-					continue
-				}
-				if sg.EndMS <= sg.StartMS {
-					continue
-				}
-				intervals = append(intervals, covcontract.Interval{From: sg.StartMS, To: sg.EndMS})
-				if sg.StartMS <= anchor && anchor < sg.EndMS {
-					anchorReadable = true
-				}
-				if hasPolicy && sg.EndMS > reqFrom && sg.StartMS < reqTo {
-					segCount++
-				}
-			}
-			osg, hasOpen := open[e.LensID]
-			openFresh := hasOpen && osg.lastVideoMS > 0 && nowMS-osg.lastVideoMS <= eventCoverageFreshMS
-
-			raw := covcontract.Compute(covcontract.Input{
-				RequiredFromMS: e.StartMS, RequiredToMS: e.EndMS, NowMS: nowMS,
-				Segments: intervals, OpenStartMS: osg.startMS, OpenLastVideoMS: osg.lastVideoMS,
-				OpenFresh: openFresh,
-			})
-			e.RawCoverageMS = raw.CoveredMS
-			switch raw.Status {
+			e.RawCoverageMS = em.RawResult.CoveredMS
+			switch em.RawResult.Status {
 			case "full", "pending", "partial", "none":
-				e.RawStatus = raw.Status
+				e.RawStatus = em.RawResult.Status
 			default:
 				e.RawStatus = "unknown"
 			}
-			if hasPolicy {
-				aq, asrc, areason := anchorFields(*e)
-				res := covcontract.Compute(covcontract.Input{
-					RequiredFromMS: reqFrom, RequiredToMS: reqTo, NowMS: nowMS,
-					PreMS: e.PolicyPreMS, Segments: intervals,
-					OpenStartMS: osg.startMS, OpenLastVideoMS: osg.lastVideoMS, OpenFresh: openFresh,
-				})
+			if em.HasPolicy && em.PolicyResult != nil {
+				res := em.PolicyResult
 				spans := res.Spans
 				if len(spans) > 12 {
 					spans = spans[:12]
 				}
-				available := spans
+				preFrom, preTo, preTotal := preSavedCoverage(em.Segments, em.ReqFrom, e.FirstSeenMS)
 				e.Coverage = &store.EventCoverage{
 					Status:           res.Status,
-					RequiredFromMS:   reqFrom,
-					RequiredToMS:     reqTo,
+					RequiredFromMS:   em.ReqFrom,
+					RequiredToMS:     em.ReqTo,
 					CoveredMS:        res.CoveredMS,
 					RequiredMS:       res.RequiredMS,
-					Segments:         segCount,
+					Segments:         em.PolicySegCount,
 					PreMS:            e.PolicyPreMS,
 					PostMS:           e.PolicyPostMS,
 					Missing:          res.Missing,
 					MissingTruncated: res.MissingTruncated,
-					AvailableSpans:   available,
+					AvailableSpans:   spans,
 					FirstAvailableMS: res.FirstAvailableMS,
 					PendingUntilMS:   res.PendingUntilMS,
 					Gaps:             convertGaps(res.Gaps),
@@ -227,10 +134,13 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 					FirstSeenMS:      e.FirstSeenMS,
 					LastConfirmMS:    e.LastConfirmMS,
 					WritingTail:      res.PendingTailMS > 0,
-					AnchorQuality:    aq,
-					AnchorSource:     asrc,
-					AnchorReason:     areason,
+					AnchorQuality:    em.AnchorQuality,
+					AnchorSource:     em.AnchorSource,
+					AnchorReason:     em.AnchorReason,
 					Evidence:         "index_only",
+					PreSavedFromMS:   preFrom,
+					PreSavedToMS:     preTo,
+					PreSavedMS:       preTotal,
 				}
 			}
 		}
@@ -245,10 +155,11 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 			e.ClipAnchorMS >= e.ClipActualFromMS && e.ClipAnchorMS < e.ClipActualToMS &&
 			e.ClipDurationMS > 0 &&
 			abs64((e.ClipActualToMS-e.ClipActualFromMS)-e.ClipDurationMS) <= 1500 &&
-			e.ClipSource != "" && e.ClipAnchorMS == anchor
-		annotateThumbSource(e, anchorReadable, clipPlayable, clipTimeVerified)
-		annotateThumbRepair(e, anchorReadable, nowMS)
+			e.ClipSource != "" && e.ClipAnchorMS == em.AnchorMS
+		annotateThumbSource(e, em.AnchorReadable, clipPlayable, clipTimeVerified)
+		annotateThumbRepair(e, em.AnchorReadable, nowMS)
 	}
+	return ems
 }
 
 // annotateEventLight fills the lifecycle fields that need no recording-index
@@ -292,10 +203,29 @@ func clipStateOf(e store.Event) string {
 // policyWindow returns the media window the applied rule required for an AI
 // target event: first-seen minus pre-roll through last-confirm plus post-roll.
 func policyWindow(e store.Event) (from, to int64) {
-	from = e.FirstSeenMS - e.PolicyPreMS
-	if from < 0 {
-		from = 0
+	return covinput.PolicyWindow(e)
+}
+
+// preSavedCoverage returns the first merged readable interval and total saved
+// coverage inside the pre-roll window [reqFrom, firstSeen). It uses the full
+// eligible segment list, never the truncated AvailableSpans, so the UI can
+// tell whether there is real saved pre-roll to jump to (KJ-R57-002).
+func preSavedCoverage(segs []store.Segment, reqFrom, firstSeen int64) (from, to, total int64) {
+	if firstSeen <= reqFrom {
+		return 0, 0, 0
 	}
-	to = e.LastConfirmMS + e.PolicyPostMS
-	return from, to
+	ivs := make([]covcontract.Interval, 0, len(segs))
+	for _, sg := range segs {
+		if sg.EndMS > reqFrom && sg.StartMS < firstSeen {
+			ivs = append(ivs, covcontract.Interval{From: sg.StartMS, To: sg.EndMS})
+		}
+	}
+	spans := covcontract.Normalize(ivs, reqFrom, firstSeen)
+	if len(spans) == 0 {
+		return 0, 0, 0
+	}
+	for _, sp := range spans {
+		total += sp.To - sp.From
+	}
+	return spans[0].From, spans[0].To, total
 }

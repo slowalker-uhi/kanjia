@@ -26,5 +26,9 @@ func (s *Server) handleGetEvent(w http.ResponseWriter, r *http.Request) {
 	events := []store.Event{ev}
 	s.annotateEventMedia(r.Context(), events)
 	ev = events[0]
+	// Attach a cached original-recording verification result if one exists for
+	// this exact event+segment revision. This is a map lookup only; FFmpeg is
+	// never started from a detail request (KJ-R57-001).
+	ev.MediaCheck = s.mediaVerifier().Get(ev.ID, ev.MediaFingerprint)
 	writeJSON(w, http.StatusOK, ev)
 }

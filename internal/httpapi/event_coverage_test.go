@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"kanjia/internal/config"
 	"kanjia/internal/store"
 )
 
@@ -17,11 +18,11 @@ import (
 // must read as missing, and a gap must read as "no recording" instead of
 // pretending (KJ-R35-007).
 func TestEventMediaCoverage(t *testing.T) {
-	h := newHarness(t)
+	dir := t.TempDir()
+	h := newHarnessCfg(t, nil, func(c *config.Config) { c.Storage.RecordingsDir = dir })
 	seedLens(t, h)
 	token := h.login(t)
 	ctx := context.Background()
-	dir := t.TempDir()
 
 	writeFile := func(name string, size int) string {
 		p := filepath.Join(dir, name)
@@ -106,11 +107,11 @@ func TestEventMediaCoverage(t *testing.T) {
 // first-seen minus pre-roll through last-confirm plus post-roll. Coverage is
 // judged against that window, and the gaps are reported (KJ-R38-006).
 func TestEventPolicyWindowCoverage(t *testing.T) {
-	h := newHarness(t)
+	dir := t.TempDir()
+	h := newHarnessCfg(t, nil, func(c *config.Config) { c.Storage.RecordingsDir = dir })
 	seedLens(t, h)
 	token := h.login(t)
 	ctx := context.Background()
-	dir := t.TempDir()
 
 	writeFile := func(name string, size int) string {
 		p := filepath.Join(dir, name)
@@ -239,11 +240,11 @@ func TestEventPolicyWindowCoverage(t *testing.T) {
 // explicitly, and never call a gap "pending" when the open segment started
 // after the gap already ended (KJ-R40-002).
 func TestEventCoverageSpansAndTruncation(t *testing.T) {
-	h := newHarness(t)
+	dir := t.TempDir()
+	h := newHarnessCfg(t, nil, func(c *config.Config) { c.Storage.RecordingsDir = dir })
 	seedLens(t, h)
 	token := h.login(t)
 	ctx := context.Background()
-	dir := t.TempDir()
 	writeFile := func(name string) string {
 		p := filepath.Join(dir, name)
 		if err := os.WriteFile(p, make([]byte, 64), 0o644); err != nil {
@@ -311,7 +312,7 @@ func TestEventCoverageSpansAndTruncation(t *testing.T) {
 	}
 
 	// Many holes: 10 disjoint 1s segments → 11 gaps, reported as truncated.
-	h2 := newHarness(t)
+	h2 := newHarnessCfg(t, nil, func(c *config.Config) { c.Storage.RecordingsDir = dir })
 	seedLens(t, h2)
 	token2 := h2.login(t)
 	b2 := time.Now().UnixMilli() - 5*60_000
@@ -388,11 +389,11 @@ func TestClipStateLifecycleMapping(t *testing.T) {
 // must union every event on the page (KJ-R54 regression): previously the last
 // event's window overwrote the map entry and every other event read as "none".
 func TestEventListCoverageRangeUnionsAllEvents(t *testing.T) {
-	h := newHarness(t)
+	dir := t.TempDir()
+	h := newHarnessCfg(t, nil, func(c *config.Config) { c.Storage.RecordingsDir = dir })
 	seedLens(t, h)
 	token := h.login(t)
 	ctx := context.Background()
-	dir := t.TempDir()
 	write := func(name string) string {
 		p := filepath.Join(dir, name)
 		if err := os.WriteFile(p, make([]byte, 64), 0o644); err != nil {

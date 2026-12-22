@@ -1,7 +1,8 @@
 use std::io::{self, Read};
 use std::process::ExitCode;
 
-use kanjia_media_core::timeline::{compute, Input, Result as TimelineResult};
+use kanjia_media_core::mediaverify::{self, Request as MediaVerifyRequest, MEDIA_VERIFY_PROTOCOL};
+use kanjia_media_core::timeline::{compute, validate_input, Input, Result as TimelineResult};
 use kanjia_media_core::{verify_jpeg, VerifyResult, MAX_JPEG_BYTES, PROTOCOL};
 use serde::{Deserialize, Serialize};
 
@@ -20,7 +21,6 @@ const COVERAGE_PROTOCOL: u32 = 2;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CoverageWindow {
-    #[serde(default)]
     event_id: i64,
     input: Input,
 }
@@ -85,6 +85,10 @@ fn coverage_batch() -> ExitCode {
             eprintln!("coverage-batch: too many segments in window {}", w.event_id);
             return ExitCode::from(2);
         }
+        if let Err(reason) = validate_input(&w.input) {
+            eprintln!("coverage-batch: window {}: {}", w.event_id, reason);
+            return ExitCode::from(2);
+        }
         results.push(CoverageRow {
             event_id: w.event_id,
             result: compute(&w.input),
@@ -112,6 +116,106 @@ fn coverage_batch() -> ExitCode {
     }
 }
 
+const MAX_MEDIA_REQUESTS: usize = 8;
+const MAX_MEDIA_SAMPLES: usize = 16;
+const MAX_MEDIA_INPUT_BYTES: usize = 64 << 10;
+const MAX_MEDIA_OUTPUT_BYTES: usize = 64 << 10;
+const MEDIA_VERIFY_ENVELOPE_PROTOCOL: u32 = 1;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MediaVerifyBatch {
+    protocol: u32,
+    requests: Vec<MediaVerifyRequest>,
+}
+
+#[derive(Debug, Serialize)]
+struct MediaVerifyOut {
+    protocol: u32,
+    media_verify_protocol: u32,
+    results: Vec<mediaverify::Verdict>,
+}
+
+fn media_verify() -> ExitCode {
+    let mut data = Vec::new();
+    let stdin = io::stdin();
+    let mut handle = stdin.lock().take((MAX_MEDIA_INPUT_BYTES + 1) as u64);
+    if handle.read_to_end(&mut data).is_err() || data.len() > MAX_MEDIA_INPUT_BYTES {
+        eprintln!("media-verify: input too large or unreadable");
+        return ExitCode::from(2);
+    }
+    let batch: MediaVerifyBatch = match serde_json::from_slice(&data) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("media-verify: invalid json: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if batch.protocol != MEDIA_VERIFY_ENVELOPE_PROTOCOL {
+        eprintln!("media-verify: protocol mismatch");
+        return ExitCode::from(2);
+    }
+    if batch.requests.is_empty() || batch.requests.len() > MAX_MEDIA_REQUESTS {
+        eprintln!("media-verify: request count out of range");
+        return ExitCode::from(2);
+    }
+    let mut seen: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    let mut results = Vec::with_capacity(batch.requests.len());
+    for req in &batch.requests {
+        if req.id <= 0 {
+            eprintln!("media-verify: invalid request id {}", req.id);
+            return ExitCode::from(2);
+        }
+        if !seen.insert(req.id) {
+            eprintln!("media-verify: duplicate request id {}", req.id);
+            return ExitCode::from(2);
+        }
+        if req.required_to_ms <= req.required_from_ms {
+            eprintln!("media-verify: invalid required window {}", req.id);
+            return ExitCode::from(2);
+        }
+        if req.samples.len() > MAX_MEDIA_SAMPLES {
+            eprintln!("media-verify: too many samples in request {}", req.id);
+            return ExitCode::from(2);
+        }
+        let mut sample_ids: std::collections::HashSet<i64> = std::collections::HashSet::new();
+        for s in &req.samples {
+            if s.id <= 0 || !sample_ids.insert(s.id) {
+                eprintln!(
+                    "media-verify: invalid or duplicate sample id in request {}",
+                    req.id
+                );
+                return ExitCode::from(2);
+            }
+            if s.planned_to_ms < s.planned_from_ms {
+                eprintln!("media-verify: invalid sample window in request {}", req.id);
+                return ExitCode::from(2);
+            }
+        }
+        results.push(mediaverify::compute(req));
+    }
+    let out = MediaVerifyOut {
+        protocol: MEDIA_VERIFY_ENVELOPE_PROTOCOL,
+        media_verify_protocol: MEDIA_VERIFY_PROTOCOL,
+        results,
+    };
+    let bytes = match serde_json::to_vec(&out) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("media-verify: encode failed: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if bytes.len() > MAX_MEDIA_OUTPUT_BYTES {
+        eprintln!("media-verify: output too large");
+        return ExitCode::from(2);
+    }
+    match io::Write::write_all(&mut io::stdout().lock(), &bytes) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::from(2),
+    }
+}
+
 fn json_line(res: &VerifyResult) -> String {
     format!(
         "{{\"protocol\":{},\"ok\":{},\"reason\":\"{}\",\"width\":{},\"height\":{}}}",
@@ -125,14 +229,16 @@ fn main() -> ExitCode {
     match cmd {
         "version" | "--version" | "-V" => {
             println!(
-                "kanjia-media-core {} protocol={} coverage_protocol={}",
+                "kanjia-media-core {} protocol={} coverage_protocol={} media_verify_protocol={}",
                 env!("CARGO_PKG_VERSION"),
                 PROTOCOL,
-                COVERAGE_PROTOCOL
+                COVERAGE_PROTOCOL,
+                MEDIA_VERIFY_PROTOCOL
             );
             ExitCode::SUCCESS
         }
         "coverage-batch" => coverage_batch(),
+        "media-verify" => media_verify(),
         "verify-jpeg" => {
             let stdin = io::stdin();
             let mut data = Vec::new();
@@ -154,7 +260,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         _ => {
-            eprintln!("usage: kanjia-media-core verify-jpeg|version");
+            eprintln!("usage: kanjia-media-core verify-jpeg|coverage-batch|media-verify|version");
             ExitCode::from(2)
         }
     }

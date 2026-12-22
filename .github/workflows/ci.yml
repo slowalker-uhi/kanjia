@@ -137,6 +137,37 @@ jobs:
           python3 scripts/check_rust_licenses.py cargo-metadata.json
           rm -f cargo-metadata.json
 
+  # KJ-R57-004: both compiled coverage CLIs (Go reference + Rust helper) must
+  # agree with the Python deploy guard on golden, generated, max-envelope and
+  # invalid inputs. Mocks or library-only unit tests are not enough: this job
+  # runs the actual binaries that ship in the release.
+  coverage-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: build Go reference CLI
+        run: |
+          mkdir -p dist
+          go build -o dist/kanjiad ./cmd/kanjiad
+
+      - name: build Rust helper
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src rust:1.100.1-bookworm \
+            bash -c "cargo build --release --locked --bin kanjia-media-core"
+
+      - name: three-way CLI parity
+        env:
+          COVERAGE_GO_BIN: ${{ github.workspace }}/dist/kanjiad
+          COVERAGE_RUST_BIN: ${{ github.workspace }}/target/release/kanjia-media-core
+        run: python3 scripts/coverage_cli_parity.py
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 25

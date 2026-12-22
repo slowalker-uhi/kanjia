@@ -9,6 +9,7 @@ import (
 	"kanjia/internal/auth"
 	"kanjia/internal/config"
 	"kanjia/internal/logs"
+	"kanjia/internal/mediaverify"
 	"kanjia/internal/store"
 	"kanjia/internal/web"
 )
@@ -49,6 +50,11 @@ type Server struct {
 	// lease is the per-tab viewing intent behind the live streams
 	// (KJ-UI-R23-001). It is the bound the socket cannot give us.
 	lease *liveLease
+
+	// mediaOnce/mediaV lazily create the single in-memory original-recording
+	// verifier (KJ-R57-001). Results are never persisted.
+	mediaOnce sync.Once
+	mediaV    *mediaverify.Verifier
 }
 
 // New builds the full HTTP handler with routes mounted and middleware applied.
@@ -190,6 +196,7 @@ func New(d Deps) http.Handler {
 	// find it next to the list they already call.
 	mux.HandleFunc("GET /api/events/stream", s.requireAuth(s.handleEventStream))
 	mux.HandleFunc("GET /api/events/{id}", s.requireAuth(s.handleGetEvent))
+	mux.HandleFunc("GET /api/events/{id}/coverage-input", s.requireAuth(s.handleEventCoverageInput))
 	mux.HandleFunc("GET /hls/{lens}/master.m3u8", s.requireAuth(s.handleHLSMaster))
 	mux.HandleFunc("GET /hls/{lens}/{file}", s.requireAuth(s.handleHLS))
 	mux.HandleFunc("GET /hls/{lens}/{profile}/{file}", s.requireAuth(s.handleHLSProfile))
@@ -199,6 +206,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/events/{id}/thumb/retry", s.requireAuth(s.handleEventThumbRetry))
 	mux.HandleFunc("GET /api/events/{id}/clip", s.requireAuth(s.handleEventClip))
 	mux.HandleFunc("POST /api/events/{id}/clip", s.requireAuth(s.handleEventClipRetry))
+	mux.HandleFunc("POST /api/events/{id}/media-check", s.requireAuth(s.handleEventMediaCheck))
 	mux.HandleFunc("GET /api/preview", s.requireAuth(s.handlePreview))
 	mux.HandleFunc("GET /api/ai/status", s.requireAuth(s.handleAIStatus))
 	mux.HandleFunc("POST /api/ai/test", s.requireAuth(s.handleAITest))

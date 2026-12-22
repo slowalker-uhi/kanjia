@@ -13,12 +13,14 @@ pub const MAX_GAP_DETAILS: usize = 16;
 pub const OPEN_TAIL_SLACK_MS: i64 = 1500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Interval {
     pub from: i64,
     pub to: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Gap {
     pub from: i64,
     pub to: i64,
@@ -31,18 +33,36 @@ pub struct Gap {
 pub struct Input {
     pub required_from_ms: i64,
     pub required_to_ms: i64,
-    #[serde(default)]
     pub segments: Vec<Interval>,
-    #[serde(default)]
     pub open_start_ms: i64,
-    #[serde(default)]
     pub open_last_video_ms: i64,
-    #[serde(default)]
     pub open_fresh: bool,
-    #[serde(default)]
     pub now_ms: i64,
-    #[serde(default)]
     pub pre_ms: i64,
+}
+
+/// Maximum number of segments accepted in one canonical window (KJ-R57-004).
+pub const MAX_INPUT_SEGMENTS: usize = 256;
+
+/// Domain validation shared with the Go reference CLI and the Python guard
+/// (strict protocol v2). Semantic computation itself still reports `unknown`
+/// for an invalid window; the diagnostic CLIs reject such input outright.
+pub fn validate_input(input: &Input) -> std::result::Result<(), &'static str> {
+    if input.required_to_ms <= input.required_from_ms {
+        return Err("invalid required window");
+    }
+    if input.pre_ms < 0 || input.now_ms < 0 {
+        return Err("negative time value");
+    }
+    if input.segments.len() > MAX_INPUT_SEGMENTS {
+        return Err("too many segments in window");
+    }
+    for s in &input.segments {
+        if s.to <= s.from {
+            return Err("segment must satisfy from<to");
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

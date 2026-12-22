@@ -42,6 +42,12 @@ type Event struct {
 	RawStatus     string `json:"raw_status,omitempty"`
 	RawCoverageMS int64  `json:"raw_coverage_ms,omitempty"`
 	ClipState     string `json:"clip_state,omitempty"`
+	// MediaCheck is a transient in-memory original-recording verification
+	// result attached by the HTTP layer (KJ-R57-001). It is never persisted.
+	MediaCheck *MediaCheck `json:"media_check,omitempty"`
+	// MediaFingerprint identifies the event revision + eligible segment
+	// identities used by the media check cache. Not persisted, not serialized.
+	MediaFingerprint string `json:"-"`
 	// FirstSeenMS / ConfirmMS / LastConfirmMS are the media timeline anchors
 	// of an AI target event: when the tracker first saw the object, when the
 	// confirming frame was decoded and when the last confirmed detection was
@@ -187,6 +193,13 @@ type EventCoverage struct {
 	AnchorSource  string `json:"anchor_source,omitempty"`
 	AnchorReason  string `json:"anchor_reason,omitempty"`
 	Evidence      string `json:"evidence,omitempty"`
+	// PreSaved* describe the saved readable coverage that actually intersects
+	// the pre-roll window [required_from, first_seen). They are computed from
+	// the full merged intervals (never from the truncated AvailableSpans), so
+	// the UI can jump to real pre-roll only when it exists (KJ-R57-002).
+	PreSavedFromMS int64 `json:"pre_saved_from_ms,omitempty"`
+	PreSavedToMS   int64 `json:"pre_saved_to_ms,omitempty"`
+	PreSavedMS     int64 `json:"pre_saved_ms,omitempty"`
 }
 
 // CoverageGap is one missing interval classified by the shared contract.

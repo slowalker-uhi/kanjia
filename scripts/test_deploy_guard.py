@@ -13,7 +13,9 @@ from deploy_guard import (recording_verdicts, clip_verdicts, log_since_arg,  # n
                           coverage_compute, coverage_rust_compare,
                           build_coverage_windows, build_coverage_cohort, coverage_compare,
                           COVERAGE_MAX_WINDOWS, COVERAGE_MAX_SEGMENTS, COVERAGE_MAX_INPUT_BYTES, COVERAGE_MAX_MISSING,
-                          COVERAGE_MAX_GAP_DETAILS)
+                          COVERAGE_MAX_GAP_DETAILS, coverage_api_check,
+                          coverage_strict_equal, coverage_validate_input,
+                          select_coverage_candidates, ONLINE_COVERAGE_FIELDS)
 
 NOW = 1_800_000_000_000
 
@@ -622,5 +624,115 @@ class CoverageContract(unittest.TestCase):
         self.assertEqual(build_coverage_windows(p, {}, 10.0, "recent"), [])
 
 
+
+
+class CoverageParityRound57(unittest.TestCase):
+    """KJ-R57-003/004: canonical-input parity, strict envelopes, candidates."""
+
+    def _inp(self, **kw):
+        d = {"required_from_ms": 0, "required_to_ms": 1000,
+             "segments": [{"from": 0, "to": 1000}],
+             "open_start_ms": 0, "open_last_video_ms": 0, "open_fresh": False,
+             "now_ms": 5000, "pre_ms": 0}
+        d.update(kw)
+        return d
+
+    def _py_row(self, eid, inp):
+        r = json.loads(json.dumps(coverage_compute(
+            inp["required_from_ms"], inp["required_to_ms"],
+            [(s["from"], s["to"]) for s in inp["segments"]],
+            open_start_ms=inp["open_start_ms"],
+            open_last_video_ms=inp["open_last_video_ms"],
+            open_fresh=inp["open_fresh"], now_ms=inp["now_ms"], pre_ms=inp["pre_ms"])))
+        r["event_id"] = eid
+        return r
+
+    def test_strict_envelope_and_types(self):
+        inp = self._inp()
+        win = [{"event_id": 1, "input": inp}]
+        row = self._py_row(1, inp)
+        good = {"protocol": 1, "coverage_protocol": 2, "results": [row]}
+        self.assertIsNone(coverage_compare(win, good))
+        self.assertIsNotNone(coverage_compare(win, dict(good, extra=1)))
+        self.assertIsNotNone(coverage_compare(win, dict(good, protocol=True)))
+        self.assertIsNotNone(coverage_compare(win, dict(good, coverage_protocol=2.0)))
+        bad = json.loads(json.dumps(good))
+        bad["results"][0]["covered_ms"] = 1000.0
+        self.assertIsNotNone(coverage_compare(win, bad))
+        bad2 = json.loads(json.dumps(good))
+        bad2["results"][0]["pre_ok"] = 0
+        self.assertIsNotNone(coverage_compare(win, bad2))
+        self.assertIsNotNone(coverage_strict_equal(True, 1))
+        self.assertIsNone(coverage_strict_equal({"a": [1, True]}, {"a": [1, True]}))
+
+    def test_input_validation(self):
+        self.assertIsNone(coverage_validate_input(self._inp()))
+        self.assertIsNotNone(coverage_validate_input(self._inp(pre_ms=True)))
+        self.assertIsNotNone(coverage_validate_input(self._inp(required_to_ms=0)))
+        self.assertIsNotNone(coverage_validate_input(self._inp(extra=1)))
+        self.assertIsNotNone(coverage_validate_input(
+            self._inp(segments=[{"from": 5, "to": 5}])))
+        self.assertIsNotNone(coverage_validate_input(
+            self._inp(segments=[{"from": 0, "to": 1.0}])))
+        self.assertIsNotNone(coverage_validate_input(
+            self._inp(segments=[{"from": 0, "to": 10, "x": 1}])))
+
+    def test_candidates_fair_per_lens_and_recent_filter(self):
+        now = NOW
+        cands = []
+        for i in range(4):
+            cands.append({"id": 10 + i, "lens": "l1", "first_seen": now - 60_000,
+                          "last_confirm": now - 40_000 - i * 100, "pre": 5000, "post": 10000})
+        for i in range(2):
+            cands.append({"id": 20 + i, "lens": "l2", "first_seen": now - 60_000,
+                          "last_confirm": now - 40_000 - i * 100, "pre": 5000, "post": 10000})
+        cands.append({"id": 30, "lens": "l3", "first_seen": now - 30_000,
+                      "last_confirm": now - 20_000, "pre": 5000, "post": 10000})
+        p = {"target_candidates": cands}
+        sel = select_coverage_candidates(p, None, "historical", now_ms=now, per_lens_limit=2)
+        self.assertEqual(sel["candidates"], 7)
+        self.assertEqual(len(sel["items"]), 5)
+        self.assertEqual([it["id"] for it in sel["items"]], [10, 20, 30, 11, 21])
+        # uptime 30s → start = now-30s; only candidate 30 (last_confirm now-10s) qualifies.
+        sel2 = select_coverage_candidates(p, 30.0, "recent", now_ms=now, per_lens_limit=2)
+        self.assertEqual([it["id"] for it in sel2["items"]], [30])
+        self.assertGreater(sel2["skipped"].get("before_instance_start", 0), 0)
+
+    def test_api_check(self):
+        inp = self._inp(pre_ms=400)
+        row = self._py_row(7, inp)
+        cov = {k: row[k] for k in ONLINE_COVERAGE_FIELDS}
+        payload = {"event_id": 7, "has_policy": True, "input": inp,
+                   "result": {k: v for k, v in row.items() if k != "event_id"},
+                   "coverage": cov, "evidence": "index_only", "index_query_error": False}
+        self.assertIsNone(coverage_api_check(7, payload))
+        bad = json.loads(json.dumps(payload))
+        bad["coverage"]["covered_ms"] = 999
+        self.assertIsNotNone(coverage_api_check(7, bad))
+        bad2 = json.loads(json.dumps(payload))
+        bad2["evidence"] = "media_verified"
+        self.assertIsNotNone(coverage_api_check(7, bad2))
+        bad3 = json.loads(json.dumps(payload))
+        bad3["event_id"] = 8
+        self.assertIsNotNone(coverage_api_check(7, bad3))
+
+    def test_clip_inventory_missing_unknown_truncated_warn(self):
+        clips = {"total": 10, "bytes": 0, "pending": 0, "failed": 0, "bytes_24h": 0}
+        good = {"ref_count": 5, "verified": 5, "missing": 0, "unknown": 0, "truncated": False}
+        rows = clip_verdicts(clips, good)
+        name, ok, value, warn = by_name(rows, "event clip files")
+        self.assertTrue(ok, value)
+        self.assertFalse(warn)
+        for inv in (
+            {"ref_count": 5, "verified": 4, "missing": 1, "unknown": 0, "truncated": False},
+            {"ref_count": 5, "verified": 4, "missing": 0, "unknown": 1, "truncated": False},
+            {"ref_count": 5, "verified": 5, "missing": 0, "unknown": 0, "truncated": True},
+        ):
+            rows = clip_verdicts(clips, inv)
+            name, ok, value, warn = by_name(rows, "event clip files")
+            self.assertFalse(ok, value)
+            self.assertTrue(warn)
+
+
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    unittest.main()

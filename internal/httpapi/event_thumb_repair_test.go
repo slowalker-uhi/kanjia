@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"kanjia/internal/config"
 	"kanjia/internal/recorder"
 	"kanjia/internal/runtime"
 	"kanjia/internal/store"
@@ -24,11 +25,11 @@ func TestEventThumbRepairEndpointStates(t *testing.T) {
 	live := &clipTestLive{thumbRepairResult: runtime.ThumbRepairResult{
 		ThumbState: "pending", ThumbAttempt: 6, Accepted: true, RequestedAtMS: 777_000,
 	}}
-	h := newHarnessWith(t, live)
+	dir := t.TempDir()
+	h := newHarnessCfg(t, live, func(c *config.Config) { c.Storage.RecordingsDir = dir })
 	seedLens(t, h)
 	token := h.login(t)
 	ctx := context.Background()
-	dir := t.TempDir()
 	raw := filepath.Join(dir, "raw.mp4")
 	if err := os.WriteFile(raw, make([]byte, 256), 0o644); err != nil {
 		t.Fatal(err)

@@ -77,3 +77,11 @@
 - **Go 只读诊断 CLI**：`kanjiad coverage-reference` 使用与 Rust `coverage-batch`、Python `coverage_compute` 相同的规范化输入，供部署验收做三端同输入对照；仅结构化诊断，不暴露任意文件/命令执行。
 - **协议边界**：三端对照严格校验协议号、事件 ID 精确集合、字段类型与全部语义字段；分歧即 FAIL，无样本报 NO_SAMPLE，旧协议 helper 会被明确拒绝并回退。
 - **Rust 角色不变**：仍是只读诊断/对照参考，Go 持有生产真相与控制面；本轮未把时间窗口热路径改为 Rust 子进程调用。
+
+## Round 57（v0.36.75）：媒体核验影子与严格契约
+
+- **新增模块**：`crates/kanjia-media-core/src/mediaverify.rs`（`media-verify` 子命令，`media_verify_protocol=1`）对脱敏后的采样点结果做汇总分类（passed/partial/failed/unavailable），与 Go `internal/mediaverify` 的权威判定做影子对照；不接触文件、FFmpeg、路径或网络。
+- **契约收紧**：`coverage-batch` 与 `timeline` 的输入拒绝未知字段、缺失必填字段与非法取值；`coverage_protocol` 保持 2（合法输入语义不变）。
+- **角色不变**：Go 持有生产真相与控制面（文件、权限、FFmpeg、队列、缓存、冷却）；Rust 仅在低频核验/部署验收路径做影子参考；helper 不可用或分歧不影响 Go 结果，分歧计入状态并暴露。
+- **CI**：新增 `coverage-parity` 作业，对编译出的 Go/Rust CLI 与 Python 参考实现做同输入字段级对照与非法信封拒绝测试。
+- **状态**：`media-verify` 已完成 LAB 真实媒体验证；生产执行与对照结果见 Round 57 报告。

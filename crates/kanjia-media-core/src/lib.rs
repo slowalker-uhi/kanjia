@@ -8,6 +8,7 @@
 
 use std::io::Cursor;
 
+pub mod mediaverify;
 pub mod timeline;
 
 /// Version of the stdin/stdout JSON contract.

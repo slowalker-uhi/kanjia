@@ -785,16 +785,97 @@ export function render(root, query = {}, opts = {}) {
     return "未记录";
   }
 
+
+  const MEDIA_CHECK_STATE = {
+    unverified: "未核验",
+    verifying: "核验中",
+    passed: "抽查通过",
+    partial: "部分核验",
+    failed: "发现异常",
+    unavailable: "无法核验",
+    stale: "已失效",
+  };
+  const MEDIA_CHECK_ROLE = {
+    pre_start: "前录起点", pre_end: "前录终点", event_start: "事件起点",
+    event_mid: "事件中段", post_start: "收尾起点", post_end: "收尾终点",
+  };
+  const MEDIA_CHECK_ERROR = {
+    decode_failed: "解码失败",
+    no_frame: "没有解出视频帧",
+    pts_unverified: "帧时间无法确认",
+    time_mismatch: "帧时间与计划位置不符",
+    ffmpeg_unavailable: "解码器不可用",
+    ffprobe_unavailable: "探测工具不可用",
+    timeout: "核验超时",
+    canceled: "核验已取消",
+    file_missing: "文件已不存在",
+    file_changed: "文件在校验期间发生变化",
+    not_regular: "不是普通文件",
+    outside_root: "文件不在允许的录像目录内",
+    no_eligible_segment: "没有可核验的已闭合录像段",
+  };
+
+  function mediaCheckBlock(e) {
+    const mc = e.media_check || null;
+    const st = mc && mc.state ? mc.state : "unverified";
+    const label = MEDIA_CHECK_STATE[st] || "未核验";
+    const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
+    const eligible = (cov && (cov.segments || 0) > 0) ||
+      e.raw_status === "full" || e.raw_status === "partial" || e.raw_status === "pending";
+    const busy = st === "verifying";
+    const lines = [];
+    if (mc && mc.checked_at_ms) lines.push(`核验时间 ${fmtT(mc.checked_at_ms)}`);
+    if (mc && mc.scope) lines.push(`范围 ${mc.scope === "policy" ? "策略要求窗口" : "事件本体"}`);
+    if (mc && (mc.plan_count || mc.attempted)) {
+      lines.push(`计划 ${mc.plan_count || 0} 点 · 已尝试 ${mc.attempted || 0} · 解出 ${mc.decoded || 0} · 失败 ${mc.failed || 0} · 未知 ${mc.unknown || 0}${mc.skipped ? ` · 跳过 ${mc.skipped}` : ""}`);
+    }
+    if (mc && mc.reason_code) lines.push(`原因 ${MEDIA_CHECK_ERROR[mc.reason_code] || mc.reason_code}`);
+    if (mc && mc.shadow && mc.shadow.status) {
+      lines.push(`Rust 影子 ${mc.shadow.status === "matched" ? "一致" : (mc.shadow.status === "diverged" ? "不一致（以 Go 结果为准）" : "不可用")}`);
+    }
+    const samples = mc && Array.isArray(mc.samples) ? mc.samples.map((s) => {
+      const role = MEDIA_CHECK_ROLE[s.role] || s.role || "";
+      const t = s.media_time_ms ? fmtT(s.media_time_ms) : "—";
+      const res = s.result === "decoded"
+        ? (s.mapping === "estimated" ? "已解出（时间推算）" : "已解出")
+        : (s.result === "failed" ? "失败" : (s.result === "unknown" ? "未知" : "跳过"));
+      const err = s.error ? `：${MEDIA_CHECK_ERROR[s.error] || s.error}` : "";
+      return `<li>${esc(role)} · ${esc(res)}${esc(err)} · 媒体时间 ${esc(t)}</li>`;
+    }).join("") : "";
+    return `<div class="ev-mediacheck">
+      <div class="section-title">录像抽查</div>
+      <dl class="kv"><dt>抽查状态</dt><dd data-mc-state>${esc(label)}${mc && mc.stale ? "（事件或索引已变化，需重新核验）" : ""}</dd></dl>
+      ${lines.length ? `<div class="hint">${esc(lines.join(" · "))}</div>` : ""}
+      ${samples ? `<ul class="hint">${samples}</ul>` : ""}
+      ${st === "passed" || st === "partial" ? '<div class="hint">抽查只覆盖列出的采样点，不代表整段录像逐帧无错误；抽查通过也不等于浏览器可直接播放。</div>' : ""}
+      ${eligible ? `<button class="btn sm" data-mc-run ${busy ? "disabled" : ""}>${busy ? "正在核验…" : (mc ? "重新核验原始录像" : "核验原始录像")}</button>` : '<span class="hint">没有已闭合可读的录像段可核验。</span>'}
+    </div>`;
+  }
+
+  function rawIndexText(e) {
+    const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
+    const part = e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : "";
+    if (e.raw_status === "full") return `索引有记录，覆盖事件本体${part}`;
+    if (e.raw_status === "partial") return `索引有记录，部分覆盖事件本体${part}`;
+    if (e.raw_status === "pending") return "索引显示写入中";
+    if (e.raw_status === "none") return "索引中没有对应录像";
+    if (cov && cov.status === "unknown" && cov.reason) return `索引状态未知（${cov.reason}）`;
+    return "索引状态未知";
+  }
+
   function coverageBlock(e) {
     const c = e.coverage;
     if (!c) return "";
     if (c.historical) {
       return `<div class="ev-cover"><div class="section-title">本次录像范围</div>
-        <div class="hint">历史策略窗口未知：这条事件记录时还没有保存策略窗口与目标锚点，仅能显示上方「原始录像」状态。</div></div>`;
+        <div class="hint">历史策略窗口未知：这条事件记录时还没有保存策略窗口与目标锚点，仅能显示上方「原始录像」状态。</div>
+        ${mediaCheckBlock(e)}</div>`;
     }
+    const status = c.status || "unknown";
+    const statusKnown = status !== "unknown";
     const missing = (c.missing || []).map(([a, b]) => `${fmtClockLabel(a)}–${fmtClockLabel(b)}`).join("、");
-    const known = c.status === "full" || c.status === "partial" || c.status === "pending";
-    const req = c.required_from_ms && c.required_to_ms
+    const reqKnown = !!(c.required_from_ms && c.required_to_ms && c.required_ms > 0);
+    const req = reqKnown
       ? `${fmtT(c.required_from_ms)} – ${fmtClockLabel(c.required_to_ms)}（前录 ${Math.round((c.policy_pre_ms || 0) / 1000)} 秒 + 目标 + 收尾 ${Math.round((c.policy_post_ms || 0) / 1000)} 秒）`
       : "未知";
     const unrecoverable = c.unrecoverable_ms || 0;
@@ -803,23 +884,22 @@ export function render(root, query = {}, opts = {}) {
     const gapSummary = [];
     if (unrecoverable > 0) gapSummary.push(`已缺失 ${fmtDur(unrecoverable)}`);
     if (pendingTail > 0) gapSummary.push(`收尾写入中 ${fmtDur(pendingTail)}`);
-    const cover = known && c.required_ms > 0
-      ? `${esc(coverageLabel(c))}，约 ${fmtDur(c.covered_ms)} / ${fmtDur(c.required_ms)}${gapSummary.length ? "（" + esc(gapSummary.join(" · ")) + "）" : ""}${c.segments ? `（${c.segments} 个录像段，重叠不重复计）` : ""}`
+    const cover = statusKnown && reqKnown
+      ? `${esc(coverageLabel(c))}，约 ${fmtDur(c.covered_ms || 0)} / ${fmtDur(c.required_ms)}${gapSummary.length ? "（" + esc(gapSummary.join(" · ")) + "）" : ""}${c.segments ? `（${c.segments} 个录像段，重叠不重复计）` : ""}`
       : esc(coverageLabel(c));
     const spans = (c.available_spans || []).slice(0, 4).map(([a, b]) => `${fmtClockLabel(a)}–${fmtClockLabel(b)}`).join("、");
+    const preRequired = reqKnown && (Number(c.policy_pre_ms) || 0) > 0;
     const preState = c.pre_state || (c.pre_ok ? "satisfied" : ((Number(c.pre_missing_ms) || 0) > 0 ? "missing" : "unknown"));
-    const preKnown = known && c.required_ms > 0;
     let preText = "未知";
-    if (preKnown) {
-      if (preState === "satisfied") preText = "满足";
-      else if (preState === "pending") preText = `待写入 ${fmtDur(c.pre_pending_ms || 0)}`;
-      else if (preState === "missing") preText = `缺失 ${fmtDur(c.pre_missing_ms || 0)}`;
-      else preText = "未知";
-    }
+    if (!preRequired) preText = "不要求前录";
+    else if (!statusKnown) preText = "未知";
+    else if (preState === "satisfied") preText = "满足";
+    else if (preState === "pending") preText = `待写入 ${fmtDur(c.pre_pending_ms || 0)}`;
+    else if (preState === "missing") preText = `缺失 ${fmtDur(c.pre_missing_ms || 0)}`;
     const firstSeen = c.first_seen_ms || e.first_seen_ms;
     const lastConfirm = c.last_confirm_ms || e.last_confirm_ms;
     const evidence = c.evidence === "index_only"
-      ? "仅录像索引区间（未逐帧解码验证）"
+      ? "仅录像索引区间（未逐帧解码验证；可点下方「核验原始录像」抽查）"
       : (c.evidence === "unknown" ? "未知（索引查询失败）" : (c.evidence || "未记录"));
     const anchorNote = c.anchor_reason || "";
     const preSeconds = Math.round((c.policy_pre_ms || 0) / 1000);
@@ -844,7 +924,8 @@ export function render(root, query = {}, opts = {}) {
           ${c.reason ? `<dt>说明</dt><dd>${esc(c.reason)}</dd>` : ""}
         </dl>
       </details>
-      <div class="hint">「实际覆盖」按要求窗口（首次有效发现前 ${preSeconds} 秒 + 目标 + 最后确认后 ${postSeconds} 秒）对照已闭合可读录像段；待写入与收尾写入中不等于已覆盖。首次发现若为推算时间（解码输出时钟），不能当作源媒体 PTS；上方「原始录像」只看事件本体时间，索引可读不等于逐帧解码验证。</div></div>`;
+      ${mediaCheckBlock(e)}
+      <div class="hint">「实际覆盖」按要求窗口（首次有效发现前 ${preSeconds} 秒 + 目标 + 最后确认后 ${postSeconds} 秒）对照已闭合可读录像段；待写入与收尾写入中不等于已覆盖。首次发现若为推算时间（解码输出时钟），不能当作源媒体 PTS；「索引有记录」不等于逐帧解码验证，抽查只覆盖列出的采样点。</div></div>`;
   }
 
   // Always renders the whole list from state.items. Re-rendering everything is
@@ -975,6 +1056,7 @@ export function render(root, query = {}, opts = {}) {
       retryBusy: false, retryAt: 0, retryMsg: "",
       thumbBusy: false, thumbAt: 0, thumbMsg: "", thumbCdTimer: null,
       pollLimit: 60, pollMaxMS: 300000,
+      mcBusy: false, mcMsg: "",
     };
     const m = modal({
       title: "事件", html: `<div class="spin-row">加载中…</div>`, wide: true,
@@ -1049,54 +1131,113 @@ export function render(root, query = {}, opts = {}) {
     function bindCoverageNote() {
       const btn = m.body.querySelector("[data-cov-refresh]");
       if (btn) btn.onclick = () => refreshDetailNow();
+      const mc = m.body.querySelector("[data-mc-run]");
+      if (mc) mc.onclick = doMediaCheck;
     }
     // Coverage-only / snapshot-only / info updates patch their own regions;
     // the video element, playback state, focus and scroll stay intact.
     function refreshCoverage(e) {
       const wrap = m.body.querySelector("[data-cov-wrap]");
       if (wrap) { wrap.innerHTML = covWrapHTML(e); bindCoverageNote(); }
+      const raw = m.body.querySelector("[data-raw-val]");
+      if (raw) raw.textContent = rawIndexText(e);
       refreshJumpPre(e);
     }
     // Only a readable, trustworthy stored pre-roll gets a jump button. The
     // handler reads the latest controller state at click time, so a later
     // coverage refresh can never leave a stale target behind.
-    function preStartOf(e) {
+    // A saved pre-roll jump exists only when the readable index really
+    // intersects [required_from, first_seen) (KJ-R57-002). The backend
+    // pre_saved_* fields come from the full merged intervals, never from the
+    // truncated span list; older servers fall back to intersecting spans.
+    function preJumpInfo(e) {
       const cov = e && e.coverage && !e.coverage.historical ? e.coverage : null;
-      if (!cov) return 0;
-      if (cov.anchor_quality === "unavailable" || cov.pre_state === "unknown") return 0;
-      if (!cov.pre_state && !cov.pre_ok && (Number(cov.pre_missing_ms) || 0) > 0) return 0;
-      const rawKept = e.raw_status !== "none";
-      const first = Number(cov.first_available_ms) || 0;
-      if (!rawKept || !first || first >= e.start_ms - 500) return 0;
-      return first;
+      if (!cov) return null;
+      if (cov.anchor_quality === "unavailable" || cov.pre_state === "unknown") return null;
+      if (!(Number(cov.policy_pre_ms) > 0)) return null;
+      const firstSeen = Number(cov.first_seen_ms) || Number(e.first_seen_ms) || 0;
+      const reqFrom = Number(cov.required_from_ms) || 0;
+      let from = Number(cov.pre_saved_from_ms) || 0;
+      let total = Number(cov.pre_saved_ms) || 0;
+      if (!from && firstSeen && reqFrom && Array.isArray(cov.available_spans)) {
+        for (const [a, b] of cov.available_spans) {
+          const x = Math.max(Number(a) || 0, reqFrom);
+          const y = Math.min(Number(b) || 0, firstSeen);
+          if (y > x) { if (!from || x < from) from = x; total += y - x; }
+        }
+      }
+      if (!from || from <= 0 || !total) return null;
+      const estimated = cov.anchor_quality === "estimated" || cov.anchor_quality === "legacy";
+      if (cov.pre_state === "satisfied" && from <= reqFrom + 500) {
+        return { at: from, label: estimated ? "从已保存的前录开始（按推算时间）" : "从已保存的前录开始", mode: "full" };
+      }
+      return { at: from, label: "从已保存的部分开始（前录不完整）", mode: "partial" };
+    }
+    function preStartOf(e) {
+      const info = preJumpInfo(e);
+      return info ? info.at : 0;
     }
     function refreshJumpPre(e) {
-      const preStart = preStartOf(e);
-      const jp = m.foot.querySelector('[data-act="jump-pre"]');
-      if (preStart > 0 && !jp) {
-        const b = document.createElement("button");
-        b.className = "btn"; b.dataset.act = "jump-pre"; b.textContent = "从已保存的前录开始";
-        b.onclick = () => {
-          const cur = ctl.current;
-          const at = preStartOf(cur);
-          if (!cur || !at) return;
-          m.close();
-          jumpRaw(cur, at);
-        };
+      const info = preJumpInfo(e);
+      let jp = m.foot.querySelector('[data-act="jump-pre"]');
+      if (info && !jp) {
+        jp = document.createElement("button");
+        jp.className = "btn"; jp.dataset.act = "jump-pre";
         const del = m.foot.querySelector('[data-act="del"]');
-        if (del) m.foot.insertBefore(b, del); else m.foot.appendChild(b);
-      } else if (preStart <= 0 && jp) {
+        if (del) m.foot.insertBefore(jp, del); else m.foot.appendChild(jp);
+      } else if (!info && jp) {
         jp.remove();
-      } else if (preStart > 0 && jp) {
-        jp.onclick = () => {
-          const cur = ctl.current;
-          const at = preStartOf(cur);
-          if (!cur || !at) return;
-          m.close();
-          jumpRaw(cur, at);
-        };
+        return;
+      }
+      if (!info) return;
+      jp.textContent = info.label;
+      jp.title = info.mode === "full" ? "跳到已保存的前录起点" : "只跳到已保存的部分，前录不完整";
+      jp.onclick = () => {
+        const cur = ctl.current;
+        const now = preJumpInfo(cur);
+        if (!cur || !now) return;
+        m.close();
+        jumpRaw(cur, now.at);
+      };
+    }
+    // One bounded, read-only original-recording verification (KJ-R57-001).
+    // The video element is never rebuilt: only the coverage/check regions and
+    // footer entries are patched in place.
+    async function doMediaCheck() {
+      if (ctl.mcBusy || ctl.closed) return;
+      ctl.mcBusy = true;
+      ctl.mcMsg = "";
+      if (ctl.current) refreshCoverage(ctl.current);
+      let errText = "";
+      try {
+        await api(`/api/events/${id}/media-check`, { method: "POST" });
+      } catch (err) {
+        errText = (err && err.message) || "核验请求失败";
+      }
+      ctl.mcBusy = false;
+      if (ctl.closed) return;
+      let fresh = null;
+      try { fresh = await fetchDetail(); } catch (_) { /* keep current */ }
+      if (ctl.closed) return;
+      if (errText) {
+        ctl.mcMsg = errText;
+        toast(errText, "err");
+      }
+      if (fresh) {
+        applyFresh(id, fresh);
+        if (ctl.current && clipSig(ctl.current) === clipSig(fresh)) {
+          ctl.current = fresh;
+          refreshCoverage(fresh);
+          refreshFoot(fresh);
+          if (ctl.mcMsg) toast(ctl.mcMsg, "warn");
+        } else {
+          paint(fresh);
+        }
+      } else if (ctl.current) {
+        refreshCoverage(ctl.current);
       }
     }
+
     async function refreshDetailNow() {
       if (ctl.closed) return;
       stopPoll();
@@ -1238,6 +1379,28 @@ export function render(root, query = {}, opts = {}) {
           rc.textContent = ctl.retryBusy ? "正在重试…" : (ctl.retryAt ? "再次重试" : (e.clip_state === "none" ? "生成短片" : "重试此事件"));
         }
       }
+      // The raw-recording jump entry depends on raw_status, which can change
+      // while the detail stays open (KJ-R57-002): add/remove it in place.
+      const rawKept = e.raw_status !== "none";
+      let jb = m.foot.querySelector('[data-act="jump"]');
+      if (rawKept && !jb) {
+        jb = document.createElement("button");
+        jb.className = "btn"; jb.dataset.act = "jump"; jb.textContent = "跳转回放";
+        const pre = m.foot.querySelector('[data-act="jump-pre"]');
+        const del = m.foot.querySelector('[data-act="del"]');
+        if (pre) m.foot.insertBefore(jb, pre); else if (del) m.foot.insertBefore(jb, del); else m.foot.appendChild(jb);
+      } else if (!rawKept && jb) {
+        jb.remove();
+        jb = null;
+      }
+      if (jb) {
+        jb.onclick = () => {
+          const cur = ctl.current;
+          if (!cur) return;
+          m.close();
+          jumpRaw(cur, cur.start_ms);
+        };
+      }
       refreshJumpPre(e);
     }
 
@@ -1348,7 +1511,7 @@ export function render(root, query = {}, opts = {}) {
               ${e.type === "motion" ? `<dt>移动分类</dt><dd>${esc(motionQualityLabel(e))}${e.motion_reason ? `（${esc(MOTION_REASON_LABEL[e.motion_reason] || e.motion_reason)}）` : ""}<span class="hint"> 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。</span></dd>` : ""}
               <dt>事件快照</dt><dd data-thumb-info>${esc(thumbLineOf(e))}</dd>
               <dt>事件短片</dt><dd>${esc(clipLabel(e))}${clipErr ? `（${esc(clipErr)}）` : ""}${clipInfo ? `（${esc(clipInfo)}）` : ""}</dd>
-              <dt>原始录像（事件本体）</dt><dd>${esc(rawLabel(e))}${e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : ""}</dd>
+              <dt>原始录像（事件本体）</dt><dd data-raw-val>${esc(rawIndexText(e))}</dd>
             </dl>
             <div data-thumb-act>${thumbRepairBlock(e)}</div>
             <div data-cov-wrap>${covWrapHTML(e)}</div>
@@ -1371,7 +1534,7 @@ export function render(root, query = {}, opts = {}) {
       m.foot.innerHTML = `
         <button class="btn" data-act="handled">${e.handled ? "标记未处理" : "标记已处理"}</button>
         ${rawKept ? `<button class="btn" data-act="jump">跳转回放</button>` : ""}
-        ${hasPre ? `<button class="btn" data-act="jump-pre">从已保存的前录开始</button>` : ""}
+        ${preJumpInfo(e) ? `<button class="btn" data-act="jump-pre">${esc(preJumpInfo(e).label)}</button>` : ""}
         ${canRetry || ctl.retryBusy ? `<button class="btn" data-act="retry-clip" ${ctl.retryBusy ? "disabled" : ""}>${retryLabel}</button>` : ""}
         ${clipReady ? `<button class="btn" data-act="dl">下载短片</button>` : ""}
         <button class="btn danger" data-act="del">删除</button>`;
@@ -1394,10 +1557,10 @@ export function render(root, query = {}, opts = {}) {
       const jp = m.foot.querySelector('[data-act="jump-pre"]');
       if (jp) jp.onclick = () => {
         const cur = ctl.current;
-        const at = preStartOf(cur);
-        if (!cur || !at) return;
+        const info = preJumpInfo(cur);
+        if (!cur || !info) return;
         m.close();
-        jumpRaw(cur, at);
+        jumpRaw(cur, info.at);
       };
       const dl = m.foot.querySelector('[data-act="dl"]');
       if (dl) dl.onclick = () => download(`/api/events/${id}/clip`, `kanjia-event-${id}.mp4`).catch((err) => toast(err.message, "err"));

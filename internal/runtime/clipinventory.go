@@ -73,7 +73,11 @@ func (r *Runtime) ClipInventory(ctx context.Context) (ClipInventory, error) {
 	inv := ClipInventory{}
 	now := time.Now().UnixMilli()
 	var afterID int64
-	seen := map[string]bool{}
+	type clipFile struct {
+		kind string
+		size int64
+	}
+	seen := map[string]clipFile{}
 	for inv.Scanned < clipInventoryMaxRows {
 		if ctx.Err() != nil {
 			return inv, ctx.Err()
@@ -107,17 +111,21 @@ func (r *Runtime) ClipInventory(ctx context.Context) (ClipInventory, error) {
 				continue
 			}
 			inv.RefCount++
-			if seen[row.ClipPath] {
-				// A shared path is counted once for bytes but every referencing
-				// row belongs to a real event; verified counts references.
-				continue
+			file, ok := seen[row.ClipPath]
+			if !ok {
+				kind, size := r.clipFileState(row.ClipPath)
+				file = clipFile{kind: kind, size: size}
+				seen[row.ClipPath] = file
 			}
-			seen[row.ClipPath] = true
-			kind, size := r.clipFileState(row.ClipPath)
-			switch kind {
+			// A shared path is counted once for bytes but every referencing row
+			// belongs to a real event; verified/missing/unknown count references
+			// so RefCount == Verified + Missing + Unknown + Missing(no path) holds.
+			switch file.kind {
 			case "ok":
 				inv.Verified++
-				inv.KnownBytes += size
+				if !ok {
+					inv.KnownBytes += file.size
+				}
 			case "missing":
 				inv.Missing++
 			default:

@@ -572,3 +572,15 @@
 | 后端/验收 | 锚点来源字段 | anchor_quality / anchor_source / anchor_reason 新增列与 API 字段，旧事件兼容 | 可用 | Go 单测 + 生产 API |
 | 后端/验收 | Rust 三端对照 v2 | coverage_protocol 2；Go coverage-reference 只读诊断；严格协议/ID/字段对照 | 可用 | CI + 生产 guard |
 | 安全 | helper 信任路径 | 拒绝符号链接、组/其他可写、不可执行及可写父目录 | 可用 | Go 安全单测 |
+
+## Round 57 变更（v0.36.75）
+
+| 页面 | 功能 | 变化 | 状态 | 证据 |
+|---|---|---|---|---|
+| 事件详情 | 核验原始录像 | 按需低频抽查原始录像（≤6 采样点/≤3 段/20 秒，全局并发 1，30 秒冷却）；显示抽查通过/部分核验/发现异常/无法核验/已失效、采样点结果与 Rust 影子状态 | 可用 | Go 单测 + 真实媒体 LAB + UI 夹具 121/121 |
+| 事件详情 | 从已保存的前录/部分开始 | 基于完整可读段与 `[required_from, first_seen)` 的交集；满足才给「从已保存的前录开始」，推算锚点标注「按推算时间」，不完整给「从已保存的部分开始（前录不完整）」 | 可用 | Go 单测 + UI 夹具 121/121 |
+| 事件详情 | 覆盖区与原始录像状态原位刷新 | 覆盖区状态矩阵（满足/待写入/缺失/未知/不要求前录）；刷新不重建 `<video>`，原始录像状态与跳转按钮原位更新 | 可用 | UI 夹具 121/121 |
+| 后端/验收 | 规范化输入诊断 | 只读 `GET /api/events/{id}/coverage-input`，与在线详情同源（covinput），不含本机路径 | 可用 | Go 单测 + 生产 guard 三端对照 |
+| 后端/验收 | 三端严格对照 | `coverage_protocol 2` 严格类型/键集合/重复 ID/输入域；生产 API 规范化输入做 Go/Python/Rust 对照 | 可用 | CI coverage-parity + 生产 guard |
+| 后端/运维 | 短片清点共享路径 | 重复引用仍累计 Verified/Missing/Unknown，字节按唯一文件计；guard 对 missing/unknown/truncated 告警 | 可用 | Go 单测 + Python 测试 |
+| Rust | media-verify / 严格校验 | 新增 `media-verify` 子命令（`media_verify_protocol=1`）；`coverage-batch`/`timeline` 拒绝未知字段与非法输入 | 可用 | Rust gate + 生产 guard |
