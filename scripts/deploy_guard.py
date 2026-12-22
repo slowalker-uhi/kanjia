@@ -1183,6 +1183,11 @@ def coverage_rust_crosscheck(guard: Guard, probe: dict, recorders: dict,
                    "diverged=%d infra=%d skipped={%s} per_lens={%s}"
                    % (meta["candidates"], meta["eligible"], meta["window_count"],
                       meta["batches_count"], matched, diverged, infra, skipped_txt, lenses_txt))
+        for impl_entry in impl_entries:
+            if impl_entry.get("status") in ("divergence", "infra", "invalid"):
+                summary += " first_error=%s:%s" % (impl_entry.get("impl"),
+                                                   (impl_entry.get("error") or "")[:220])
+                break
         if diverged:
             guard.check(label, False, "FAIL: divergence detected; " + summary, tag="FAIL")
         elif infra:
