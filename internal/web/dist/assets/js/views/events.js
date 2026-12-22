@@ -81,6 +81,10 @@ function snapBlock(e) {
   }
   return `<div class="ev-shot big noimg" data-thumb="${esc(ts)}">${ph}</div>`;
 }
+function coverCellHTML(e) {
+  if (thumbStateOf(e) !== "ready") return '<span class="hint">—</span>';
+  return `<img src="${thumbURL(e, 0)}?v=${encodeURIComponent(e.thumb_path || e.thumb_updated_ms || "")}" alt="当前封面" style="max-width:140px;max-height:80px;border-radius:6px;display:block" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'封面文件缺失'}))">`;
+}
 function cardShot(e) {
   const ts = thumbStateOf(e);
   const lbl = THUMB_LABEL[ts] || "快照状态未知";
@@ -140,7 +144,7 @@ function thumbRepairReasonText(e) {
 // Fields that, when changed by a poll, mean the one card can stay mounted and
 // only its lifecycle text/cover updated.
 function eventChanged(a, b) {
-  for (const k of ["thumb_state", "thumb_error", "thumb_updated_ms", "thumb_source", "thumb_attempt", "thumb_requested_ms", "thumb_retry_after_ms", "thumb_repair", "thumb_repair_reason", "thumb_requested_mode", "thumb_source_offset_ms", "thumb_verify_engine", "source_capability", "source_reason", "thumb_source_type", "frame_time_quality", "thumb_representative", "thumb_representative_offered", "clip_state", "clip_error", "clip_path", "clip_bytes", "clip_duration_ms", "clip_width", "clip_height", "clip_codec", "raw_status"]) {
+  for (const k of ["thumb_state", "thumb_error", "thumb_updated_ms", "thumb_source", "thumb_attempt", "thumb_requested_ms", "thumb_retry_after_ms", "thumb_repair", "thumb_repair_reason", "thumb_requested_mode", "thumb_source_offset_ms", "thumb_verify_engine", "source_capability", "source_reason", "thumb_source_type", "frame_time_quality", "thumb_representative", "thumb_representative_offered", "thumb_quality", "thumb_frame_ms", "thumb_path", "clip_state", "clip_error", "clip_path", "clip_bytes", "clip_duration_ms", "clip_width", "clip_height", "clip_codec", "raw_status"]) {
     if ((a[k] || "") !== (b[k] || "")) return true;
   }
   if (JSON.stringify(a.coverage || null) !== JSON.stringify(b.coverage || null)) return true;
@@ -1338,6 +1342,10 @@ export function render(root, query = {}, opts = {}) {
       }
       const info = m.body.querySelector("[data-thumb-info]");
       if (info) info.textContent = thumbLineOf(e);
+      // The cover cell stays visible while the clip video plays, so a
+      // reselected cover is observable without rebuilding the video element.
+      const cell = m.body.querySelector("[data-cover-cell]");
+      if (cell) cell.innerHTML = coverCellHTML(e);
       refreshThumbAct(e);
     }
     function refreshThumbAct(e) {
@@ -1362,11 +1370,13 @@ export function render(root, query = {}, opts = {}) {
       ctl.thumbMsg = "";
       if (ctl.current) refreshThumbAct(ctl.current);
       let msg = "";
+      let pollIt = false;
       try {
         const res = await api(`/api/events/${id}/thumb/reselect`, { method: "POST" });
         if (res && res.accepted) {
           msg = "已提交重新选择封面请求，正在从原始录像/短片中选取较有内容的画面…";
           toast("已提交重新选择封面请求", "ok");
+          pollIt = true;
         } else if (res && res.reason === "rate_limited") {
           msg = "请求过于频繁，请稍后再试。";
         } else if (res && res.reason === "already_pending") {
@@ -1379,11 +1389,33 @@ export function render(root, query = {}, opts = {}) {
       } catch (err) {
         msg = (err && err.message) || "提交失败";
       }
+      if (pollIt && !ctl.closed) {
+        // Bounded in-place poll: reselect runs in the background; refresh the
+        // detail without rebuilding the playing clip. Stop when the thumb
+        // update timestamp changes or the bounded window ends.
+        const startedAt = ctl.thumbAt;
+        let done = false;
+        for (let i = 0; i < 15 && !ctl.closed && !done; i++) {
+          await new Promise((r) => setTimeout(r, 2000));
+          if (ctl.closed) return;
+          await refreshDetailNow();
+          const cur = ctl.current;
+          if (cur && (cur.thumb_updated_ms || 0) >= startedAt - 1500 && (cur.thumb_error || "") === "") {
+            if (thumbStateOf(cur) === "ready" && (cur.thumb_updated_ms || 0) > startedAt - 1500) done = true;
+          }
+        }
+        if (ctl.closed) return;
+        if (done) {
+          msg = "封面已更新为新的候选画面（内容依据见封面说明）。";
+        } else {
+          msg = "未找到更合适的新封面，已保留原封面。";
+        }
+      }
       ctl.thumbBusy = false;
       ctl.thumbMsg = msg;
       if (ctl.closed) return;
+      if (ctl.current) refreshThumbAct(ctl.current);
       if (msg) toast(msg, "info");
-      refreshDetailNow();
     }
 
     // The cooldown timer only patches the snapshot action block; painting the
@@ -1607,6 +1639,7 @@ export function render(root, query = {}, opts = {}) {
               <dt>分数</dt><dd class="num">${e.score ? e.score.toFixed(2) : "—"}</dd>
               ${e.type === "motion" ? `<dt>移动分类</dt><dd>${esc(motionQualityLabel(e))}${e.motion_reason ? `（${esc(MOTION_REASON_LABEL[e.motion_reason] || e.motion_reason)}）` : ""}<span class="hint"> 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。</span></dd>` : ""}
               <dt>事件快照</dt><dd data-thumb-info>${esc(thumbLineOf(e))}</dd>
+              <dt>当前封面</dt><dd data-cover-cell>${coverCellHTML(e)}</dd>
               <dt>事件短片</dt><dd>${esc(clipLabel(e))}${clipErr ? `（${esc(clipErr)}）` : ""}${clipInfo ? `（${esc(clipInfo)}）` : ""}</dd>
               <dt>原始录像（事件本体）</dt><dd data-raw-val>${esc(rawIndexText(e))}</dd>
             </dl>

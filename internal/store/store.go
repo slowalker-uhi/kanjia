@@ -239,6 +239,8 @@ func (s *Store) migrate(ctx context.Context) error {
 		{"events", "clip_task_gen", `ALTER TABLE events ADD COLUMN clip_task_gen INTEGER NOT NULL DEFAULT 0`},
 		{"events", "motion_quality", `ALTER TABLE events ADD COLUMN motion_quality TEXT NOT NULL DEFAULT ''`},
 		{"events", "record_intent", `ALTER TABLE events ADD COLUMN record_intent TEXT NOT NULL DEFAULT ''`},
+		{"events", "evidence_from_ms", `ALTER TABLE events ADD COLUMN evidence_from_ms INTEGER NOT NULL DEFAULT 0`},
+		{"events", "evidence_to_ms", `ALTER TABLE events ADD COLUMN evidence_to_ms INTEGER NOT NULL DEFAULT 0`},
 		{"events", "thumb_quality", `ALTER TABLE events ADD COLUMN thumb_quality TEXT NOT NULL DEFAULT ''`},
 		{"events", "motion_reason", `ALTER TABLE events ADD COLUMN motion_reason TEXT NOT NULL DEFAULT ''`},
 		{"events", "thumb_state", `ALTER TABLE events ADD COLUMN thumb_state TEXT NOT NULL DEFAULT ''`},

@@ -599,3 +599,12 @@
 | 事件详情 | 重新选择事件封面 | 封面已就绪时可按内容评分重选候选帧，CAS 替换，失败保留旧封面 | 可用 | Go 构建/测试 + 生产验证 |
 | 录制 | AI 目标模式证据窗口 | 运动/规则/非目标 AI 事件申请有界原始录像证据窗口 | 可用 | TestAITargetsNoteEvidenceArmsBoundedWindow |
 | 保留 | 事件原始录像保护 | 存活事件证据窗口内的录像段不被普通保留/容量回收删除 | 可用 | TestEventProtectionCoversPolicyAndEvidenceWindows |
+
+## Round 59（v0.36.78）
+
+| 功能 | 后端 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 事件原始录像状态说明（raw_media_state/raw_reason_code） | event_coverage.go / covinput 证据窗口 | 事件卡片与详情 | 可用 | API / CODE |
+| 证据窗口保留保护与回收暂停告警 | runtime enforceRetention / EventProtection | 运维告警（disk_low） | 可用 | LAB 单元测试 |
+| 封面重选局部运动证据 | runtime/thumbs.go coverEvidenceOf | 事件详情「重新选择事件封面」 | 可用 | 单元测试 / 生产待验证 |
+| 详情「当前封面」小图与重选结果轮询 | events.js refreshThumb/doThumbReselect | 事件详情 | 可用 | 静态 / 生产待验证 |

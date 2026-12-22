@@ -6,12 +6,18 @@ import (
 	"os"
 	"time"
 
+	"kanjia/internal/rules"
 	"kanjia/internal/store"
 )
 
 // eventTypeOrder is the retention sweep order; it also covers types that have
-// no per-type window so the global window still applies to them.
-var eventTypeOrder = []string{"person", "vehicle", "pet", "motion", "object"}
+// no per-type window so the global window still applies to them. Rule event
+// types (KJ-R59-002) were missing here, so their rows skipped the global sweep
+// entirely and their raw evidence stayed protected forever.
+var eventTypeOrder = []string{
+	"person", "vehicle", "pet", "motion", "object",
+	rules.KindInclude, rules.KindLine, rules.KindDwell,
+}
 
 // enforceEventRetention deletes events (rows plus thumbnails and clips) older
 // than the configured window. A per-type window overrides the global one for

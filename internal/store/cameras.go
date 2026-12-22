@@ -606,10 +606,18 @@ func (s *Store) EventProtection(ctx context.Context, fromMS, toMS int64) ([]Even
 	if toMS <= fromMS {
 		return nil, nil
 	}
+	// KJ-R59-002: protection uses the window the recorder actually armed.
+	// Policy events protect first_seen-pre .. last_confirm+post; evidence
+	// events protect the persisted evidence window; legacy rows without
+	// either only protect their display window (no invented padding).
 	const exprFrom = `CASE WHEN policy_mode <> '' AND first_seen_ms > 0 AND last_confirm_ms > 0
-		THEN first_seen_ms - policy_pre_ms ELSE start_ms - 5000 END`
+		THEN first_seen_ms - policy_pre_ms
+		WHEN evidence_to_ms > 0 THEN evidence_from_ms
+		ELSE start_ms END`
 	const exprTo = `CASE WHEN policy_mode <> '' AND first_seen_ms > 0 AND last_confirm_ms > 0
-		THEN last_confirm_ms + policy_post_ms ELSE end_ms + 10000 END`
+		THEN last_confirm_ms + policy_post_ms
+		WHEN evidence_to_ms > 0 THEN evidence_to_ms
+		ELSE end_ms END`
 	rows, err := s.query(ctx, `SELECT lens_id, `+exprFrom+` AS pfrom, `+exprTo+` AS pto
 		FROM events WHERE `+exprTo+` > ? AND `+exprFrom+` < ?`, fromMS, toMS)
 	if err != nil {
@@ -653,11 +661,20 @@ func (s *Store) SegmentUsage(ctx context.Context, lensID string) (SegmentStats, 
 
 // OldestSegments returns the n oldest segments, used by retention.
 func (s *Store) OldestSegments(ctx context.Context, n int) ([]Segment, error) {
+	return s.OldestSegmentsAfter(ctx, n, -1, 0)
+}
+
+// OldestSegmentsAfter returns up to n oldest segments strictly after the
+// (afterStartMS, afterID) keyset cursor. Retention must be able to walk past
+// a protected prefix instead of re-reading the same page forever (KJ-R59-001).
+func (s *Store) OldestSegmentsAfter(ctx context.Context, n int, afterStartMS, afterID int64) ([]Segment, error) {
 	if n <= 0 {
 		n = 100
 	}
 	rows, err := s.query(ctx,
-		`SELECT `+segmentCols+` FROM segments ORDER BY start_ms ASC LIMIT ?`, n)
+		`SELECT `+segmentCols+` FROM segments
+		 WHERE start_ms > ? OR (start_ms = ? AND id > ?)
+		 ORDER BY start_ms ASC, id ASC LIMIT ?`, afterStartMS, afterStartMS, afterID, n)
 	if err != nil {
 		return nil, fmt.Errorf("store: oldest segments: %w", err)
 	}
@@ -675,11 +692,19 @@ func (s *Store) OldestSegments(ctx context.Context, n int) ([]Segment, error) {
 
 // SegmentsBefore lists segments that end before cutMS, oldest first.
 func (s *Store) SegmentsBefore(ctx context.Context, cutMS int64, limit int) ([]Segment, error) {
+	return s.SegmentsBeforeAfter(ctx, cutMS, limit, -1, 0)
+}
+
+// SegmentsBeforeAfter is SegmentsBefore with a keyset cursor so a retention
+// sweep can skip a protected prefix and still reach later reclaimable rows.
+func (s *Store) SegmentsBeforeAfter(ctx context.Context, cutMS int64, limit int, afterStartMS, afterID int64) ([]Segment, error) {
 	if limit <= 0 {
 		limit = 500
 	}
 	rows, err := s.query(ctx,
-		`SELECT `+segmentCols+` FROM segments WHERE end_ms < ? ORDER BY start_ms ASC LIMIT ?`, cutMS, limit)
+		`SELECT `+segmentCols+` FROM segments
+		 WHERE end_ms < ? AND (start_ms > ? OR (start_ms = ? AND id > ?))
+		 ORDER BY start_ms ASC, id ASC LIMIT ?`, cutMS, afterStartMS, afterStartMS, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: segments before: %w", err)
 	}

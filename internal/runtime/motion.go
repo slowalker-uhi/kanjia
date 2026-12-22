@@ -552,6 +552,11 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 		if err := r.st.ExtendEvent(ctx, id, now+8000); err != nil {
 			r.log.Warn("event extend failed", "lens", m.lens, "err", err)
 		}
+		if from, to, ok := r.evidenceWindow(m.lens, f.At, now); ok {
+			if err := r.st.ExtendEventEvidence(ctx, id, from, to); err != nil {
+				r.log.Warn("event evidence extend failed", "lens", m.lens, "err", err)
+			}
+		}
 		return
 	}
 
@@ -574,6 +579,9 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 		RecordIntent:      r.eventRecordIntent(m.lens, false),
 		MotionQuality:     quality,
 		MotionReason:      reason,
+	}
+	if from, to, ok := r.evidenceWindow(m.lens, f.At, now); ok {
+		ev.EvidenceFromMS, ev.EvidenceToMS = from, to
 	}
 	id, err := r.st.InsertEvent(ctx, ev)
 	if err != nil {

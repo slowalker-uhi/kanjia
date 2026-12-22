@@ -158,6 +158,8 @@ CREATE TABLE IF NOT EXISTS events (
     motion_quality TEXT NOT NULL DEFAULT '',      -- motion event classification: confirmed_motion | environment_change | static_suspect | low_area_noise | needs_review
     motion_reason TEXT NOT NULL DEFAULT '',       -- machine-readable reason of the classification
     record_intent TEXT NOT NULL DEFAULT '',       -- recording obligation at creation: continuous | motion | target | evidence | none
+    evidence_from_ms INTEGER NOT NULL DEFAULT 0,  -- armed raw-evidence window start (KJ-R59-002)
+    evidence_to_ms INTEGER NOT NULL DEFAULT 0,    -- armed raw-evidence window end
     thumb_quality TEXT NOT NULL DEFAULT '',       -- cover content class: trigger_visible | motion_nearby | representative | unverified ...
     handled     INTEGER NOT NULL DEFAULT 0,
     handled_at  INTEGER NOT NULL DEFAULT 0,

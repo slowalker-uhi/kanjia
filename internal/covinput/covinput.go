@@ -52,14 +52,20 @@ type Eligibility struct {
 
 // EventMedia is the full assembly result for one event.
 type EventMedia struct {
-	EventID        int64
-	LensID         string
-	LensErr        bool
-	RawInput       covcontract.Input
-	RawResult      covcontract.Result
-	PolicyInput    *covcontract.Input
-	PolicyResult   *covcontract.Result
-	HasPolicy      bool
+	EventID      int64
+	LensID       string
+	LensErr      bool
+	RawInput     covcontract.Input
+	RawResult    covcontract.Result
+	PolicyInput  *covcontract.Input
+	PolicyResult *covcontract.Result
+	HasPolicy    bool
+	// HasEvidence / EvidenceResult cover the raw-evidence window the recorder
+	// actually armed for a non-target visible event in AI target mode
+	// (KJ-R59-002/R59-005). It is separate from the AI target policy window.
+	HasEvidence    bool
+	EvidenceInput  *covcontract.Input
+	EvidenceResult *covcontract.Result
 	ReqFrom        int64
 	ReqTo          int64
 	Segments       []store.Segment
@@ -188,6 +194,14 @@ func Build(ctx context.Context, events []store.Event, opt Options) []EventMedia 
 				to = reqTo
 			}
 		}
+		if e.EvidenceToMS > e.EvidenceFromMS && e.EvidenceFromMS > 0 {
+			if e.EvidenceFromMS < from {
+				from = e.EvidenceFromMS
+			}
+			if e.EvidenceToMS > to {
+				to = e.EvidenceToMS
+			}
+		}
 		r, ok := ranges[e.LensID]
 		if !ok {
 			ranges[e.LensID] = lensRange{from, to}
@@ -227,11 +241,15 @@ func Build(ctx context.Context, events []store.Event, opt Options) []EventMedia 
 		reqFrom, reqTo := PolicyWindow(e)
 		em.ReqFrom, em.ReqTo = reqFrom, reqTo
 		em.HasPolicy = e.PolicyMode != "" && e.FirstSeenMS > 0 && e.LastConfirmMS > 0 && reqTo > reqFrom
+		em.HasEvidence = e.EvidenceToMS > e.EvidenceFromMS && e.EvidenceFromMS > 0
 		if lensErr[e.LensID] {
 			em.LensErr = true
 			em.RawResult = covcontract.Result{Status: "unknown"}
 			if em.HasPolicy {
 				em.PolicyResult = &covcontract.Result{Status: "unknown", RequiredFromMS: reqFrom, RequiredToMS: reqTo, RequiredMS: reqTo - reqFrom, PreState: "unknown"}
+			}
+			if em.HasEvidence {
+				em.EvidenceResult = &covcontract.Result{Status: "unknown", RequiredFromMS: e.EvidenceFromMS, RequiredToMS: e.EvidenceToMS, RequiredMS: e.EvidenceToMS - e.EvidenceFromMS, PreState: "unknown"}
 			}
 			out[i] = em
 			continue
@@ -287,6 +305,16 @@ func Build(ctx context.Context, events []store.Event, opt Options) []EventMedia 
 			res := covcontract.Compute(in)
 			em.PolicyInput = &in
 			em.PolicyResult = &res
+		}
+		if em.HasEvidence {
+			in := covcontract.Input{
+				RequiredFromMS: e.EvidenceFromMS, RequiredToMS: e.EvidenceToMS, NowMS: opt.NowMS,
+				Segments:    intervals,
+				OpenStartMS: osg.StartMS, OpenLastVideoMS: osg.LastVideoMS, OpenFresh: openFresh,
+			}
+			res := covcontract.Compute(in)
+			em.EvidenceInput = &in
+			em.EvidenceResult = &res
 		}
 		out[i] = em
 	}

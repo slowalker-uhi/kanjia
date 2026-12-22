@@ -1354,6 +1354,31 @@ func (r *Runtime) NoteEvidence(lensID string, at time.Time, kind string) {
 	}
 }
 
+// evidenceWindow returns the raw-evidence window the recorder actually arms
+// for a non-target visible event in AI target mode (KJ-R59-002): the resolved
+// applied pre-roll before the trigger frame f.At and the applied post-roll
+// after the current trigger moment. ok is false when the lens is not in AI
+// target mode (continuous/motion protect through their own recording or the
+// event display window).
+func (r *Runtime) evidenceWindow(lensID string, at time.Time, nowMS int64) (fromMS, toMS int64, ok bool) {
+	if r.rec == nil || !r.rec.LensEnabled(lensID) {
+		return 0, 0, false
+	}
+	if r.RecordModeState(lensID).Effective != recorder.ModeAITargets {
+		return 0, 0, false
+	}
+	pol, _ := r.lensTargetPolicy(lensID)
+	pre := int64(pol.PreSec) * 1000
+	post := int64(pol.PostSec) * 1000
+	if pre < 0 {
+		pre = 0
+	}
+	if post <= 0 {
+		post = 10000
+	}
+	return at.UnixMilli() - pre, nowMS + post, true
+}
+
 // eventRecordIntent snapshots the recording obligation an event was created
 // under (KJ-R58-001). A target event is recorded as "target", everything else
 // follows the effective mode of the lens (evidence = ai_targets non-target,
@@ -1457,21 +1482,47 @@ func (r *Runtime) enforceRetention() {
 
 	r.enforceEventRetention(ctx)
 
+	nowMS := time.Now().UnixMilli()
 	// Raw evidence of live events is protected from ordinary retention
 	// (KJ-R58-002): a segment intersecting an event's evidence window stays
 	// while the event row exists. Event retention itself still runs above, so
 	// protection is bounded by the event lifetime, not pinned forever.
-	prot, perr := r.st.EventProtection(ctx, 0, time.Now().UnixMilli()+1)
+	prot, perr := r.st.EventProtection(ctx, 0, nowMS+1)
 	if perr != nil {
-		r.log.Warn("event protection query failed", "err", perr)
+		// KJ-R59-001 fail-safe: without a trustworthy protection map we cannot
+		// tell which segments belong to live events. Skip raw retention this
+		// tick instead of deleting evidence, and leave a visible alert.
+		r.log.Warn("event protection query failed; raw retention skipped", "err", perr)
+		r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
+			Detail: "事件保护窗口查询失败，本轮暂停原始录像清理以避免误删证据", LastMS: nowMS})
+		return
 	}
 	protMap := map[string][][2]int64{}
 	for _, p := range prot {
 		protMap[p.LensID] = append(protMap[p.LensID], [2]int64{p.FromMS, p.ToMS})
 	}
+	overlaps := func(lens string, fromMS, toMS int64) bool {
+		for _, iv := range protMap[lens] {
+			if iv[0] < toMS && iv[1] > fromMS {
+				return true
+			}
+		}
+		return false
+	}
+	// protected re-checks the store right before a candidate is deleted, so an
+	// event created after the sweep snapshot still protects its segment
+	// (KJ-R59-001 TOCTOU). A failed re-check keeps the segment.
 	protected := func(seg store.Segment) bool {
-		for _, iv := range protMap[seg.LensID] {
-			if iv[0] < seg.EndMS && iv[1] > seg.StartMS {
+		if overlaps(seg.LensID, seg.StartMS, seg.EndMS) {
+			return true
+		}
+		fresh, err := r.st.EventProtection(ctx, seg.StartMS, seg.EndMS)
+		if err != nil {
+			r.log.Warn("event protection re-check failed; keeping segment", "id", seg.ID, "err", err)
+			return true
+		}
+		for _, p := range fresh {
+			if p.LensID == seg.LensID && p.FromMS < seg.EndMS && p.ToMS > seg.StartMS {
 				return true
 			}
 		}
@@ -1480,45 +1531,88 @@ func (r *Runtime) enforceRetention() {
 
 	if days := r.cfg.Storage.RetainDays; days > 0 {
 		cut := time.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
-		segs, err := r.st.SegmentsBefore(ctx, cut, 500)
-		if err != nil {
-			r.log.Warn("retention query failed", "err", err)
-		}
-		for _, seg := range segs {
-			if protected(seg) {
-				continue
+		// KJ-R59-001: keyset pagination walks past a protected prefix instead
+		// of re-reading the same first page forever.
+		removed := 0
+		cursorStart, cursorID := int64(-1), int64(0)
+		for page := 0; page < 200; page++ {
+			segs, err := r.st.SegmentsBeforeAfter(ctx, cut, 500, cursorStart, cursorID)
+			if err != nil {
+				r.log.Warn("retention query failed", "err", err)
+				break
 			}
-			r.removeSegment(ctx, seg)
+			if len(segs) == 0 {
+				break
+			}
+			for _, seg := range segs {
+				cursorStart, cursorID = seg.StartMS, seg.ID
+				if protected(seg) {
+					continue
+				}
+				if r.removeSegment(ctx, seg) {
+					removed++
+				}
+			}
+			if len(segs) < 500 {
+				break
+			}
+		}
+		if removed > 0 {
+			r.log.Info("retention removed segments", "count", removed, "days", days)
 		}
 	}
 
-	for i := 0; i < 20; i++ {
+	// Capacity reclaim (KJ-R59-001): keyset sweep over the oldest segments.
+	// Protected segments are skipped and counted; if the whole remaining index
+	// is protected the loop ends and a clear alert is raised instead of
+	// spinning on the same rows or letting the disk hit ENOSPC silently.
+	cursorStart, cursorID := int64(-1), int64(0)
+	removedTotal, protectedSkipped := 0, 0
+	overThreshold := func() (bool, uint64, uint64) {
 		free, total := diskFree(r.cfg.Storage.RecordingsDir)
 		if total == 0 {
-			return
+			return false, 0, 0
 		}
 		usedPct := 100 - int(free*100/total)
 		minFree := uint64(r.cfg.Storage.MinFreeGB) * 1024 * 1024 * 1024
-		if usedPct < r.cfg.Storage.WaterPercent && free > minFree {
-			return
+		return usedPct >= r.cfg.Storage.WaterPercent || free <= minFree, free, total
+	}
+	for page := 0; page < 200; page++ {
+		over, _, _ := overThreshold()
+		if !over {
+			break
 		}
-		segs, err := r.st.OldestSegments(ctx, 20)
-		if err != nil || len(segs) == 0 {
-			return
+		segs, err := r.st.OldestSegmentsAfter(ctx, 20, cursorStart, cursorID)
+		if err != nil {
+			r.log.Warn("retention query failed", "err", err)
+			break
 		}
-		removed := 0
+		if len(segs) == 0 {
+			break
+		}
 		for _, seg := range segs {
+			cursorStart, cursorID = seg.StartMS, seg.ID
 			if protected(seg) {
+				protectedSkipped++
 				continue
 			}
-			r.removeSegment(ctx, seg)
-			removed++
+			if r.removeSegment(ctx, seg) {
+				removedTotal++
+			}
 		}
-		if removed == 0 {
-			// Every candidate is protected by a live event: stop instead of
-			// spinning on the same rows until the event retention releases them.
-			return
-		}
+	}
+	if removedTotal > 0 {
+		r.log.Info("retention capacity reclaim removed segments", "count", removedTotal)
+	}
+	if over, free, total := overThreshold(); over {
+		r.log.Warn("retention capacity pause: protected events block reclaim",
+			"used_pct", 100-int(free*100/maxUint64(total, 1)),
+			"free_bytes", free, "protected_skipped", protectedSkipped)
+		r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
+			Detail: fmt.Sprintf("容量回收暂停：剩余分段受未过期事件保护（跳过 %d 个），可用 %.1f GB。请等待事件过期或检查容量设置。", protectedSkipped, float64(free)/1e9),
+			LastMS: nowMS})
+	} else {
+		r.resolveAlert(ctx, AlertDiskLow, "retention", nowMS)
 	}
 }
 
@@ -1527,12 +1621,24 @@ func (r *Runtime) enforceRetention() {
 // in between - which is exactly the drift measured in a long-running install
 // (thousands of rows, no files) - and a playback that 404s is worse than an
 // invisible file the next reconcile can index again.
-func (r *Runtime) removeSegment(ctx context.Context, seg store.Segment) {
-	if _, err := r.st.DeleteSegment(ctx, seg.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
-		r.log.Warn("segment row removal failed", "id", seg.ID, "err", err)
-		return
+func (r *Runtime) removeSegment(ctx context.Context, seg store.Segment) bool {
+	if _, err := r.st.DeleteSegment(ctx, seg.ID); err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			r.log.Warn("segment row removal failed", "id", seg.ID, "err", err)
+		}
+		return false
 	}
 	if err := os.Remove(seg.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		r.log.Warn("segment file removal failed", "path", seg.Path, "err", err)
 	}
+	return true
+}
+
+// maxUint64 is a tiny helper so the capacity log can compute a percentage
+// without risking a division by zero.
+func maxUint64(a, b uint64) uint64 {
+	if a > b {
+		return a
+	}
+	return b
 }

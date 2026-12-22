@@ -77,7 +77,7 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) [
 		e.MediaFingerprint = em.Fingerprint
 		if em.LensErr {
 			e.RawStatus = "unknown"
-			if em.HasPolicy {
+			if em.HasPolicy || em.HasEvidence {
 				e.Coverage = &store.EventCoverage{
 					Status:         "unknown",
 					RequiredFromMS: em.ReqFrom,
@@ -143,11 +143,42 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) [
 					PreSavedMS:       preTotal,
 				}
 			}
+			if e.Coverage == nil && em.HasEvidence && em.EvidenceResult != nil {
+				res := em.EvidenceResult
+				spans := res.Spans
+				if len(spans) > 12 {
+					spans = spans[:12]
+				}
+				e.Coverage = &store.EventCoverage{
+					Status:           res.Status,
+					RequiredFromMS:   res.RequiredFromMS,
+					RequiredToMS:     res.RequiredToMS,
+					CoveredMS:        res.CoveredMS,
+					RequiredMS:       res.RequiredMS,
+					Missing:          res.Missing,
+					MissingTruncated: res.MissingTruncated,
+					AvailableSpans:   spans,
+					FirstAvailableMS: res.FirstAvailableMS,
+					PendingUntilMS:   res.PendingUntilMS,
+					Gaps:             convertGaps(res.Gaps),
+					PendingTailMS:    res.PendingTailMS,
+					UnrecoverableMS:  res.UnrecoverableMS,
+					PreMissingMS:     res.PreMissingMS,
+					PrePendingMS:     res.PrePendingMS,
+					PreState:         res.PreState,
+					PreOK:            res.PreOK,
+					WritingTail:      res.PendingTailMS > 0,
+					AnchorQuality:    em.AnchorQuality,
+					AnchorSource:     em.AnchorSource,
+					AnchorReason:     em.AnchorReason,
+					Evidence:         "index_only",
+				}
+			}
 		}
 		if e.Coverage == nil && e.PolicyMode == "" && (e.Type == "person" || e.Type == "vehicle" || e.Type == "pet") {
 			e.Coverage = &store.EventCoverage{Status: "unknown", Historical: true, Reason: "历史策略窗口未知"}
 		}
-		rawMediaContract(e, em)
+		rawMediaContract(e, em, nowMS, s.d.Cfg.Storage.RetainDays)
 		e.ClipState = clipStateOf(*e)
 		annotateThumb(e)
 		clipPlayable := e.ClipState == "ready" || e.ClipState == "partial"
@@ -168,7 +199,7 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) [
 // window has no qualified readable coverage); raw_media_state and
 // raw_reason_code say what actually happened, based on the recorded intent,
 // the eligibility counts of the lens and the policy result.
-func rawMediaContract(e *store.Event, em covinput.EventMedia) {
+func rawMediaContract(e *store.Event, em covinput.EventMedia, nowMS int64, retainDays int) {
 	if e.Coverage == nil {
 		e.Coverage = &store.EventCoverage{}
 	}
@@ -200,31 +231,43 @@ func rawMediaContract(e *store.Event, em covinput.EventMedia) {
 		return
 	}
 	cov.RawEvidenceLevel = "none"
-	if em.HasPolicy {
-		if e.RecordIntent == "none" {
+	expired := func() bool {
+		if retainDays <= 0 || e.EndMS <= 0 {
+			return false
+		}
+		return nowMS-e.EndMS > int64(retainDays)*24*3600*1000
+	}
+	// The event's direct window is uncovered. Explain why from the recorded
+	// obligation, eligibility of the lens and the applied window result
+	// (KJ-R59-005): never turn a legacy row into "record disabled".
+	uncovered := func(hasWindow bool) {
+		switch e.RecordIntent {
+		case "none":
 			cov.RawMediaState = "blocked"
 			cov.RawReasonCode = "record_disabled"
 			return
-		}
-		if em.PolicyResult != nil && em.PolicyResult.PendingTailMS > 0 {
-			cov.RawMediaState = "writing"
-			cov.RawReasonCode = "writing"
+		case "":
+			cov.RawMediaState = "unknown"
+			cov.RawReasonCode = "unknown"
 			return
 		}
-		cov.RawMediaState = "missing"
-		cov.RawReasonCode = "not_recorded"
-		return
-	}
-	switch e.RecordIntent {
-	case "":
-		// Historical rows recorded before record_intent existed: do not claim
-		// a physical cause we cannot prove.
-		cov.RawMediaState = "unknown"
-		cov.RawReasonCode = "unknown"
-	case "none":
-		cov.RawMediaState = "blocked"
-		cov.RawReasonCode = "record_disabled"
-	case "continuous", "motion", "target", "evidence":
+		if hasWindow {
+			if em.HasPolicy && em.PolicyResult != nil && em.PolicyResult.PendingTailMS > 0 {
+				cov.RawMediaState = "writing"
+				cov.RawReasonCode = "writing"
+				return
+			}
+			if em.HasEvidence && em.EvidenceResult != nil && em.EvidenceResult.PendingTailMS > 0 {
+				cov.RawMediaState = "writing"
+				cov.RawReasonCode = "writing"
+				return
+			}
+		}
+		if expired() {
+			cov.RawMediaState = "expired"
+			cov.RawReasonCode = "expired"
+			return
+		}
 		if em.Eligibility.Total > 0 && em.Eligibility.Readable == 0 {
 			cov.RawMediaState = "missing"
 			cov.RawReasonCode = "file_missing"
@@ -237,10 +280,12 @@ func rawMediaContract(e *store.Event, em covinput.EventMedia) {
 		}
 		cov.RawMediaState = "missing"
 		cov.RawReasonCode = "not_recorded"
-	default:
-		cov.RawMediaState = "unknown"
-		cov.RawReasonCode = "unknown"
 	}
+	if em.HasPolicy || em.HasEvidence {
+		uncovered(true)
+		return
+	}
+	uncovered(false)
 }
 
 // annotateEventLight fills the lifecycle fields that need no recording-index

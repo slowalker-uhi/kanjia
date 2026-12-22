@@ -1169,6 +1169,11 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 				err = r.st.ExtendEventConfirm(ctx, openID, now+8000, f.At.UnixMilli())
 			} else {
 				err = r.st.ExtendEvent(ctx, openID, now+8000)
+				if from, to, ok := r.evidenceWindow(a.lens, f.At, now); ok {
+					if eerr := r.st.ExtendEventEvidence(ctx, openID, from, to); eerr != nil {
+						r.log.Warn("ai: event evidence extend failed", "lens", a.lens, "err", eerr)
+					}
+				}
 			}
 			if err != nil {
 				r.log.Warn("ai: event extend failed", "lens", a.lens, "err", err)
@@ -1233,6 +1238,8 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		ev.AnchorQuality = "estimated"
 		ev.AnchorSource = "decode_output_clock"
 		ev.AnchorReason = "首次有效发现来自解码输出读取时间经跟踪器滞后回推，非源媒体 PTS"
+	} else if from, to, ok := r.evidenceWindow(a.lens, f.At, now); ok {
+		ev.EvidenceFromMS, ev.EvidenceToMS = from, to
 	}
 	id, err := r.st.InsertEvent(ctx, ev)
 	if err != nil {
@@ -1435,6 +1442,9 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 			ThumbVerifyMS:     tr.VerifyMS,
 			ThumbQuality:      tr.Quality,
 			RecordIntent:      r.eventRecordIntent(a.lens, false),
+		}
+		if from, to, ok := r.evidenceWindow(a.lens, f.At, now); ok {
+			ev.EvidenceFromMS, ev.EvidenceToMS = from, to
 		}
 		id, err := r.st.InsertEvent(ctx, ev)
 		if err != nil {

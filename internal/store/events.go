@@ -105,6 +105,13 @@ type Event struct {
 	// It is a snapshot of the effective recording mode at creation time; empty
 	// on rows recorded before the column existed (reported as unknown).
 	RecordIntent string `json:"record_intent,omitempty"`
+	// EvidenceFromMS / EvidenceToMS are the raw-evidence window the recorder
+	// actually armed for this event (KJ-R59-002): applied pre-roll before the
+	// trigger frame through applied post-roll after the last trigger. Zero on
+	// policy events (their window is derived from first_seen/last_confirm) and
+	// on rows created before these columns existed.
+	EvidenceFromMS int64 `json:"evidence_from_ms,omitempty"`
+	EvidenceToMS   int64 `json:"evidence_to_ms,omitempty"`
 	// ThumbQuality classifies the content of the cover image (KJ-R58-004):
 	// trigger_visible | target_present | motion_nearby | representative |
 	// unverified | no_target | suspect_environment. Empty on old rows.
@@ -327,16 +334,16 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 		                    zones, clip_path, thumb_path, detections, handled, handled_at, created_at, face_status,
 		                    face_scan_ms, first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms,
 		                    policy_mode, policy_rev, anchor_quality, anchor_source, anchor_reason,
-		                    motion_quality, motion_reason, record_intent,
+		                    motion_quality, motion_reason, record_intent, evidence_from_ms, evidence_to_ms,
 		                    thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt,
 		                    thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms,
 		                    thumb_verify_engine, thumb_verify_ms, thumb_quality)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.LensID, e.Type, e.Level, e.StartMS, e.EndMS, e.Score, boolInt(e.HasPerson),
 		e.Zones, e.ClipPath, e.ThumbPath, e.Detections, boolInt(e.Handled), e.HandledAt, e.CreatedAt, e.FaceStatus,
 		e.FaceScanMS, e.FirstSeenMS, e.ConfirmMS, e.LastConfirmMS, e.PolicyPreMS, e.PolicyPostMS,
 		e.PolicyMode, e.PolicyRev, e.AnchorQuality, e.AnchorSource, e.AnchorReason,
-		e.MotionQuality, e.MotionReason, e.RecordIntent,
+		e.MotionQuality, e.MotionReason, e.RecordIntent, e.EvidenceFromMS, e.EvidenceToMS,
 		e.ThumbState, e.ThumbError, e.ThumbUpdatedMS, e.ThumbFrameMS, e.ThumbSource, e.ThumbAttempt,
 		e.ThumbRequestedMS, e.ThumbRequestedMode, e.ThumbSourceOffsetMS, e.ThumbVerifyEngine, e.ThumbVerifyMS,
 		e.ThumbQuality)
@@ -890,6 +897,20 @@ func (s *Store) ExtendEvent(ctx context.Context, id, endMS int64) error {
 	return nil
 }
 
+// ExtendEventEvidence grows an evidence event's armed protection window to at
+// least [fromMS, toMS] (the recorder extends its window on every new trigger).
+func (s *Store) ExtendEventEvidence(ctx context.Context, id, fromMS, toMS int64) error {
+	if _, err := s.exec(ctx,
+		`UPDATE events SET
+		   evidence_from_ms = CASE WHEN evidence_from_ms <= 0 OR evidence_from_ms > ? THEN ? ELSE evidence_from_ms END,
+		   evidence_to_ms = CASE WHEN evidence_to_ms > ? THEN evidence_to_ms ELSE ? END
+		 WHERE id = ?`,
+		fromMS, fromMS, toMS, toMS, id); err != nil {
+		return fmt.Errorf("store: extend event evidence: %w", err)
+	}
+	return nil
+}
+
 // ExtendEventConfirm pushes the end of an open AI target event forward and
 // records the media time of its last confirmed detection (KJ-R38-006).
 func (s *Store) ExtendEventConfirm(ctx context.Context, id, endMS, lastConfirmMS int64) error {
@@ -1321,7 +1342,7 @@ const eventColumns = `SELECT id, lens_id, type, level, start_ms, end_ms, score, 
 	anchor_quality, anchor_source, anchor_reason,
 	clip_status, clip_error, clip_requested_from_ms, clip_requested_to_ms, clip_actual_from_ms, clip_actual_to_ms,
 	clip_anchor_ms, clip_duration_ms, clip_codec, clip_width, clip_height, clip_bytes, clip_source, clip_updated_ms,
-	clip_task_gen, motion_quality, motion_reason, record_intent,
+	clip_task_gen, motion_quality, motion_reason, record_intent, evidence_from_ms, evidence_to_ms,
 	thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt,
 	thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms, thumb_verify_engine, thumb_verify_ms,
 	thumb_quality FROM events`
@@ -1340,7 +1361,7 @@ func scanEvent(row rowScanner) (Event, error) {
 		&e.ClipStatus, &e.ClipError, &e.ClipRequestedFromMS, &e.ClipRequestedToMS,
 		&e.ClipActualFromMS, &e.ClipActualToMS, &e.ClipAnchorMS, &e.ClipDurationMS, &e.ClipCodec,
 		&e.ClipWidth, &e.ClipHeight, &e.ClipBytes, &e.ClipSource, &e.ClipUpdatedMS, &e.ClipTaskGen,
-		&e.MotionQuality, &e.MotionReason, &e.RecordIntent,
+		&e.MotionQuality, &e.MotionReason, &e.RecordIntent, &e.EvidenceFromMS, &e.EvidenceToMS,
 		&e.ThumbState, &e.ThumbError, &e.ThumbUpdatedMS, &e.ThumbFrameMS, &e.ThumbSource, &e.ThumbAttempt,
 		&e.ThumbRequestedMS, &e.ThumbRequestedMode, &e.ThumbSourceOffsetMS, &e.ThumbVerifyEngine, &e.ThumbVerifyMS,
 		&e.ThumbQuality)

@@ -399,17 +399,22 @@ func (r *Runtime) rawSegmentForAnchor(ctx context.Context, lens string, anchorMS
 	if err != nil {
 		return store.Segment{}, false
 	}
+	roots := []string{r.cfg.Storage.RecordingsDir, r.cfg.Storage.ArchiveDir}
 	for _, sg := range segs {
-		if sg.LensID != lens || sg.Path == "" {
+		if sg.LensID != lens || sg.Path == "" || !sg.Closed || sg.Error != "" {
 			continue
 		}
 		if !(sg.StartMS <= anchorMS && anchorMS < sg.EndMS) {
 			continue
 		}
-		if _, _, serr := safeMediaFile(r.cfg.Storage.RecordingsDir, sg.Path); serr != nil {
-			continue
+		for _, root := range roots {
+			if root == "" {
+				continue
+			}
+			if _, _, serr := safeMediaFile(root, sg.Path); serr == nil {
+				return sg, true
+			}
 		}
-		return sg, true
 	}
 	return store.Segment{}, false
 }
@@ -722,31 +727,109 @@ func qualityOfEvent(ev store.Event, mode string) string {
 	return "unverified"
 }
 
-// contentScore returns the mean luminance gradient energy of a frame. It is a
-// bounded, cheap heuristic used only to pick the busiest frame among a few
-// candidates for an explicit cover reselect (KJ-R58-004); it never claims a
-// target was recognised.
-func contentScore(rgb []byte, w, h int) float64 {
-	if w < 8 || h < 8 || len(rgb) < w*h*3 {
-		return 0
+// coverEvidence is the bounded, explainable result of comparing a candidate
+// frame with a nearby previous frame. A real moving object changes one
+// localized connected region; a global exposure/shadow change or a static
+// textured background does not produce the same evidence (KJ-R59-003).
+type coverEvidence struct {
+	ChangedRatio float64
+	RegionRatio  float64
+	Luma         float64
+	Score        float64
+	OK           bool
+}
+
+// coverEvidenceOf compares cur with the previous frame prev on a coarse luma
+// grid and measures the largest 4-connected changed region. This is a
+// heuristic for picking a candidate with localized motion; it never claims a
+// target class was recognised.
+func coverEvidenceOf(cur, prev []byte, w, h int) coverEvidence {
+	const cell = 8
+	if w < 16 || h < 16 || len(cur) < w*h*3 || len(prev) < w*h*3 {
+		return coverEvidence{}
 	}
-	luma := func(i int) int {
-		return (int(rgb[i])*299 + int(rgb[i+1])*587 + int(rgb[i+2])*114) / 1000
+	cols, rows := w/cell, h/cell
+	if cols < 2 || rows < 2 {
+		return coverEvidence{}
 	}
-	var sum int64
-	var n int64
-	for y := 1; y < h-1; y += 2 {
-		for x := 1; x < w-1; x += 2 {
-			i := (y*w + x) * 3
-			c := luma(i)
-			sum += int64(absInt(c-luma(i+3)) + absInt(c-luma(i+w*3)))
-			n++
+	lmat := func(rgb []byte) []int {
+		out := make([]int, cols*rows)
+		for cy := 0; cy < rows; cy++ {
+			for cx := 0; cx < cols; cx++ {
+				sum := 0
+				for y := cy * cell; y < (cy+1)*cell; y++ {
+					for x := cx * cell; x < (cx+1)*cell; x++ {
+						i := (y*w + x) * 3
+						sum += (int(rgb[i])*299 + int(rgb[i+1])*587 + int(rgb[i+2])*114) / 1000
+					}
+				}
+				out[cy*cols+cx] = sum / (cell * cell)
+			}
+		}
+		return out
+	}
+	a, b := lmat(cur), lmat(prev)
+	changed := make([]bool, cols*rows)
+	changedN := 0
+	sumL := 0
+	for i := range a {
+		sumL += a[i]
+		if absInt(a[i]-b[i]) >= 12 {
+			changed[i] = true
+			changedN++
 		}
 	}
-	if n == 0 {
-		return 0
+	if changedN == 0 {
+		return coverEvidence{}
 	}
-	return float64(sum) / float64(n)
+	seen := make([]bool, cols*rows)
+	best := 0
+	stack := make([]int, 0, 64)
+	for i := range changed {
+		if !changed[i] || seen[i] {
+			continue
+		}
+		seen[i] = true
+		stack = append(stack[:0], i)
+		size := 0
+		for len(stack) > 0 {
+			j := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			size++
+			cx, cy := j%cols, j/cols
+			for _, d := range [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
+				nx, ny := cx+d[0], cy+d[1]
+				if nx < 0 || ny < 0 || nx >= cols || ny >= rows {
+					continue
+				}
+				k := ny*cols + nx
+				if changed[k] && !seen[k] {
+					seen[k] = true
+					stack = append(stack, k)
+				}
+			}
+		}
+		if size > best {
+			best = size
+		}
+	}
+	total := float64(cols * rows)
+	ev := coverEvidence{
+		ChangedRatio: float64(changedN) / total,
+		RegionRatio:  float64(best) / total,
+		Luma:         float64(sumL) / total,
+		OK:           true,
+	}
+	// Down-weight global exposure/shadow changes that touch most of the
+	// frame; localized motion keeps a small connected region.
+	localized := ev.ChangedRatio <= 0.5
+	ev.Score = 100*ev.RegionRatio + 40*ev.ChangedRatio
+	if !localized {
+		// A change touching most of the frame is more likely exposure, shadow
+		// or lighting than a moving object: it yields no motion evidence.
+		ev.Score = 0
+	}
+	return ev
 }
 
 func absInt(v int) int {
@@ -779,6 +862,12 @@ func (r *Runtime) reselectThumb(job thumbJob) {
 		revert(ThumbErrNoSource)
 		return
 	}
+	// A cover already classified as real trigger content is not replaced by an
+	// automatic reselect (KJ-R59-003): keep the better old cover.
+	if ev.ThumbQuality == "trigger_visible" || ev.ThumbQuality == "target_present" {
+		revert(ThumbErrNoBetterFrame)
+		return
+	}
 	src := r.resolveThumbSource(ctx, ev, "anchor")
 	if src.Kind != "raw_anchor" && src.Kind != "clip_anchor" && src.Kind != "clip_representative" {
 		revert(ThumbErrNoSource)
@@ -808,7 +897,7 @@ func (r *Runtime) reselectThumb(job thumbJob) {
 		revert(ThumbErrNoBetterFrame)
 		return
 	}
-	const candidates = 6
+	const candidates = 5
 	bestScore := -1.0
 	var bestRGB []byte
 	var bestW, bestH int
@@ -820,18 +909,41 @@ func (r *Runtime) reselectThumb(job thumbJob) {
 			continue
 		}
 		rgb, w, h, ferr := r.extractFrameAt(ctx, real, off)
-		if ferr != nil {
+		if ferr != nil || decode.IsConcealment(rgb) {
 			continue
 		}
-		if decode.IsConcealment(rgb) {
+		// Compare against a nearby previous frame to find localized change.
+		prevOff := off - 1.0
+		if prevOff < 0 {
+			prevOff = 0
+		}
+		if prevOff == off {
 			continue
 		}
-		sc := contentScore(rgb, w, h)
+		prevRGB, pw, ph, perr := r.extractFrameAt(ctx, real, prevOff)
+		if perr != nil || pw != w || ph != h || decode.IsConcealment(prevRGB) {
+			continue
+		}
+		evd := coverEvidenceOf(rgb, prevRGB, w, h)
+		if !evd.OK || evd.ChangedRatio < 0.01 || evd.RegionRatio < 0.02 || evd.ChangedRatio > 0.5 {
+			continue
+		}
+		if evd.Luma < 12 || evd.Luma > 248 {
+			continue
+		}
+		// Slight preference for candidates close to the event anchor, but
+		// localized motion evidence dominates.
+		anchorOff := float64(eventAnchorMS(ev)-src.MediaStartMS) / 1000
+		dist := off - anchorOff
+		if dist < 0 {
+			dist = -dist
+		}
+		sc := evd.Score + 2.0/(1.0+dist)
 		if sc > bestScore {
 			bestScore, bestRGB, bestW, bestH, bestOff = sc, rgb, w, h, off
 		}
 	}
-	if bestRGB == nil || bestScore < 6.0 {
+	if bestRGB == nil || bestScore < 3.0 {
 		revert(ThumbErrNoBetterFrame)
 		return
 	}
@@ -873,6 +985,9 @@ func (r *Runtime) reselectThumb(job thumbJob) {
 		revert(ThumbErrWrite)
 		return
 	}
+	// The selection is based on localized adjacent-frame change, not on a
+	// target-class detection: report motion_nearby for motion events and keep
+	// target events honest as unverified unless a same-frame detection exists.
 	quality := "unverified"
 	if ev.Type == "motion" {
 		quality = "motion_nearby"
@@ -889,7 +1004,9 @@ func (r *Runtime) reselectThumb(job thumbJob) {
 		return
 	}
 	if ev.ThumbPath != "" && ev.ThumbPath != path {
-		_ = os.Remove(ev.ThumbPath)
+		if _, _, perr := safeMediaFile(r.cfg.ThumbsDir(), ev.ThumbPath); perr == nil {
+			_ = os.Remove(ev.ThumbPath)
+		}
 	}
 	r.log.Info("event snapshot reselect", "event", job.eventID, "lens", job.lens, "state", ThumbReady,
 		"source", meta.Source, "offset_ms", meta.SourceOffsetMS, "quality", quality,
