@@ -1,6 +1,7 @@
 package covcontract
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -98,7 +99,7 @@ func TestSharedGoldenFixtures(t *testing.T) {
 		}
 		check("status", got.Status, f[9])
 		check("covered", strconv.FormatInt(got.CoveredMS, 10), f[10])
-		check("spans", fmtIntervals(got.Spans), f[11])
+		check("spans", fmtMissing(got.Spans), f[11])
 		check("missing", fmtMissing(got.Missing), f[12])
 		check("pending", strconv.FormatInt(got.PendingTailMS, 10), f[13])
 		check("unrecoverable", strconv.FormatInt(got.UnrecoverableMS, 10), f[14])
@@ -157,6 +158,29 @@ func TestManyGapsAggregateTotals(t *testing.T) {
 	}
 	if got.CoveredMS+got.UnrecoverableMS+got.PendingTailMS != got.RequiredMS {
 		t.Fatalf("invariant broken: %+v", got)
+	}
+}
+
+// Spans must serialize as JSON pairs [[from,to],...] to match the Rust and
+// Python implementations (KJ-R56-003: Go used to emit {"from","to"} objects).
+func TestSpansMarshalAsPairs(t *testing.T) {
+	got := Compute(Input{RequiredFromMS: 0, RequiredToMS: 1000, PreMS: 0,
+		Segments: []Interval{{From: 0, To: 400}, {From: 600, To: 1000}}})
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	spans, ok := m["spans"].([]any)
+	if !ok || len(spans) != 2 {
+		t.Fatalf("spans = %#v, want 2 pairs", m["spans"])
+	}
+	pair, ok := spans[0].([]any)
+	if !ok || len(pair) != 2 {
+		t.Fatalf("span[0] = %#v, want [from,to] pair", spans[0])
 	}
 }
 

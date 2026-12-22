@@ -202,10 +202,7 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 				if len(spans) > 12 {
 					spans = spans[:12]
 				}
-				available := make([][2]int64, len(spans))
-				for j, sp := range spans {
-					available[j] = [2]int64{sp.From, sp.To}
-				}
+				available := spans
 				e.Coverage = &store.EventCoverage{
 					Status:           res.Status,
 					RequiredFromMS:   reqFrom,

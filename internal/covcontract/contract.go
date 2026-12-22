@@ -45,12 +45,14 @@ type Input struct {
 
 // Result is the contract output for one event window.
 type Result struct {
-	Status           string     `json:"status"`
-	RequiredFromMS   int64      `json:"required_from_ms"`
-	RequiredToMS     int64      `json:"required_to_ms"`
-	RequiredMS       int64      `json:"required_ms"`
-	CoveredMS        int64      `json:"covered_ms"`
-	Spans            []Interval `json:"spans"`
+	Status         string `json:"status"`
+	RequiredFromMS int64  `json:"required_from_ms"`
+	RequiredToMS   int64  `json:"required_to_ms"`
+	RequiredMS     int64  `json:"required_ms"`
+	CoveredMS      int64  `json:"covered_ms"`
+	// Spans are emitted as JSON pairs [[from,to],...] to match the Rust
+	// timeline module and the Python deploy guard (KJ-R56-003).
+	Spans            [][2]int64 `json:"spans"`
 	FirstAvailableMS int64      `json:"first_available_ms"`
 	Missing          [][2]int64 `json:"missing"`
 	MissingTruncated bool       `json:"missing_truncated"`
@@ -123,7 +125,10 @@ func Compute(in Input) Result {
 	}
 	res.RequiredMS = in.RequiredToMS - in.RequiredFromMS
 	spans := Normalize(in.Segments, in.RequiredFromMS, in.RequiredToMS)
-	res.Spans = spans
+	res.Spans = make([][2]int64, len(spans))
+	for i, sp := range spans {
+		res.Spans[i] = [2]int64{sp.From, sp.To}
+	}
 	for _, sp := range spans {
 		res.CoveredMS += sp.To - sp.From
 	}

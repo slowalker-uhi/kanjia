@@ -2,6 +2,12 @@
 
 本文件记录用户能感知的变更。内部重构、测试与文档改动不逐条列出。
 
+## v0.36.73
+
+### 修复
+- Go `coverage-reference` 输出的 `spans` 改为 `[[from,to],...]` 二元组数组，与 Rust/Python 契约一致；增加 JSON 形状回归测试。
+- `scripts/deploy_guard.py` 的 Go 参考二进制路径改为生产镜像实际路径 `/opt/kanjia/kanjiad`。
+
 ## v0.36.72
 
 ### 修复
