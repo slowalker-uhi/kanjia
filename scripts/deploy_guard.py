@@ -750,7 +750,7 @@ COVERAGE_MAX_SEGMENTS = 256
 COVERAGE_MAX_INPUT_BYTES = 1 << 20
 COVERAGE_MAX_OUTPUT_BYTES = 256 << 10
 COVERAGE_RUST_BIN = "/opt/kanjia/kanjia-media-core"
-COVERAGE_GO_BIN = "/usr/local/bin/kanjiad"
+COVERAGE_GO_BIN = "/opt/kanjia/kanjiad"
 
 COVERAGE_RESULT_FIELDS = ("status", "required_from_ms", "required_to_ms", "required_ms",
                           "covered_ms", "spans", "first_available_ms", "missing",
