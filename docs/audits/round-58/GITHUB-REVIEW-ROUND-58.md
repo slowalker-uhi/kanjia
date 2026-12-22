@@ -8,3 +8,4 @@
 - 生产：镜像 9ddaf1e628cb…，启动 2026-12-22T12:32:06Z，restarts 0；回滚 v0.36.76 07b5d4f04680。
 - 审查包：CODE-REVIEW-PACK-ROUND-58.zip（2,714,508 B，1057 entries，snapshot 1037，dropped 7 audit history）；UI ZIP：KANJIA-UI-ROUND-58-v0.36.77.zip（6,501,909 B，75 entries，66 shots）。
 - 说明：本轮 UI harness 与 Rust 门禁未重跑（NOT_RUN）；Rust 模块无改动。
+- docs commit：`e020b06`（Round 58 审计文档 5 个文件 + 删除 Round 57 跟踪文件），CI run 51063813866 success。
