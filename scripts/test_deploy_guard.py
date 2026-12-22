@@ -734,5 +734,43 @@ class CoverageParityRound57(unittest.TestCase):
             self.assertTrue(warn)
 
 
+
+
+class CoverageEligibilityKeys(unittest.TestCase):
+    def test_reads_online_snake_case_keys(self):
+        import deploy_guard as dg
+        c = dg.coverage_eligibility_counts({"segments_total": 3, "segments_readable": 2,
+                                             "segments_not_closed": 1, "segments_error": 0})
+        self.assertEqual(c["readable"], 2)
+        self.assertEqual(c["not_closed"], 1)
+        self.assertEqual(c["has_error"], 0)
+
+    def test_accepts_short_aliases(self):
+        import deploy_guard as dg
+        c = dg.coverage_eligibility_counts({"readable": 1, "not_closed": 0, "has_error": 1})
+        self.assertEqual(c["readable"], 1)
+        self.assertEqual(c["has_error"], 1)
+
+
+class GuardRCSuffix(unittest.TestCase):
+    def test_glued_rc_is_split_from_json(self):
+        import deploy_guard as dg
+        rc, body = dg._split_guard_rc('{"protocol":1,"results":[]}RC=0\n')
+        self.assertEqual(rc, 0)
+        self.assertEqual(body, '{"protocol":1,"results":[]}')
+
+    def test_timeout_rc_is_reported(self):
+        import deploy_guard as dg
+        rc, body = dg._split_guard_rc('RC=124')
+        self.assertEqual(rc, 124)
+        self.assertEqual(body, '')
+
+    def test_plain_json_without_rc(self):
+        import deploy_guard as dg
+        rc, body = dg._split_guard_rc('{"a":1}')
+        self.assertIsNone(rc)
+        self.assertEqual(body, '{"a":1}')
+
+
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(verbosity=2)

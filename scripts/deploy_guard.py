@@ -34,6 +34,7 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 import secrets
 import os
 import sys
@@ -1262,6 +1263,17 @@ def coverage_rust_compare(windows: list, data: dict) -> str | None:
     return coverage_compare(windows, data)
 
 
+
+def _split_guard_rc(text: str) -> tuple[int | None, str]:
+    """Guard.sh appends `; echo RC=$?` to the remote command. The Rust helper
+    prints its JSON envelope without a trailing newline, so the RC suffix can be
+    glued directly to the closing brace. Split it off and return (rc, payload)."""
+    s = (text or "").rstrip()
+    m = re.search(r"RC=(\d+)\s*$", s)
+    if not m:
+        return None, s.strip()
+    return int(m.group(1)), s[:m.start()].rstrip()
+
 def _coverage_run(guard: Guard, binary: str, subcmd: str, raw: bytes) -> dict:
     """Run one trusted in-image helper on the uploaded batch (KJ-R57-004).
 
@@ -1303,7 +1315,9 @@ def _coverage_run(guard: Guard, binary: str, subcmd: str, raw: bytes) -> dict:
         except Exception:
             pass
     elapsed_ms = int((time.monotonic() - t0) * 1000)
-    text = (out or "").strip()
+    rc_override, text = _split_guard_rc(out)
+    if rc_override is not None:
+        rc = rc_override
     if len(text.encode("utf-8", "replace")) > COVERAGE_MAX_OUTPUT_BYTES + 1024:
         return {"status": "infra", "rc": rc, "elapsed_ms": elapsed_ms,
                 "error": "output exceeds bound"}
@@ -1320,6 +1334,32 @@ def _coverage_run(guard: Guard, binary: str, subcmd: str, raw: bytes) -> dict:
                 "error": (text[-160:] if text else "")}
     return {"status": "ok", "rc": rc, "elapsed_ms": elapsed_ms, "data": data}
 
+
+
+def coverage_eligibility_counts(elig: dict) -> dict:
+    """Read the online API's eligibility counters (KJ-R57-003).
+
+    The API serialises covinput.Eligibility with explicit snake_case keys
+    (segments_total / segments_not_closed / segments_error / segments_out_of_root /
+    segments_unreadable / segments_readable); accept the short aliases too so
+    older fixtures and diagnostics stay readable.
+    """
+    def pick(long_key: str, short_key: str) -> int:
+        v = elig.get(long_key)
+        if v is None:
+            v = elig.get(short_key)
+        try:
+            return int(v or 0)
+        except (TypeError, ValueError):
+            return 0
+    return {
+        "readable": pick("segments_readable", "readable"),
+        "not_closed": pick("segments_not_closed", "not_closed"),
+        "has_error": pick("segments_error", "has_error"),
+        "total": pick("segments_total", "total"),
+        "out_of_root": pick("segments_out_of_root", "out_of_root"),
+        "unreadable": pick("segments_unreadable", "unreadable"),
+    }
 
 def coverage_rust_crosscheck(guard: Guard, probe: dict, recorders: dict,
                              uptime_s: float | None, now_ms: int | None = None) -> None:
@@ -1359,10 +1399,11 @@ def coverage_rust_crosscheck(guard: Guard, probe: dict, recorders: dict,
             if not isinstance(inp, dict) or not isinstance(elig, dict):
                 skipped["no_input"] = skipped.get("no_input", 0) + 1
                 continue
-            if int(elig.get("readable") or 0) <= 0:
+            counts = coverage_eligibility_counts(elig)
+            if counts["readable"] <= 0:
                 skipped["no_readable_segment"] = skipped.get("no_readable_segment", 0) + 1
                 continue
-            if int(elig.get("not_closed") or 0) + int(elig.get("has_error") or 0) > 0:
+            if counts["not_closed"] + counts["has_error"] > 0:
                 skipped["unclean_segments_excluded"] = skipped.get("unclean_segments_excluded", 0) + 1
             windows.append({"event_id": eid, "input": inp})
             api_payloads[eid] = data
