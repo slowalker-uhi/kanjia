@@ -840,7 +840,9 @@ export function render(root, query = {}, opts = {}) {
         ? (s.mapping === "estimated" ? "已解出（时间推算）" : "已解出")
         : (s.result === "failed" ? "失败" : (s.result === "unknown" ? "未知" : "跳过"));
       const err = s.error ? `：${MEDIA_CHECK_ERROR[s.error] || s.error}` : "";
-      return `<li>${esc(role)} · ${esc(res)}${esc(err)} · 媒体时间 ${esc(t)}</li>`;
+      const jump = s.result === "decoded" && Number(s.media_time_ms) > 0
+        ? ` <button class="btn xs" data-mc-jump="${Number(s.media_time_ms)}">查看此点</button>` : "";
+      return `<li>${esc(role)} · ${esc(res)}${esc(err)} · 媒体时间 ${esc(t)}${jump}</li>`;
     }).join("") : "";
     return `<div class="ev-mediacheck">
       <div class="section-title">录像抽查</div>
@@ -1133,6 +1135,13 @@ export function render(root, query = {}, opts = {}) {
       if (btn) btn.onclick = () => refreshDetailNow();
       const mc = m.body.querySelector("[data-mc-run]");
       if (mc) mc.onclick = doMediaCheck;
+      m.body.querySelectorAll("[data-mc-jump]").forEach((b) => {
+        b.onclick = () => {
+          const cur = ctl.current;
+          const at = Number(b.dataset.mcJump);
+          if (cur && at > 0) jumpRaw(cur, at);
+        };
+      });
     }
     // Coverage-only / snapshot-only / info updates patch their own regions;
     // the video element, playback state, focus and scroll stay intact.

@@ -584,3 +584,9 @@
 | 后端/验收 | 三端严格对照 | `coverage_protocol 2` 严格类型/键集合/重复 ID/输入域；生产 API 规范化输入做 Go/Python/Rust 对照 | 可用 | CI coverage-parity + 生产 guard |
 | 后端/运维 | 短片清点共享路径 | 重复引用仍累计 Verified/Missing/Unknown，字节按唯一文件计；guard 对 missing/unknown/truncated 告警 | 可用 | Go 单测 + Python 测试 |
 | Rust | media-verify / 严格校验 | 新增 `media-verify` 子命令（`media_verify_protocol=1`）；`coverage-batch`/`timeline` 拒绝未知字段与非法输入 | 可用 | Rust gate + 生产 guard |
+
+### Round 57 补充（v0.36.76）
+
+| 页面 | 功能 | 变化 | 状态 | 证据 |
+|---|---|---|---|---|
+| 事件详情 | 采样点查看此点 | 核验后每个已解出采样点提供「查看此点」，跳转到回放页对应媒体时间 | 可用 | UI 夹具 122/122 + 生产 AFTER 截图 |
