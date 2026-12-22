@@ -2,6 +2,12 @@
 
 本文件记录用户能感知的变更。内部重构、测试与文档改动不逐条列出。
 
+## v0.36.74
+
+### 修复
+- Go `coverage-reference` 的 `spans` 输出统一为 `[[from,to],...]` 二元组数组，空 `missing`/`gaps` 输出 `[]` 而非 `null`，与 Rust/Python 契约完全一致。
+- `scripts/deploy_guard.py` 三端对照失败时附带首个失败实现与错误摘要；Go 参考二进制使用生产镜像路径 `/opt/kanjia/kanjiad`。
+
 ## v0.36.73
 
 ### 修复

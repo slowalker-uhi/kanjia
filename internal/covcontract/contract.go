@@ -119,6 +119,9 @@ func Compute(in Input) Result {
 		RequiredToMS:   in.RequiredToMS,
 		Status:         "unknown",
 		PreState:       "unknown",
+		Spans:          [][2]int64{},
+		Missing:        [][2]int64{},
+		Gaps:           []Gap{},
 	}
 	if in.RequiredToMS <= in.RequiredFromMS {
 		return res

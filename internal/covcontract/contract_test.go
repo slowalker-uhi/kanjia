@@ -182,6 +182,18 @@ func TestSpansMarshalAsPairs(t *testing.T) {
 	if !ok || len(pair) != 2 {
 		t.Fatalf("span[0] = %#v, want [from,to] pair", spans[0])
 	}
+	// Empty collections must marshal as [] rather than null so the Go output
+	// matches Python/Rust exactly (KJ-R56-003).
+	empty := Compute(Input{RequiredFromMS: 0, RequiredToMS: 1000, PreMS: 0,
+		Segments: []Interval{{From: 0, To: 1000}}})
+	rawEmpty, err := json.Marshal(empty)
+	if err != nil {
+		t.Fatalf("marshal empty: %v", err)
+	}
+	s := string(rawEmpty)
+	if !strings.Contains(s, `"missing":[]`) || !strings.Contains(s, `"gaps":[]`) {
+		t.Fatalf("empty collections must be []: %s", s)
+	}
 }
 
 // A pending tail that is the 17th gap must still be counted in totals.
