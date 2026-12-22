@@ -1219,6 +1219,12 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		ev.PolicyPostMS = polPost
 		ev.PolicyMode = polMode
 		ev.PolicyRev = pol.AppliedRevision
+		// KJ-R56-001: the anchor is an estimate derived from the decoder's
+		// wall-clock read time and the tracker lag, not a proven source-media
+		// PTS. Never label it exact until a decoder-anchored mapping exists.
+		ev.AnchorQuality = "estimated"
+		ev.AnchorSource = "decode_output_clock"
+		ev.AnchorReason = "首次有效发现来自解码输出读取时间经跟踪器滞后回推，非源媒体 PTS"
 	}
 	id, err := r.st.InsertEvent(ctx, ev)
 	if err != nil {

@@ -51,7 +51,7 @@ fn shared_golden_fixtures() {
             continue;
         }
         let f: Vec<&str> = line.split('\t').collect();
-        assert_eq!(f.len(), 17, "bad fixture row: {line}");
+        assert_eq!(f.len(), 19, "bad fixture row: {line}");
         let num = |i: usize| -> i64 { f[i].parse().expect("number") };
         let input = Input {
             required_from_ms: num(1),
@@ -85,10 +85,12 @@ fn shared_golden_fixtures() {
             "{name}: unrecoverable"
         );
         assert_eq!(got.pre_missing_ms.to_string(), f[15], "{name}: preMissing");
+        assert_eq!(got.pre_pending_ms.to_string(), f[17], "{name}: prePending");
+        assert_eq!(got.pre_state, f[18], "{name}: preState");
         assert_eq!(if got.pre_ok { "1" } else { "0" }, f[16], "{name}: preOK");
         checked += 1;
     }
-    assert_eq!(checked, 15, "expected 15 golden cases");
+    assert_eq!(checked, 17, "expected 17 golden cases");
 }
 
 fn lcg(state: &mut u64) -> u64 {

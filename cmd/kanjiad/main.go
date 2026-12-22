@@ -28,6 +28,11 @@ import (
 )
 
 func main() {
+	// Diagnostic-only coverage reference (KJ-R56-003): runs before any config,
+	// store or network initialization so it can never touch recordings.
+	if len(os.Args) > 1 && os.Args[1] == "coverage-reference" {
+		os.Exit(coverageReference())
+	}
 	cfgPath := flag.String("config", "", "path to config.yaml (default: $KANJIA_CONFIG, then <data>/config.yaml)")
 	printVer := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
@@ -118,13 +123,13 @@ func run(cfgPath string) int {
 	}
 
 	handler := httpapi.New(httpapi.Deps{
-		Cfg:     cfg,
-		CfgPath: cfgPath,
-		Store:   st,
-		Auth:    ash,
-		Log:     log,
-		Logs:    logSink,
-		Started: time.Now(),
+		Cfg:      cfg,
+		CfgPath:  cfgPath,
+		Store:    st,
+		Auth:     ash,
+		Log:      log,
+		Logs:     logSink,
+		Started:  time.Now(),
 		Live:     rt,
 		Restarts: rt,
 	})

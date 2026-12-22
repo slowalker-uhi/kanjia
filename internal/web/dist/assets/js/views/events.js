@@ -769,6 +769,22 @@ export function render(root, query = {}, opts = {}) {
     return `${label} ${fmtClockLabel(g.from)}–${fmtClockLabel(g.to)}（${dur}）`;
   }
 
+  const PRE_STATE_LABEL = {
+    satisfied: "满足",
+    pending: "待写入",
+    missing: "缺失",
+    unknown: "未知",
+  };
+
+  function anchorQualityText(c) {
+    const q = (c && c.anchor_quality) || "";
+    if (q === "estimated") return "解码输出时钟推算（非源媒体 PTS）";
+    if (q === "legacy") return "旧记录未保存锚点来源";
+    if (q === "unavailable") return "无可靠锚点";
+    if (q === "media_pts" || q === "source_pts" || q === "media") return "源媒体时间（可信）";
+    return "未记录";
+  }
+
   function coverageBlock(e) {
     const c = e.coverage;
     if (!c) return "";
@@ -791,12 +807,23 @@ export function render(root, query = {}, opts = {}) {
       ? `${esc(coverageLabel(c))}，约 ${fmtDur(c.covered_ms)} / ${fmtDur(c.required_ms)}${gapSummary.length ? "（" + esc(gapSummary.join(" · ")) + "）" : ""}${c.segments ? `（${c.segments} 个录像段，重叠不重复计）` : ""}`
       : esc(coverageLabel(c));
     const spans = (c.available_spans || []).slice(0, 4).map(([a, b]) => `${fmtClockLabel(a)}–${fmtClockLabel(b)}`).join("、");
+    const preState = c.pre_state || (c.pre_ok ? "satisfied" : ((Number(c.pre_missing_ms) || 0) > 0 ? "missing" : "unknown"));
     const preKnown = known && c.required_ms > 0;
-    const preText = preKnown
-      ? (c.pre_ok ? "满足" : `缺失 ${fmtDur(c.pre_missing_ms || 0)}`)
-      : "未知";
+    let preText = "未知";
+    if (preKnown) {
+      if (preState === "satisfied") preText = "满足";
+      else if (preState === "pending") preText = `待写入 ${fmtDur(c.pre_pending_ms || 0)}`;
+      else if (preState === "missing") preText = `缺失 ${fmtDur(c.pre_missing_ms || 0)}`;
+      else preText = "未知";
+    }
     const firstSeen = c.first_seen_ms || e.first_seen_ms;
     const lastConfirm = c.last_confirm_ms || e.last_confirm_ms;
+    const evidence = c.evidence === "index_only"
+      ? "仅录像索引区间（未逐帧解码验证）"
+      : (c.evidence === "unknown" ? "未知（索引查询失败）" : (c.evidence || "未记录"));
+    const anchorNote = c.anchor_reason || "";
+    const preSeconds = Math.round((c.policy_pre_ms || 0) / 1000);
+    const postSeconds = Math.round((c.policy_post_ms || 0) / 1000);
     return `<div class="ev-cover"><div class="section-title">本次录像范围</div>
       <dl class="kv">
         <dt>要求窗口</dt><dd>${esc(req)}</dd>
@@ -804,13 +831,20 @@ export function render(root, query = {}, opts = {}) {
         <dt>首次有效发现</dt><dd>${firstSeen ? fmtT(firstSeen) : "—"}</dd>
         <dt>首次确认</dt><dd>${e.confirm_ms ? fmtT(e.confirm_ms) : (firstSeen ? "同首次发现（或未记录）" : "—")}</dd>
         <dt>最后确认</dt><dd>${lastConfirm ? fmtT(lastConfirm) : "—"}</dd>
-        <dt>前录（要求前 ${Math.round((c.policy_pre_ms || 0) / 1000)} 秒）</dt><dd>${esc(preText)}</dd>
+        <dt>前录（要求前 ${preSeconds} 秒）</dt><dd>${esc(preText)}</dd>
         ${spans ? `<dt>可用区间</dt><dd>${esc(spans)}</dd>` : ""}
-        ${gapTexts.length ? `<dt>缺失/写入</dt><dd>${esc(gapTexts.slice(0, 8).join("；"))}${(c.gap_details_truncated || (c.gaps || []).length > 8) ? "（仅显示前 8 处）" : ""}</dd>` : ""}
-        ${missing ? `<dt>缺失区间</dt><dd>${esc(missing)}${c.missing_truncated ? "（仅显示前 8 处）" : ""}</dd>` : ""}
-        ${c.reason ? `<dt>说明</dt><dd>${esc(c.reason)}</dd>` : ""}
       </dl>
-      <div class="hint">「实际覆盖」按要求窗口（首次有效发现前 ${Math.round((c.policy_pre_ms || 0) / 1000)} 秒 + 目标 + 最后确认后 ${Math.round((c.policy_post_ms || 0) / 1000)} 秒）对照已闭合可读录像段；收尾写入中不等于已覆盖，已发生的缺失不会被掩盖。上方「原始录像」只看事件本体时间；索引可读不等于逐帧解码验证。</div></div>`;
+      <details class="ev-cover-more">
+        <summary>技术细节（锚点来源、证据等级与缺失区间）</summary>
+        <dl class="kv">
+          <dt>锚点来源</dt><dd>${esc(anchorQualityText(c))}${anchorNote ? `：${esc(anchorNote)}` : ""}</dd>
+          <dt>证据等级</dt><dd>${esc(evidence)}</dd>
+          ${gapTexts.length ? `<dt>缺失/写入</dt><dd>${esc(gapTexts.slice(0, 8).join("；"))}${(c.gap_details_truncated || (c.gaps || []).length > 8) ? "（仅显示前 8 处）" : ""}</dd>` : ""}
+          ${missing ? `<dt>缺失区间</dt><dd>${esc(missing)}${c.missing_truncated ? "（仅显示前 8 处）" : ""}</dd>` : ""}
+          ${c.reason ? `<dt>说明</dt><dd>${esc(c.reason)}</dd>` : ""}
+        </dl>
+      </details>
+      <div class="hint">「实际覆盖」按要求窗口（首次有效发现前 ${preSeconds} 秒 + 目标 + 最后确认后 ${postSeconds} 秒）对照已闭合可读录像段；待写入与收尾写入中不等于已覆盖。首次发现若为推算时间（解码输出时钟），不能当作源媒体 PTS；上方「原始录像」只看事件本体时间，索引可读不等于逐帧解码验证。</div></div>`;
   }
 
   // Always renders the whole list from state.items. Re-rendering everything is
@@ -931,23 +965,37 @@ export function render(root, query = {}, opts = {}) {
   }
 
   async function openDetail(id, opts = {}) {
-    let poll = null;
-    let pollTries = 0;
-    let pollStopped = "";
-    let closed = false;
-    let current = null;
-    let retryBusy = false;
-    let retryAt = 0;
-    let retryMsg = "";
-    let thumbBusy = false;
-    let thumbMsg = "";
-    let thumbAt = 0;
-    let thumbCdTimer = null;
+    // One controller for everything that happens inside the modal (KJ-R56-004):
+    // a single timer, a single in-flight request, a generation token so stale
+    // responses are discarded, and in-place patches that never replace the
+    // video element for coverage/thumbnail-only updates.
+    const ctl = {
+      id, closed: false, current: null, timer: null, timerGen: 0,
+      inFlight: false, abort: null, tries: 0, startedAt: 0, stopped: "",
+      retryBusy: false, retryAt: 0, retryMsg: "",
+      thumbBusy: false, thumbAt: 0, thumbMsg: "", thumbCdTimer: null,
+      pollLimit: 60, pollMaxMS: 300000,
+    };
     const m = modal({
       title: "事件", html: `<div class="spin-row">加载中…</div>`, wide: true,
-      onClose: () => { closed = true; stopPoll(); if (thumbCdTimer) { clearTimeout(thumbCdTimer); thumbCdTimer = null; } },
+      onClose: () => {
+        ctl.closed = true;
+        ctl.timerGen++;
+        stopPoll();
+        clearThumbTimer();
+        if (ctl.abort) { try { ctl.abort.abort(); } catch (_) { /* ignore */ } ctl.abort = null; }
+      },
     });
-    function stopPoll() { if (poll) { clearTimeout(poll); poll = null; } }
+
+    function clearThumbTimer() {
+      if (ctl.thumbCdTimer) { clearTimeout(ctl.thumbCdTimer); ctl.thumbCdTimer = null; }
+    }
+    function stopPoll() {
+      if (ctl.timer) { clearTimeout(ctl.timer); ctl.timer = null; }
+    }
+    function fetchDetail(signal) {
+      return api("/api/events/" + id, signal ? { signal } : {});
+    }
 
     // The clip player (also reused when a pending clip becomes ready while the
     // detail is open — the modal is updated in place, never closed/reopened).
@@ -993,8 +1041,8 @@ export function render(root, query = {}, opts = {}) {
         || coveragePending(e));
     }
     function covWrapHTML(e) {
-      const note = pollStopped
-        ? `<div class="hint" data-poll-note>${esc(pollStopped)} <button class="btn sm" data-cov-refresh>刷新</button></div>`
+      const note = ctl.stopped
+        ? `<div class="hint" data-poll-note>${esc(ctl.stopped)} <button class="btn sm" data-cov-refresh>刷新</button></div>`
         : "";
       return coverageBlock(e) + note;
     }
@@ -1002,51 +1050,88 @@ export function render(root, query = {}, opts = {}) {
       const btn = m.body.querySelector("[data-cov-refresh]");
       if (btn) btn.onclick = () => refreshDetailNow();
     }
-    // Coverage-only updates patch the coverage block and the jump button in
-    // place; the video element, playback state, focus and scroll stay intact.
+    // Coverage-only / snapshot-only / info updates patch their own regions;
+    // the video element, playback state, focus and scroll stay intact.
     function refreshCoverage(e) {
       const wrap = m.body.querySelector("[data-cov-wrap]");
       if (wrap) { wrap.innerHTML = covWrapHTML(e); bindCoverageNote(); }
       refreshJumpPre(e);
     }
-    function refreshJumpPre(e) {
+    // Only a readable, trustworthy stored pre-roll gets a jump button. The
+    // handler reads the latest controller state at click time, so a later
+    // coverage refresh can never leave a stale target behind.
+    function preStartOf(e) {
       const cov = e && e.coverage && !e.coverage.historical ? e.coverage : null;
-      const preStart = cov && cov.first_available_ms ? cov.first_available_ms : 0;
+      if (!cov) return 0;
+      if (cov.anchor_quality === "unavailable" || cov.pre_state === "unknown") return 0;
+      if (!cov.pre_state && !cov.pre_ok && (Number(cov.pre_missing_ms) || 0) > 0) return 0;
       const rawKept = e.raw_status !== "none";
-      const hasPre = rawKept && preStart > 0 && preStart < e.start_ms - 500;
+      const first = Number(cov.first_available_ms) || 0;
+      if (!rawKept || !first || first >= e.start_ms - 500) return 0;
+      return first;
+    }
+    function refreshJumpPre(e) {
+      const preStart = preStartOf(e);
       const jp = m.foot.querySelector('[data-act="jump-pre"]');
-      if (hasPre && !jp) {
+      if (preStart > 0 && !jp) {
         const b = document.createElement("button");
         b.className = "btn"; b.dataset.act = "jump-pre"; b.textContent = "从已保存的前录开始";
-        b.onclick = () => { m.close(); jumpRaw(current, preStart); };
+        b.onclick = () => {
+          const cur = ctl.current;
+          const at = preStartOf(cur);
+          if (!cur || !at) return;
+          m.close();
+          jumpRaw(cur, at);
+        };
         const del = m.foot.querySelector('[data-act="del"]');
         if (del) m.foot.insertBefore(b, del); else m.foot.appendChild(b);
-      } else if (!hasPre && jp) {
+      } else if (preStart <= 0 && jp) {
         jp.remove();
+      } else if (preStart > 0 && jp) {
+        jp.onclick = () => {
+          const cur = ctl.current;
+          const at = preStartOf(cur);
+          if (!cur || !at) return;
+          m.close();
+          jumpRaw(cur, at);
+        };
       }
     }
     async function refreshDetailNow() {
-      if (closed) return;
-      try {
-        const fresh = await api("/api/events/" + id);
-        if (closed || !fresh) return;
-        applyFresh(id, fresh);
-        if (current && clipSig(current) !== clipSig(fresh)) {
-          paint(fresh);
-        } else {
-          current = fresh;
-          refreshThumb(fresh);
-          pollStopped = "";
-          refreshCoverage(fresh);
-          if (needsDetailPoll(fresh)) { pollTries = 0; startPoll(); } else stopPoll();
-        }
-      } catch (err) {
-        pollStopped = "刷新失败：" + ((err && err.message) || "请求失败");
-        if (current) refreshCoverage(current);
+      if (ctl.closed) return;
+      stopPoll();
+      const gen = ++ctl.timerGen;
+      if (ctl.abort) { try { ctl.abort.abort(); } catch (_) { /* ignore */ } }
+      ctl.inFlight = true;
+      const ac = new AbortController();
+      ctl.abort = ac;
+      let fresh = null;
+      let err = null;
+      try { fresh = await fetchDetail(ac.signal); } catch (e) { err = e; }
+      if (ctl.abort === ac) ctl.abort = null;
+      ctl.inFlight = false;
+      if (ctl.closed || gen !== ctl.timerGen) return;
+      if (err || !fresh) {
+        ctl.stopped = "刷新失败：" + ((err && err.message) || "请求失败");
+        if (ctl.current) refreshCoverage(ctl.current);
+        return;
       }
+      ctl.stopped = "";
+      ctl.tries = 0;
+      ctl.startedAt = Date.now();
+      applyFresh(id, fresh);
+      const cur = ctl.current;
+      if (!cur) { paint(fresh); return; }
+      if (clipSig(cur) !== clipSig(fresh)) { paint(fresh); return; }
+      ctl.current = fresh;
+      refreshThumb(fresh);
+      refreshCoverage(fresh);
+      refreshFoot(fresh);
+      ensurePoll();
     }
-    // A snapshot-only change (clip still pending) swaps the cover box in place
-    // so a waiting video is never torn down and recreated for nothing.
+
+    // A snapshot-only change (clip still pending) swaps the cover box and the
+    // snapshot action block in place. It must never rebuild a <video>.
     function refreshThumb(e) {
       const mediaEl = m.body.querySelector(".ev-media");
       if (mediaEl && !clipPlayable(e)) {
@@ -1055,6 +1140,9 @@ export function render(root, query = {}, opts = {}) {
       }
       const info = m.body.querySelector("[data-thumb-info]");
       if (info) info.textContent = thumbLineOf(e);
+      refreshThumbAct(e);
+    }
+    function refreshThumbAct(e) {
       const act = m.body.querySelector("[data-thumb-act]");
       if (act) { act.outerHTML = thumbRepairBlock(e); bindThumbAct(); }
     }
@@ -1066,6 +1154,20 @@ export function render(root, query = {}, opts = {}) {
       if (rb) rb.onclick = () => doThumbRepair("representative");
     }
 
+    // The cooldown timer only patches the snapshot action block; painting the
+    // whole modal here is what used to tear down a playing clip (KJ-R56-004).
+    function armThumbCooldown(cd) {
+      clearThumbTimer();
+      if (!(cd > 0)) return;
+      ctl.thumbCdTimer = setTimeout(() => {
+        ctl.thumbCdTimer = null;
+        if (!ctl.closed && ctl.current && ctl.current.thumb_state !== "ready") {
+          ctl.current = { ...ctl.current, thumb_retry_after_ms: 0 };
+          refreshThumbAct(ctl.current);
+        }
+      }, cd + 120);
+    }
+
     // Snapshot repair is its own lifecycle: it never touches the clip player
     // or the clip retry controls. Anchor repair exists only when the API
     // proved the event anchor is covered by a readable raw segment or a
@@ -1074,11 +1176,11 @@ export function render(root, query = {}, opts = {}) {
     function thumbRepairBlock(e) {
       const ts = thumbStateOf(e);
       if (ts === "pending") {
-        const at = thumbAt || (e.thumb_requested_ms || 0);
+        const at = ctl.thumbAt || (e.thumb_requested_ms || 0);
         const rep = e.thumb_requested_mode === "representative";
         return `<div class="ev-snap-act" data-thumb-act>
           <span class="badge info">快照生成中</span>
-          <span class="hint">${esc(thumbMsg || (rep ? "正在从事件短片取帧生成代表封面，完成后会自动换成新封面。" : "正在从原始录像取帧，完成后会自动换成新快照。"))}${at ? ` · 请求时间 ${fmtHMS(at)}` : ""}${e.thumb_attempt ? ` · 第 ${e.thumb_attempt} 次` : ""}</span>
+          <span class="hint">${esc(ctl.thumbMsg || (rep ? "正在从事件短片取帧生成代表封面，完成后会自动换成新封面。" : "正在从原始录像取帧，完成后会自动换成新快照。"))}${at ? ` · 请求时间 ${fmtHMS(at)}` : ""}${e.thumb_attempt ? ` · 第 ${e.thumb_attempt} 次` : ""}</span>
         </div>`;
       }
       if (ts === "ready") {
@@ -1091,95 +1193,112 @@ export function render(root, query = {}, opts = {}) {
       }
       const cd = Math.max(0, Number(e.thumb_retry_after_ms) || 0);
       if (thumbRepairOffered(e)) {
-        if (thumbCdTimer) { clearTimeout(thumbCdTimer); thumbCdTimer = null; }
-        if (cd > 0) {
-          thumbCdTimer = setTimeout(() => {
-            thumbCdTimer = null;
-            if (!closed && current && current.thumb_state !== "ready") {
-              paint({ ...current, thumb_retry_after_ms: 0 });
-            }
-          }, cd + 120);
-        }
-        const tip = thumbMsg
-          ? esc(thumbMsg)
+        armThumbCooldown(cd);
+        const tip = ctl.thumbMsg
+          ? esc(ctl.thumbMsg)
           : (cd > 0
             ? `请约 ${Math.max(1, Math.ceil(cd / 1000))} 秒后再试`
             : "只重新读取该事件在原始录像或事件短片里的触发帧；不会改动检测结果、人脸状态或短片。");
         return `<div class="ev-snap-act" data-thumb-act>
-          <button class="btn sm" id="evThumbRetry" data-act="thumb-retry" ${thumbBusy || cd > 0 ? "disabled" : ""}>${thumbBusy ? "正在请求…" : "重新生成快照"}</button>
-          <span class="hint">${tip}${thumbAt && !thumbMsg ? ` · 请求时间 ${fmtHMS(thumbAt)}` : ""}</span>
+          <button class="btn sm" id="evThumbRetry" data-act="thumb-retry" ${ctl.thumbBusy || cd > 0 ? "disabled" : ""}>${ctl.thumbBusy ? "正在请求…" : "重新生成快照"}</button>
+          <span class="hint">${tip}${ctl.thumbAt && !ctl.thumbMsg ? ` · 请求时间 ${fmtHMS(ctl.thumbAt)}` : ""}</span>
         </div>`;
       }
       if (thumbRepresentativeOffered(e)) {
-        if (thumbCdTimer) { clearTimeout(thumbCdTimer); thumbCdTimer = null; }
-        if (cd > 0) {
-          thumbCdTimer = setTimeout(() => {
-            thumbCdTimer = null;
-            if (!closed && current && current.thumb_state !== "ready") {
-              paint({ ...current, thumb_retry_after_ms: 0 });
-            }
-          }, cd + 120);
-        }
-        const tip = thumbMsg
-          ? esc(thumbMsg)
+        armThumbCooldown(cd);
+        const tip = ctl.thumbMsg
+          ? esc(ctl.thumbMsg)
           : (cd > 0
             ? `请约 ${Math.max(1, Math.ceil(cd / 1000))} 秒后再试`
             : "原始录像没有覆盖事件时刻；将从该事件短片选取一帧作为代表封面，不代表触发瞬间；不会改动短片、检测结果或人脸状态。");
         return `<div class="ev-snap-act" data-thumb-act>
-          <button class="btn sm" id="evThumbRepresentative" data-act="thumb-representative" ${thumbBusy || cd > 0 ? "disabled" : ""}>${thumbBusy ? "正在请求…" : "从事件短片生成代表封面"}</button>
-          <span class="hint">${tip}${thumbAt && !thumbMsg ? ` · 请求时间 ${fmtHMS(thumbAt)}` : ""}</span>
+          <button class="btn sm" id="evThumbRepresentative" data-act="thumb-representative" ${ctl.thumbBusy || cd > 0 ? "disabled" : ""}>${ctl.thumbBusy ? "正在请求…" : "从事件短片生成代表封面"}</button>
+          <span class="hint">${tip}${ctl.thumbAt && !ctl.thumbMsg ? ` · 请求时间 ${fmtHMS(ctl.thumbAt)}` : ""}</span>
         </div>`;
       }
-      return `<div class="ev-snap-act" data-thumb-act><span class="hint">${esc(thumbMsg || thumbRepairReasonText(e))}</span></div>`;
+      return `<div class="ev-snap-act" data-thumb-act><span class="hint">${esc(ctl.thumbMsg || thumbRepairReasonText(e))}</span></div>`;
     }
 
-    function startPoll() {
-      if (poll || closed) return;
-      let busy = false;
-      const startedAt = Date.now();
-      const MAX_TRIES = 60;
-      const MAX_MS = 300000;
-      const schedule = (delay) => {
-        poll = setTimeout(tick, delay);
-      };
-      const tick = async () => {
-        poll = null;
-        if (busy || closed) return;
-        if (pollTries >= MAX_TRIES || Date.now() - startedAt >= MAX_MS) {
-          pollStopped = `尚未完成，最后检查时间 ${fmtHMS(Date.now())}`;
-          if (current) refreshCoverage(current);
-          return;
+    function retryInfoHTML(e) {
+      const clipErr = clipErrorText(e);
+      const show = ctl.retryAt || ctl.retryBusy || ctl.retryMsg || e.clip_state === "failed";
+      if (!show) return "";
+      return `<div class="hint ev-retry-info">事件 #${id}${ctl.retryAt ? ` · 请求时间 ${fmtHMS(ctl.retryAt)}` : ""} · 后端状态：${esc(clipStateText(e))}${clipErr ? `（${esc(clipErr)}）` : ""}${ctl.retryMsg ? ` · ${esc(ctl.retryMsg)}` : ""}</div>`;
+    }
+    function refreshRetryInfo(e) {
+      const wrap = m.body.querySelector("[data-retry-wrap]");
+      if (wrap) wrap.innerHTML = retryInfoHTML(e);
+    }
+    function refreshFoot(e) {
+      const rc = m.foot.querySelector('[data-act="retry-clip"]');
+      if (rc) {
+        const canRetry = e.clip_state === "failed" || e.clip_state === "none";
+        if (canRetry || ctl.retryBusy) {
+          rc.disabled = ctl.retryBusy;
+          rc.textContent = ctl.retryBusy ? "正在重试…" : (ctl.retryAt ? "再次重试" : (e.clip_state === "none" ? "生成短片" : "重试此事件"));
         }
-        busy = true;
-        try {
-          const fresh = await api("/api/events/" + id);
-          if (closed) return;
-          if (fresh) {
-            if (current && eventChanged(current, fresh)) {
-              applyFresh(id, fresh);
-              if (clipSig(current) !== clipSig(fresh)) paint(fresh);
-              else {
-                current = fresh;
-                refreshThumb(fresh);
-                refreshCoverage(fresh);
-              }
-            } else if (current && current.coverage && fresh.coverage
-              && JSON.stringify(current.coverage) !== JSON.stringify(fresh.coverage)) {
-              current = fresh;
-              refreshCoverage(fresh);
-            }
-            if (!needsDetailPoll(fresh)) { stopPoll(); return; }
-          }
-        } catch { /* keep polling until the bound */ }
-        busy = false;
-        pollTries++;
-        if (!closed) schedule(Math.min(10000, Math.round(THUMB_POLL_MS * (1 + pollTries * 0.5))));
-      };
-      schedule(THUMB_POLL_MS);
+      }
+      refreshJumpPre(e);
+    }
+
+    // --- polling controller -------------------------------------------------
+    function schedulePoll(delay) {
+      stopPoll();
+      if (ctl.closed) return;
+      const gen = ++ctl.timerGen;
+      ctl.timer = setTimeout(() => {
+        ctl.timer = null;
+        if (!ctl.closed && gen === ctl.timerGen) pollOnce(gen);
+      }, delay);
+    }
+    function ensurePoll() {
+      if (ctl.closed || ctl.timer || ctl.inFlight) return;
+      if (!needsDetailPoll(ctl.current)) return;
+      if (!ctl.startedAt) ctl.startedAt = Date.now();
+      schedulePoll(THUMB_POLL_MS);
+    }
+    async function pollOnce(gen) {
+      if (ctl.closed || gen !== ctl.timerGen || ctl.inFlight) return;
+      const now = Date.now();
+      if (!ctl.startedAt) ctl.startedAt = now;
+      if (ctl.tries >= ctl.pollLimit || now - ctl.startedAt >= ctl.pollMaxMS) {
+        ctl.stopped = `尚未完成，最后检查时间 ${fmtHMS(now)}`;
+        if (ctl.current) refreshCoverage(ctl.current);
+        return;
+      }
+      ctl.inFlight = true;
+      const ac = new AbortController();
+      ctl.abort = ac;
+      let fresh = null;
+      try { fresh = await fetchDetail(ac.signal); } catch (_) { /* keep polling */ }
+      if (ctl.abort === ac) ctl.abort = null;
+      ctl.inFlight = false;
+      if (ctl.closed || gen !== ctl.timerGen) return;
+      ctl.tries++;
+      if (fresh) {
+        applyFresh(id, fresh);
+        const cur = ctl.current;
+        // Only a real clip change (pending -> ready / failed) may rebuild the
+        // media element. Coverage, snapshot and info fields patch in place.
+        if (cur && clipSig(cur) !== clipSig(fresh)) { paint(fresh); return; }
+        ctl.current = fresh;
+        refreshThumb(fresh);
+        refreshCoverage(fresh);
+        refreshRetryInfo(fresh);
+        refreshFoot(fresh);
+      }
+      const cur = ctl.current;
+      if (needsDetailPoll(cur)) {
+        schedulePoll(Math.min(10000, Math.round(THUMB_POLL_MS * (1 + ctl.tries * 0.5))));
+      } else {
+        ctl.stopped = "";
+        if (cur) refreshCoverage(cur);
+        stopPoll();
+      }
     }
 
     function paint(e) {
-      current = e;
+      ctl.current = e;
       const dets = safeParse(e.detections);
       const dur = Math.max(1, e.end_ms - e.start_ms);
       const who = [...new Set((e.faces || []).filter((f) => f.name).map((f) => f.name))];
@@ -1187,24 +1306,21 @@ export function render(root, query = {}, opts = {}) {
       const clipReady = clipPlayable(e);
       const clipPending = e.clip_state === "pending";
       const rawKept = e.raw_status !== "none";
-      // 已保存的前录起点由服务端给出（索引里真实可读、且落在要求窗口内的最早时刻），
-      // 不能用「缺失区间补完后」的推算值：那会在索引未知时造出一个不存在的按钮。
       const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
-      const preStart = cov && cov.first_available_ms ? cov.first_available_ms : 0;
+      const preStart = preStartOf(e);
+      const hasPre = preStart > 0;
       const covKnown = !!(cov && (cov.status === "full" || cov.status === "partial" || cov.status === "pending"));
-      const hasPre = rawKept && preStart > 0 && preStart < e.start_ms - 500;
       const clipInfo = clipPlayable(e)
         ? `${e.clip_width && e.clip_height ? `${e.clip_width}×${e.clip_height} · ` : ""}${(e.clip_codec || "").toUpperCase()}${e.clip_bytes ? ` · ${fmtB(e.clip_bytes)}` : ""}${e.clip_duration_ms ? ` · 实际时长 ${fmtDur(e.clip_duration_ms)}` : ""}${e.clip_actual_from_ms && e.clip_actual_to_ms ? ` · 实际覆盖 ${fmtHM(e.clip_actual_from_ms)}–${fmtHM(e.clip_actual_to_ms)}` : ""}`
         : "";
       const clipErr = clipErrorText(e);
-      const stateText = clipStateText(e);
       const mediaHint = clipReady
         ? (e.raw_status === "none"
           ? '<div class="hint">短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。</div>'
           : '<div class="hint">短片是事件节选；完整上下文可用「跳转回放」查看原始录像。</div>')
         : (clipPending ? '<div class="hint">短片正在生成，完成后会自动显示播放器…</div>'
           : (e.clip_state === "failed"
-            ? `<div class="hint">短片生成失败${clipErr ? `：${esc(clipErr)}` : ""}。${retryBusy ? "正在重试…" : "可点下方「再次重试」。"}</div>`
+            ? `<div class="hint">短片生成失败${clipErr ? `：${esc(clipErr)}` : ""}。${ctl.retryBusy ? "正在重试…" : "可点下方「再次重试」。"}</div>`
             : ((e.clip_state === "unavailable" || e.clip_state === "blocked" || e.clip_state === "missing")
               ? `<div class="hint">${esc(clipLabel(e))}；当前无法恢复，可查看原始录像是否仍在。</div>`
               : (!covKnown && e.raw_status === "unknown" ? '<div class="hint">录像状态未知：点「跳转回放」后会在回放页说明能否播放。</div>' : ""))));
@@ -1213,10 +1329,6 @@ export function render(root, query = {}, opts = {}) {
            <div class="hint" id="evClipHint">${esc(clipInfo)}</div>
            <div class="hint" id="evClipPlayState" aria-live="polite"></div>`
         : `${snapBlock(e)}<div class="hint">${esc(clipLabel(e))}${clipErr ? `：${esc(clipErr)}` : ""}</div>`;
-      const retryInfo = (retryAt || retryBusy || retryMsg || e.clip_state === "failed")
-        ? `<div class="hint ev-retry-info">事件 #${id}${retryAt ? ` · 请求时间 ${fmtHMS(retryAt)}` : ""} · 后端状态：${esc(stateText)}${clipErr ? `（${esc(clipErr)}）` : ""}${retryMsg ? ` · ${esc(retryMsg)}` : ""}</div>`
-        : "";
-      pollStopped = "";
       m.body.innerHTML = `
         <div class="ev-detail">
           <div class="ev-media">${media}</div>
@@ -1238,10 +1350,10 @@ export function render(root, query = {}, opts = {}) {
               <dt>事件短片</dt><dd>${esc(clipLabel(e))}${clipErr ? `（${esc(clipErr)}）` : ""}${clipInfo ? `（${esc(clipInfo)}）` : ""}</dd>
               <dt>原始录像（事件本体）</dt><dd>${esc(rawLabel(e))}${e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : ""}</dd>
             </dl>
-            ${thumbRepairBlock(e)}
+            <div data-thumb-act>${thumbRepairBlock(e)}</div>
             <div data-cov-wrap>${covWrapHTML(e)}</div>
             ${mediaHint}
-            ${retryInfo}
+            <div data-retry-wrap>${retryInfoHTML(e)}</div>
             ${(e.faces || []).length ? `<div><div class="section-title">识别到的人</div><div class="chips">${
               (e.faces || []).map((f) => f.name
                 ? `<span class="badge ok">${icon("user")}${esc(f.name)} <span class="num">${(f.score || 0).toFixed(2)}</span></span>`
@@ -1255,22 +1367,21 @@ export function render(root, query = {}, opts = {}) {
         </div>`;
 
       const canRetry = e.clip_state === "failed" || e.clip_state === "none";
-      const retryLabel = retryBusy ? "正在重试…" : (retryAt ? "再次重试" : (e.clip_state === "none" ? "生成短片" : "重试此事件"));
+      const retryLabel = ctl.retryBusy ? "正在重试…" : (ctl.retryAt ? "再次重试" : (e.clip_state === "none" ? "生成短片" : "重试此事件"));
       m.foot.innerHTML = `
         <button class="btn" data-act="handled">${e.handled ? "标记未处理" : "标记已处理"}</button>
         ${rawKept ? `<button class="btn" data-act="jump">跳转回放</button>` : ""}
         ${hasPre ? `<button class="btn" data-act="jump-pre">从已保存的前录开始</button>` : ""}
-        ${canRetry || retryBusy ? `<button class="btn" data-act="retry-clip" ${retryBusy ? "disabled" : ""}>${retryLabel}</button>` : ""}
+        ${canRetry || ctl.retryBusy ? `<button class="btn" data-act="retry-clip" ${ctl.retryBusy ? "disabled" : ""}>${retryLabel}</button>` : ""}
         ${clipReady ? `<button class="btn" data-act="dl">下载短片</button>` : ""}
         <button class="btn danger" data-act="del">删除</button>`;
       attachVideo(m.body);
       bindThumbAct();
       bindCoverageNote();
-      if (needsDetailPoll(e)) startPoll(); else stopPoll();
 
       m.foot.querySelector('[data-act="handled"]').onclick = async () => {
         try {
-          await api(`/api/events/${id}/handled`, { method: "POST", body: { handled: !current.handled } });
+          await api(`/api/events/${id}/handled`, { method: "POST", body: { handled: !ctl.current.handled } });
           m.close();
           load(true);
         } catch (err) { toast(err.message, "err"); }
@@ -1278,14 +1389,15 @@ export function render(root, query = {}, opts = {}) {
       const jb = m.foot.querySelector('[data-act="jump"]');
       if (jb) jb.onclick = () => {
         m.close();
-        // The event is carried as bounded in-tab state; the URL keeps only the
-        // lens/day/time deep-link parameters that already existed.
-        jumpRaw(current, current.start_ms);
+        jumpRaw(ctl.current, ctl.current.start_ms);
       };
       const jp = m.foot.querySelector('[data-act="jump-pre"]');
       if (jp) jp.onclick = () => {
+        const cur = ctl.current;
+        const at = preStartOf(cur);
+        if (!cur || !at) return;
         m.close();
-        jumpRaw(current, preStart);
+        jumpRaw(cur, at);
       };
       const dl = m.foot.querySelector('[data-act="dl"]');
       if (dl) dl.onclick = () => download(`/api/events/${id}/clip`, `kanjia-event-${id}.mp4`).catch((err) => toast(err.message, "err"));
@@ -1300,20 +1412,70 @@ export function render(root, query = {}, opts = {}) {
           load(true);
         } catch (err) { toast(err.message, "err"); }
       };
+      ensurePoll();
     }
 
-    // Single-event retry: one POST, anti-double-click, then poll the event in
-    // place. The modal stays open the whole time; a failure keeps the event ID,
-    // request time and backend state visible with a "再次重试" button.
+    // Single-event clip retry: one POST, anti-double-click, then the shared
+    // controller polls it in place. The modal (and any playing video) stays.
+    async function doRetry() {
+      if (ctl.retryBusy || ctl.closed) return;
+      ctl.retryBusy = true;
+      ctl.retryAt = Date.now();
+      ctl.retryMsg = "";
+      if (ctl.current) { refreshRetryInfo(ctl.current); refreshFoot(ctl.current); }
+      let errCode = "";
+      let errText = "";
+      try {
+        const res = await api(`/api/events/${id}/clip`, { method: "POST" });
+        if (!ctl.closed) {
+          const ok = res.status === "ready" || res.status === "partial";
+          toast(ok ? "短片已生成" : (res.status === "pending" ? "正在生成短片…" : "短片生成结束"), ok ? "ok" : "warn");
+        }
+      } catch (err) {
+        errCode = err.code || "";
+        errText = err.message || "重试失败";
+      }
+      ctl.retryBusy = false;
+      if (ctl.closed) return;
+      let fresh = null;
+      try { fresh = await fetchDetail(); } catch (_) { /* keep current */ }
+      if (ctl.closed) return;
+      if (errCode === "clip_retry_in_progress") {
+        toast(errText, "warn");
+      } else if (errText) {
+        ctl.retryMsg = errText;
+        toast(errText, "err");
+      }
+      if (fresh) {
+        applyFresh(id, fresh);
+        ctl.startedAt = Date.now();
+        ctl.tries = 0;
+        ctl.stopped = "";
+        if (ctl.current && clipSig(ctl.current) === clipSig(fresh)) {
+          ctl.current = fresh;
+          refreshCoverage(fresh);
+          refreshThumb(fresh);
+          refreshRetryInfo(fresh);
+          refreshFoot(fresh);
+          ensurePoll();
+        } else {
+          paint(fresh);
+        }
+      } else if (ctl.current) {
+        refreshRetryInfo(ctl.current);
+        refreshFoot(ctl.current);
+      }
+    }
+
     async function doThumbRepair(mode = "anchor") {
-      if (thumbBusy || closed) return;
+      if (ctl.thumbBusy || ctl.closed) return;
       const rep = mode === "representative";
-      thumbBusy = true;
-      thumbAt = Date.now();
-      thumbMsg = "";
+      ctl.thumbBusy = true;
+      ctl.thumbAt = Date.now();
+      ctl.thumbMsg = "";
       // Only the snapshot action block changes while the request is in flight —
       // the modal (and any playing clip video) stays exactly where it was.
-      if (current) refreshThumb(current);
+      if (ctl.current) refreshThumbAct(ctl.current);
       let errText = "";
       let accepted = false;
       try {
@@ -1323,87 +1485,54 @@ export function render(root, query = {}, opts = {}) {
         });
         if (res && res.accepted) {
           accepted = true;
-          thumbMsg = rep ? "请求已提交，正在从事件短片取帧…" : "请求已提交，正在从原始录像取帧…";
+          ctl.thumbMsg = rep ? "请求已提交，正在从事件短片取帧…" : "请求已提交，正在从原始录像取帧…";
           toast(rep ? "已提交代表封面生成请求" : "已提交快照重新生成请求", "ok");
         } else if (res && res.reason === "already_ready") {
-          thumbMsg = "快照已经可用，无需重新生成。";
-          toast(thumbMsg, "info");
+          ctl.thumbMsg = "快照已经可用，无需重新生成。";
+          toast(ctl.thumbMsg, "info");
         } else if (res && res.reason === "already_pending") {
-          thumbMsg = "已有快照任务在生成中，未重复提交。";
-          toast(thumbMsg, "info");
+          ctl.thumbMsg = "已有快照任务在生成中，未重复提交。";
+          toast(ctl.thumbMsg, "info");
         } else {
-          thumbMsg = "快照任务当前无法接受新请求。";
-          toast(thumbMsg, "warn");
+          ctl.thumbMsg = "快照任务当前无法接受新请求。";
+          toast(ctl.thumbMsg, "warn");
         }
       } catch (err) {
         errText = (err && err.message) || "提交失败";
-        thumbMsg = errText;
+        ctl.thumbMsg = errText;
         toast(errText, "err");
       }
-      thumbBusy = false;
-      if (closed) return;
+      ctl.thumbBusy = false;
+      if (ctl.closed) return;
       let fresh = null;
-      try { fresh = await api("/api/events/" + id); } catch { /* keep current */ }
-      if (closed) return;
+      try { fresh = await fetchDetail(); } catch (_) { /* keep current */ }
+      if (ctl.closed) return;
       if (fresh) {
         applyFresh(id, fresh);
-        if (!current || clipSig(current) === clipSig(fresh)) {
-          current = fresh;
+        ctl.startedAt = Date.now();
+        ctl.tries = 0;
+        ctl.stopped = "";
+        if (ctl.current && clipSig(ctl.current) === clipSig(fresh)) {
+          ctl.current = fresh;
           refreshThumb(fresh);
+          refreshCoverage(fresh);
+          refreshFoot(fresh);
+          ensurePoll();
         } else {
           paint(fresh);
         }
-        if (needsDetailPoll(fresh)) {
-          stopPoll();
-          startPoll();
-        }
-      } else {
-        refreshThumb(current);
+      } else if (ctl.current) {
+        refreshThumbAct(ctl.current);
       }
       void accepted;
       void errText;
     }
 
-    async function doRetry() {
-      if (retryBusy || closed) return;
-      retryBusy = true;
-      retryAt = Date.now();
-      retryMsg = "";
-      paint(current);
-      let errCode = "";
-      let errText = "";
-      try {
-        const res = await api(`/api/events/${id}/clip`, { method: "POST" });
-        if (!closed) {
-          const ok = res.status === "ready" || res.status === "partial";
-          toast(ok ? "短片已生成" : (res.status === "pending" ? "正在生成短片…" : "短片生成结束"), ok ? "ok" : "warn");
-        }
-      } catch (err) {
-        errCode = err.code || "";
-        errText = err.message || "重试失败";
-      }
-      retryBusy = false;
-      if (closed) return;
-      let fresh = null;
-      try { fresh = await api("/api/events/" + id); } catch { /* keep current */ }
-      if (closed) return;
-      if (errCode === "clip_retry_in_progress") {
-        toast(errText, "warn");
-      } else if (errText) {
-        retryMsg = errText;
-        toast(errText, "err");
-      }
-      if (fresh) {
-        applyFresh(id, fresh);
-        paint(fresh);
-      } else {
-        paint(current);
-      }
-    }
-
+    // initial load
     try {
-      const e = await api("/api/events/" + id);
-      if (closed) return;
+      const e = await fetchDetail();
+      if (ctl.closed) return;
+      ctl.startedAt = Date.now();
       paint(e);
       if (opts.retry && (e.clip_state === "failed" || e.clip_state === "none")) doRetry();
       if (opts.thumb) {
@@ -1411,7 +1540,7 @@ export function render(root, query = {}, opts = {}) {
         if (tb && !tb.disabled) tb.focus();
       }
     } catch (e) {
-      m.body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+      if (!ctl.closed) m.body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
     }
   }
 

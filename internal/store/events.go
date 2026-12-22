@@ -57,6 +57,15 @@ type Event struct {
 	PolicyPostMS int64  `json:"policy_post_ms,omitempty"`
 	PolicyMode   string `json:"policy_mode,omitempty"`
 	PolicyRev    int64  `json:"policy_rev,omitempty"`
+	// Anchor provenance (KJ-R56-001): how trustworthy FirstSeenMS is as a
+	// media-time anchor. Quality is exact | estimated | legacy | unavailable;
+	// Source names where the timestamp came from (for example
+	// decode_output_clock) and Reason is an operator-readable explanation.
+	// Rows recorded before these columns existed have empty values and are
+	// reported as legacy by the HTTP layer.
+	AnchorQuality string `json:"anchor_quality,omitempty"`
+	AnchorSource  string `json:"anchor_source,omitempty"`
+	AnchorReason  string `json:"anchor_reason,omitempty"`
 	// Event clip lifecycle (KJ-R41). ClipStatus is the persisted state of the
 	// event's own short clip: '' (legacy rows), pending, ready, partial,
 	// failed, recoverable, unavailable, blocked. The clip is independent of
@@ -165,10 +174,19 @@ type EventCoverage struct {
 	PendingTailMS   int64         `json:"pending_tail_ms,omitempty"`
 	UnrecoverableMS int64         `json:"unrecoverable_ms,omitempty"`
 	PreMissingMS    int64         `json:"pre_missing_ms,omitempty"`
+	PrePendingMS    int64         `json:"pre_pending_ms,omitempty"`
+	PreState        string        `json:"pre_state,omitempty"`
 	PreOK           bool          `json:"pre_ok,omitempty"`
 	FirstSeenMS     int64         `json:"first_seen_ms,omitempty"`
 	LastConfirmMS   int64         `json:"last_confirm_ms,omitempty"`
 	WritingTail     bool          `json:"writing_tail,omitempty"`
+	// Anchor provenance and evidence level (KJ-R56-001/002): the coverage
+	// block is index evidence only ("index_only"), and PreOK is only true
+	// when the pre-roll is neither missing nor still pending.
+	AnchorQuality string `json:"anchor_quality,omitempty"`
+	AnchorSource  string `json:"anchor_source,omitempty"`
+	AnchorReason  string `json:"anchor_reason,omitempty"`
+	Evidence      string `json:"evidence,omitempty"`
 }
 
 // CoverageGap is one missing interval classified by the shared contract.
@@ -278,15 +296,17 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 		INSERT INTO events (lens_id, type, level, start_ms, end_ms, score, has_person,
 		                    zones, clip_path, thumb_path, detections, handled, handled_at, created_at, face_status,
 		                    face_scan_ms, first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms,
-		                    policy_mode, policy_rev, motion_quality, motion_reason,
+		                    policy_mode, policy_rev, anchor_quality, anchor_source, anchor_reason,
+		                    motion_quality, motion_reason,
 		                    thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt,
 		                    thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms,
 		                    thumb_verify_engine, thumb_verify_ms)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.LensID, e.Type, e.Level, e.StartMS, e.EndMS, e.Score, boolInt(e.HasPerson),
 		e.Zones, e.ClipPath, e.ThumbPath, e.Detections, boolInt(e.Handled), e.HandledAt, e.CreatedAt, e.FaceStatus,
 		e.FaceScanMS, e.FirstSeenMS, e.ConfirmMS, e.LastConfirmMS, e.PolicyPreMS, e.PolicyPostMS,
-		e.PolicyMode, e.PolicyRev, e.MotionQuality, e.MotionReason,
+		e.PolicyMode, e.PolicyRev, e.AnchorQuality, e.AnchorSource, e.AnchorReason,
+		e.MotionQuality, e.MotionReason,
 		e.ThumbState, e.ThumbError, e.ThumbUpdatedMS, e.ThumbFrameMS, e.ThumbSource, e.ThumbAttempt,
 		e.ThumbRequestedMS, e.ThumbRequestedMode, e.ThumbSourceOffsetMS, e.ThumbVerifyEngine, e.ThumbVerifyMS)
 	if err != nil {
@@ -1264,6 +1284,7 @@ func (s *Store) EventUsage(ctx context.Context) (EventStats, error) {
 const eventColumns = `SELECT id, lens_id, type, level, start_ms, end_ms, score, has_person,
 	zones, clip_path, thumb_path, detections, handled, handled_at, created_at, face_status, face_scan_ms,
 	first_seen_ms, confirm_ms, last_confirm_ms, policy_pre_ms, policy_post_ms, policy_mode, policy_rev,
+	anchor_quality, anchor_source, anchor_reason,
 	clip_status, clip_error, clip_requested_from_ms, clip_requested_to_ms, clip_actual_from_ms, clip_actual_to_ms,
 	clip_anchor_ms, clip_duration_ms, clip_codec, clip_width, clip_height, clip_bytes, clip_source, clip_updated_ms,
 	clip_task_gen, motion_quality, motion_reason,
@@ -1280,7 +1301,8 @@ func scanEvent(row rowScanner) (Event, error) {
 	err := row.Scan(&e.ID, &e.LensID, &e.Type, &e.Level, &e.StartMS, &e.EndMS, &e.Score, &hasPerson,
 		&e.Zones, &e.ClipPath, &e.ThumbPath, &e.Detections, &handled, &e.HandledAt, &e.CreatedAt, &e.FaceStatus,
 		&e.FaceScanMS, &e.FirstSeenMS, &e.ConfirmMS, &e.LastConfirmMS, &e.PolicyPreMS, &e.PolicyPostMS,
-		&e.PolicyMode, &e.PolicyRev, &e.ClipStatus, &e.ClipError, &e.ClipRequestedFromMS, &e.ClipRequestedToMS,
+		&e.PolicyMode, &e.PolicyRev, &e.AnchorQuality, &e.AnchorSource, &e.AnchorReason,
+		&e.ClipStatus, &e.ClipError, &e.ClipRequestedFromMS, &e.ClipRequestedToMS,
 		&e.ClipActualFromMS, &e.ClipActualToMS, &e.ClipAnchorMS, &e.ClipDurationMS, &e.ClipCodec,
 		&e.ClipWidth, &e.ClipHeight, &e.ClipBytes, &e.ClipSource, &e.ClipUpdatedMS, &e.ClipTaskGen,
 		&e.MotionQuality, &e.MotionReason,

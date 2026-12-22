@@ -12,9 +12,13 @@ const MAX_COVERAGE_WINDOWS: usize = 50;
 const MAX_COVERAGE_SEGMENTS: usize = 256;
 const MAX_COVERAGE_INPUT_BYTES: usize = 1 << 20;
 const MAX_COVERAGE_OUTPUT_BYTES: usize = 256 << 10;
-const COVERAGE_PROTOCOL: u32 = 1;
+// v2 adds pre_pending_ms / pre_state and changes pending-tail/pre semantics
+// (KJ-R56-002/003); v1 callers are rejected by protocol mismatch.
+const COVERAGE_ENVELOPE_PROTOCOL: u32 = 1;
+const COVERAGE_PROTOCOL: u32 = 2;
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CoverageWindow {
     #[serde(default)]
     event_id: i64,
@@ -22,6 +26,7 @@ struct CoverageWindow {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CoverageBatch {
     protocol: u32,
     windows: Vec<CoverageWindow>,
@@ -57,7 +62,7 @@ fn coverage_batch() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if batch.protocol != COVERAGE_PROTOCOL {
+    if batch.protocol != COVERAGE_ENVELOPE_PROTOCOL {
         eprintln!("coverage-batch: protocol mismatch");
         return ExitCode::from(2);
     }
@@ -66,7 +71,16 @@ fn coverage_batch() -> ExitCode {
         return ExitCode::from(2);
     }
     let mut results = Vec::with_capacity(batch.windows.len());
+    let mut seen: std::collections::HashSet<i64> = std::collections::HashSet::new();
     for w in &batch.windows {
+        if w.event_id <= 0 {
+            eprintln!("coverage-batch: invalid event_id {}", w.event_id);
+            return ExitCode::from(2);
+        }
+        if !seen.insert(w.event_id) {
+            eprintln!("coverage-batch: duplicate event_id {}", w.event_id);
+            return ExitCode::from(2);
+        }
         if w.input.segments.len() > MAX_COVERAGE_SEGMENTS {
             eprintln!("coverage-batch: too many segments in window {}", w.event_id);
             return ExitCode::from(2);
@@ -77,7 +91,7 @@ fn coverage_batch() -> ExitCode {
         });
     }
     let out = CoverageBatchOut {
-        protocol: COVERAGE_PROTOCOL,
+        protocol: COVERAGE_ENVELOPE_PROTOCOL,
         coverage_protocol: COVERAGE_PROTOCOL,
         results,
     };

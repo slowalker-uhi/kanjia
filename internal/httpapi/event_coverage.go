@@ -115,6 +115,15 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		}
 		return out
 	}
+	anchorFields := func(e store.Event) (quality, source, reason string) {
+		if e.AnchorQuality != "" {
+			return e.AnchorQuality, e.AnchorSource, e.AnchorReason
+		}
+		if e.FirstSeenMS > 0 && e.PolicyMode != "" {
+			return "legacy", "legacy_unspecified", "历史事件未记录锚点来源，沿用旧版解码读取时间"
+		}
+		return "unavailable", "", "缺少可追溯的目标锚点"
+	}
 	for i := range events {
 		e := &events[i]
 		reqFrom, reqTo := policyWindow(*e)
@@ -124,6 +133,7 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 		if lensErr[e.LensID] {
 			e.RawStatus = "unknown"
 			if hasPolicy {
+				aq, asrc, areason := anchorFields(*e)
 				e.Coverage = &store.EventCoverage{
 					Status:         "unknown",
 					RequiredFromMS: reqFrom,
@@ -134,12 +144,24 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 					FirstSeenMS:    e.FirstSeenMS,
 					LastConfirmMS:  e.LastConfirmMS,
 					Reason:         "查询录像索引失败",
+					AnchorQuality:  aq,
+					AnchorSource:   asrc,
+					AnchorReason:   areason,
+					PreState:       "unknown",
+					Evidence:       "unknown",
 				}
 			}
 		} else {
 			intervals := make([]covcontract.Interval, 0, len(byLens[e.LensID]))
 			segCount := 0
 			for _, sg := range byLens[e.LensID] {
+				// KJ-R56-002: only a closed, error-free, readable file is
+				// recording evidence. An open row that happens to have an
+				// end timestamp, or a segment whose close failed, must not
+				// count as covered.
+				if !sg.Closed || sg.Error != "" {
+					continue
+				}
 				if !segReadable(sg.Path) {
 					continue
 				}
@@ -170,6 +192,7 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 				e.RawStatus = "unknown"
 			}
 			if hasPolicy {
+				aq, asrc, areason := anchorFields(*e)
 				res := covcontract.Compute(covcontract.Input{
 					RequiredFromMS: reqFrom, RequiredToMS: reqTo, NowMS: nowMS,
 					PreMS: e.PolicyPreMS, Segments: intervals,
@@ -201,10 +224,16 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) {
 					PendingTailMS:    res.PendingTailMS,
 					UnrecoverableMS:  res.UnrecoverableMS,
 					PreMissingMS:     res.PreMissingMS,
+					PrePendingMS:     res.PrePendingMS,
+					PreState:         res.PreState,
 					PreOK:            res.PreOK,
 					FirstSeenMS:      e.FirstSeenMS,
 					LastConfirmMS:    e.LastConfirmMS,
 					WritingTail:      res.PendingTailMS > 0,
+					AnchorQuality:    aq,
+					AnchorSource:     asrc,
+					AnchorReason:     areason,
+					Evidence:         "index_only",
 				}
 			}
 		}

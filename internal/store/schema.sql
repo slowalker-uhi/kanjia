@@ -137,6 +137,9 @@ CREATE TABLE IF NOT EXISTS events (
     policy_post_ms INTEGER NOT NULL DEFAULT 0,    -- applied post-roll of the rule that created the event
     policy_mode TEXT NOT NULL DEFAULT '',         -- record mode applied when the event was created
     policy_rev INTEGER NOT NULL DEFAULT 0,        -- applied policy revision
+    anchor_quality TEXT NOT NULL DEFAULT '',      -- exact | estimated | legacy | unavailable
+    anchor_source TEXT NOT NULL DEFAULT '',       -- where FirstSeenMS came from
+    anchor_reason TEXT NOT NULL DEFAULT '',       -- operator-readable explanation
     clip_status TEXT NOT NULL DEFAULT '',         -- event clip lifecycle: '' legacy | pending | ready | partial | failed | unavailable | blocked | recoverable
     clip_error TEXT NOT NULL DEFAULT '',          -- bounded machine-readable failure reason
     clip_requested_from_ms INTEGER NOT NULL DEFAULT 0, -- clip window requested around the anchor

@@ -69,7 +69,7 @@ func TestSharedGoldenFixtures(t *testing.T) {
 			continue
 		}
 		f := strings.Split(line, "\t")
-		if len(f) != 17 {
+		if len(f) != 19 {
 			t.Fatalf("bad fixture row (%d cols): %q", len(f), line)
 		}
 		name := f[0]
@@ -103,6 +103,8 @@ func TestSharedGoldenFixtures(t *testing.T) {
 		check("pending", strconv.FormatInt(got.PendingTailMS, 10), f[13])
 		check("unrecoverable", strconv.FormatInt(got.UnrecoverableMS, 10), f[14])
 		check("preMissing", strconv.FormatInt(got.PreMissingMS, 10), f[15])
+		check("prePending", strconv.FormatInt(got.PrePendingMS, 10), f[17])
+		check("preState", got.PreState, f[18])
 		ok := "0"
 		if got.PreOK {
 			ok = "1"

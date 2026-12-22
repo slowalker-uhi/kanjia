@@ -19,48 +19,50 @@ const (
 
 // Interval is a half-open millisecond range.
 type Interval struct {
-	From int64
-	To   int64
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
 }
 
 // Gap is one missing interval with its classification.
 type Gap struct {
-	From   int64
-	To     int64
-	Kind   string // unrecoverable | pending
-	Reason string // pre_roll_missing | post_roll_missing | recording_gap | writing_tail
+	From   int64  `json:"from"`
+	To     int64  `json:"to"`
+	Kind   string `json:"kind"`   // unrecoverable | pending
+	Reason string `json:"reason"` // pre_roll_missing | post_roll_missing | recording_gap | writing_tail
 }
 
 // Input is the contract input for one event window.
 type Input struct {
-	RequiredFromMS  int64
-	RequiredToMS    int64
-	Segments        []Interval
-	OpenStartMS     int64
-	OpenLastVideoMS int64
-	OpenFresh       bool
-	NowMS           int64
-	PreMS           int64
+	RequiredFromMS  int64      `json:"required_from_ms"`
+	RequiredToMS    int64      `json:"required_to_ms"`
+	Segments        []Interval `json:"segments"`
+	OpenStartMS     int64      `json:"open_start_ms"`
+	OpenLastVideoMS int64      `json:"open_last_video_ms"`
+	OpenFresh       bool       `json:"open_fresh"`
+	NowMS           int64      `json:"now_ms"`
+	PreMS           int64      `json:"pre_ms"`
 }
 
 // Result is the contract output for one event window.
 type Result struct {
-	Status           string // full | partial | pending | none | unknown
-	RequiredFromMS   int64
-	RequiredToMS     int64
-	RequiredMS       int64
-	CoveredMS        int64
-	Spans            []Interval
-	FirstAvailableMS int64
-	Missing          [][2]int64
-	MissingTruncated bool
-	Gaps             []Gap
-	GapDetailsTrunc  bool
-	PendingTailMS    int64
-	UnrecoverableMS  int64
-	PreMissingMS     int64
-	PreOK            bool
-	PendingUntilMS   int64
+	Status           string     `json:"status"`
+	RequiredFromMS   int64      `json:"required_from_ms"`
+	RequiredToMS     int64      `json:"required_to_ms"`
+	RequiredMS       int64      `json:"required_ms"`
+	CoveredMS        int64      `json:"covered_ms"`
+	Spans            []Interval `json:"spans"`
+	FirstAvailableMS int64      `json:"first_available_ms"`
+	Missing          [][2]int64 `json:"missing"`
+	MissingTruncated bool       `json:"missing_truncated"`
+	Gaps             []Gap      `json:"gaps"`
+	GapDetailsTrunc  bool       `json:"gap_details_truncated"`
+	PendingTailMS    int64      `json:"pending_tail_ms"`
+	UnrecoverableMS  int64      `json:"unrecoverable_ms"`
+	PreMissingMS     int64      `json:"pre_missing_ms"`
+	PrePendingMS     int64      `json:"pre_pending_ms"`
+	PreState         string     `json:"pre_state"`
+	PreOK            bool       `json:"pre_ok"`
+	PendingUntilMS   int64      `json:"pending_until_ms"`
 }
 
 // Normalize clamps intervals to [from,to), sorts them, and merges overlapping or
@@ -114,6 +116,7 @@ func Compute(in Input) Result {
 		RequiredFromMS: in.RequiredFromMS,
 		RequiredToMS:   in.RequiredToMS,
 		Status:         "unknown",
+		PreState:       "unknown",
 	}
 	if in.RequiredToMS <= in.RequiredFromMS {
 		return res
@@ -147,6 +150,18 @@ func Compute(in Input) Result {
 		g := classifyGap(in, a, b)
 		if g.Kind == "pending" {
 			res.PendingTailMS += b - a
+			if preEnd > in.RequiredFromMS {
+				pa, pb := a, b
+				if pa < in.RequiredFromMS {
+					pa = in.RequiredFromMS
+				}
+				if pb > preEnd {
+					pb = preEnd
+				}
+				if pb > pa {
+					res.PrePendingMS += pb - pa
+				}
+			}
 		} else {
 			res.UnrecoverableMS += b - a
 			if preEnd > in.RequiredFromMS {
@@ -185,8 +200,6 @@ func Compute(in Input) Result {
 		addMissing(cursor, in.RequiredToMS)
 	}
 
-	res.PreOK = res.PreMissingMS == 0
-
 	covered := res.CoveredMS
 	req := res.RequiredMS
 	switch {
@@ -205,6 +218,17 @@ func Compute(in Input) Result {
 			res.PendingUntilMS = in.RequiredToMS
 		}
 	}
+	// "Pre-roll satisfied" is a stronger claim than "no unrecoverable gap":
+	// a still-writing pending interval overlapping the pre-roll window is
+	// not yet evidence of a missing recording, but it is also not satisfied
+	// (KJ-R56-002).
+	res.PreState = "satisfied"
+	if res.PreMissingMS > 0 {
+		res.PreState = "missing"
+	} else if res.PrePendingMS > 0 {
+		res.PreState = "pending"
+	}
+	res.PreOK = res.PreState == "satisfied"
 	return res
 }
 

@@ -70,3 +70,10 @@
 - **安全边界**：helper 信任路径校验新增拒绝符号链接、组/其他用户可写、不可执行文件与可写父目录；`media_core_bin` 仍禁止经 Web 设置修改；Go-only 模式统计不执行 helper。
 - **边界不变**：Rust 仍为只读诊断/对照参考，Go 持有生产真相与控制面；时间窗口热路径不调用子进程；不改变 JPEG/时间窗口协议互不绕过原则。
 - **下一步准入**：本轮的录像真实锚点/覆盖契约修复仍由 Go recorder/runtime 完成；Rust 的下一阶段准入需在多批真实样本、完整对照与稳定观察后再评估，不以语言占比为目标。
+
+## Round 56（v0.36.72）：录像时钟来源、三端契约 v2 与 Rust 诊断对照
+
+- **契约演进**：`coverage_protocol` 升至 2，新增 `pre_pending_ms` / `pre_state`（satisfied/pending/missing/unknown）；Go `covcontract`、Python `deploy_guard`、Rust `timeline` 三端一致，共享黄金样例扩至 17 行，输入拒绝未知字段与重复/非法事件 ID。
+- **Go 只读诊断 CLI**：`kanjiad coverage-reference` 使用与 Rust `coverage-batch`、Python `coverage_compute` 相同的规范化输入，供部署验收做三端同输入对照；仅结构化诊断，不暴露任意文件/命令执行。
+- **协议边界**：三端对照严格校验协议号、事件 ID 精确集合、字段类型与全部语义字段；分歧即 FAIL，无样本报 NO_SAMPLE，旧协议 helper 会被明确拒绝并回退。
+- **Rust 角色不变**：仍是只读诊断/对照参考，Go 持有生产真相与控制面；本轮未把时间窗口热路径改为 Rust 子进程调用。

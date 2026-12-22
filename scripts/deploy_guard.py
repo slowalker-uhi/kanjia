@@ -32,7 +32,9 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
+import secrets
 import os
 import sys
 import time
@@ -84,7 +86,7 @@ try:
                     "SELECT lens_id, MAX(COALESCE(NULLIF(last_confirm_ms, 0), end_ms)) FROM events "
                     "WHERE policy_mode <> '' AND type IN ('person','vehicle','pet') GROUP BY lens_id")}
         if {"first_seen_ms","last_confirm_ms","policy_pre_ms","policy_post_ms","policy_mode"} <= cols:
-            since = int(time.time() * 1000) - 15 * 60 * 1000
+            since = int(time.time() * 1000) - 6 * 60 * 60 * 1000
             # Per-lens limit: a global LIMIT 50 lets one busy lens push every
             # other lens's target windows out of the sample (KJ-R54-002).
             out["recent_targets"] = [
@@ -132,6 +134,7 @@ try:
                         "id": r[0], "lens": lid, "first_seen": r[1], "last_confirm": r[2],
                         "pre": r[3], "post": r[4], "start_ms": r[5], "end_ms": r[6],
                         "over_budget": len(segs) > 256,
+                        "truncated": len(segs) > 256,
                         "segments": [{"start_ms": s[0], "end_ms": s[1],
                                       "closed": s[2], "error": s[3] or ""} for s in segs],
                     })
@@ -231,10 +234,14 @@ class Guard:
         except Exception:
             return {"error": "probe failed: code=%d out=%s" % (code, out[-200:])}
 
-    def check(self, name: str, ok: bool, value: str, warn: bool = False) -> None:
-        tag = "PASS" if ok else ("WARN" if warn else "FAIL")
+    def check(self, name: str, ok: bool, value: str, warn: bool = False,
+              tag: str | None = None) -> None:
+        # tag lets a check report a specific verdict (NO_SAMPLE, UNKNOWN,
+        # BUDGET_EXCEEDED, ...) instead of collapsing to PASS/WARN/FAIL.
+        if tag is None:
+            tag = "PASS" if ok else ("WARN" if warn else "FAIL")
         print("%-4s %-38s %s" % (tag, name, value))
-        if not ok and not warn:
+        if not ok and tag == "FAIL":
             self.failures.append(name)
 
 
@@ -368,7 +375,8 @@ def coverage_compute(required_from_ms, required_to_ms, segments,
         "required_ms": 0, "covered_ms": 0, "spans": [], "first_available_ms": 0,
         "missing": [], "missing_truncated": False, "gaps": [],
         "gap_details_truncated": False, "pending_tail_ms": 0,
-        "unrecoverable_ms": 0, "pre_missing_ms": 0, "pre_ok": False,
+        "unrecoverable_ms": 0, "pre_missing_ms": 0, "pre_pending_ms": 0,
+        "pre_state": "unknown", "pre_ok": False,
         "pending_until_ms": 0,
     }
     if required_to_ms <= required_from_ms:
@@ -394,6 +402,10 @@ def coverage_compute(required_from_ms, required_to_ms, segments,
                    and a <= open_last_video_ms + COVERAGE_OPEN_TAIL_SLACK_MS)
         if pending:
             res["pending_tail_ms"] += b - a
+            if pre_end > required_from_ms:
+                pa, pb = max(a, required_from_ms), min(b, pre_end)
+                if pb > pa:
+                    res["pre_pending_ms"] += pb - pa
             gap = {"from": a, "to": b, "kind": "pending", "reason": "writing_tail"}
         else:
             res["unrecoverable_ms"] += b - a
@@ -426,8 +438,6 @@ def coverage_compute(required_from_ms, required_to_ms, segments,
     if cur < required_to_ms:
         add_missing(cur, required_to_ms)
 
-    res["pre_ok"] = res["pre_missing_ms"] == 0
-
     if res["covered_ms"] >= res["required_ms"]:
         res["status"] = "full"
     elif res["unrecoverable_ms"] > 0:
@@ -436,6 +446,15 @@ def coverage_compute(required_from_ms, required_to_ms, segments,
         res["status"] = "pending"
         if required_to_ms > now_ms:
             res["pending_until_ms"] = required_to_ms
+    # "Pre-roll satisfied" is stronger than "no unrecoverable gap": a
+    # writing tail overlapping the pre-roll window is pending, not satisfied
+    # (KJ-R56-002).
+    res["pre_state"] = "satisfied"
+    if res["pre_missing_ms"] > 0:
+        res["pre_state"] = "missing"
+    elif res["pre_pending_ms"] > 0:
+        res["pre_state"] = "pending"
+    res["pre_ok"] = res["pre_state"] == "satisfied"
     return res
 
 
@@ -724,88 +743,252 @@ def check_recording(guard: Guard, probe: dict) -> None:
         guard.check(name, ok, value, warn=warn)
 
 
+COVERAGE_ENVELOPE_PROTOCOL = 1
+COVERAGE_PROTOCOL = 2
+COVERAGE_MAX_WINDOWS = 50
+COVERAGE_MAX_SEGMENTS = 256
+COVERAGE_MAX_INPUT_BYTES = 1 << 20
+COVERAGE_MAX_OUTPUT_BYTES = 256 << 10
+COVERAGE_RUST_BIN = "/opt/kanjia/kanjia-media-core"
+COVERAGE_GO_BIN = "/usr/local/bin/kanjiad"
+
 COVERAGE_RESULT_FIELDS = ("status", "required_from_ms", "required_to_ms", "required_ms",
                           "covered_ms", "spans", "first_available_ms", "missing",
                           "missing_truncated", "gaps", "gap_details_truncated",
                           "pending_tail_ms", "unrecoverable_ms", "pre_missing_ms",
-                          "pre_ok", "pending_until_ms")
+                          "pre_pending_ms", "pre_state", "pre_ok", "pending_until_ms")
+
+
+def coverage_trim_segments(segments, a: int, b: int) -> list:
+    """Clamp closed segment intervals to the window and merge overlapping or
+    touching ranges (KJ-R56-003). This is semantics-preserving pre-trimming so
+    the <=256-segments-per-window helper budget does not needlessly reject a
+    window: the contract normalizes the same way internally."""
+    out = []
+    for s in segments or []:
+        try:
+            if isinstance(s, dict):
+                x = int(s.get("start_ms") or 0)
+                y = int(s.get("end_ms") or 0)
+            else:
+                x = int(s[0])
+                y = int(s[1])
+        except (TypeError, ValueError):
+            continue
+        x = max(a, x)
+        y = min(b, y)
+        if y > x:
+            out.append((x, y))
+    out.sort()
+    merged = []
+    for x, y in out:
+        if merged and x <= merged[-1][1]:
+            if y > merged[-1][1]:
+                merged[-1][1] = y
+        else:
+            merged.append([x, y])
+    return [{"from": x, "to": y} for x, y in merged]
+
+
+def build_coverage_cohort(probe: dict, recorders: dict, uptime_s: float | None,
+                          cohort: str = "historical", now_ms: int | None = None) -> dict:
+    """Eligibility + fair per-lens batching for the three-way parity check.
+
+    Cohorts (KJ-R56-003):
+      historical: ended AI_TARGET windows inside the current retention, not
+                  filtered by the container start, needs >=1 closed non-error
+                  segment and requires window end < now.
+      recent:     natural AI_TARGET windows that were confirmed after this
+                  instance started (uptime_s) and have ended.
+    Returns counts and reasons so nothing is silently dropped: candidates,
+    eligible, skipped by reason, per-lens counts, and batches limited to
+    <=50 windows / <=256 segments / <=1MiB input.
+    """
+    now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+    out = {"cohort": cohort, "candidates": 0, "eligible": 0, "skipped": {},
+           "by_lens": {}, "batches": [], "uncompared": 0, "now_ms": now_ms,
+           "window_count": 0, "batches_count": 0}
+
+    def skip(reason: str) -> None:
+        out["skipped"][reason] = out["skipped"].get(reason, 0) + 1
+
+    raw_items = []
+    if cohort == "historical":
+        for t in probe.get("historical_windows") or []:
+            out["candidates"] += 1
+            lid = t.get("lens")
+            eid = int(t.get("id") or 0)
+            a = int(t.get("first_seen") or 0) - int(t.get("pre") or 0)
+            b = int(t.get("last_confirm") or 0) + int(t.get("post") or 0)
+            if eid <= 0 or b <= a:
+                skip("invalid_window")
+                continue
+            if now_ms <= b:
+                skip("window_not_ended")
+                continue
+            if t.get("truncated"):
+                skip("budget_window_segments")
+                continue
+            closed = [{"start_ms": s.get("start_ms"), "end_ms": s.get("end_ms")}
+                      for s in t.get("segments") or []
+                      if s.get("closed", 1) == 1 and not s.get("error")]
+            segs = coverage_trim_segments(closed, a, b)
+            if not segs:
+                skip("no_closed_segment")
+                continue
+            if len(segs) > COVERAGE_MAX_SEGMENTS:
+                skip("budget_window_segments")
+                continue
+            raw_items.append((lid, eid, b, {"event_id": eid, "input": {
+                "required_from_ms": a, "required_to_ms": b, "segments": segs,
+                "open_start_ms": 0, "open_last_video_ms": 0, "open_fresh": False,
+                "now_ms": now_ms, "pre_ms": int(t.get("pre") or 0)}}))
+    elif cohort == "recent":
+        segs_by_lens: dict = {}
+        for s in probe.get("recent_target_segments") or []:
+            if s.get("closed", 1) != 1 or s.get("error"):
+                continue
+            segs_by_lens.setdefault(s.get("lens"), []).append(s)
+        start_wall = None
+        if uptime_s is not None:
+            try:
+                if float(uptime_s) > 0:
+                    start_wall = now_ms - int(float(uptime_s) * 1000)
+            except (TypeError, ValueError):
+                start_wall = None
+        for t in probe.get("recent_targets") or []:
+            out["candidates"] += 1
+            lid = t.get("lens")
+            eid = int(t.get("id") or 0)
+            a = int(t.get("first_seen") or 0) - int(t.get("pre") or 0)
+            b = int(t.get("last_confirm") or 0) + int(t.get("post") or 0)
+            if start_wall is None:
+                skip("instance_start_unknown")
+                continue
+            if eid <= 0 or b <= a:
+                skip("invalid_window")
+                continue
+            if int(t.get("last_confirm") or 0) < start_wall:
+                skip("before_instance_start")
+                continue
+            if now_ms <= b:
+                skip("window_not_ended")
+                continue
+            rs = recorders.get(lid) or {}
+            segs = coverage_trim_segments(segs_by_lens.get(lid, []), a, b)
+            if not segs and not rs.get("open"):
+                skip("no_closed_segment")
+                continue
+            if len(segs) > COVERAGE_MAX_SEGMENTS:
+                skip("budget_window_segments")
+                continue
+            last_video = int(rs.get("last_video_ms") or 0)
+            fresh = bool(rs.get("open")) and last_video > 0 and (now_ms - last_video) < 60_000
+            raw_items.append((lid, eid, b, {"event_id": eid, "input": {
+                "required_from_ms": a, "required_to_ms": b, "segments": segs,
+                "open_start_ms": int(rs.get("start_ms") or 0),
+                "open_last_video_ms": last_video, "open_fresh": fresh,
+                "now_ms": now_ms, "pre_ms": int(t.get("pre") or 0)}}))
+    else:
+        raise ValueError("unknown coverage cohort: %r" % cohort)
+
+    # Newest window wins if the probe returned the same event twice.
+    raw_items.sort(key=lambda r: (-r[2], str(r[0]), r[1]))
+    dedup = []
+    seen = set()
+    for lid, eid, b, w in raw_items:
+        if eid in seen:
+            skip("duplicate_event_id")
+            continue
+        seen.add(eid)
+        dedup.append((lid, w))
+
+    # Fair per-lens round-robin order: one busy lens cannot crowd the rest out.
+    by_lens: dict = {}
+    for lid, w in dedup:
+        by_lens.setdefault(lid, []).append(w)
+    lens_keys = sorted(by_lens, key=str)
+    for lid in by_lens:
+        by_lens[lid].sort(key=lambda w: (-w["input"]["required_to_ms"], w["event_id"]))
+        out["by_lens"][str(lid)] = {"candidates": len(by_lens[lid]), "eligible": 0, "batches": 0}
+    ordered = []
+    idx = 0
+    while True:
+        added = False
+        for lid in lens_keys:
+            lst = by_lens[lid]
+            if idx < len(lst):
+                ordered.append((lid, lst[idx]))
+                added = True
+        if not added:
+            break
+        idx += 1
+
+    # Pack into batches bounded by count and serialized input bytes.
+    batches = []
+    cur = []
+    cur_bytes = 0
+    for lid, w in ordered:
+        wb = len(json.dumps(w, separators=(",", ":")).encode("utf-8")) + 24
+        if wb > COVERAGE_MAX_INPUT_BYTES:
+            skip("budget_payload")
+            out["uncompared"] += 1
+            continue
+        if (len(cur) >= COVERAGE_MAX_WINDOWS
+                or (cur and cur_bytes + wb > COVERAGE_MAX_INPUT_BYTES)):
+            batches.append(cur)
+            cur = []
+            cur_bytes = 0
+        cur.append((lid, w))
+        cur_bytes += wb
+    if cur:
+        batches.append(cur)
+
+    for batch in batches:
+        payload = {"protocol": COVERAGE_ENVELOPE_PROTOCOL, "windows": [w for _, w in batch]}
+        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        if len(raw) > COVERAGE_MAX_INPUT_BYTES:
+            for _lid, _w in batch:
+                skip("budget_payload")
+                out["uncompared"] += 1
+            continue
+        ids = [w["event_id"] for _, w in batch]
+        out["batches"].append({
+            "cohort": cohort, "raw": raw,
+            "input_sha256": hashlib.sha256(raw).hexdigest(),
+            "input_bytes": len(raw),
+            "windows": [w for _, w in batch], "event_ids": ids,
+            "lenses": [lid for lid, _ in batch],
+        })
+        for lid, _w in batch:
+            out["by_lens"][str(lid)]["eligible"] += 1
+        for lid in set(str(x) for x in [lid for lid, _ in batch]):
+            out["by_lens"][lid]["batches"] += 1
+    out["batches_count"] = len(out["batches"])
+    out["window_count"] = sum(len(b["windows"]) for b in out["batches"])
+    out["eligible"] = out["window_count"]
+    return out
 
 
 def build_coverage_windows(probe: dict, recorders: dict, uptime_s: float | None,
                            cohort: str = "historical") -> list:
-    """Read-only diagnostic batch for the Rust timeline helper (KJ-R54/R55).
-
-    cohort="historical": ended target windows from existing retention with
-    closed non-error segments, not filtered by container start. This proves
-    the helper runs and agrees on real production metadata without waiting
-    for a new natural event. cohort="recent": the recent natural targets.
-    """
-    now_ms = time.time() * 1000
-    windows = []
-    if cohort == "historical":
-        for t in probe.get("historical_windows") or []:
-            if t.get("over_budget"):
-                continue
-            a = (t.get("first_seen") or 0) - (t.get("pre") or 0)
-            b = (t.get("last_confirm") or 0) + (t.get("post") or 0)
-            if b <= a:
-                continue
-            segs = [{"from": int(s.get("start_ms") or 0), "to": int(s.get("end_ms") or 0)}
-                    for s in t.get("segments") or []
-                    if s.get("closed", 1) == 1 and not s.get("error")]
-            windows.append({
-                "event_id": int(t.get("id") or 0),
-                "input": {
-                    "required_from_ms": int(a), "required_to_ms": int(b),
-                    "segments": segs,
-                    "open_start_ms": 0, "open_last_video_ms": 0,
-                    "open_fresh": False, "now_ms": int(now_ms),
-                    "pre_ms": int(t.get("pre") or 0),
-                },
-            })
-            if len(windows) >= 50:
-                break
-        return windows
-    segs_by_lens: dict = {}
-    for s in probe.get("recent_target_segments") or []:
-        if s.get("closed", 1) != 1 or s.get("error"):
-            continue
-        segs_by_lens.setdefault(s.get("lens"), []).append(
-            {"from": int(s.get("start_ms") or 0), "to": int(s.get("end_ms") or 0)})
-    for t in probe.get("recent_targets") or []:
-        a = (t.get("first_seen") or 0) - (t.get("pre") or 0)
-        b = (t.get("last_confirm") or 0) + (t.get("post") or 0)
-        if b <= a:
-            continue
-        lid = t.get("lens")
-        rs = recorders.get(lid) or {}
-        last_video = rs.get("last_video_ms") or 0
-        fresh = bool(rs.get("open")) and last_video > 0 and (now_ms - last_video) < 60_000
-        windows.append({
-            "event_id": int(t.get("id") or 0),
-            "input": {
-                "required_from_ms": int(a), "required_to_ms": int(b),
-                "segments": segs_by_lens.get(lid, []),
-                "open_start_ms": int(rs.get("start_ms") or 0),
-                "open_last_video_ms": int(last_video),
-                "open_fresh": fresh, "now_ms": int(now_ms),
-                "pre_ms": int(t.get("pre") or 0),
-            },
-        })
-        if len(windows) >= 50:
-            break
-    return windows
+    """Compatibility helper: flattened eligible windows for the cohort."""
+    meta = build_coverage_cohort(probe, recorders, uptime_s, cohort)
+    return [w for b in meta["batches"] for w in b["windows"]]
 
 
-def coverage_rust_compare(windows: list, data: dict) -> str | None:
-    """Strict full-field comparison of the helper output against Python.
+def coverage_compare(windows: list, data: dict) -> str | None:
+    """Strict full-field comparison of an implementation's output against the
+    Python reference on the exact same canonical input (KJ-R56-003).
 
-    Every requested event must have exactly one result, no extra/duplicate
-    ids, the protocol envelope must match, and every result field must agree.
+    Checks the protocol envelope, exact per-window result IDs, full field set,
+    JSON types and value equality. Returns None on match, a short description
+    otherwise.
     """
     if not isinstance(data, dict):
         return "output is not an object"
-    if data.get("protocol") != 1 or data.get("coverage_protocol") != 1:
+    if (data.get("protocol") != COVERAGE_ENVELOPE_PROTOCOL
+            or data.get("coverage_protocol") != COVERAGE_PROTOCOL):
         return "protocol mismatch (protocol=%r coverage_protocol=%r)" % (
             data.get("protocol"), data.get("coverage_protocol"))
     results = data.get("results")
@@ -815,7 +998,7 @@ def coverage_rust_compare(windows: list, data: dict) -> str | None:
         return "result count %d != window count %d" % (len(results), len(windows))
     rows = {}
     for r in results:
-        if not isinstance(r, dict) or not isinstance(r.get("event_id"), int):
+        if not isinstance(r, dict) or not isinstance(r.get("event_id"), int) or isinstance(r.get("event_id"), bool):
             return "malformed result row"
         eid = r["event_id"]
         if eid in rows:
@@ -827,6 +1010,12 @@ def coverage_rust_compare(windows: list, data: dict) -> str | None:
     for w in windows:
         eid = w["event_id"]
         got = rows[eid]
+        want_keys = set(COVERAGE_RESULT_FIELDS) | {"event_id"}
+        if set(got.keys()) != want_keys:
+            extra = sorted(set(got.keys()) - want_keys)
+            missing = sorted(want_keys - set(got.keys()))
+            return "#%d field set mismatch (extra=%s missing=%s)" % (
+                eid, ",".join(extra) or "-", ",".join(missing) or "-")
         inp = w["input"]
         py = json.loads(json.dumps(coverage_compute(
             inp["required_from_ms"], inp["required_to_ms"],
@@ -834,76 +1023,181 @@ def coverage_rust_compare(windows: list, data: dict) -> str | None:
             open_start_ms=inp["open_start_ms"], open_last_video_ms=inp["open_last_video_ms"],
             open_fresh=inp["open_fresh"], now_ms=inp["now_ms"], pre_ms=inp["pre_ms"])))
         for key in COVERAGE_RESULT_FIELDS:
-            if key not in got:
-                return "#%d missing field %s" % (eid, key)
-            if got.get(key) != py.get(key):
-                return "#%d %s=%r want %r" % (eid, key, got.get(key), py.get(key))
+            pyv = py.get(key)
+            gotv = got.get(key)
+            if gotv != pyv:
+                return "#%d %s=%r want %r" % (eid, key, gotv, pyv)
+            # JSON types must match too: bool must not pass as int, numbers
+            # must be ints (not strings/floats), strings must be strings.
+            if isinstance(pyv, bool) != isinstance(gotv, bool):
+                return "#%d %s type mismatch (bool vs %s)" % (eid, key, type(gotv).__name__)
+            if isinstance(pyv, int) and not isinstance(pyv, bool):
+                if not isinstance(gotv, int) or isinstance(gotv, bool):
+                    return "#%d %s type mismatch (want int)" % (eid, key)
+            if isinstance(pyv, str) and not isinstance(gotv, str):
+                return "#%d %s type mismatch (want str)" % (eid, key)
+            if isinstance(pyv, list) != isinstance(gotv, list):
+                return "#%d %s type mismatch (list)" % (eid, key)
     return None
 
 
-def coverage_rust_crosscheck(guard: Guard, probe: dict, recorders: dict,
-                             uptime_s: float | None) -> None:
-    """Compare the trusted in-image Rust timeline helper with the Python
-    contract on the same read-only input: historical closed cohort first,
-    recent natural cohort second. Divergence or protocol violation fails;
-    no sample is NO_SAMPLE, never a pass (KJ-R54/KJ-R55-005)."""
-    for cohort in ("historical", "recent"):
-        label = "rust coverage parity (%s)" % cohort
-        windows = build_coverage_windows(probe, recorders, uptime_s, cohort)
-        if not windows:
-            guard.check(label, True,
-                        "NO_SAMPLE: no %s target window to compare (Rust not called)" % cohort,
-                        warn=True)
-            continue
-        payload = {"protocol": 1, "windows": windows}
-        raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-        if len(raw) > (1 << 20):
-            guard.check(label, True,
-                        "UNKNOWN: payload %d bytes exceeds helper input budget" % len(raw),
-                        warn=True)
-            continue
-        # Upload the payload to a temporary file and redirect stdin: embedding
-        # large base64 in the remote shell command line hits MAX_ARG_STRLEN
-        # (KJ-R55-005 regression).
-        remote = "/tmp/kj_cov_%d_%s.json" % (os.getpid(), cohort)
+def coverage_rust_compare(windows: list, data: dict) -> str | None:
+    """Backwards-compatible name for coverage_compare (Python is the reference)."""
+    return coverage_compare(windows, data)
+
+
+def _coverage_run(guard: Guard, binary: str, subcmd: str, raw: bytes) -> dict:
+    """Run one trusted in-image helper on the uploaded batch. Creates an
+    unpredictable 0700 temp dir with an exclusive 0600 file, redirects stdin,
+    bounded output/timeout and always cleans up (KJ-R56-003)."""
+    tmpdir = "/tmp/kj_cov_" + secrets.token_hex(12)
+    remote = tmpdir + "/batch.json"
+    t0 = time.monotonic()
+    upload_ok = False
+    try:
+        sftp = guard.ssh.open_sftp()
         try:
-            sftp = guard.ssh.open_sftp()
+            sftp.mkdir(tmpdir)
             try:
-                with sftp.open(remote, "wb") as fh:
-                    fh.write(raw)
-            finally:
-                sftp.close()
-            # The helper prints compact JSON without a trailing newline; the
-            # guard's `; echo RC=$?` would otherwise glue the RC marker to the
-            # JSON line and hide both the result and the exit code.
-            cmd = ("set -o pipefail; docker exec -i kanjia "
-                   "/opt/kanjia/kanjia-media-core coverage-batch < " + remote +
-                   " | awk '{print} END{print \"\"}'")
-            rc, out = guard.sh(cmd, timeout=30)
-        finally:
-            try:
-                guard.sh("rm -f " + remote, timeout=10)
+                sftp.chmod(tmpdir, 0o700)
             except Exception:
                 pass
-        lines = [ln for ln in (out or "").splitlines() if ln.strip() and not ln.startswith("RC=")]
-        data = None
-        for ln in reversed(lines):
+            with sftp.open(remote, "wb") as fh:
+                fh.write(raw)
             try:
-                data = json.loads(ln)
-                break
-            except ValueError:
-                continue
-        if rc != 0 or not isinstance(data, dict):
-            guard.check(label, True,
-                        "UNKNOWN: rust helper unavailable or invalid output (rc=%s)" % rc, warn=True)
+                sftp.chmod(remote, 0o600)
+            except Exception:
+                pass
+            upload_ok = True
+        finally:
+            sftp.close()
+    except Exception as exc:  # noqa: BLE001 - infra failure is a result, not a crash
+        try:
+            guard.sh("rm -rf " + tmpdir, timeout=10)
+        except Exception:
+            pass
+        return {"status": "infra", "error": "upload failed: %s" % type(exc).__name__,
+                "elapsed_ms": int((time.monotonic() - t0) * 1000), "rc": None}
+    try:
+        # The helpers print compact JSON without a trailing newline; awk keeps
+        # the RC marker from gluing onto the JSON line (KJ-R55-005).
+        cmd = ("set -o pipefail; docker exec -i kanjia %s %s < %s | awk '{print} END{print \"\"}'"
+               % (binary, subcmd, remote))
+        rc, out = guard.sh(cmd, timeout=30)
+    except Exception:  # noqa: BLE001
+        rc, out = 1, ""
+    finally:
+        try:
+            guard.sh("rm -rf " + tmpdir, timeout=10)
+        except Exception:
+            pass
+    elapsed_ms = int((time.monotonic() - t0) * 1000)
+    lines = [ln for ln in (out or "").splitlines() if ln.strip() and not ln.startswith("RC=")]
+    data = None
+    for ln in reversed(lines):
+        if len(ln) > COVERAGE_MAX_OUTPUT_BYTES + 1024:
+            return {"status": "infra", "rc": rc, "elapsed_ms": elapsed_ms,
+                    "error": "output exceeds bound"}
+        try:
+            data = json.loads(ln)
+            break
+        except ValueError:
             continue
-        err = coverage_rust_compare(windows, data)
-        if err:
-            guard.check(label, False, "divergence: %s" % err)
+    if rc != 0 or not isinstance(data, dict):
+        err = lines[-1][:160] if lines else ""
+        return {"status": "infra" if rc != 0 else "invalid", "rc": rc,
+                "elapsed_ms": elapsed_ms, "data": data, "error": err}
+    return {"status": "ok", "rc": rc, "elapsed_ms": elapsed_ms, "data": data}
+
+
+def coverage_rust_crosscheck(guard: Guard, probe: dict, recorders: dict,
+                             uptime_s: float | None, now_ms: int | None = None) -> None:
+    """Three-way Go/Python/Rust parity on the same canonical production input.
+
+    historical closed cohort first, recent this-instance natural cohort second.
+    Rust and the Go diagnostic reference CLI (coverage-reference) run on the
+    exact uploaded batch bytes; Python is the reference. Divergence fails the
+    guard; no eligible sample is NO_SAMPLE/UNKNOWN, never a PASS (KJ-R56-003).
+    """
+    report = getattr(guard, "coverage_report", None)
+    if report is None:
+        report = []
+        guard.coverage_report = report
+    for cohort in ("historical", "recent"):
+        label = "coverage parity (%s)" % cohort
+        meta = build_coverage_cohort(probe, recorders, uptime_s, cohort, now_ms=now_ms)
+        skipped_txt = ", ".join("%s=%d" % (k, v) for k, v in sorted(meta["skipped"].items())) or "-"
+        lenses_txt = ", ".join(
+            "%s:%d" % (lid, v.get("eligible", 0))
+            for lid, v in sorted(meta["by_lens"].items()))
+        if not meta["batches"]:
+            reasons = set(meta["skipped"].keys())
+            if "instance_start_unknown" in reasons and meta["candidates"] > 0:
+                tag = "UNKNOWN"
+            elif reasons & {"budget_payload", "budget_window_segments"}:
+                tag = "BUDGET_EXCEEDED"
+            elif meta["candidates"] == 0 or reasons <= {
+                    "window_not_ended", "before_instance_start", "no_closed_segment",
+                    "invalid_window", "duplicate_event_id"}:
+                tag = "NO_SAMPLE"
+            else:
+                tag = "UNKNOWN"
+            value = ("%s: candidates=%d eligible=0 skipped={%s} (Go/Rust not called)"
+                     % (tag, meta["candidates"], skipped_txt))
+            guard.check(label, True, value, warn=True, tag=tag)
+            report.append({"cohort": cohort, "status": tag, "candidates": meta["candidates"],
+                           "eligible": 0, "skipped": meta["skipped"], "by_lens": meta["by_lens"],
+                           "batches": 0, "windows": 0, "matched": 0, "diverged": 0,
+                           "infra": 0, "impls": []})
+            continue
+        matched = diverged = infra = 0
+        impl_entries = []
+        for bi, batch in enumerate(meta["batches"], 1):
+            windows = batch["windows"]
+            for impl, binary, subcmd in (
+                    ("rust", COVERAGE_RUST_BIN, "coverage-batch"),
+                    ("go", COVERAGE_GO_BIN, "coverage-reference")):
+                r = _coverage_run(guard, binary, subcmd, batch["raw"])
+                entry = {"impl": impl, "batch": bi, "cohort": cohort,
+                         "status": r["status"], "rc": r.get("rc"),
+                         "elapsed_ms": r.get("elapsed_ms"), "windows": len(windows),
+                         "event_ids": batch["event_ids"],
+                         "input_sha256": batch["input_sha256"],
+                         "input_bytes": batch["input_bytes"],
+                         "protocol": COVERAGE_ENVELOPE_PROTOCOL,
+                         "coverage_protocol": COVERAGE_PROTOCOL}
+                if r["status"] != "ok":
+                    entry["error"] = r.get("error", "")
+                    infra += 1
+                else:
+                    err = coverage_compare(windows, r["data"])
+                    if err:
+                        entry["status"] = "divergence"
+                        entry["error"] = err
+                        diverged += 1
+                    else:
+                        entry["status"] = "matched"
+                        matched += 1
+                impl_entries.append(entry)
+        summary = ("candidates=%d eligible=%d windows=%d batches=%d matched_impl_batches=%d "
+                   "diverged=%d infra=%d skipped={%s} per_lens={%s}"
+                   % (meta["candidates"], meta["eligible"], meta["window_count"],
+                      meta["batches_count"], matched, diverged, infra, skipped_txt, lenses_txt))
+        if diverged:
+            guard.check(label, False, "FAIL: divergence detected; " + summary, tag="FAIL")
+        elif infra:
+            guard.check(label, True, "UNKNOWN: helper/reference infra failure; " + summary,
+                        warn=True, tag="UNKNOWN")
         else:
-            guard.check(label, True,
-                        "matched on %d window(s) (helper kanjia-media-core, coverage_protocol=1)"
-                        % len(windows))
+            guard.check(label, True, "PASS: three-way matched (Go reference + Rust helper vs Python); "
+                        + summary, tag="PASS")
+        report.append({"cohort": cohort, "status": "FAIL" if diverged else ("UNKNOWN" if infra else "PASS"),
+                       "candidates": meta["candidates"], "eligible": meta["eligible"],
+                       "skipped": meta["skipped"], "by_lens": meta["by_lens"],
+                       "batches": meta["batches_count"], "windows": meta["window_count"],
+                       "matched": matched, "diverged": diverged, "infra": infra,
+                       "impls": impl_entries})
+
 
 
 def clip_verdicts(clips: dict | None, inventory: dict | None = None,

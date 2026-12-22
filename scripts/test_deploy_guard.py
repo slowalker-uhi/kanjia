@@ -11,7 +11,8 @@ import json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from deploy_guard import (recording_verdicts, clip_verdicts, log_since_arg,  # noqa: E402
                           coverage_compute, coverage_rust_compare,
-                          build_coverage_windows, COVERAGE_MAX_MISSING,
+                          build_coverage_windows, build_coverage_cohort, coverage_compare,
+                          COVERAGE_MAX_WINDOWS, COVERAGE_MAX_SEGMENTS, COVERAGE_MAX_INPUT_BYTES, COVERAGE_MAX_MISSING,
                           COVERAGE_MAX_GAP_DETAILS)
 
 NOW = 1_800_000_000_000
@@ -396,7 +397,7 @@ class CoverageContract(unittest.TestCase):
             if line.startswith("#") or not line.strip():
                 continue
             f = line.split("\t")
-            self.assertEqual(len(f), 17, line)
+            self.assertEqual(len(f), 19, line)
             r = coverage_compute(
                 int(f[1]), int(f[2]), parse_intervals(f[8]),
                 open_start_ms=int(f[5]), open_last_video_ms=int(f[6]),
@@ -411,9 +412,11 @@ class CoverageContract(unittest.TestCase):
             self.assertEqual(r["pending_tail_ms"], int(f[13]), name + " pending")
             self.assertEqual(r["unrecoverable_ms"], int(f[14]), name + " unrecoverable")
             self.assertEqual(r["pre_missing_ms"], int(f[15]), name + " preMissing")
+            self.assertEqual(r["pre_pending_ms"], int(f[17]), name + " prePending")
+            self.assertEqual(r["pre_state"], f[18], name + " preState")
             self.assertEqual("1" if r["pre_ok"] else "0", f[16], name + " preOK")
             checked += 1
-        self.assertEqual(checked, 15)
+        self.assertEqual(checked, 17)
 
     def test_open_writer_never_hides_unrecoverable_prefix(self):
         r = coverage_compute(0, 10000, [(6000, 8000)], open_start_ms=8000,
@@ -500,7 +503,7 @@ class CoverageContract(unittest.TestCase):
             "segments": [{"from": 0, "to": 1000}], "open_start_ms": 0,
             "open_last_video_ms": 0, "open_fresh": False, "now_ms": 5000, "pre_ms": 0}}]
         py = json.loads(json.dumps(coverage_compute(0, 1000, [(0, 1000)], now_ms=5000, pre_ms=0)))
-        good = json.loads(json.dumps({"protocol": 1, "coverage_protocol": 1,
+        good = json.loads(json.dumps({"protocol": 1, "coverage_protocol": 2,
                                       "results": [dict(py, event_id=42)]}))
         self.assertIsNone(coverage_rust_compare(windows, good))
         # missing coverage_protocol
@@ -516,7 +519,92 @@ class CoverageContract(unittest.TestCase):
         # field mismatch
         wrong = dict(py, event_id=42, pre_missing_ms=1)
         self.assertIn("pre_missing_ms", coverage_rust_compare(
-            windows, {"protocol": 1, "coverage_protocol": 1, "results": [wrong]}))
+            windows, {"protocol": 1, "coverage_protocol": 2, "results": [wrong]}))
+
+    def test_cohort_batches_are_fair_bounded_and_counted(self):
+        # Two lenses: l1 has 60 eligible windows, l2 has 2. Round-robin packing
+        # must not drop l2 behind l1 and each batch stays <= 50 windows.
+        now = 10_000_000
+        hist = []
+        for lens, n in (("l1", 60), ("l2", 2)):
+            for i in range(n):
+                base = now - 1_000_000 - i * 1000
+                hist.append({"id": (1000 if lens == "l1" else 2000) + i, "lens": lens,
+                             "first_seen": base, "last_confirm": base + 1000,
+                             "pre": 5000, "post": 5000,
+                             "segments": [{"start_ms": base - 5000, "end_ms": base + 6000,
+                                            "closed": 1, "error": ""}]})
+        meta = build_coverage_cohort({"historical_windows": hist}, {}, None, "historical", now_ms=now)
+        self.assertEqual(meta["eligible"], 62)
+        self.assertEqual(meta["uncompared"], 0)
+        self.assertEqual(meta["window_count"], 62)
+        batches = meta["batches"]
+        self.assertEqual(len(batches), 2)
+        for b in batches:
+            self.assertLessEqual(len(b["windows"]), COVERAGE_MAX_WINDOWS)
+            self.assertLessEqual(len(b["raw"]), COVERAGE_MAX_INPUT_BYTES)
+        first_ids = batches[0]["event_ids"]
+        self.assertIn(2000, first_ids)
+        self.assertIn(2001, first_ids)
+        self.assertEqual(meta["by_lens"]["l2"]["eligible"], 2)
+
+    def test_cohort_trimming_merges_many_tiny_segments(self):
+        now = 10_000_000
+        raw = [{"start_ms": now - 105_000 + i, "end_ms": now - 105_000 + i + 1,
+                "closed": 1, "error": ""} for i in range(300)]
+        hist2 = [{"id": 3, "lens": "l1", "first_seen": now - 100_000,
+                  "last_confirm": now - 99_000, "pre": 5000, "post": 5000,
+                  "segments": raw}]
+        meta = build_coverage_cohort({"historical_windows": hist2}, {}, None, "historical", now_ms=now)
+        self.assertEqual(meta["eligible"], 1)
+        self.assertLessEqual(len(meta["batches"][0]["windows"][0]["input"]["segments"]),
+                             COVERAGE_MAX_SEGMENTS)
+
+    def test_recent_cohort_needs_instance_start_and_ended_window(self):
+        now = 10_000_000
+        tgt = {"id": 5, "lens": "l1", "first_seen": now - 500_000,
+               "last_confirm": now - 498_000, "pre": 5000, "post": 5000}
+        segs = {"recent_target_segments": [{"lens": "l1", "start_ms": now - 510_000,
+                                               "end_ms": now - 480_000, "closed": 1, "error": ""}]}
+        probe = dict(segs, recent_targets=[tgt])
+        meta = build_coverage_cohort(probe, {}, None, "recent", now_ms=now)
+        self.assertEqual(meta["eligible"], 0)
+        self.assertIn("instance_start_unknown", meta["skipped"])
+        meta2 = build_coverage_cohort(probe, {}, 1000.0, "recent", now_ms=now)
+        self.assertEqual(meta2["eligible"], 1)
+        meta3 = build_coverage_cohort(probe, {}, 100.0, "recent", now_ms=now)
+        self.assertEqual(meta3["eligible"], 0)
+        self.assertIn("before_instance_start", meta3["skipped"])
+        tgt2 = dict(tgt, last_confirm=now + 10_000)
+        meta4 = build_coverage_cohort(dict(segs, recent_targets=[tgt2]), {}, 1000.0,
+                                      "recent", now_ms=now)
+        self.assertEqual(meta4["eligible"], 0)
+        self.assertIn("window_not_ended", meta4["skipped"])
+
+    def test_compare_rejects_type_and_missing_field(self):
+        windows = [{"event_id": 42, "input": {
+            "required_from_ms": 0, "required_to_ms": 1000,
+            "segments": [{"from": 0, "to": 1000}], "open_start_ms": 0,
+            "open_last_video_ms": 0, "open_fresh": False, "now_ms": 5000, "pre_ms": 0}}]
+        py = json.loads(json.dumps(coverage_compute(0, 1000, [(0, 1000)], now_ms=5000, pre_ms=0)))
+        good = json.loads(json.dumps({"protocol": 1, "coverage_protocol": 2,
+                                      "results": [dict(py, event_id=42)]}))
+        self.assertIsNone(coverage_compare(windows, good))
+        bad_type = json.loads(json.dumps(good))
+        bad_type["results"][0]["pre_ok"] = 1
+        self.assertIn("pre_ok", coverage_compare(windows, bad_type) or "")
+        bad_missing = json.loads(json.dumps(good))
+        bad_missing["results"][0].pop("pre_state")
+        self.assertIn("field set", coverage_compare(windows, bad_missing) or "")
+        bad_extra = json.loads(json.dumps(good))
+        bad_extra["results"][0]["extra"] = 1
+        self.assertIn("field set", coverage_compare(windows, bad_extra) or "")
+        bad_proto = json.loads(json.dumps(good))
+        bad_proto["coverage_protocol"] = 1
+        self.assertIn("protocol", coverage_compare(windows, bad_proto) or "")
+        bad_row = json.loads(json.dumps(good))
+        bad_row["results"][0]["event_id"] = True
+        self.assertIn("malformed", coverage_compare(windows, bad_row) or "")
 
     def test_historical_coverage_windows_ignore_container_start(self):
         p = {"historical_windows": [{
@@ -529,7 +617,7 @@ class CoverageContract(unittest.TestCase):
         self.assertEqual(ws[0]["input"]["required_from_ms"], 95_000)
         self.assertEqual(ws[0]["input"]["required_to_ms"], 114_000)
         self.assertFalse(ws[0]["input"]["open_fresh"])
-        self.assertEqual(ws[0]["input"]["segments"], [{"from": 90_000, "to": 120_000}])
+        self.assertEqual(ws[0]["input"]["segments"], [{"from": 95_000, "to": 114_000}])
         # recent cohort has no targets here
         self.assertEqual(build_coverage_windows(p, {}, 10.0, "recent"), [])
 

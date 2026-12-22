@@ -27,6 +27,7 @@ pub struct Gap {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Input {
     pub required_from_ms: i64,
     pub required_to_ms: i64,
@@ -60,6 +61,8 @@ pub struct Result {
     pub pending_tail_ms: i64,
     pub unrecoverable_ms: i64,
     pub pre_missing_ms: i64,
+    pub pre_pending_ms: i64,
+    pub pre_state: String,
     pub pre_ok: bool,
     pub pending_until_ms: i64,
 }
@@ -144,6 +147,8 @@ pub fn compute(input: &Input) -> Result {
         pending_tail_ms: 0,
         unrecoverable_ms: 0,
         pre_missing_ms: 0,
+        pre_pending_ms: 0,
+        pre_state: "unknown".to_string(),
         pre_ok: false,
         pending_until_ms: 0,
     };
@@ -180,6 +185,13 @@ pub fn compute(input: &Input) -> Result {
         let g = classify_gap(input, a, b);
         if g.kind == "pending" {
             res.pending_tail_ms = res.pending_tail_ms.saturating_add(b - a);
+            if pre_end > input.required_from_ms {
+                let pa = a.max(input.required_from_ms);
+                let pb = b.min(pre_end);
+                if pb > pa {
+                    res.pre_pending_ms = res.pre_pending_ms.saturating_add(pb - pa);
+                }
+            }
         } else {
             res.unrecoverable_ms = res.unrecoverable_ms.saturating_add(b - a);
             if pre_end > input.required_from_ms {
@@ -214,8 +226,6 @@ pub fn compute(input: &Input) -> Result {
         add_missing(cursor, input.required_to_ms, &mut res);
     }
 
-    res.pre_ok = res.pre_missing_ms == 0;
-
     if res.covered_ms >= res.required_ms {
         res.status = "full".to_string();
     } else if res.unrecoverable_ms > 0 {
@@ -230,5 +240,17 @@ pub fn compute(input: &Input) -> Result {
             res.pending_until_ms = input.required_to_ms;
         }
     }
+    // "Pre-roll satisfied" is stronger than "no unrecoverable gap": a writing
+    // tail overlapping the pre-roll window is pending, not satisfied
+    // (KJ-R56-002).
+    res.pre_state = if res.pre_missing_ms > 0 {
+        "missing"
+    } else if res.pre_pending_ms > 0 {
+        "pending"
+    } else {
+        "satisfied"
+    }
+    .to_string();
+    res.pre_ok = res.pre_state == "satisfied";
     res
 }
