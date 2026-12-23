@@ -1,0 +1,1181 @@
+{
+ "schema": "kanjia-event-motion-retention-round-59/1",
+ "generated_utc": "2026-12-23T01:10:11Z",
+ "repo": "slowalker-uhi/kanjia",
+ "baseline": {
+  "main_before": "c073b64a7fb295876784affa080db76c0d2ffa63",
+  "product_before": "v0.36.77 (b52f0c5)",
+  "prod_before_image": "9ddaf1e628cb1f564fe6762c716df4bb99b3f3cd368c954c3423e50a0392ce62",
+  "prompt": "C:/Users/nick/Downloads/KANJIA-ROUND-59-SAFE-RETENTION-MOTION-COVER-RUST-PROMPT.md"
+ },
+ "delivered": {
+  "v0.36.78": {
+   "commit": "750ea4c",
+   "release_run": 51100660698,
+   "ci_run": 51100651702,
+   "integration_run": 51102638157,
+   "published_utc": "2026-12-22T15:54:00Z",
+   "manifest": {
+    "runner_image_id": "sha256:c53e4f346e03fcab928814a279c6a4d6940974b18c8f8cc49fb38821470c74b7",
+    "version": "kanjia v0.36.78 (750ea4c) linux/amd64 go1.26.12",
+    "in_image_binary": "d2672e54b6b7151857a145b75b9852f402b9a26fd1a0fb8d34ffba919266e339",
+    "rust_helper_version": "kanjia-media-core 0.1.0 protocol=1 coverage_protocol=2 media_verify_protocol=1",
+    "in_image_rust_helper": "fd01b49c1b1d3b23d1efb92aa75b0844d5e73b8067e3e07bfc36ac36503263c4",
+    "export": "export_seconds=84"
+   },
+   "image_tar_sha256": null
+  },
+  "v0.36.79": {
+   "commit": "b89f652",
+   "release_run": 51209995114,
+   "ci_run": 51209987267,
+   "integration_run": 51210087511,
+   "manifest": {
+    "runner_image_id": "sha256:3b059ebdcba9839193c2016f3687f682409964d58b10dfc9136c928afa2954ae",
+    "version": "kanjia v0.36.79 (b89f652) linux/amd64 go1.26.12",
+    "in_image_binary": "68676f5e0bf96b73676f696fa66cb3c16ebc621e2628ac0a60ff73111fc6e9d4",
+    "rust_helper_version": "kanjia-media-core 0.1.0 protocol=1 coverage_protocol=2 media_verify_protocol=1",
+    "in_image_rust_helper": "fd01b49c1b1d3b23d1efb92aa75b0844d5e73b8067e3e07bfc36ac36503263c4",
+    "export": "export_seconds=83"
+   },
+   "tar_sha256_local": "4d25fe65cb0fd50b6f4bb76458a6ff854f8de64b6b4b1a6bd8f7391f65468308"
+  }
+ },
+ "product_commits": [
+  {
+   "commit": "750ea4c",
+   "tag": "v0.36.78",
+   "summary": "safe retention keyset walk, evidence windows, localized-motion cover evidence, raw reason contract"
+  },
+  {
+   "commit": "b89f652",
+   "tag": "v0.36.79",
+   "summary": "cover cell thumb URL double-query fix (401 -> cover image loads)"
+  }
+ ],
+ "prod": {
+  "running_image": "46223e3f26e965410c5a05194f0a107d415882bf3a54a3dcf5b115d4663ec7d7",
+  "started_utc": "2026-12-23T00:47:11.07895861Z",
+  "restarts": 0,
+  "in_image_binary": "68676f5e0bf96b73676f696fa66cb3c16ebc621e2628ac0a60ff73111fc6e9d4",
+  "rust_helper": "fd01b49c1b1d3b23d1efb92aa75b0844d5e73b8067e3e07bfc36ac36503263c4",
+  "rollback": "v0.36.78 image 528951affa8a7b7b07895e5e0f21cb5d6e7a891e6c2d03fb88d63d0c7eead8d0",
+  "guard_pre_failures": 0,
+  "guard_pre_backup": "kanjia-20261223-084536.db",
+  "guard_post_failures": 0,
+  "guard_post": {
+   "historical_parity": "PASS 15 windows matched_impl_batches=17 diverged=0 infra=0",
+   "recent_parity": "NO_SAMPLE 15 before_instance_start",
+   "clip_queue_pending": 0,
+   "clip_total": 23887,
+   "clip_hard_fail": 0,
+   "clip_recoverable": 414,
+   "clip_files_verified": "23887/23887",
+   "clip_files_unverified": 516,
+   "clip_files_missing": 0,
+   "clip_files_unknown": 0,
+   "pipeline_lenses": 6,
+   "pipeline_frames": 10517,
+   "binary_matches_release": "68676f5e0bf96b73676f696fa66cb3c16ebc621e2628ac0a60ff73111fc6e9d4",
+   "new_error_lines": 0
+  },
+  "guard_post_log_tail": "ncing                 PASS_IDLE: no continuous lens; event-driven lenses checked individually\nPASS no open recording alerts               none\nPASS coverage parity (historical)           PASS: three-way matched (Go API/CLI + Rust helper vs Python); candidates=15 eligible=15 windows=15 batches=1 matched_impl_batches=17 diverged=0 infra=0 skipped={-} per_lens={14e50f073c83a0d2#1:5, 14e50f073c83a0d2#2:5, 4f83d53103567a43#1:5}\nNO_SAMPLE coverage parity (recent)               NO_SAMPLE: candidates=15 eligible=0 skipped={before_instance_start=15} (Go/Rust not called)\nPASS event clip queue                       pending=0 total=23887\nPASS event clip failures                    hard=0 recoverable=414 total_failed=414\nWARN event clip recoverable                 recoverable=414\nPASS event clip storage                     24h 2351.0 MB, total 12797.0 MB\nPASS event clip files                       verified=23887 of 23887 refs, known 28372.8 MB, unverified=516, missing=0, unknown=0\nPASS pipeline heartbeat                     lenses=6 frames=10517 stale=none\nPASS running binary matches the release asset 68676f5e0bf96b73\nPASS no new ERROR lines                     count=0\n== post: 0 failure(s) ==\n"
+ },
+ "audit": {
+  "scope": "AI_TARGET ended events, list API scan 6000 events, policy mode ai_targets",
+  "before": {
+   "version": {
+    "version": "v0.36.77",
+    "commit": "b52f0c5",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "ended_ai_targets": null,
+   "summary": null
+  },
+  "after": {
+   "version": {
+    "version": "v0.36.79",
+    "commit": "b89f652",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "ended_ai_targets": 714,
+   "summary": {
+    "count": 714,
+    "statuses": {
+     "full": 591,
+     "partial": 123
+    },
+    "pre_missing_any": 107,
+    "gap_any": 123,
+    "pre_missing_ms": {
+     "p50": 0,
+     "p95": 5000,
+     "max": 5000
+    },
+    "confirm_lag_ms": {
+     "p50": 2538,
+     "p95": 23582,
+     "max": 1205516
+    },
+    "confirm_minus_first_seen_ms": {
+     "p50": 2538,
+     "p95": 23582,
+     "max": 1205516
+    },
+    "event_span_ms": {
+     "p50": 5311,
+     "p95": 73109,
+     "max": 1318765
+    },
+    "gap_ms_max": 1124046,
+    "raw_statuses": {
+     "full": 706,
+     "partial": 8
+    },
+    "pre_states": {
+     "missing": 107,
+     "satisfied": 607
+    },
+    "anchor_qualities": {
+     "?": 0,
+     "estimated": 165
+    },
+    "evidences": {
+     "index_only": 714
+    }
+   },
+   "by_lens": {
+    "camera-1/lens-1": {
+     "count": 479,
+     "statuses": {
+      "full": 426,
+      "partial": 53
+     },
+     "pre_missing_any": 39,
+     "gap_any": 53,
+     "pre_missing_ms": {
+      "p50": 0,
+      "p95": 1556,
+      "max": 5000
+     },
+     "confirm_lag_ms": {
+      "p50": 2516,
+      "p95": 16482,
+      "max": 508238
+     },
+     "confirm_minus_first_seen_ms": {
+      "p50": 2516,
+      "p95": 16482,
+      "max": 508238
+     },
+     "event_span_ms": {
+      "p50": 4461,
+      "p95": 51067,
+      "max": 592075
+     },
+     "gap_ms_max": 128642,
+     "raw_statuses": {
+      "full": 472,
+      "partial": 7
+     },
+     "pre_states": {
+      "missing": 39,
+      "satisfied": 440
+     },
+     "anchor_qualities": {
+      "?": 0,
+      "estimated": 109
+     },
+     "evidences": {
+      "index_only": 479
+     }
+    },
+    "camera-2/lens-1": {
+     "count": 129,
+     "statuses": {
+      "full": 96,
+      "partial": 33
+     },
+     "pre_missing_any": 32,
+     "gap_any": 33,
+     "pre_missing_ms": {
+      "p50": 0,
+      "p95": 5000,
+      "max": 5000
+     },
+     "confirm_lag_ms": {
+      "p50": 4096,
+      "p95": 33484,
+      "max": 1205516
+     },
+     "confirm_minus_first_seen_ms": {
+      "p50": 4096,
+      "p95": 33484,
+      "max": 1205516
+     },
+     "event_span_ms": {
+      "p50": 12202,
+      "p95": 125469,
+      "max": 1318765
+     },
+     "gap_ms_max": 1124046,
+     "raw_statuses": {
+      "full": 128,
+      "partial": 1
+     },
+     "pre_states": {
+      "missing": 32,
+      "satisfied": 97
+     },
+     "anchor_qualities": {
+      "?": 0,
+      "estimated": 39
+     },
+     "evidences": {
+      "index_only": 129
+     }
+    },
+    "camera-2/lens-2": {
+     "count": 106,
+     "statuses": {
+      "full": 69,
+      "partial": 37
+     },
+     "pre_missing_any": 36,
+     "gap_any": 37,
+     "pre_missing_ms": {
+      "p50": 0,
+      "p95": 5000,
+      "max": 5000
+     },
+     "confirm_lag_ms": {
+      "p50": 2882,
+      "p95": 33572,
+      "max": 138820
+     },
+     "confirm_minus_first_seen_ms": {
+      "p50": 2882,
+      "p95": 33572,
+      "max": 138820
+     },
+     "event_span_ms": {
+      "p50": 8110,
+      "p95": 41512,
+      "max": 138820
+     },
+     "gap_ms_max": 133379,
+     "raw_statuses": {
+      "full": 106
+     },
+     "pre_states": {
+      "missing": 36,
+      "satisfied": 70
+     },
+     "anchor_qualities": {
+      "?": 0,
+      "estimated": 17
+     },
+     "evidences": {
+      "index_only": 106
+     }
+    }
+   }
+  },
+  "interpretation": "AI_TARGET 范围完整/部分与 pre 缺失（107）为历史累计样本；本轮新增自然样本在 probe-after 中单独统计。"
+ },
+ "new_natural_cohort": {
+  "probe_at_utc": "2026-12-23T00:13:37Z",
+  "uptime_s": 29409,
+  "version": {
+   "version": "v0.36.78",
+   "commit": "750ea4c",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "cohort": {
+   "count": 200,
+   "by_type": {
+    "motion": 187,
+    "person": 8,
+    "vehicle": 5
+   },
+   "raw_media_state": {
+    "available": 200
+   },
+   "raw_reason_code": {
+    "ok": 200
+   },
+   "recording_intent": {
+    "evidence": 187,
+    "target": 13
+   },
+   "clip_state": {
+    "ready": 199,
+    "partial": 1
+   },
+   "thumb_quality": {
+    "motion_nearby": 187,
+    "target_present": 13
+   },
+   "evidence": {
+    "index_only": 200
+   },
+   "samples": [
+    {
+     "id": 25088,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797984763502,
+     "end_ms": 1797984773502,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797984765523,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797984760499,
+     "required_to_ms": 1797984775502,
+     "covered_ms": 15003,
+     "first_available_ms": 1797984760499,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25087,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797984648854,
+     "end_ms": 1797984658854,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797984650885,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797984645849,
+     "required_to_ms": 1797984660854,
+     "covered_ms": 15005,
+     "first_available_ms": 1797984645849,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25086,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797984295523,
+     "end_ms": 1797984305523,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797984297550,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797984292515,
+     "required_to_ms": 1797984307523,
+     "covered_ms": 15008,
+     "first_available_ms": 1797984292515,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25085,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797983013517,
+     "end_ms": 1797983023517,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797983015544,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797983010511,
+     "required_to_ms": 1797983025517,
+     "covered_ms": 15006,
+     "first_available_ms": 1797983010511,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25084,
+     "type": "person",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797982989426,
+     "end_ms": 1797983004239,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "target_present",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982990946,
+     "thumb_path": true,
+     "recording_intent": "target",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982985861,
+     "required_to_ms": 1797983006186,
+     "covered_ms": 20325,
+     "first_available_ms": 1797982985861,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25083,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797982949507,
+     "end_ms": 1797982959507,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982951535,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982946506,
+     "required_to_ms": 1797982961507,
+     "covered_ms": 15001,
+     "first_available_ms": 1797982946506,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25082,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797982836196,
+     "end_ms": 1797982846196,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982838223,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982833189,
+     "required_to_ms": 1797982848196,
+     "covered_ms": 15007,
+     "first_available_ms": 1797982833189,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25081,
+     "type": "person",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797982780059,
+     "end_ms": 1797982789559,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "target_present",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982781581,
+     "thumb_path": true,
+     "recording_intent": "target",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982776508,
+     "required_to_ms": 1797982791508,
+     "covered_ms": 15000,
+     "first_available_ms": 1797982776508,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25080,
+     "type": "person",
+     "lens": "4f83d53103567a43#1",
+     "start_ms": 1797982750853,
+     "end_ms": 1797982760353,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "target_present",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982752370,
+     "thumb_path": true,
+     "recording_intent": "target",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982746791,
+     "required_to_ms": 1797982762300,
+     "covered_ms": 15509,
+     "first_available_ms": 1797982746791,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25079,
+     "type": "motion",
+     "lens": "4f83d53103567a43#1",
+     "start_ms": 1797982749797,
+     "end_ms": 1797982759797,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982751820,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982746791,
+     "required_to_ms": 1797982761797,
+     "covered_ms": 15006,
+     "first_available_ms": 1797982746791,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25078,
+     "type": "person",
+     "lens": "4f83d53103567a43#1",
+     "start_ms": 1797982680710,
+     "end_ms": 1797982690210,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "target_present",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982682228,
+     "thumb_path": true,
+     "recording_intent": "target",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982676665,
+     "required_to_ms": 1797982692158,
+     "covered_ms": 15493,
+     "first_available_ms": 1797982676665,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25077,
+     "type": "person",
+     "lens": "4f83d53103567a43#1",
+     "start_ms": 1797982632630,
+     "end_ms": 1797982642130,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "target_present",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982634147,
+     "thumb_path": true,
+     "recording_intent": "target",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982626035,
+     "required_to_ms": 1797982644078,
+     "covered_ms": 18043,
+     "first_available_ms": 1797982626035,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25076,
+     "type": "motion",
+     "lens": "4f83d53103567a43#1",
+     "start_ms": 1797982626011,
+     "end_ms": 1797982636011,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982628035,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982623004,
+     "required_to_ms": 1797982638011,
+     "covered_ms": 15007,
+     "first_available_ms": 1797982623004,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25075,
+     "type": "person",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797982573395,
+     "end_ms": 1797982582895,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "target_present",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982574915,
+     "thumb_path": true,
+     "recording_intent": "target",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982569857,
+     "required_to_ms": 1797982584857,
+     "covered_ms": 15000,
+     "first_available_ms": 1797982569857,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25074,
+     "type": "person",
+     "lens": "4f83d53103567a43#1",
+     "start_ms": 1797982548414,
+     "end_ms": 1797982557914,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "target_present",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982549932,
+     "thumb_path": true,
+     "recording_intent": "target",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982543407,
+     "required_to_ms": 1797982559865,
+     "covered_ms": 16458,
+     "first_available_ms": 1797982543407,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25073,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797982542962,
+     "end_ms": 1797982552962,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982544983,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982539960,
+     "required_to_ms": 1797982554962,
+     "covered_ms": 15002,
+     "first_available_ms": 1797982539960,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25072,
+     "type": "motion",
+     "lens": "4f83d53103567a43#1",
+     "start_ms": 1797982542879,
+     "end_ms": 1797982552879,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982544903,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982539873,
+     "required_to_ms": 1797982554879,
+     "covered_ms": 15006,
+     "first_available_ms": 1797982539873,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25071,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797982400189,
+     "end_ms": 1797982410189,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797982402214,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797982397182,
+     "required_to_ms": 1797982412189,
+     "covered_ms": 15007,
+     "first_available_ms": 1797982397182,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25070,
+     "type": "person",
+     "lens": "14e50f073c83a0d2#2",
+     "start_ms": 1797981973884,
+     "end_ms": 1797981983384,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "target_present",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797981975405,
+     "thumb_path": true,
+     "recording_intent": "target",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797981970339,
+     "required_to_ms": 1797981985339,
+     "covered_ms": 15000,
+     "first_available_ms": 1797981970339,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25069,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797981972870,
+     "end_ms": 1797981982870,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797981974894,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797981969869,
+     "required_to_ms": 1797981984870,
+     "covered_ms": 15001,
+     "first_available_ms": 1797981969869,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25068,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797981734650,
+     "end_ms": 1797981744650,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797981736674,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "partial",
+     "required_from_ms": 1797981731644,
+     "required_to_ms": 1797981746650,
+     "covered_ms": 15002,
+     "first_available_ms": 1797981731644,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25067,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797981665324,
+     "end_ms": 1797981675324,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797981667349,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797981662317,
+     "required_to_ms": 1797981677324,
+     "covered_ms": 15007,
+     "first_available_ms": 1797981662317,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25066,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797981107334,
+     "end_ms": 1797981117334,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797981109361,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797981104328,
+     "required_to_ms": 1797981119334,
+     "covered_ms": 15006,
+     "first_available_ms": 1797981104328,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25065,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#1",
+     "start_ms": 1797978811324,
+     "end_ms": 1797978821324,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797978813343,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797978808323,
+     "required_to_ms": 1797978823324,
+     "covered_ms": 15001,
+     "first_available_ms": 1797978808323,
+     "evidence": "index_only"
+    },
+    {
+     "id": 25064,
+     "type": "motion",
+     "lens": "14e50f073c83a0d2#2",
+     "start_ms": 1797978686492,
+     "end_ms": 1797978696492,
+     "raw_status": "full",
+     "clip_state": "ready",
+     "thumb_state": "ready",
+     "thumb_quality": "motion_nearby",
+     "thumb_error": null,
+     "thumb_updated_ms": 1797978688520,
+     "thumb_path": true,
+     "recording_intent": "evidence",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "coverage_status": "full",
+     "required_from_ms": 1797978683485,
+     "required_to_ms": 1797978698492,
+     "covered_ms": 15007,
+     "first_available_ms": 1797978683485,
+     "evidence": "index_only"
+    }
+   ]
+  },
+  "note": "200 条部署后新自然事件（v0.36.78 实例，uptime 29409s 内）：全部 raw_media_state=available/raw_reason_code=ok；证据类 187、目标类 13；clip ready 199/partial 1；thumb_quality motion_nearby 187 / target_present 13。"
+ },
+ "cover_reselect": {
+  "event_id_anon": "event-25088",
+  "request": "POST /api/events/25088/thumb/reselect -> 202 accepted",
+  "final": {
+   "thumb_state": "ready",
+   "thumb_path_tail": "3/25088-r1.jpg",
+   "thumb_quality": "motion_nearby",
+   "thumb_source": "raw_segment",
+   "thumb_attempt": 1,
+   "requested_mode": "reselect",
+   "frame_time_quality": "unknown",
+   "requested_ms": 1797984819238,
+   "updated_ms": 1797984822138
+  }
+ },
+ "cover_cell_fix_v03679": {
+  "bug": "coverCellHTML appended ?v= after token query -> 401 -> 封面文件缺失 (KJ-R59-007)",
+  "verification": "real Chrome prod: event 24811 cover img complete=true naturalWidth=2560, thumb HTTP 200"
+ },
+ "verification": {
+  "go_gate": "BUILD_OK VET_OK TEST_RC=0 RACE_RC=0 (race covcontract 1.017s, covinput 1.017s, mediaverify 1.015s, track 1.014s, thumbverify 1.351s, runtime 50.721s, httpapi 123.398s, store 208.802s)",
+  "python_guard_tests": "Ran 59 tests OK",
+  "node_tests": "97 pass / 0 fail",
+  "rust_gate": "NOT_RUN (Rust unchanged this round; cover-score module not implemented)",
+  "ui_harness": "NOT_RUN (not updated/executed for R59; LAB synthetic media not run)",
+  "prod_shots": {
+   "before": "v0.36.77 33 shots overflow 0",
+   "hotfix_before": "v0.36.78 33 shots overflow 0",
+   "after": "v0.36.79 33 shots overflow 0"
+  }
+ },
+ "findings": {
+  "KJ-R53-006": "OPEN / OBSERVING (historical AI_TARGET pre-missing 107; no new natural AI_TARGET pre-roll decode proof this round)",
+  "KJ-R58-005": "OPEN (archive-root cover candidate not verified in prod)",
+  "KJ-R58-006": "OPEN / DEFERRED (merged group card member states not implemented)",
+  "KJ-R59-001": "FIXED (v0.36.78) LAB_VERIFIED unit tests (keyset walk past protected head, capacity alert)",
+  "KJ-R59-002": "FIXED (v0.36.78) evidence window persisted; rule kinds in eventTypeOrder",
+  "KJ-R59-003": "FIXED (v0.36.78) adjacent-frame localized motion cover evidence; preserve old trigger_visible/target_present cover; PROD_VERIFIED reselect 25088",
+  "KJ-R59-004": "FIXED (v0.36.78) archive root + closed/no-error check for anchor; old thumb delete confined to thumbs root",
+  "KJ-R59-005": "FIXED (v0.36.78) evidence-window coverage in canonical input + rawMediaContract reasons",
+  "KJ-R59-006": "PARTIAL (v0.36.78) detail current cover cell + reselect poll result; merged card member states still deferred",
+  "KJ-R59-007": "FIXED (v0.36.79) PROD_VERIFIED cover cell URL 401 -> 200 naturalWidth 2560"
+ },
+ "not_run": [
+  "Rust cover-score module (not implemented this round)",
+  "UI harness / LAB synthetic media",
+  "Real LAB disk-pressure capacity injection (unit tests only)",
+  "Merged group card member media states (KJ-R58-006)",
+  "Archive-root cover candidate prod verification (KJ-R58-005)",
+  "New natural AI_TARGET pre-roll frame-level decode proof (KJ-R53-006 stays OPEN)"
+ ],
+ "screenshots": {
+  "ui_zip": "KANJIA-UI-ROUND-59-v0.36.79.zip",
+  "bytes": 2731180,
+  "sha256": "1f5f628f33df3a77efe73c4816e030b40f5f9783a2af761beca0e31d4312197d",
+  "review_pack": "CODE-REVIEW-PACK-ROUND-59.zip"
+ },
+ "cleanup": {
+  "round": 59,
+  "local": {
+   "removed": [
+    {
+     "path": "docs/audits/round-58",
+     "via": "git rm",
+     "rc": 0
+    },
+    {
+     "path": "runs/r58",
+     "bytes": 329196,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r59/release78",
+     "bytes": 237963070,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r59/release79",
+     "bytes": 237963582,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r59/shots-before",
+     "bytes": 3409910,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r59/shots-after",
+     "bytes": 3129473,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r59/shots-after-78",
+     "bytes": 3294838,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r59/review",
+     "bytes": 34421,
+     "via": "rmtree"
+    }
+   ],
+   "kept": [
+    {
+     "path": "docs/audits/round-59/ROUND-59-REPORT.md",
+     "bytes": 0
+    },
+    {
+     "path": "docs/audits/round-59/AUDIT-ROUND-59.md",
+     "bytes": 0
+    },
+    {
+     "path": "docs/audits/round-59/CODE-REVIEW-PACK-ROUND-59.zip",
+     "bytes": 2731180
+    },
+    {
+     "path": "docs/audits/round-59/KANJIA-UI-ROUND-59-v0.36.79.zip",
+     "bytes": 9269523
+    },
+    {
+     "path": "docs/audits/round-59/ui-event-motion-retention-round-59.json",
+     "bytes": 0
+    }
+   ],
+   "removed_bytes": 486124490
+  },
+  "prod": {
+   "removed_images": [
+    "kanjia:v0.36.76 (07b5d4f04680)",
+    "kanjia:v0.36.77 (9ddaf1e628cb)"
+   ],
+   "removed_tars": [
+    "/tmp/kanjia-image-v0.36.78.tar",
+    "/tmp/kanjia-image-v0.36.79.tar"
+   ],
+   "kept_images": [
+    "kanjia:v0.36.79 (46223e3f26e9, running)",
+    "kanjia:v0.36.78 (528951affa8a, rollback)"
+   ],
+   "disk_free_gb": 853
+  },
+  "cloud": {
+   "repo": "slowalker-uhi/kanjia",
+   "delete_runs": [
+    51056885952,
+    51056896093,
+    51057093163,
+    51063813866,
+    51065632860
+   ],
+   "before_count": 52,
+   "before_bytes": 4871879444,
+   "deleted": [
+    {
+     "id": 17550330917,
+     "name": "kanjia-image",
+     "run": 51065632860,
+     "bytes": 212356768
+    },
+    {
+     "id": 17550216852,
+     "name": "kanjiad-linux-amd64",
+     "run": 51065632860,
+     "bytes": 8967804
+    },
+    {
+     "id": 17549676639,
+     "name": "kanjiad-linux-amd64",
+     "run": 51063813866,
+     "bytes": 8967800
+    },
+    {
+     "id": 17549362992,
+     "name": "kanjia-image",
+     "run": 51063813866,
+     "bytes": 212356622
+    },
+    {
+     "id": 17547830606,
+     "name": "kanjiad-linux-amd64",
+     "run": 51056885952,
+     "bytes": 8967801
+    },
+    {
+     "id": 17547440133,
+     "name": "integration-wall",
+     "run": 51057093163,
+     "bytes": 3851
+    },
+    {
+     "id": 17547200108,
+     "name": "release-rust-helper",
+     "run": 51056896093,
+     "bytes": 404346
+    },
+    {
+     "id": 17546685969,
+     "name": "release-image",
+     "run": 51056896093,
+     "bytes": 212609124
+    },
+    {
+     "id": 17546391323,
+     "name": "kanjia-image",
+     "run": 51056885952,
+     "bytes": 212359406
+    },
+    {
+     "id": 17544379794,
+     "name": "release-binary",
+     "run": 51056896093,
+     "bytes": 8965585
+    }
+   ],
+   "deleted_bytes": 885959107,
+   "failed": [],
+   "after_count": 42,
+   "after_bytes": 3985920337,
+   "kept_runs": [
+    49791035629,
+    49791043312,
+    49805185360,
+    49805194114,
+    50769328404,
+    50771098493,
+    50773557095,
+    50823174755,
+    50825052121,
+    50870401304,
+    50870704433,
+    50872314133,
+    51020512477,
+    51020524490,
+    51020761224,
+    51100651702,
+    51100660698,
+    51102638157,
+    51209987267,
+    51209995114,
+    51210087511
+   ]
+  },
+  "docs_audits_round59": [
+   "CODE-REVIEW-PACK-ROUND-59.zip",
+   "KANJIA-UI-ROUND-59-v0.36.78.zip",
+   "KANJIA-UI-ROUND-59-v0.36.79.zip"
+  ]
+ }
+}
