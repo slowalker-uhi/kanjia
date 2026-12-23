@@ -83,7 +83,7 @@ function snapBlock(e) {
 }
 function coverCellHTML(e) {
   if (thumbStateOf(e) !== "ready") return '<span class="hint">—</span>';
-  return `<img src="${thumbURL(e, 0)}?v=${encodeURIComponent(e.thumb_path || e.thumb_updated_ms || "")}" alt="当前封面" style="max-width:140px;max-height:80px;border-radius:6px;display:block" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'封面文件缺失'}))">`;
+  return `<img src="${thumbURL(e, 0)}" alt="当前封面" style="max-width:140px;max-height:80px;border-radius:6px;display:block" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'封面文件缺失'}))">`;
 }
 function cardShot(e) {
   const ts = thumbStateOf(e);

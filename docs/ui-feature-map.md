@@ -608,3 +608,9 @@
 | 证据窗口保留保护与回收暂停告警 | runtime enforceRetention / EventProtection | 运维告警（disk_low） | 可用 | LAB 单元测试 |
 | 封面重选局部运动证据 | runtime/thumbs.go coverEvidenceOf | 事件详情「重新选择事件封面」 | 可用 | 单元测试 / 生产待验证 |
 | 详情「当前封面」小图与重选结果轮询 | events.js refreshThumb/doThumbReselect | 事件详情 | 可用 | 静态 / 生产待验证 |
+
+## Round 59 修补（v0.36.79）
+
+| 功能 | 后端 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 详情「当前封面」小图 | 无（前端 URL 修复） | 事件详情「当前封面」 | 可用 | 生产浏览器实测 |
