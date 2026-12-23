@@ -145,7 +145,7 @@ KJ-R53-006 保持 OPEN/OBSERVING：无足够新的自然样本，未关闭。
 
 - repo `https://github.com/slowalker-uhi/kanjia`，分支 `main`。
 - 写报告时 HEAD == origin/main == `77a5abb`（housekeeping 脚本修复）；产品代码最后提交 `4b7f17d`，tag `v0.36.85`。
-- 文档提交：round-62 的 5 个入库文件提交后见下方 `__DOCS_COMMIT__`（CI `__DOCS_CI__`）。
+- 文档提交：round-62 的 5 个入库文件提交后见下方 `87ff81815debb8e80bf817a756f37f4489446a89`（CI `51366718949`）。
 - 上一轮文档（round-61）已从本地删除（git 历史可查）。
 - 运行目录：`runs/r62/`（脚本、audit-after.json、probe-after.json、hk-verify2.json、cleanup-manifest.json、guard-post85.txt、shots-after/ 等）。
 

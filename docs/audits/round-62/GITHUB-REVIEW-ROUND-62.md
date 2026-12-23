@@ -10,7 +10,7 @@
 | 产品 commit / tag | `4b7f17d` / `v0.36.85`（annotated tag） |
 | 上一产品 tag | `v0.36.84` → `bb98846` |
 | 写报告时 main | `77a5abb`（脚本修复：`scripts/production_housekeeping.py` backup tag 校验） |
-| 本轮文档提交 | `__DOCS_COMMIT__`（CI `__DOCS_CI__`） |
+| 本轮文档提交 | `87ff81815debb8e80bf817a756f37f4489446a89`（CI `51366718949`） |
 | 文档提交前 main | `77a5abb` |
 
 `git compare v0.36.84...v0.36.85`：1 个 commit，23 个文件，+1535 / −116。
