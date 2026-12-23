@@ -589,6 +589,74 @@ func (s *Store) DeleteSegment(ctx context.Context, id int64) (string, error) {
 	return seg.Path, nil
 }
 
+// ErrSegmentOpen means a segment is still being written and cannot be deleted.
+var ErrSegmentOpen = errors.New("segment is still open")
+
+// ErrSegmentProtected means at least one live event still depends on the
+// segment's raw recording (body, applied policy window or evidence window).
+var ErrSegmentProtected = errors.New("segment is protected by live events")
+
+// DeleteSegmentSafe removes one closed segment only when no live event still
+// depends on its raw recording (KJ-R61-004). The protection check and the
+// DELETE run in the same SQL statement, so an event created or extended
+// concurrently is either seen by the check or the delete affects zero rows.
+// It returns the path that was actually removed.
+func (s *Store) DeleteSegmentSafe(ctx context.Context, id int64) (string, error) {
+	seg, err := s.GetSegment(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if !seg.Closed {
+		return "", ErrSegmentOpen
+	}
+	const protFrom = `CASE WHEN e.policy_mode <> '' AND e.first_seen_ms > 0 AND e.last_confirm_ms > 0
+		THEN e.first_seen_ms - e.policy_pre_ms
+		WHEN e.evidence_to_ms > 0 THEN e.evidence_from_ms
+		ELSE e.start_ms END`
+	const protTo = `CASE WHEN e.policy_mode <> '' AND e.first_seen_ms > 0 AND e.last_confirm_ms > 0
+		THEN e.last_confirm_ms + e.policy_post_ms
+		WHEN e.evidence_to_ms > 0 THEN e.evidence_to_ms
+		ELSE e.end_ms END`
+	for attempt := 0; attempt < 2; attempt++ {
+		res, derr := s.exec(ctx, `DELETE FROM segments WHERE id = ? AND closed = 1 AND path = ? AND NOT EXISTS (
+			SELECT 1 FROM events e WHERE e.lens_id = segments.lens_id
+			AND (`+protTo+`) > segments.start_ms AND (`+protFrom+`) < segments.end_ms)`, id, seg.Path)
+		if derr != nil {
+			return "", fmt.Errorf("store: delete segment: %w", derr)
+		}
+		if n, _ := res.RowsAffected(); n == 1 {
+			return seg.Path, nil
+		}
+		cur, gerr := s.GetSegment(ctx, id)
+		if errors.Is(gerr, ErrNotFound) {
+			return "", ErrNotFound
+		}
+		if gerr != nil {
+			return "", gerr
+		}
+		if !cur.Closed {
+			return "", ErrSegmentOpen
+		}
+		if cur.Path != seg.Path {
+			// Archive moved the file between the read and the delete; retry
+			// once with the new path so the path condition stays exact.
+			seg = cur
+			continue
+		}
+		prot, perr := s.EventProtection(ctx, cur.StartMS, cur.EndMS)
+		if perr != nil {
+			return "", perr
+		}
+		for _, pr := range prot {
+			if pr.LensID == cur.LensID && pr.FromMS < cur.EndMS && pr.ToMS > cur.StartMS {
+				return "", ErrSegmentProtected
+			}
+		}
+		return "", ErrNotFound
+	}
+	return "", ErrNotFound
+}
+
 // EventProtect is a media interval that a live event still needs its raw
 // recording for (KJ-R58-002). A segment intersecting any protection window of
 // its lens must not be reclaimed while the event row still exists.

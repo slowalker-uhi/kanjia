@@ -595,6 +595,7 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 	r.log.Info("motion event", "lens", m.lens, "id", id, "score", score, "quality", quality, "reason", reason)
 	go r.cutClip(id, m.lens, now-2000, now+8000)
 	r.registerEventClip(ev, f.At, "motion")
+	r.scheduleAutoCover(id)
 	// The clip request is persisted by registerEventClip; re-read so the
 	// pushed note carries clip_state "pending" (or "blocked") at once instead
 	// of making a live card look like it has no clip until a refresh (KJ-R51).

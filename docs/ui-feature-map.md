@@ -625,3 +625,12 @@
 | 容量安全暂停 | 保留清理 + 录制暂停 | 设置→录像与存储（容量不足提示） | 可用 | Go 单测（LAB 模拟） |
 | 证据窗口一致 | `coverage-input` / media-check 范围 | 事件详情「本次录像范围」 | 可用 | Go 测试 |
 | 组卡成员原始状态 | 事件列表字段 | 事件列表合并卡展开 | 可用 | 生产 E2E |
+
+## Round 61（v0.36.82）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 说明 |
+| --- | --- | --- | --- | --- |
+| 新事件自动封面 | runtime auto_cover.go（队列 16、1 并发、每事件 ≤1 次，Rust cover-score v2 + Go 回退） | 事件列表/详情自动显示 | 可用（LAB/门禁） | 仅 trigger_frame 初始封面可被自动择优；人工选择不覆盖 |
+| 封面候选工作台 | POST /api/events/{id}/cover-candidates、GET job/frames、POST apply/undo | 事件详情「当前封面 → 寻找运动画面」 | 可用 | 来源/片段内偏移/质量标签如实显示；需在事件详情点击触发 |
+| 原始录像删除保护 | store.DeleteSegmentSafe；DELETE /api/recordings/{id}、bulk | 回放页保存列表删除 | 可用 | 保护中/写入中 409；批量返回 skipped |
+| 容量安全暂停 | runtime capacityLoop/capacitySafetyTick + recorder.SetPaused | 设置→录像与存储（capacity_paused 横幅） | 可用 | 卷状态未知按不安全处理；恢复带滞后 |

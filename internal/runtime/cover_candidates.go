@@ -7,11 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	"kanjia/internal/covinput"
@@ -215,7 +215,8 @@ func (r *Runtime) runCoverJob(entry *coverJobEntry, eventID int64, lensID string
 	if state == "ready" {
 		best := -1.0
 		for i := range cands {
-			if cands[i].Score > best && cands[i].Present != "previous" && cands[i].Score >= 3.0 {
+			if cands[i].ReasonCode == "localized_current" && cands[i].Present == "current" &&
+				cands[i].Score >= 3.0 && cands[i].Score > best {
 				best = cands[i].Score
 				recommended = i
 			}
@@ -309,8 +310,14 @@ func (r *Runtime) buildCoverCandidates(ctx context.Context, ev store.Event, dir,
 		}
 		raw = append(raw, sg)
 	}
-	sort.Slice(raw, func(i, j int) bool { return raw[i].StartMS < raw[j].StartMS })
-	hasDets := strings.TrimSpace(ev.Detections) != "" && strings.TrimSpace(ev.Detections) != "[]" && strings.TrimSpace(ev.Detections) != "null"
+	sort.SliceStable(raw, func(i, j int) bool {
+		ai := raw[i].StartMS <= anchor && anchor < raw[i].EndMS
+		aj := raw[j].StartMS <= anchor && anchor < raw[j].EndMS
+		if ai != aj {
+			return ai
+		}
+		return raw[i].StartMS < raw[j].StartMS
+	})
 	var frames []coverFrame
 	seenMS := map[int64]bool{}
 	addRaw := func(sg store.Segment, ms int64) {
@@ -339,10 +346,6 @@ func (r *Runtime) buildCoverCandidates(ctx context.Context, ev store.Event, dir,
 				q = "motion_nearby"
 			}
 			_ = present
-		}
-		if hasDets && (ev.Type == "person" || ev.Type == "vehicle" || ev.Type == "pet") &&
-			(ev.ConfirmMS > 0 && abs64(ms-ev.ConfirmMS) <= 500 || ev.LastConfirmMS > 0 && abs64(ms-ev.LastConfirmMS) <= 500) {
-			q = "target_present"
 		}
 		frames = append(frames, coverFrame{
 			ms: ms, rgb: rgb, w: w, h: h, prevRGB: prev,
@@ -424,21 +427,28 @@ func (r *Runtime) buildCoverCandidates(ctx context.Context, ev store.Event, dir,
 			matched := true
 			for i := range rows {
 				rr := out.Results[i]
-				if rr.ID != int64(i+1) {
+				if rr.ID != int64(i+1) || !finiteFloat(rr.ChangedRatio) || !finiteFloat(rr.RegionRatio) ||
+					!finiteFloat(rr.Score) || rr.ChangedRatio < 0 || rr.ChangedRatio > 1 ||
+					rr.RegionRatio < 0 || rr.RegionRatio > 1 || rr.Score < 0 || rr.Score > 200 ||
+					(rr.Present != "current" && rr.Present != "previous" && rr.Present != "uncertain") ||
+					rr.Reason == "" {
 					matched = false
 					break
 				}
-				if (rr.OK != rows[i].ok) || rr.Present != rows[i].present ||
+				if rr.OK != rows[i].ok || rr.Present != rows[i].present || rr.Reason != rows[i].reason ||
+					absFloat(rr.ChangedRatio-rows[i].changed) > 0.01 ||
+					absFloat(rr.RegionRatio-rows[i].region) > 0.01 ||
 					absFloat(rr.Score-rows[i].score) > 0.01 {
 					matched = false
+					break
 				}
-				rows[i].ok, rows[i].changed, rows[i].region = rr.OK, rr.ChangedRatio, rr.RegionRatio
-				rows[i].present, rows[i].score, rows[i].reason = rr.Present, rr.Score, rr.Reason
 			}
-			engine = "rust"
 			if matched {
-				shadow = "matched"
+				// Identical to the Go reference: the whole batch is adopted as
+				// one unit and the rows keep the same values.
+				engine, shadow = "rust", "matched"
 			} else {
+				// Divergence: keep the Go reference result for every row.
 				shadow = "diverged"
 			}
 		} else {
@@ -657,11 +667,11 @@ func coverReasonOf(present string, ok bool) string {
 }
 
 type coverScoreCandidate struct {
-	ID   int64 `json:"id"`
-	Cols int   `json:"cols"`
-	Rows int   `json:"rows"`
-	Cur  []int `json:"cur"`
-	Prev []int `json:"prev"`
+	ID   int64  `json:"id"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
+	Cur  []int  `json:"cur"`
+	Prev *[]int `json:"prev,omitempty"`
 }
 
 type coverScoreBatch struct {
@@ -703,20 +713,25 @@ func coverScoreBatchOf(rows []coverEvidenceRow) (coverScoreBatch, bool) {
 	if len(rows) == 0 {
 		return coverScoreBatch{}, false
 	}
-	b := coverScoreBatch{Protocol: 1}
+	b := coverScoreBatch{Protocol: 2}
 	for i, r := range rows {
 		if r.cols < 2 || r.rows < 2 || len(r.curGrid) != r.cols*r.rows {
 			return coverScoreBatch{}, false
 		}
-		prev := r.prevGrid
-		if len(prev) != len(r.curGrid) {
-			prev = make([]int, len(r.curGrid))
+		cand := coverScoreCandidate{
+			ID: int64(i + 1), Cols: r.cols, Rows: r.rows, Cur: r.curGrid,
 		}
-		b.Candidates = append(b.Candidates, coverScoreCandidate{
-			ID: int64(i + 1), Cols: r.cols, Rows: r.rows, Cur: r.curGrid, Prev: prev,
-		})
+		if len(r.prevGrid) == len(r.curGrid) {
+			prev := r.prevGrid
+			cand.Prev = &prev
+		}
+		b.Candidates = append(b.Candidates, cand)
 	}
 	return b, true
+}
+
+func finiteFloat(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
 func absFloat(v float64) float64 {
@@ -739,6 +754,15 @@ func trustedCoverHelper(bin string) string {
 	st, err := os.Stat(real)
 	if err != nil || !st.Mode().IsRegular() || st.Mode()&0o022 != 0 || st.Mode()&0o111 == 0 {
 		return ""
+	}
+	for dir := filepath.Dir(real); ; dir = filepath.Dir(dir) {
+		dst, derr := os.Stat(dir)
+		if derr != nil || !dst.IsDir() || dst.Mode()&0o022 != 0 {
+			return ""
+		}
+		if dir == filepath.Dir(dir) {
+			break
+		}
 	}
 	return real
 }
@@ -771,7 +795,7 @@ func (r *Runtime) rustCoverScore(ctx context.Context, batch coverScoreBatch) (co
 	if err := json.Unmarshal(out.buf.Bytes(), &res); err != nil {
 		return coverScoreOut{}, false
 	}
-	if res.Protocol != 1 || res.CoverScoreProtocol != 1 || len(res.Results) != len(batch.Candidates) {
+	if res.Protocol != 2 || res.CoverScoreProtocol != 2 || len(res.Results) != len(batch.Candidates) {
 		return coverScoreOut{}, false
 	}
 	return res, true

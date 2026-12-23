@@ -178,7 +178,7 @@ func (r *Runtime) writeThumbResult(lens string, f decode.Frame, dets []ai.Detect
 		_ = os.Remove(path)
 		return thumbOutcome{State: ThumbFailed, Error: ThumbErrWrite, VerifyEngine: "go", VerifyMS: v.ElapsedMS}
 	}
-	quality := "motion_nearby"
+	quality := "unverified"
 	if len(dets) > 0 {
 		quality = "target_present"
 	}

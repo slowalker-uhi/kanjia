@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -922,13 +923,25 @@ func (s *Server) handleDeleteRecording(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, errBadRequest("bad segment id"))
 		return
 	}
-	path, err := s.d.Store.DeleteSegment(r.Context(), id)
+	path, err := s.d.Store.DeleteSegmentSafe(r.Context(), id)
 	if err != nil {
-		writeErr(w, err)
+		switch {
+		case errors.Is(err, store.ErrSegmentProtected):
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error": "仍有事件依赖此原始录像，未删除", "code": "segment_protected"})
+		case errors.Is(err, store.ErrSegmentOpen):
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error": "录像仍在写入，暂不能删除", "code": "segment_open"})
+		default:
+			writeErr(w, err)
+		}
 		return
 	}
 	if err := removeFile(path); err != nil {
 		s.d.Log.Warn("segment file removal failed", "path", path, "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
+			"error": "索引已删除但文件删除失败，将在对账时处理", "code": "unlink_failed"})
+		return
 	}
 	_ = s.d.Store.Audit(r.Context(), "admin", "segment.delete", path, clientIP(r, s.d.Cfg.HTTP.TrustProxy))
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
@@ -952,19 +965,29 @@ func (s *Server) handleBulkDeleteRecordings(w http.ResponseWriter, r *http.Reque
 	}
 	deleted := 0
 	failed := 0
+	var skipped []map[string]any
 	for _, id := range p.IDs {
-		path, err := s.d.Store.DeleteSegment(r.Context(), id)
+		path, err := s.d.Store.DeleteSegmentSafe(r.Context(), id)
 		if err != nil {
-			failed++
+			switch {
+			case errors.Is(err, store.ErrSegmentProtected):
+				skipped = append(skipped, map[string]any{"id": id, "code": "segment_protected", "reason": "仍有事件依赖此原始录像"})
+			case errors.Is(err, store.ErrSegmentOpen):
+				skipped = append(skipped, map[string]any{"id": id, "code": "segment_open", "reason": "录像仍在写入"})
+			default:
+				failed++
+			}
 			continue
 		}
 		if err := removeFile(path); err != nil {
 			s.d.Log.Warn("segment file removal failed", "path", path, "err", err)
+			failed++
+			continue
 		}
 		deleted++
 	}
-	_ = s.d.Store.Audit(r.Context(), "admin", "segment.delete", fmt.Sprintf("bulk %d", deleted), clientIP(r, s.d.Cfg.HTTP.TrustProxy))
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": deleted, "failed": failed})
+	_ = s.d.Store.Audit(r.Context(), "admin", "segment.delete", fmt.Sprintf("bulk %d skipped %d failed %d", deleted, len(skipped), failed), clientIP(r, s.d.Cfg.HTTP.TrustProxy))
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": deleted, "failed": failed, "skipped": skipped})
 }
 
 func (s *Server) handleSegmentStats(w http.ResponseWriter, r *http.Request) {

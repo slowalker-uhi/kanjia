@@ -1400,14 +1400,18 @@ export function render(root, query = {}, opts = {}) {
     }
     function coverTimeText(c) {
       const rel = Number(c.relative_offset_ms) || 0;
-      const src = c.source_kind === "raw" ? "原始录像" : (c.source_kind === "archive" ? "归档录像" : "事件短片");
-      const q = c.time_quality === "estimated" ? "（相对时间，推算）" : (c.time_quality === "unknown" ? "（时间未证实）" : "");
+      const kind = String(c.source_kind || "");
+      const root = String(c.root_alias || "");
+      let src = "原始录像";
+      if (kind.indexOf("clip") === 0 || root === "clip") src = "事件短片";
+      else if (root === "archive") src = "归档录像";
+      const q = c.time_quality === "estimated" ? "（时间推算）" : (c.time_quality === "unknown" ? "（时间未证实）" : "");
       const relTxt = rel >= 0 ? `+${(rel / 1000).toFixed(1)}s` : `${(rel / 1000).toFixed(1)}s`;
-      return `${src} · 相对事件 ${relTxt}${q}`;
+      return `${src} · 片段内 ${relTxt}${q}`;
     }
     function coverQualityText(c) {
-      const m = { trigger_visible: "触发时刻可见画面", target_present: "同帧检测到目标", motion_nearby: "局部运动证据", representative: "代表画面（非触发时刻）", unverified: "内容未验证", no_target: "未确认目标" };
-      const p = c.present === "current" ? "当前帧含运动主体" : (c.present === "previous" ? "前一帧含运动主体" : "主体位置不确定");
+      const m = { trigger_visible: "触发时刻可见画面", target_present: "检测记录邻近（画面未验证）", motion_nearby: "局部运动证据（启发式）", representative: "代表画面（非触发时刻）", unverified: "内容未验证", no_target: "未确认目标" };
+      const p = c.present === "current" ? "局部证据偏向当前帧" : (c.present === "previous" ? "局部证据偏向前一帧" : "主体位置不确定");
       return `${m[c.quality] || c.quality || "未验证"} · ${p}`;
     }
     function coverWorkbenchHTML() {

@@ -1250,6 +1250,7 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	r.pipeEvent(a.lens)
 	a.eventID.Store(id)
 	a.lastFire.Store(now)
+	r.scheduleAutoCover(id)
 	a.eventStart.Store(now)
 	a.eventKind.Store(kind)
 	a.eventTracks.Store(cur)
@@ -1457,6 +1458,7 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 			"kind", t.Rule.Kind, "track", t.TrackID, "detail", t.Detail)
 		go r.cutClip(id, a.lens, now-1000, now+6000)
 		r.registerEventClip(ev, f.At, t.Rule.Kind)
+		r.scheduleAutoCover(id)
 		if fresh, ferr := r.st.GetEvent(ctx, id); ferr == nil {
 			ev = fresh
 		}

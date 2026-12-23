@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Version of the cover-score stdin/stdout contract.
-pub const COVER_SCORE_PROTOCOL: u32 = 1;
+pub const COVER_SCORE_PROTOCOL: u32 = 2;
 pub const MAX_CANDIDATES: usize = 8;
 pub const MAX_CELLS: usize = 4096;
 pub const MIN_CELLS: usize = 4;
@@ -22,7 +22,9 @@ pub struct Candidate {
     pub cols: usize,
     pub rows: usize,
     pub cur: Vec<u8>,
-    pub prev: Vec<u8>,
+    /// Previous frame grid. Absent means the caller has no reference frame;
+    /// the helper must not invent one (KJ-R61-001).
+    pub prev: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -47,8 +49,13 @@ pub fn validate(c: &Candidate) -> Result<(), &'static str> {
     if !(MIN_CELLS..=MAX_CELLS).contains(&cells) {
         return Err("invalid_grid");
     }
-    if c.cur.len() != cells || c.prev.len() != cells {
+    if c.cur.len() != cells {
         return Err("invalid_length");
+    }
+    if let Some(prev) = &c.prev {
+        if prev.len() != cells {
+            return Err("invalid_length");
+        }
     }
     Ok(())
 }
@@ -73,11 +80,14 @@ pub fn compute(c: &Candidate) -> ResultRow {
     if let Err(reason) = validate(c) {
         return rejected(c.id, reason);
     }
+    let Some(prev) = c.prev.as_deref() else {
+        return rejected(c.id, "no_reference");
+    };
     let n = c.cols * c.rows;
     let mut changed = vec![false; n];
     let mut changed_n = 0usize;
     for i in 0..n {
-        if (i32::from(c.cur[i]) - i32::from(c.prev[i])).abs() >= 12 {
+        if (i32::from(c.cur[i]) - i32::from(prev[i])).abs() >= 12 {
             changed[i] = true;
             changed_n += 1;
         }
@@ -146,11 +156,11 @@ pub fn compute(c: &Candidate) -> ResultRow {
     for i in 0..n {
         if in_set[i] {
             in_cur += f64::from(c.cur[i]);
-            in_prev += f64::from(c.prev[i]);
+            in_prev += f64::from(prev[i]);
             n_in += 1;
         } else {
             out_cur += f64::from(c.cur[i]);
-            out_prev += f64::from(c.prev[i]);
+            out_prev += f64::from(prev[i]);
             n_out += 1;
         }
     }
@@ -203,8 +213,23 @@ mod tests {
             cols,
             rows,
             cur,
-            prev,
+            prev: Some(prev),
         }
+    }
+
+    #[test]
+    fn missing_reference_is_not_scored() {
+        let r = compute(&Candidate {
+            id: 1,
+            cols: 8,
+            rows: 8,
+            cur: vec![100u8; 64],
+            prev: None,
+        });
+        assert!(!r.ok, "no reference must not be scored: {r:?}");
+        assert_eq!(r.reason, "no_reference");
+        assert_eq!(r.present, "uncertain");
+        assert_eq!(r.score, 0.0);
     }
 
     #[test]

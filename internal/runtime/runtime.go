@@ -59,6 +59,9 @@ type Runtime struct {
 	coverJobs map[string]*coverJobEntry
 	coverSem  chan struct{}
 	coverInit sync.Once
+	// auto cover worker (Round 61, KJ-R60-001)
+	autoCoverOnce sync.Once
+	autoCoverCh   chan int64
 	// retMu guards the cross-tick retention cursors (KJ-R60-004): a protected
 	// prefix larger than one keyset page must not restart from the beginning
 	// on every tick and starve cleanup forever.
@@ -433,6 +436,8 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 	r.wg.Add(1)
 	go r.retentionLoop()
+	r.wg.Add(1)
+	go r.capacityLoop()
 	r.wg.Add(1)
 	go r.recordModeLoop()
 	r.wg.Add(1)
@@ -1394,7 +1399,8 @@ func (r *Runtime) evidenceWindow(lensID string, at time.Time, nowMS int64) (from
 	if post < 0 {
 		post = 0
 	}
-	return at.UnixMilli() - pre, nowMS + post, true
+	_ = nowMS // kept for callers; the window uses the same frame clock as recorder.NoteEvidence
+	return at.UnixMilli() - pre, at.UnixMilli() + post, true
 }
 
 // eventRecordIntent snapshots the recording obligation an event was created
@@ -1517,6 +1523,7 @@ func (r *Runtime) enforceRetention() {
 		r.log.Warn("event protection query failed; raw retention skipped", "err", perr)
 		r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
 			Detail: "事件保护窗口查询失败，本轮暂停原始录像清理以避免误删证据", LastMS: nowMS})
+		r.capacitySafetyTick(ctx)
 		return
 	}
 	protMap := map[string][][2]int64{}
@@ -1582,6 +1589,9 @@ func (r *Runtime) enforceRetention() {
 			}
 			for _, seg := range segs {
 				cs, ci = seg.StartMS, seg.ID
+				if !seg.Closed {
+					continue
+				}
 				if protected(seg) {
 					continue
 				}
@@ -1639,6 +1649,9 @@ func (r *Runtime) enforceRetention() {
 		}
 		for _, seg := range segs {
 			cs, ci = seg.StartMS, seg.ID
+			if !seg.Closed {
+				continue
+			}
 			if !onRecordingsVolume(seg.Path) {
 				continue
 			}
@@ -1662,29 +1675,78 @@ func (r *Runtime) enforceRetention() {
 		r.log.Info("retention capacity reclaim removed segments", "count", removedTotal)
 	}
 
-	over, known, free, total := capacityState()
-	if !known {
-		r.log.Warn("retention capacity check: recordings volume size unknown")
-		return
+	_ = removedTotal
+	_ = protectedSkipped
+	r.capacitySafetyTick(ctx)
+}
+
+// capacityLoop runs the hard capacity safety gate independently from the
+// five-minute retention cycle (KJ-R61-004): recording must stop before the
+// volume is completely full even when reclaim is slow or blocked.
+func (r *Runtime) capacityLoop() {
+	defer r.wg.Done()
+	r.capacitySafetyTick(r.ctx)
+	t := time.NewTicker(15 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-r.ctx.Done():
+			return
+		case <-t.C:
+			r.capacitySafetyTick(r.ctx)
+		}
 	}
-	if over {
+}
+
+// capacitySafetyTick pauses recording writes when the recordings volume is at
+// or below its hard safety reserve, and resumes only after a clear recovery
+// margin (hysteresis). An unknown volume state (mount/stat failure) is treated
+// conservatively as unsafe and pauses recording.
+func (r *Runtime) capacitySafetyTick(ctx context.Context) {
+	nowMS := time.Now().UnixMilli()
+	free, total := diskFree(r.cfg.Storage.RecordingsDir)
+	minFree := uint64(r.cfg.Storage.MinFreeGB) * 1024 * 1024 * 1024
+	if minFree == 0 {
+		minFree = 1 << 30
+	}
+	hysteresis := total / 100
+	if hysteresis < 256<<20 {
+		hysteresis = 256 << 20
+	}
+	if total == 0 {
 		if r.capPaused.CompareAndSwap(false, true) {
 			if r.rec != nil {
 				r.rec.SetPaused(true, "capacity")
 			}
-			r.log.Warn("retention capacity pause: recording paused until space is recovered",
-				"used_pct", 100-int(free*100/maxUint64(total, 1)),
-				"free_bytes", free, "protected_skipped", protectedSkipped)
+			r.log.Warn("capacity safety: recordings volume state unknown, recording paused")
 		}
 		r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
-			Detail: fmt.Sprintf("容量不足，录制已暂停：剩余分段受未过期事件保护（跳过 %d 个），可用 %.1f GB。请等待事件过期、清理或扩容后自动恢复。", protectedSkipped, float64(free)/1e9),
-			LastMS: nowMS})
-	} else {
-		if r.capPaused.Swap(false) && r.rec != nil {
-			r.rec.SetPaused(false, "capacity")
-			r.log.Info("retention capacity recovered: recording resumed")
+			Detail: "录像卷容量状态未知（挂载或磁盘统计失败），录制已暂停以确保安全", LastMS: nowMS})
+		return
+	}
+	usedPct := 100 - int(free*100/maxUint64(total, 1))
+	if r.capPaused.Load() {
+		if free >= minFree+hysteresis && usedPct < r.cfg.Storage.WaterPercent {
+			if r.capPaused.Swap(false) && r.rec != nil {
+				r.rec.SetPaused(false, "capacity")
+				r.log.Info("capacity safety: recording resumed", "free_bytes", free)
+			}
+			r.resolveAlert(ctx, AlertDiskLow, "retention", nowMS)
 		}
-		r.resolveAlert(ctx, AlertDiskLow, "retention", nowMS)
+		return
+	}
+	if free <= minFree {
+		if r.capPaused.CompareAndSwap(false, true) {
+			if r.rec != nil {
+				r.rec.SetPaused(true, "capacity")
+			}
+			r.log.Warn("capacity safety: hard reserve reached, recording paused",
+				"free_bytes", free, "total", total)
+		}
+		r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
+			Detail: fmt.Sprintf("容量不足，录制已暂停：可用 %.1f GB 低于安全余量 %.1f GB。释放空间后自动恢复。",
+				float64(free)/1e9, float64(minFree)/1e9),
+			LastMS: nowMS})
 	}
 }
 
@@ -1694,14 +1756,16 @@ func (r *Runtime) enforceRetention() {
 // (thousands of rows, no files) - and a playback that 404s is worse than an
 // invisible file the next reconcile can index again.
 func (r *Runtime) removeSegment(ctx context.Context, seg store.Segment) bool {
-	if _, err := r.st.DeleteSegment(ctx, seg.ID); err != nil {
-		if !errors.Is(err, store.ErrNotFound) {
-			r.log.Warn("segment row removal failed", "id", seg.ID, "err", err)
+	path, err := r.st.DeleteSegmentSafe(ctx, seg.ID)
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) && !errors.Is(err, store.ErrSegmentProtected) && !errors.Is(err, store.ErrSegmentOpen) {
+			r.log.Warn("segment removal failed", "id", seg.ID, "err", err)
 		}
 		return false
 	}
-	if err := os.Remove(seg.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		r.log.Warn("segment file removal failed", "path", seg.Path, "err", err)
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		r.log.Warn("segment file removal failed", "path", path, "err", err)
+		return false
 	}
 	return true
 }
