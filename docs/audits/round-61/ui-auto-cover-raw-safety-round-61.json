@@ -1,0 +1,1308 @@
+{
+ "round": 61,
+ "generated_utc": "2026-12-23T09:25:39Z",
+ "schema": "ui-auto-cover-raw-safety-round-61/1",
+ "baseline": {
+  "product_tag": "v0.36.81",
+  "product_commit": "265e8cf",
+  "main_commit": "1def13b",
+  "prod_image": "sha256:2d7cabf7…",
+  "prod_started_utc": "2026-12-23T04:24:14Z",
+  "rollback": "v0.36.80"
+ },
+ "product_commits": [
+  {
+   "tag": "v0.36.82",
+   "commit": "68e3cd1c67119e78f6b7b45d69ca0c635c0cbf71",
+   "title": "auto cover for new events, Rust cover-score v2 atomic adoption, delete protection and capacity safety gate"
+  },
+  {
+   "tag": "v0.36.83",
+   "commit": "3069e81fdcddc60dcddf333d23f92ca1f4d3585c",
+   "title": "cover-score envelope protocol 1 with cover_score_protocol 2"
+  },
+  {
+   "tag": "v0.36.84",
+   "commit": "bb9884666bc1e33aef944b76fc7e87a693ddb83f",
+   "title": "align Go reference reason codes with Rust cover-score contract"
+  }
+ ],
+ "releases": {
+  "v0.36.84": {
+   "published_utc": "2026-12-23T08:17:48Z",
+   "runner_image": "sha256:a125a37e…",
+   "in_image_binary": "3d66c11c…",
+   "in_image_helper": "7a370277…",
+   "runs": {
+    "ci": 51284280467,
+    "release": 51284291151,
+    "integration": 51284393836
+   }
+  },
+  "v0.36.83": {
+   "published_utc": "2026-12-23T07:47:13Z",
+   "runner_image": "sha256:45738f0e…",
+   "in_image_binary": "bf11d28a…",
+   "runs": {
+    "ci": 51278930022,
+    "release": 51278938513,
+    "integration": 51279100680
+   }
+  },
+  "v0.36.82": {
+   "published_utc": "2026-12-23T07:14:22Z",
+   "runner_image": "sha256:99aaed06…",
+   "in_image_binary": "37a6be71…",
+   "runs": {
+    "ci": 51273235692,
+    "release": 51273245196,
+    "integration": 51273327758
+   }
+  }
+ },
+ "prod": {
+  "version": "v0.36.84",
+  "commit": "bb98846",
+  "image": "sha256:178bf8d10a96e4b7ac824d3427ad398a548cf7fdd08b8b28e0817cf131f7b710",
+  "started_utc": "2026-12-23T08:22:48Z",
+  "restarts": 0,
+  "healthy": true,
+  "rollback": "v0.36.83 (b26deae73383)",
+  "backup": "kanjia-20261223-162152.db",
+  "guard_pre_failures": 0,
+  "guard_post_failures": 0,
+  "capacity_paused": false
+ },
+ "guard_post": {
+  "historical_parity": {
+   "status": "PASS",
+   "windows": 15,
+   "matched_impl_batches": 17
+  },
+  "recent_parity": "NO_SAMPLE",
+  "clip_pending": 0,
+  "clip_total": 24057,
+  "clip_hard_failed": 0,
+  "clip_recoverable": 416,
+  "clip_files_ok": "24057/24057",
+  "clip_unverified": 518,
+  "pipeline_lenses": 6,
+  "pipeline_frames": 255712,
+  "binary_matches": true
+ },
+ "audit": {
+  "before": {
+   "version": "v0.36.81",
+   "at_utc": "2026-12-23T04:28:14Z",
+   "ended": 728,
+   "full": 605,
+   "partial": 123,
+   "pre_missing_any": 107,
+   "raw_full": 720,
+   "raw_partial": 8,
+   "anchor_estimated": 179,
+   "evidence_index_only": 728
+  },
+  "after": {
+   "version": "v0.36.84",
+   "at_utc": "2026-12-23T08:30:13Z",
+   "scanned": 5998,
+   "ended": 744,
+   "full": 619,
+   "partial": 125,
+   "pre_missing_any": 107,
+   "pre_missing_ms_p95": 5000,
+   "confirm_lag_ms_p95": 23330,
+   "confirm_lag_ms_max": 1205516,
+   "gap_ms_max": 1124046,
+   "raw_full": 735,
+   "raw_partial": 9,
+   "pre_satisfied": 637,
+   "pre_missing": 107,
+   "anchor_estimated": 195,
+   "evidence_index_only": 744,
+   "by_lens": {
+    "camera-1/lens-1": {
+     "count": 497,
+     "full": 444,
+     "partial": 53,
+     "pre_missing": 39
+    },
+    "camera-2/lens-1": {
+     "count": 138,
+     "full": 103,
+     "partial": 35,
+     "pre_missing": 32
+    },
+    "camera-2/lens-2": {
+     "count": 109,
+     "full": 72,
+     "partial": 37,
+     "pre_missing": 36
+    }
+   }
+  }
+ },
+ "probe_after": {
+  "at_utc": "2026-12-23T08:24:25Z",
+  "checks": {
+   "create_status": 202,
+   "create": {
+    "job_id": "25251-1798014267411",
+    "event_id": 25251,
+    "state": "queued",
+    "recommended": -1,
+    "applied_index": -1,
+    "base_thumb_updated_ms": 1798014134771,
+    "created_at_ms": 1798014267411,
+    "updated_at_ms": 1798014267411,
+    "expires_at_ms": 1798014867411
+   },
+   "job_state": "ready",
+   "job_reason": null,
+   "engine": "rust",
+   "shadow": "matched",
+   "candidates": 5,
+   "candidate_summary": [
+    {
+     "index": 0,
+     "source_kind": "raw_anchor",
+     "root_alias": "recordings",
+     "relative_offset_ms": 5783,
+     "quality": "unverified",
+     "reason_code": "localized_current",
+     "score": 10.729166666666666,
+     "present": "current",
+     "recommended": true,
+     "engine": "rust"
+    },
+    {
+     "index": 1,
+     "source_kind": "raw_anchor",
+     "root_alias": "recordings",
+     "relative_offset_ms": 4783,
+     "quality": "unverified",
+     "reason_code": "localized_current",
+     "score": 10.45138888888889,
+     "present": "current",
+     "recommended": false,
+     "engine": "rust"
+    },
+    {
+     "index": 2,
+     "source_kind": "raw_anchor",
+     "root_alias": "recordings",
+     "relative_offset_ms": 3783,
+     "quality": "unverified",
+     "reason_code": "uncertain",
+     "score": 0.7465277777777777,
+     "present": "uncertain",
+     "recommended": false,
+     "engine": "rust"
+    },
+    {
+     "index": 3,
+     "source_kind": "raw_anchor",
+     "root_alias": "recordings",
+     "relative_offset_ms": 6783,
+     "quality": "unverified",
+     "reason_code": "localized_previous",
+     "score": 0,
+     "present": "previous",
+     "recommended": false,
+     "engine": "rust"
+    },
+    {
+     "index": 4,
+     "source_kind": "raw_anchor",
+     "root_alias": "recordings",
+     "relative_offset_ms": 7975,
+     "quality": "unverified",
+     "reason_code": "uncertain",
+     "score": 1.0329861111111112,
+     "present": "uncertain",
+     "recommended": false,
+     "engine": "rust"
+    }
+   ],
+   "apply_index": 0,
+   "apply_status": 200,
+   "after_apply": {
+    "thumb_state": "ready",
+    "thumb_quality": "unverified",
+    "thumb_path": "/vol5/1000/kanjia/data/thumbs/14e50f073c83a0d2_1/20261223/25251-c25251-1798014267411-0.jpg",
+    "thumb_updated_ms": 1798014272086,
+    "thumb_attempt": null,
+    "thumb_source": "raw_anchor",
+    "thumb_source_offset_ms": 5783
+   },
+   "thumb_changed": true,
+   "undo_status": 200,
+   "after_undo": {
+    "thumb_state": "ready",
+    "thumb_quality": "unverified",
+    "thumb_path": "/vol5/1000/kanjia/data/thumbs/14e50f073c83a0d2_1/20261223/1798014134771-10.jpg",
+    "thumb_updated_ms": 1798014272143,
+    "thumb_attempt": null
+   },
+   "undo_restored": false
+  },
+  "version": {
+   "version": "v0.36.84",
+   "commit": "bb98846",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "settings": {
+   "record_mode": "ai_targets",
+   "recordings_dir": "/vol5/1000/kanjia/data/recordings",
+   "retain_days": 10,
+   "event_retain_days": 30
+  },
+  "recent_events": 40,
+  "motion_ready_thumb": 34,
+  "event": {
+   "id": 25251,
+   "type": "motion",
+   "lens_id": "14e50f073c83a0d2#1",
+   "start_ms": 1798014132740,
+   "end_ms": 1798014142740,
+   "raw_status": "full",
+   "raw_media_state": null,
+   "raw_reason_code": null,
+   "recording_intent": null,
+   "thumb_state": "ready",
+   "thumb_quality": "unverified",
+   "thumb_path": "/vol5/1000/kanjia/data/thumbs/14e50f073c83a0d2_1/20261223/1798014134771-10.jpg"
+  },
+  "storage": {
+   "capacity_paused": false
+  }
+ },
+ "probe_auto": {
+  "status": 200,
+  "count": 30,
+  "rows": [
+   {
+    "id": 25283,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798016150908,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798016152928,
+    "thumb_frame_ms": 1798016152903,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25282,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798016083475,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798016085506,
+    "thumb_frame_ms": 1798016085468,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25281,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798015747393,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798015749412,
+    "thumb_frame_ms": 1798015749391,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25280,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798015606999,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798015609024,
+    "thumb_frame_ms": 1798015608997,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25279,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798015462338,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798015464356,
+    "thumb_frame_ms": 1798015464336,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25278,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798015083165,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798015085188,
+    "thumb_frame_ms": 1798015085162,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25277,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798015034335,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798015036354,
+    "thumb_frame_ms": 1798015036332,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25276,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798015002514,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798015004532,
+    "thumb_frame_ms": 1798015004512,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25275,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014963022,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014965047,
+    "thumb_frame_ms": 1798014965017,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25274,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014873779,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014875797,
+    "thumb_frame_ms": 1798014875778,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25273,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014864330,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014868420,
+    "thumb_frame_ms": 1798014866327,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25272,
+    "type": "pet",
+    "lens_name": null,
+    "start_ms": 1798014744117,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "target_present",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014745634,
+    "thumb_frame_ms": 1798014745566,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25271,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014741553,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014743580,
+    "thumb_frame_ms": 1798014743549,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25270,
+    "type": "pet",
+    "lens_name": null,
+    "start_ms": 1798014737070,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "target_present",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014738594,
+    "thumb_frame_ms": 1798014738536,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25269,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014622852,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014624873,
+    "thumb_frame_ms": 1798014624844,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25268,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014613109,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014615144,
+    "thumb_frame_ms": 1798014615107,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25267,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014555226,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014557246,
+    "thumb_frame_ms": 1798014557218,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25266,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014459021,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014461154,
+    "thumb_frame_ms": 1798014461020,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25265,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014443520,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014445546,
+    "thumb_frame_ms": 1798014445514,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25264,
+    "type": "person",
+    "lens_name": null,
+    "start_ms": 1798014404300,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "target_present",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014405822,
+    "thumb_frame_ms": 1798014405753,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25263,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014403109,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014405131,
+    "thumb_frame_ms": 1798014405107,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25262,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014390327,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014392360,
+    "thumb_frame_ms": 1798014392319,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25261,
+    "type": "person",
+    "lens_name": null,
+    "start_ms": 1798014346203,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "target_present",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014347724,
+    "thumb_frame_ms": 1798014347665,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25260,
+    "type": "person",
+    "lens_name": null,
+    "start_ms": 1798014324352,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "target_present",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014325870,
+    "thumb_frame_ms": 1798014325803,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25259,
+    "type": "person",
+    "lens_name": null,
+    "start_ms": 1798014318201,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "target_present",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014319722,
+    "thumb_frame_ms": 1798014319659,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25258,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014310280,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014312298,
+    "thumb_frame_ms": 1798014312279,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25257,
+    "type": "person",
+    "lens_name": null,
+    "start_ms": 1798014268303,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "target_present",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014269828,
+    "thumb_frame_ms": 1798014269741,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25256,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014267743,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "unverified",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014269764,
+    "thumb_frame_ms": 1798014269741,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25255,
+    "type": "motion",
+    "lens_name": null,
+    "start_ms": 1798014267660,
+    "thumb_state": "ready",
+    "thumb_source": "auto_cover",
+    "thumb_quality": "motion_nearby",
+    "thumb_source_offset_ms": 20200,
+    "thumb_updated_ms": 1798014274426,
+    "thumb_frame_ms": 1798014267247,
+    "clip_state": "ready"
+   },
+   {
+    "id": 25254,
+    "type": "person",
+    "lens_name": null,
+    "start_ms": 1798014250887,
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "target_present",
+    "thumb_source_offset_ms": null,
+    "thumb_updated_ms": 1798014252409,
+    "thumb_frame_ms": 1798014252330,
+    "clip_state": "ready"
+   }
+  ]
+ },
+ "screenshots": {
+  "zip": {
+   "name": "KANJIA-UI-ROUND-61-v0.36.84.zip",
+   "bytes": 6242626,
+   "sha256": "dfd212138eae13ea95dc87be2525d63c5a0b2dcf766d63924571d917ed635a39",
+   "entries": 77,
+   "png": 66
+  },
+  "before": {
+   "version": "v0.36.81",
+   "commit": "265e8cf",
+   "shots": 33,
+   "at_utc": "2026-12-23T07:08:16Z"
+  },
+  "after": {
+   "version": "v0.36.84",
+   "commit": "bb98846",
+   "shots": 33,
+   "at_utc": "2026-12-23T08:25:02Z"
+  },
+  "viewports": [
+   "1440x900",
+   "1024x768",
+   "390x844",
+   "320x720"
+  ],
+  "overflow_px_max": 0
+ },
+ "review_pack": {
+  "name": "CODE-REVIEW-PACK-ROUND-61.zip",
+  "bytes": 2762163,
+  "sha256": "7486ca9144c073bc899815f0d6f60dec0ef8b678fd442232a3457c97a36d2e94",
+  "entries": 1076,
+  "snapshot": 1053,
+  "dropped_audit_entries": 7,
+  "scope": {
+   "round61_product": {
+    "files": 19,
+    "additions": 684,
+    "deletions": 67
+   },
+   "since_v03681_full": {
+    "files": 29,
+    "additions": 2682,
+    "deletions": 1475
+   },
+   "round61_commits": 3,
+   "since_v03681_commits": 5
+  }
+ },
+ "tests": {
+  "go_build_vet_test": "PASS",
+  "go_race": "PASS",
+  "rust_gates": "PASS",
+  "python_guard_tests": "PASS",
+  "js_syntax": "27/0",
+  "js_imports": "0 errors",
+  "encoding": "976/0",
+  "node_tests": "97/97",
+  "ui_harness": "NOT_RUN",
+  "lab_disk_fault_injection": "NOT_RUN",
+  "concurrency_barrier": "NOT_RUN",
+  "rust_benchmark": "NOT_RUN",
+  "ui_e2e_events": "NOT_RUN"
+ },
+ "rust": {
+  "protocols": "envelope 1 / cover_score_protocol 2 / coverage_protocol 2 / media_verify_protocol 1",
+  "prod_manual_task": {
+   "event": 25251,
+   "engine": "rust",
+   "shadow": "matched",
+   "candidates": 5
+  },
+  "prod_auto_natural": "NOT_PROD_VERIFIED",
+  "benchmark": "NOT_RUN",
+  "helper_sha256": "7a37027714bc27bb92669c0cb614f89378a696c4be0741a006219ec427488986"
+ },
+ "cleanup": {
+  "round": 61,
+  "local": {
+   "removed": [
+    {
+     "path": "docs/audits/round-60 (tracked)",
+     "via": "git rm",
+     "rc": 0
+    },
+    {
+     "path": "docs/audits/round-60 (remaining untracked ZIPs)",
+     "bytes": 9201784,
+     "via": "rmtree"
+    },
+    {
+     "path": "docs/audits/round-59 (leftover ZIPs)",
+     "bytes": 12000703,
+     "via": "rmtree"
+    },
+    {
+     "path": "1798014168000 (stray 0-byte untracked)",
+     "bytes": 0,
+     "via": "os.remove"
+    },
+    {
+     "path": "runs/r60",
+     "bytes": 355141,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r61/release82",
+     "bytes": 238187253,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r61/release83",
+     "bytes": 238187253,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r61/release84",
+     "bytes": 238187253,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r61/shots-before",
+     "bytes": 3344576,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r61/shots-after",
+     "bytes": 3257465,
+     "via": "rmtree"
+    },
+    {
+     "path": "runs/r61/review",
+     "bytes": 44654,
+     "via": "rmtree"
+    }
+   ],
+   "kept": [
+    {
+     "path": "docs/audits/round-61\\CODE-REVIEW-PACK-ROUND-61.zip",
+     "bytes": 2762163
+    },
+    {
+     "path": "docs/audits/round-61\\KANJIA-UI-ROUND-61-v0.36.84.zip",
+     "bytes": 6242626
+    }
+   ],
+   "removed_bytes": 742766082
+  },
+  "prod": {
+   "removed_images": [
+    "kanjia:v0.36.82 (ba23f41305cc)",
+    "kanjia:v0.36.81 (2d7cabf75951)",
+    "kanjia:v0.36.80 (55e780c2bca4)"
+   ],
+   "removed_tars": [
+    "/tmp/kanjia-image-v0.36.82.tar",
+    "/tmp/kanjia-image-v0.36.83.tar",
+    "/tmp/kanjia-image-v0.36.84.tar"
+   ],
+   "kept_images": [
+    "kanjia:v0.36.84 (178bf8d10a96, running)",
+    "kanjia:v0.36.83 (b26deae73383, rollback)"
+   ],
+   "verified_after": "running v0.36.84 healthy; /tmp tars 0; disk 853G avail (9% used)"
+  },
+  "cloud": {
+   "repo": "slowalker-uhi/kanjia",
+   "keep_runs": [
+    51284280467,
+    51284291151,
+    51284393836
+   ],
+   "before_count": 70,
+   "before_bytes": 6203168638,
+   "deleted_count": 64,
+   "deleted": [
+    {
+     "id": 17640227056,
+     "name": "integration-wall",
+     "run": 51279100680,
+     "bytes": 3873
+    },
+    {
+     "id": 17640131095,
+     "name": "kanjiad-linux-amd64",
+     "run": 51278930022,
+     "bytes": 9023857
+    },
+    {
+     "id": 17639204752,
+     "name": "release-image",
+     "run": 51278938513,
+     "bytes": 212672773
+    },
+    {
+     "id": 17638933497,
+     "name": "kanjia-image",
+     "run": 51278930022,
+     "bytes": 212416908
+    },
+    {
+     "id": 17638319211,
+     "name": "release-rust-helper",
+     "run": 51278938513,
+     "bytes": 413913
+    },
+    {
+     "id": 17638309500,
+     "name": "release-binary",
+     "run": 51278938513,
+     "bytes": 9021681
+    },
+    {
+     "id": 17638285352,
+     "name": "kanjiad-linux-amd64",
+     "run": 51273235692,
+     "bytes": 9023854
+    },
+    {
+     "id": 17637926021,
+     "name": "integration-wall",
+     "run": 51273327758,
+     "bytes": 3857
+    },
+    {
+     "id": 17637826656,
+     "name": "release-image",
+     "run": 51273245196,
+     "bytes": 212674226
+    },
+    {
+     "id": 17637631235,
+     "name": "release-rust-helper",
+     "run": 51273245196,
+     "bytes": 413913
+    },
+    {
+     "id": 17636898124,
+     "name": "release-binary",
+     "run": 51273245196,
+     "bytes": 9021696
+    },
+    {
+     "id": 17636743165,
+     "name": "kanjia-image",
+     "run": 51273235692,
+     "bytes": 212419862
+    },
+    {
+     "id": 17629300444,
+     "name": "kanjia-image",
+     "run": 51251111150,
+     "bytes": 212418645
+    },
+    {
+     "id": 17628959748,
+     "name": "kanjiad-linux-amd64",
+     "run": 51252275306,
+     "bytes": 9017456
+    },
+    {
+     "id": 17628752320,
+     "name": "kanjia-image",
+     "run": 51252275306,
+     "bytes": 212409980
+    },
+    {
+     "id": 17628542677,
+     "name": "kanjiad-linux-amd64",
+     "run": 51251111150,
+     "bytes": 9017454
+    },
+    {
+     "id": 17627255311,
+     "name": "integration-wall",
+     "run": 51245829097,
+     "bytes": 3848
+    },
+    {
+     "id": 17626321215,
+     "name": "release-rust-helper",
+     "run": 51245664007,
+     "bytes": 413698
+    },
+    {
+     "id": 17626102329,
+     "name": "kanjiad-linux-amd64",
+     "run": 51245655851,
+     "bytes": 9017456
+    },
+    {
+     "id": 17626077471,
+     "name": "release-image",
+     "run": 51245664007,
+     "bytes": 212659724
+    },
+    {
+     "id": 17626044255,
+     "name": "release-binary",
+     "run": 51245664007,
+     "bytes": 9015183
+    },
+    {
+     "id": 17625410145,
+     "name": "release-image",
+     "run": 51241596972,
+     "bytes": 212658730
+    },
+    {
+     "id": 17625380946,
+     "name": "kanjiad-linux-amd64",
+     "run": 51241590646,
+     "bytes": 9016933
+    },
+    {
+     "id": 17624444796,
+     "name": "kanjia-image",
+     "run": 51245655851,
+     "bytes": 212410870
+    },
+    {
+     "id": 17624348556,
+     "name": "release-rust-helper",
+     "run": 51241596972,
+     "bytes": 413698
+    },
+    {
+     "id": 17623629348,
+     "name": "kanjia-image",
+     "run": 51241590646,
+     "bytes": 212417973
+    },
+    {
+     "id": 17623484042,
+     "name": "integration-wall",
+     "run": 51241704791,
+     "bytes": 3861
+    },
+    {
+     "id": 17623134288,
+     "name": "release-binary",
+     "run": 51241596972,
+     "bytes": 9014722
+    },
+    {
+     "id": 17566486182,
+     "name": "integration-wall",
+     "run": 51102638157,
+     "bytes": 3874
+    },
+    {
+     "id": 17566033780,
+     "name": "kanjiad-linux-amd64",
+     "run": 51100651702,
+     "bytes": 8979351
+    },
+    {
+     "id": 17565136529,
+     "name": "release-binary",
+     "run": 51100660698,
+     "bytes": 8977054
+    },
+    {
+     "id": 17565031614,
+     "name": "release-rust-helper",
+     "run": 51100660698,
+     "bytes": 404346
+    },
+    {
+     "id": 17564542344,
+     "name": "kanjia-image",
+     "run": 51100651702,
+     "bytes": 212369211
+    },
+    {
+     "id": 17564398141,
+     "name": "release-image",
+     "run": 51100660698,
+     "bytes": 212613909
+    },
+    {
+     "id": 17531810267,
+     "name": "kanjia-image",
+     "run": 51020512477,
+     "bytes": 212341529
+    },
+    {
+     "id": 17531700724,
+     "name": "integration-wall",
+     "run": 51020761224,
+     "bytes": 3835
+    },
+    {
+     "id": 17531650790,
+     "name": "kanjiad-linux-amd64",
+     "run": 51020512477,
+     "bytes": 8954351
+    },
+    {
+     "id": 17531516228,
+     "name": "release-rust-helper",
+     "run": 51020524490,
+     "bytes": 404346
+    },
+    {
+     "id": 17530661881,
+     "name": "release-image",
+     "run": 51020524490,
+     "bytes": 212584598
+    },
+    {
+     "id": 17530123048,
+     "name": "release-binary",
+     "run": 51020524490,
+     "bytes": 8952157
+    },
+    {
+     "id": 17469900174,
+     "name": "kanjia-image",
+     "run": 50872314133,
+     "bytes": 212281729
+    },
+    {
+     "id": 17469005750,
+     "name": "kanjiad-linux-amd64",
+     "run": 50870401304,
+     "bytes": 8912475
+    },
+    {
+     "id": 17468693272,
+     "name": "kanjiad-linux-amd64",
+     "run": 50872314133,
+     "bytes": 8912471
+    },
+    {
+     "id": 17468685506,
+     "name": "kanjia-image",
+     "run": 50870401304,
+     "bytes": 212279911
+    },
+    {
+     "id": 17468212635,
+     "name": "kanjia-image",
+     "run": 50870704433,
+     "bytes": 212265878
+    },
+    {
+     "id": 17466464935,
+     "name": "kanjiad-linux-amd64",
+     "run": 50870704433,
+     "bytes": 8912470
+    },
+    {
+     "id": 17448952549,
+     "name": "kanjiad-linux-amd64",
+     "run": 50825052121,
+     "bytes": 8911463
+    },
+    {
+     "id": 17448661840,
+     "name": "kanjia-image",
+     "run": 50825052121,
+     "bytes": 212260531
+    },
+    {
+     "id": 17446707345,
+     "name": "kanjia-image",
+     "run": 50823174755,
+     "bytes": 212275911
+    },
+    {
+     "id": 17446669134,
+     "name": "kanjiad-linux-amd64",
+     "run": 50823174755,
+     "bytes": 8911464
+    },
+    {
+     "id": 17426193569,
+     "name": "kanjiad-linux-amd64",
+     "run": 50773557095,
+     "bytes": 8905266
+    },
+    {
+     "id": 17426165580,
+     "name": "kanjiad-linux-amd64",
+     "run": 50771098493,
+     "bytes": 8905263
+    },
+    {
+     "id": 17425777009,
+     "name": "kanjia-image",
+     "run": 50773557095,
+     "bytes": 212203905
+    },
+    {
+     "id": 17424876531,
+     "name": "kanjiad-linux-amd64",
+     "run": 50769328404,
+     "bytes": 8905260
+    },
+    {
+     "id": 17424694040,
+     "name": "kanjia-image",
+     "run": 50771098493,
+     "bytes": 212201983
+    },
+    {
+     "id": 17423962309,
+     "name": "kanjia-image",
+     "run": 50769328404,
+     "bytes": 212197946
+    },
+    {
+     "id": 17004546856,
+     "name": "release-binary",
+     "run": 49805194114,
+     "bytes": 8639516
+    },
+    {
+     "id": 17003779323,
+     "name": "kanjiad-linux-amd64",
+     "run": 49805185360,
+     "bytes": 8641651
+    },
+    {
+     "id": 17003433674,
+     "name": "kanjia-image",
+     "run": 49805185360,
+     "bytes": 211605362
+    },
+    {
+     "id": 17002403595,
+     "name": "release-image",
+     "run": 49805194114,
+     "bytes": 214485083
+    },
+    {
+     "id": 16995044532,
+     "name": "release-image",
+     "run": 49791043312,
+     "bytes": 214483700
+    },
+    {
+     "id": 16994854021,
+     "name": "kanjiad-linux-amd64",
+     "run": 49791035629,
+     "bytes": 8641558
+    },
+    {
+     "id": 16994529477,
+     "name": "release-binary",
+     "run": 49791043312,
+     "bytes": 8639419
+    },
+    {
+     "id": 16993599641,
+     "name": "kanjia-image",
+     "run": 49791035629,
+     "bytes": 211614900
+    }
+   ],
+   "deleted_bytes": 5759604320,
+   "failed": [],
+   "after_count": 6,
+   "after_bytes": 443564318,
+   "kept": [
+    {
+     "id": 17642645255,
+     "name": "release-binary",
+     "run": 51284291151,
+     "bytes": 9021551
+    },
+    {
+     "id": 17642595205,
+     "name": "kanjia-image",
+     "run": 51284280467,
+     "bytes": 212427757
+    },
+    {
+     "id": 17642397129,
+     "name": "release-image",
+     "run": 51284291151,
+     "bytes": 212673481
+    },
+    {
+     "id": 17642238566,
+     "name": "integration-wall",
+     "run": 51284393836,
+     "bytes": 3848
+    },
+    {
+     "id": 17641239800,
+     "name": "release-rust-helper",
+     "run": 51284291151,
+     "bytes": 413913
+    },
+    {
+     "id": 17640789751,
+     "name": "kanjiad-linux-amd64",
+     "run": 51284280467,
+     "bytes": 9023768
+    }
+   ],
+   "kept_bytes": 443564318
+  },
+  "docs_audits": [
+   "MEDIA-PIPELINE-BASELINE.md",
+   "README.md",
+   "round-61"
+  ],
+  "docs_audits_round61": [
+   "CODE-REVIEW-PACK-ROUND-61.zip",
+   "KANJIA-UI-ROUND-61-v0.36.84.zip"
+  ]
+ },
+ "docs_commit": "__DOCS_COMMIT__",
+ "docs_ci": "__DOCS_CI__",
+ "not_run": [
+  "UI harness / events browser E2E",
+  "LAB disk injection capacity pause/resume",
+  "concurrent delete barrier",
+  "in-flight pause race",
+  "archive/clip representative candidate real samples",
+  "Rust benchmark >=30 samples",
+  "real high-res grid regression",
+  "prod UI/API evidence-window comparison",
+  "auto-cover natural qualifying sample"
+ ]
+}

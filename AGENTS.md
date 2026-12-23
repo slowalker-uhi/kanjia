@@ -177,3 +177,12 @@ Kanjia 是一个自托管的 NVR：Go + SQLite + FFmpeg + ONNX，前端是无构
 - 紧急停录、数据、权限、安全漏洞优先修复，可独立热修复发布，但不自动算作常规产品轮次完成。
 - 轮次结束在报告首节给用户成果表：实际用户问题 / 旧行为与版本 / 新行为及页面入口 / 正式版本与生产部署 / 实际操作验证与截图 / 仍有限制。未发布、LAB、未验证的功能单列「开发中」。
 - 用户成果为 0 时不得宣称正常产品轮次完成，如实标记 PARTIAL / HOTFIX_ONLY / BLOCKED 并留下检查点。
+
+## 十三、新会话交接（Round 61 起永久，2026-12-23 所有者要求）
+
+- **每轮任务书与交接自包含**：每份外部任务书要复写当前有用的上下文，不假设新会话读过旧聊天、旧脚本路径、登录状态或内存变量。所有者随时可能新开 session。
+- **唯一交接入口**：每轮主报告 `docs/audits/round-NN/ROUND-NN-REPORT.md` 末尾必须有 `NEW SESSION HANDOFF` 一节；不另建散落的交接文件。`docs/audits/README.md` 说明如何查阅，`AGENTS.md` 只放长期规则与入口。
+- **交接至少包含**：repo / 约定分支 / 实际 main SHA / 最新产品 SHA 与 tag / 未提交未推送工作；生产实例、版本、镜像、回滚与核对方法；CI/Release/Integration run id 与状态；架构与数据流、本轮变更路径、兼容约束、UI 入口、架构债；本机 OS/工具/资源预算、云 CI 优先、网络/DNS 预检与 TLS 保留规则（不写内网地址、token、口令）；用户最新要求、历史决策、授权范围、未决问题 ID 与证据等级、复现 fixture/命令/环境、发布硬门禁、下一轮推荐与待观察条件；新会话固定入口步骤。
+- **固定入口**：读 `AGENTS.md` / `docs/production-runbook.md` / `docs/audits/README.md` / 最新 `ROUND-NN-REPORT.md` 的交接 → 实际 `git status` / remote / main / release / commits → 核对用户最新要求 → DNS 预检 → 生产只读基线 → 读实际源码与有界验证 → 云 CI / 发布 / 部署 → 新一轮交接。
+- **不复制 60 轮日志**：交接保留架构、环境、长期约束、最新事实与开放问题；历史用 `git show <commit>:docs/audits/round-NN/ROUND-NN-REPORT.md` 回查。所有结论绑定版本/commit/时间；不合成生产数据；未验证写 NOT_RUN；旧计划不替代所有者最新明确修正。
+- **历史轮次清理**：只保留当前轮 `docs/audits/round-NN/`（报告 + 截图 ZIP 等 ≤10 文件）；上一轮在所有者收到后整体从本地清除，历史报告在 git，截图 ZIP 删后不可恢复。

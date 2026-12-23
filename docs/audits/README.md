@@ -31,3 +31,9 @@ git show <commit>^:docs/audits/round-23/ROUND-23-REPORT.md > /tmp/ROUND-23-REPOR
 ## 为什么保留登记册
 
 跨轮的问题状态（OPEN / OBSERVING / DEFERRED / CLOSED）靠 `AUDIT-ROUND-NN.md` 里的历史状态表延续。删掉的是**文件摆放**，不是问题本身：新的一轮把上一轮登记册里的条目原样带进自己的表，再追加本轮的新问题。
+
+## 新会话如何查阅（Round 61 起）
+
+- 新会话不依赖旧聊天：先读 `AGENTS.md`（长期规则）、`docs/production-runbook.md`（生产流程），再读当前轮 `docs/audits/round-NN/ROUND-NN-REPORT.md` 末尾的 **NEW SESSION HANDOFF** 一节；那是唯一的交接入口，不另建散落文件。
+- 交接里写明：仓库/分支/最新产品与 main 提交、生产版本与镜像、回滚与核对方法、CI/Release/Integration run id、架构与数据流、本轮变更路径、兼容约束、未决问题 ID 与证据等级、环境/工具/网络约束、发布硬门禁、下一轮建议与待观察条件。
+- 历史轮次的交接用 `git show <commit>:docs/audits/round-NN/ROUND-NN-REPORT.md` 回查；上一轮文件夹（报告 + 截图 ZIP）已从本地清除，历史报告在 git 里，截图包删除后不可恢复。
