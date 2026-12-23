@@ -92,9 +92,9 @@
 ## 9. NEW SESSION HANDOFF（永久交接，Round 61 所有者新增）
 
 ### 9.1 现状与核对入口
-- 仓库 `slowalker-uhi/kanjia`，分支 `main`；**产品 HEAD v0.36.84 = bb9884666bc1e33aef944b76fc7e87a693ddb83f**（tag `v0.36.84`）；main 上文档提交：`__DOCS_COMMIT__`（CI `__DOCS_CI__`），`1def13b`（R60 文档）。工作树干净（文档提交后）。
+- 仓库 `slowalker-uhi/kanjia`，分支 `main`；**产品 HEAD v0.36.84 = bb9884666bc1e33aef944b76fc7e87a693ddb83f**（tag `v0.36.84`）；main 上文档提交：`355c585ec60924dc258794765e53287508787153`（CI `51300909901`），`1def13b`（R60 文档）。工作树干净（文档提交后）。
 - 生产：v0.36.84 镜像 sha256:178bf8d10a96e4b7ac824d3427ad398a548cf7fdd08b8b28e0817cf131f7b710，启动 2026-12-23T08:22:48Z，restarts 0，healthy；回滚 v0.36.83（b26deae7…）。核对方式：`docker inspect` 镜像 id / 启动时间 / restarts；容器内 `/opt/kanjia/kanjiad` sha256 与 release manifest 的 `in_image_binary` 3d66c11c… 对齐；`docker ps` healthy。
-- CI/Release/Integration：v0.36.84 ci 51284280467、release 51284291151、integration 51284393836（success）；v0.36.83 ci 51278930022 / release 51278938513 / integration 51279100680；v0.36.82 ci 51273235692 / release 51273245196 / integration 51273327758。文档 CI：__DOCS_CI__。
+- CI/Release/Integration：v0.36.84 ci 51284280467、release 51284291151、integration 51284393836（success）；v0.36.83 ci 51278930022 / release 51278938513 / integration 51279100680；v0.36.82 ci 51273235692 / release 51273245196 / integration 51273327758。文档 CI：51300909901。
 - 如何核对：`gh -R slowalker-uhi/kanjia run list`、`gh release view v0.36.84`、`git ls-remote origin refs/heads/main`、`git log --oneline -5`；生产只读用既有 `scripts/nas.py`/`runs/r61/nas60.py`（凭据在 `~/.kanjia/prod.env`，不入库）。
 
 ### 9.2 架构与关键数据流

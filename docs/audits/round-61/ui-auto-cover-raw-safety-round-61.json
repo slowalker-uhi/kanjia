@@ -1292,8 +1292,8 @@
    "KANJIA-UI-ROUND-61-v0.36.84.zip"
   ]
  },
- "docs_commit": "__DOCS_COMMIT__",
- "docs_ci": "__DOCS_CI__",
+ "docs_commit": "355c585ec60924dc258794765e53287508787153",
+ "docs_ci": "51300909901",
  "not_run": [
   "UI harness / events browser E2E",
   "LAB disk injection capacity pause/resume",

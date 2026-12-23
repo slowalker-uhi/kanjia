@@ -6,7 +6,7 @@
 
 - 仓库：`slowalker-uhi/kanjia`，默认分支 `main`
 - 产品 HEAD：`bb9884666bc1e33aef944b76fc7e87a693ddb83f`（v0.36.84）；前序产品提交 `68e3cd1`（v0.36.82）、`3069e81`（v0.36.83）；R60 产品 `265e8cf`（v0.36.81）
-- main 文档提交：`__DOCS_COMMIT__`（CI `__DOCS_CI__`）；R60 文档 `1def13b`、`c315f87`
+- main 文档提交：`355c585ec60924dc258794765e53287508787153`（CI `51300909901`）；R60 文档 `1def13b`、`c315f87`
 - tag：`v0.36.84`、`v0.36.83`、`v0.36.82`、`v0.36.81`
 
 ## 2. Diff 范围
@@ -22,7 +22,7 @@
 | v0.36.82（68e3cd1） | 51273235692 success | 51273245196 success | 51273327758 success |
 | v0.36.83（3069e81） | 51278930022 success | 51278938513 success | 51279100680 success |
 | v0.36.84（bb98846） | 51284280467 success | 51284291151 success | 51284393836 success |
-| docs（__DOCS_COMMIT_SHORT__） | __DOCS_CI__ success | — | — |
+| docs（355c585） | 51300909901 success | — | — |
 
 ## 4. Release 资产与镜像身份
 
@@ -39,6 +39,6 @@
 
 ## 6. 后续文档与限制
 
-- 本轮文档提交：`__DOCS_COMMIT__`（CI `__DOCS_CI__`）；文档仅审计记录，不是新产品版本。
+- 本轮文档提交：`355c585ec60924dc258794765e53287508787153`（CI `51300909901`）；文档仅审计记录，不是新产品版本。
 - 自动封面自然样本未达门槛（30 条新事件仍 trigger_frame）；KJ-R53-006 保持 OPEN/OBSERVING。
 - 本复核未重跑全量云端测试，仅按 run id/commit 查询结果；UI harness 仍 NOT_RUN。
