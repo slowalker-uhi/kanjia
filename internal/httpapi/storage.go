@@ -110,8 +110,11 @@ type storageSummary struct {
 	EstimateContinuous24hBytes int64 `json:"estimate_continuous_24h_bytes,omitempty"`
 	// Clips is the independent event-clip footprint (KJ-R41): it is kept
 	// apart from the raw recording numbers above so the two never mix.
-	Clips  *store.ClipUsage `json:"clips,omitempty"`
-	Lenses []lensUsageRow   `json:"lenses"`
+	// CapacityPaused is true when the recordings volume is over its safety
+	// reserve and recording writes are paused at runtime (KJ-R60-004).
+	CapacityPaused bool             `json:"capacity_paused"`
+	Clips          *store.ClipUsage `json:"clips,omitempty"`
+	Lenses         []lensUsageRow   `json:"lenses"`
 }
 
 type lensUsageRow struct {
@@ -282,6 +285,9 @@ func (s *Server) buildStorageSummary(ctx context.Context) storageSummary {
 	}
 	if cu, cerr := s.d.Store.ClipUsage(ctx, time.Now().Add(-24*time.Hour).UnixMilli()); cerr == nil {
 		out.Clips = &cu
+	}
+	if cp, ok := s.d.Live.(interface{ CapacityPaused() bool }); ok {
+		out.CapacityPaused = cp.CapacityPaused()
 	}
 
 	nowMS := time.Now().UnixMilli()

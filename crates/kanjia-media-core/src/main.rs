@@ -1,6 +1,9 @@
 use std::io::{self, Read};
 use std::process::ExitCode;
 
+use kanjia_media_core::cover_score::{
+    self, Candidate as CoverCandidate, ResultRow as CoverRow, COVER_SCORE_PROTOCOL,
+};
 use kanjia_media_core::mediaverify::{self, Request as MediaVerifyRequest, MEDIA_VERIFY_PROTOCOL};
 use kanjia_media_core::timeline::{compute, validate_input, Input, Result as TimelineResult};
 use kanjia_media_core::{verify_jpeg, VerifyResult, MAX_JPEG_BYTES, PROTOCOL};
@@ -216,6 +219,92 @@ fn media_verify() -> ExitCode {
     }
 }
 
+const MAX_COVER_CANDIDATES: usize = 8;
+const MAX_COVER_INPUT_BYTES: usize = 1 << 20;
+const MAX_COVER_OUTPUT_BYTES: usize = 64 << 10;
+const COVER_ENVELOPE_PROTOCOL: u32 = 1;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CoverBatch {
+    protocol: u32,
+    candidates: Vec<CoverCandidate>,
+}
+
+#[derive(Debug, Serialize)]
+struct CoverBatchOut {
+    protocol: u32,
+    cover_score_protocol: u32,
+    results: Vec<CoverRow>,
+    recommended: i64,
+}
+
+fn cover_score_batch() -> ExitCode {
+    let mut data = Vec::new();
+    let stdin = io::stdin();
+    let mut handle = stdin.lock().take((MAX_COVER_INPUT_BYTES + 1) as u64);
+    if handle.read_to_end(&mut data).is_err() || data.len() > MAX_COVER_INPUT_BYTES {
+        eprintln!("cover-score: input too large or unreadable");
+        return ExitCode::from(2);
+    }
+    let batch: CoverBatch = match serde_json::from_slice(&data) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("cover-score: invalid json: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if batch.protocol != COVER_ENVELOPE_PROTOCOL {
+        eprintln!("cover-score: protocol mismatch");
+        return ExitCode::from(2);
+    }
+    if batch.candidates.is_empty() || batch.candidates.len() > MAX_COVER_CANDIDATES {
+        eprintln!("cover-score: candidate count out of range");
+        return ExitCode::from(2);
+    }
+    let mut seen: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    let mut results = Vec::with_capacity(batch.candidates.len());
+    let mut recommended = 0i64;
+    let mut best_score = 0.0f64;
+    for c in &batch.candidates {
+        if let Err(reason) = cover_score::validate(c) {
+            eprintln!("cover-score: candidate {}: {}", c.id, reason);
+            return ExitCode::from(2);
+        }
+        if !seen.insert(c.id) {
+            eprintln!("cover-score: duplicate candidate id {}", c.id);
+            return ExitCode::from(2);
+        }
+        let row = cover_score::compute(c);
+        if row.ok && row.present != "previous" && row.score > best_score {
+            best_score = row.score;
+            recommended = row.id;
+        }
+        results.push(row);
+    }
+    let out = CoverBatchOut {
+        protocol: COVER_ENVELOPE_PROTOCOL,
+        cover_score_protocol: COVER_SCORE_PROTOCOL,
+        results,
+        recommended,
+    };
+    let bytes = match serde_json::to_vec(&out) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("cover-score: encode failed: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if bytes.len() > MAX_COVER_OUTPUT_BYTES {
+        eprintln!("cover-score: output too large");
+        return ExitCode::from(2);
+    }
+    match io::Write::write_all(&mut io::stdout().lock(), &bytes) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::from(2),
+    }
+}
+
 fn json_line(res: &VerifyResult) -> String {
     format!(
         "{{\"protocol\":{},\"ok\":{},\"reason\":\"{}\",\"width\":{},\"height\":{}}}",
@@ -229,16 +318,18 @@ fn main() -> ExitCode {
     match cmd {
         "version" | "--version" | "-V" => {
             println!(
-                "kanjia-media-core {} protocol={} coverage_protocol={} media_verify_protocol={}",
+                "kanjia-media-core {} protocol={} coverage_protocol={} media_verify_protocol={} cover_score_protocol={}",
                 env!("CARGO_PKG_VERSION"),
                 PROTOCOL,
                 COVERAGE_PROTOCOL,
-                MEDIA_VERIFY_PROTOCOL
+                MEDIA_VERIFY_PROTOCOL,
+                COVER_SCORE_PROTOCOL
             );
             ExitCode::SUCCESS
         }
         "coverage-batch" => coverage_batch(),
         "media-verify" => media_verify(),
+        "cover-score" => cover_score_batch(),
         "verify-jpeg" => {
             let stdin = io::stdin();
             let mut data = Vec::new();
@@ -260,7 +351,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         _ => {
-            eprintln!("usage: kanjia-media-core verify-jpeg|coverage-batch|media-verify|version");
+            eprintln!("usage: kanjia-media-core verify-jpeg|coverage-batch|media-verify|cover-score|version");
             ExitCode::from(2)
         }
     }

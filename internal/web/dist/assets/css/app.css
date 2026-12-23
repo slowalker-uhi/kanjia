@@ -1307,3 +1307,11 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
   .ws-locbar{padding:6px 10px}
   .ws-locbar .btn{min-height:32px}
 }
+
+/* Round 60 cover candidate workbench */
+.ev-cover-wb { margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 8px; background: var(--surface-2); }
+.ev-cov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.ev-cov-cand { display: flex; flex-direction: column; gap: 4px; }
+.ev-cov-cand img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; background: var(--black); }
+.ev-cov-meta { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.ev-cov-act { display: flex; gap: 8px; margin-top: 6px; align-items: center; }

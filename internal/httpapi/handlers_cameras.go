@@ -63,6 +63,14 @@ type Live interface {
 	// setter swaps the lens's override (nil restores the public rule).
 	RecordPolicies() map[string]runtime.RecordPolicyView
 	SetLensRecordPolicy(lensID string, raw *recorder.TargetPolicy) error
+	// Cover candidate workbench (KJ-R60-001/002): bounded on-demand candidate
+	// extraction from the event's own readable raw recording or verified clip,
+	// explicit apply/undo with CAS on the event's thumb revision.
+	RequestCoverCandidates(ctx context.Context, eventID int64) (runtime.CoverJob, error)
+	GetCoverJob(eventID int64, jobID string) (runtime.CoverJob, bool)
+	CoverCandidateFile(eventID int64, jobID string, idx int) (string, bool)
+	ApplyCoverCandidate(ctx context.Context, eventID int64, jobID string, idx int) (runtime.CoverJob, error)
+	UndoCoverCandidate(ctx context.Context, eventID int64, jobID string) (runtime.CoverJob, error)
 	// RecordQualityStates reports each lens's recording quality state.
 	RecordQualityStates() map[string]runtime.RecordQualityState
 	MotionStats() []runtime.MotionStat

@@ -389,6 +389,28 @@ func (s *Store) UpdateEventThumb(ctx context.Context, id int64, attempt int, pat
 	return n > 0, nil
 }
 
+// PublishEventThumbCandidate atomically publishes a user-selected cover
+// candidate over the current ready cover (KJ-R60-002). It is a CAS on the
+// event's current thumb revision: when the cover changed since the job was
+// created, nothing is written and ok=false is returned.
+func (s *Store) PublishEventThumbCandidate(ctx context.Context, id int64, expectUpdatedMS int64, path string, meta EventThumbMeta) (bool, error) {
+	if id <= 0 || path == "" {
+		return false, nil
+	}
+	now := time.Now().UnixMilli()
+	res, err := s.exec(ctx, `UPDATE events SET thumb_path = ?, thumb_state = 'ready', thumb_error = '',
+		thumb_updated_ms = ?, thumb_frame_ms = ?, thumb_source = ?, thumb_source_offset_ms = ?,
+		thumb_verify_engine = ?, thumb_verify_ms = ?, thumb_quality = ?
+		WHERE id = ? AND thumb_state = 'ready' AND thumb_updated_ms = ?`,
+		path, now, meta.FrameMS, meta.Source, meta.SourceOffsetMS,
+		meta.VerifyEngine, meta.VerifyMS, meta.Quality, id, expectUpdatedMS)
+	if err != nil {
+		return false, fmt.Errorf("store: publish event thumb candidate: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
 // ClaimEventThumb bumps the attempt counter of a pending snapshot task and
 // returns the new attempt. It returns ok=false when the row is no longer
 // pending (another worker published a terminal result first).

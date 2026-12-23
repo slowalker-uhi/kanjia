@@ -254,8 +254,30 @@ func Build(ctx context.Context, events []store.Event, opt Options) []EventMedia 
 			out[i] = em
 			continue
 		}
+		// Event-scoped eligibility (KJ-R60-005): only segments intersecting the
+		// event's own body/policy/evidence range count for this event. A distant
+		// event on the same lens page must not change this event's eligibility
+		// or fingerprint.
+		evFrom, evTo := e.StartMS, e.EndMS
+		if em.HasPolicy && reqFrom < evFrom {
+			evFrom = reqFrom
+		}
+		if em.HasPolicy && reqTo > evTo {
+			evTo = reqTo
+		}
+		if em.HasEvidence {
+			if e.EvidenceFromMS < evFrom {
+				evFrom = e.EvidenceFromMS
+			}
+			if e.EvidenceToMS > evTo {
+				evTo = e.EvidenceToMS
+			}
+		}
 		var intervals []covcontract.Interval
 		for _, sg := range byLens[e.LensID] {
+			if sg.EndMS <= evFrom || sg.StartMS >= evTo {
+				continue
+			}
 			em.Eligibility.Total++
 			if !sg.Closed {
 				em.Eligibility.NotClosed++
@@ -323,10 +345,11 @@ func Build(ctx context.Context, events []store.Event, opt Options) []EventMedia 
 
 func fingerprintOf(e store.Event, segs []store.Segment) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "e:%d:%d:%d:%d:%d:%d:%d:%s:%d:%d:%s:%d:%s:%d:%d\n",
+	fmt.Fprintf(h, "e:%d:%d:%d:%d:%d:%d:%d:%s:%d:%d:%s:%d:%s:%d:%d:%d:%d:%s\n",
 		e.ID, e.StartMS, e.EndMS, e.FirstSeenMS, e.ConfirmMS, e.LastConfirmMS,
 		e.PolicyPreMS, e.PolicyMode, e.PolicyPostMS, e.PolicyRev,
-		e.AnchorQuality, e.ClipAnchorMS, e.ClipStatus, e.ClipBytes, e.ClipUpdatedMS)
+		e.AnchorQuality, e.ClipAnchorMS, e.ClipStatus, e.ClipBytes, e.ClipUpdatedMS,
+		e.EvidenceFromMS, e.EvidenceToMS, e.RecordIntent)
 	for _, sg := range segs {
 		stamp := ""
 		if st, err := os.Stat(sg.Path); err == nil {

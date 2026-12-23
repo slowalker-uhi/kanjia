@@ -51,6 +51,21 @@ type Runtime struct {
 	// optional Rust media core helper) for the low-frequency snapshot path.
 	thumbVerify     *thumbverify.Verifier
 	thumbVerifyOnce sync.Once
+	// coverMu guards coverJobs: bounded cover-candidate workbench jobs
+	// (KJ-R60-001/002/003). coverSem serializes candidate extraction so the
+	// list/detail/SSE paths never run FFmpeg and at most one job decodes at a
+	// time.
+	coverMu   sync.Mutex
+	coverJobs map[string]*coverJobEntry
+	coverSem  chan struct{}
+	coverInit sync.Once
+	// retMu guards the cross-tick retention cursors (KJ-R60-004): a protected
+	// prefix larger than one keyset page must not restart from the beginning
+	// on every tick and starve cleanup forever.
+	retMu                 sync.Mutex
+	retAgeStart, retAgeID int64
+	retCapStart, retCapID int64
+	capPaused             atomic.Bool
 	// clipRetryMu guards clipRetry: one in-flight single-event retry per
 	// event, so a double click cannot cut the same clip twice (KJ-R46).
 	clipRetryMu sync.Mutex
@@ -1367,14 +1382,17 @@ func (r *Runtime) evidenceWindow(lensID string, at time.Time, nowMS int64) (from
 	if r.RecordModeState(lensID).Effective != recorder.ModeAITargets {
 		return 0, 0, false
 	}
-	pol, _ := r.lensTargetPolicy(lensID)
+	// Use the policy snapshot the recorder actually applied, not the intended
+	// rule: a pending/unapplied change must not widen the persisted evidence
+	// window (KJ-R60-005).
+	pol := r.RecordPolicy(lensID).Applied
 	pre := int64(pol.PreSec) * 1000
 	post := int64(pol.PostSec) * 1000
 	if pre < 0 {
 		pre = 0
 	}
-	if post <= 0 {
-		post = 10000
+	if post < 0 {
+		post = 0
 	}
 	return at.UnixMilli() - pre, nowMS + post, true
 }
@@ -1476,6 +1494,10 @@ func (r *Runtime) retentionLoop() {
 	}
 }
 
+// CapacityPaused reports whether recording writes are paused because the
+// recordings volume is over its safety reserve (KJ-R60-004).
+func (r *Runtime) CapacityPaused() bool { return r.capPaused.Load() }
+
 func (r *Runtime) enforceRetention() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -1528,24 +1550,38 @@ func (r *Runtime) enforceRetention() {
 		}
 		return false
 	}
+	root := filepath.Clean(r.cfg.Storage.RecordingsDir)
+	onRecordingsVolume := func(path string) bool {
+		if path == "" || root == "" || root == "." {
+			return false
+		}
+		rel, err := filepath.Rel(root, filepath.Clean(path))
+		if err != nil {
+			return false
+		}
+		return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
 
+	// Age retention: keyset walk with a cross-tick cursor (KJ-R60-004) so a
+	// protected prefix larger than one page cannot starve cleanup forever.
 	if days := r.cfg.Storage.RetainDays; days > 0 {
 		cut := time.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
-		// KJ-R59-001: keyset pagination walks past a protected prefix instead
-		// of re-reading the same first page forever.
 		removed := 0
-		cursorStart, cursorID := int64(-1), int64(0)
+		r.retMu.Lock()
+		cs, ci := r.retAgeStart, r.retAgeID
+		r.retMu.Unlock()
 		for page := 0; page < 200; page++ {
-			segs, err := r.st.SegmentsBeforeAfter(ctx, cut, 500, cursorStart, cursorID)
+			segs, err := r.st.SegmentsBeforeAfter(ctx, cut, 500, cs, ci)
 			if err != nil {
 				r.log.Warn("retention query failed", "err", err)
 				break
 			}
 			if len(segs) == 0 {
+				cs, ci = -1, 0
 				break
 			}
 			for _, seg := range segs {
-				cursorStart, cursorID = seg.StartMS, seg.ID
+				cs, ci = seg.StartMS, seg.ID
 				if protected(seg) {
 					continue
 				}
@@ -1554,44 +1590,58 @@ func (r *Runtime) enforceRetention() {
 				}
 			}
 			if len(segs) < 500 {
+				cs, ci = -1, 0
 				break
 			}
 		}
+		r.retMu.Lock()
+		r.retAgeStart, r.retAgeID = cs, ci
+		r.retMu.Unlock()
 		if removed > 0 {
 			r.log.Info("retention removed segments", "count", removed, "days", days)
 		}
 	}
 
-	// Capacity reclaim (KJ-R59-001): keyset sweep over the oldest segments.
-	// Protected segments are skipped and counted; if the whole remaining index
-	// is protected the loop ends and a clear alert is raised instead of
-	// spinning on the same rows or letting the disk hit ENOSPC silently.
-	cursorStart, cursorID := int64(-1), int64(0)
-	removedTotal, protectedSkipped := 0, 0
-	overThreshold := func() (bool, uint64, uint64) {
-		free, total := diskFree(r.cfg.Storage.RecordingsDir)
+	// capacityState reports whether the recordings volume is over its safety
+	// threshold. known=false means the volume size could not be read: the
+	// caller keeps the current pause state instead of guessing.
+	capacityState := func() (over bool, known bool, free, total uint64) {
+		free, total = diskFree(r.cfg.Storage.RecordingsDir)
 		if total == 0 {
-			return false, 0, 0
+			return false, false, 0, 0
 		}
 		usedPct := 100 - int(free*100/total)
 		minFree := uint64(r.cfg.Storage.MinFreeGB) * 1024 * 1024 * 1024
-		return usedPct >= r.cfg.Storage.WaterPercent || free <= minFree, free, total
+		return usedPct >= r.cfg.Storage.WaterPercent || free <= minFree, true, free, total
 	}
+
+	// Capacity reclaim: keyset walk with a cross-tick cursor, bounded per tick
+	// and limited to segments on the recordings volume (deleting an archived
+	// copy on another volume does not free the volume that is full).
+	r.retMu.Lock()
+	cs, ci := r.retCapStart, r.retCapID
+	r.retMu.Unlock()
+	removedTotal, protectedSkipped := 0, 0
 	for page := 0; page < 200; page++ {
-		over, _, _ := overThreshold()
-		if !over {
+		over, known, _, _ := capacityState()
+		if !known || !over {
+			cs, ci = -1, 0
 			break
 		}
-		segs, err := r.st.OldestSegmentsAfter(ctx, 20, cursorStart, cursorID)
+		segs, err := r.st.OldestSegmentsAfter(ctx, 20, cs, ci)
 		if err != nil {
 			r.log.Warn("retention query failed", "err", err)
 			break
 		}
 		if len(segs) == 0 {
+			cs, ci = -1, 0
 			break
 		}
 		for _, seg := range segs {
-			cursorStart, cursorID = seg.StartMS, seg.ID
+			cs, ci = seg.StartMS, seg.ID
+			if !onRecordingsVolume(seg.Path) {
+				continue
+			}
 			if protected(seg) {
 				protectedSkipped++
 				continue
@@ -1600,18 +1650,40 @@ func (r *Runtime) enforceRetention() {
 				removedTotal++
 			}
 		}
+		if len(segs) < 20 {
+			cs, ci = -1, 0
+			break
+		}
 	}
+	r.retMu.Lock()
+	r.retCapStart, r.retCapID = cs, ci
+	r.retMu.Unlock()
 	if removedTotal > 0 {
 		r.log.Info("retention capacity reclaim removed segments", "count", removedTotal)
 	}
-	if over, free, total := overThreshold(); over {
-		r.log.Warn("retention capacity pause: protected events block reclaim",
-			"used_pct", 100-int(free*100/maxUint64(total, 1)),
-			"free_bytes", free, "protected_skipped", protectedSkipped)
+
+	over, known, free, total := capacityState()
+	if !known {
+		r.log.Warn("retention capacity check: recordings volume size unknown")
+		return
+	}
+	if over {
+		if r.capPaused.CompareAndSwap(false, true) {
+			if r.rec != nil {
+				r.rec.SetPaused(true, "capacity")
+			}
+			r.log.Warn("retention capacity pause: recording paused until space is recovered",
+				"used_pct", 100-int(free*100/maxUint64(total, 1)),
+				"free_bytes", free, "protected_skipped", protectedSkipped)
+		}
 		r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
-			Detail: fmt.Sprintf("容量回收暂停：剩余分段受未过期事件保护（跳过 %d 个），可用 %.1f GB。请等待事件过期或检查容量设置。", protectedSkipped, float64(free)/1e9),
+			Detail: fmt.Sprintf("容量不足，录制已暂停：剩余分段受未过期事件保护（跳过 %d 个），可用 %.1f GB。请等待事件过期、清理或扩容后自动恢复。", protectedSkipped, float64(free)/1e9),
 			LastMS: nowMS})
 	} else {
+		if r.capPaused.Swap(false) && r.rec != nil {
+			r.rec.SetPaused(false, "capacity")
+			r.log.Info("retention capacity recovered: recording resumed")
+		}
 		r.resolveAlert(ctx, AlertDiskLow, "retention", nowMS)
 	}
 }

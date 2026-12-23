@@ -401,6 +401,7 @@ export async function render(root) {
             ${store && store.lenses ? `<div class="dim fs-12">已开启录像 ${store.recording_enabled || 0} 路 / 共 ${store.lenses.length} 路镜头</div>` : ""}
             ${store && store.bytes_24h_estimate ? `<div class="dim fs-12">窗口内估计 ${fmtB(store.bytes_24h_estimate)}（跨窗口段按时长分摊）</div>` : ""}
             ${store && store.estimate_continuous_24h_bytes ? `<div class="dim fs-12">假设这 ${store.recording_enabled || 0} 路 24 小时连续录制约 ${fmtB(store.estimate_continuous_24h_bytes)}/天（按当前原生码率估算，非实测）</div>` : ""}
+            ${store && store.capacity_paused ? `<div class="callout err fs-13" data-capacity-paused>容量不足，录制已暂停：录像卷低于安全余量。请等待事件过期、清理或扩容；恢复后会自动继续。原始录像设置未被修改。</div>` : ""}
           </div>
           <div class="disk-card">
             <div class="dim fs-12">近期写入速度（历史估算）</div>

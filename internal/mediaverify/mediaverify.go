@@ -248,6 +248,10 @@ func (v *Verifier) run(parent context.Context, e store.Event, fingerprint string
 		scopeFrom, scopeTo = em.ReqFrom, em.ReqTo
 		check.Scope = "policy"
 	}
+	if em.HasEvidence && em.EvidenceInput != nil {
+		scopeFrom, scopeTo = e.EvidenceFromMS, e.EvidenceToMS
+		check.Scope = "evidence"
+	}
 	check.RequiredFromMS, check.RequiredToMS = scopeFrom, scopeTo
 	if em.LensErr {
 		check.ReasonCode = "index_query_failed"
@@ -427,6 +431,17 @@ func planPoints(e store.Event, em covinput.EventMedia) []point {
 			return a
 		}
 		return b
+	}
+	if em.HasEvidence {
+		from, to := e.EvidenceFromMS, e.EvidenceToMS
+		if to > from {
+			pts = append(pts, point{"evidence_start", from + min64(200, (to-from)/4)})
+			pts = append(pts, point{"evidence_mid", from + (to-from)/2})
+			if to-from > 1200 {
+				pts = append(pts, point{"evidence_end", to - 300})
+			}
+		}
+		return pts
 	}
 	if em.HasPolicy && em.PolicyInput != nil {
 		if e.PolicyPreMS > 0 {

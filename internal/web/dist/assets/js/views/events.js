@@ -83,7 +83,7 @@ function snapBlock(e) {
 }
 function coverCellHTML(e) {
   if (thumbStateOf(e) !== "ready") return '<span class="hint">—</span>';
-  return `<img src="${thumbURL(e, 0)}" alt="当前封面" style="max-width:140px;max-height:80px;border-radius:6px;display:block" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'封面文件缺失'}))">`;
+  return `<img src="${thumbURL(e, 0)}" alt="当前封面" style="max-width:140px;max-height:80px;border-radius:6px;display:block" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'封面加载失败，稍后刷新'}))">`;
 }
 function cardShot(e) {
   const ts = thumbStateOf(e);
@@ -504,6 +504,20 @@ export function render(root, query = {}, opts = {}) {
       }
       out.push({ ...e, _n: 1, _last: e.start_ms, _score: e.score, _members: [e] });
     }
+    // Member media states are independent: the representative row must not
+    // speak for the whole group (KJ-R60-006).
+    for (const g of out) {
+      const counts = { available: 0, partial: 0, writing: 0, missing: 0, other: 0 };
+      for (const m of g._members) {
+        const st = rawStateOf(m);
+        if (st === "available") counts.available++;
+        else if (st === "partial") counts.partial++;
+        else if (st === "writing") counts.writing++;
+        else if (st === "missing") counts.missing++;
+        else counts.other++;
+      }
+      g._rawCounts = counts;
+    }
     return out;
   }
 
@@ -588,6 +602,7 @@ export function render(root, query = {}, opts = {}) {
         <span class="mono">${esc(fmtHM(m.start_ms))}</span>
         <span>${esc(labelOf(m.type))}</span>
         <span>${esc(st)}</span>
+        <span class="ev-member-raw">${esc(rawLabel(m))}</span>
         ${m.clip_duration_ms ? `<span class="num">${esc(fmtDur(m.clip_duration_ms))}</span>` : ""}
       </button>`;
     }).join("")}</div>` : "";
@@ -596,7 +611,7 @@ export function render(root, query = {}, opts = {}) {
       <input type="checkbox" class="pick" data-pick="${e.id}" ${sel ? "checked" : ""} aria-label="选择事件">
       ${cardShot(e)}
       <div class="meta">
-        <span class="ev-type"><i style="background:${colorOf(e.type)}"></i><b>${esc(labelOf(e.type))}</b>${e.type === "motion" && motionQualityLabel(e) ? ` <span class="badge ${e.motion_quality === "confirmed_motion" ? "ok" : (e.motion_quality === "environment_change" ? "warn" : "")}" title="${esc(MOTION_REASON_LABEL[e.motion_reason] || e.motion_reason || "")}">${esc(motionQualityLabel(e))}</span>` : ""} · ${esc(lensName(e.lens_id))}${e._n > 1 ? ` <button class="badge ev-group-btn" data-members="${e.id}" title="展开这组事件">组内 ${e._n} 次 · 展开</button>` : ""}${faceButtons(e)}${faceWhy(e)}</span>
+        <span class="ev-type"><i style="background:${colorOf(e.type)}"></i><b>${esc(labelOf(e.type))}</b>${e.type === "motion" && motionQualityLabel(e) ? ` <span class="badge ${e.motion_quality === "confirmed_motion" ? "ok" : (e.motion_quality === "environment_change" ? "warn" : "")}" title="${esc(MOTION_REASON_LABEL[e.motion_reason] || e.motion_reason || "")}">${esc(motionQualityLabel(e))}</span>` : ""} · ${esc(lensName(e.lens_id))}${e._n > 1 ? ` <button class="badge ev-group-btn" data-members="${e.id}" title="展开这组事件">组内 ${e._n} 次 · 原始可用 ${(e._rawCounts || {}).available || 0}/${e._n} · 展开</button>` : ""}${faceButtons(e)}${faceWhy(e)}</span>
         <span title="${esc(fmtT(e.start_ms))}">${when}</span>
       </div>
       <div class="ev-main">
@@ -1128,6 +1143,7 @@ export function render(root, query = {}, opts = {}) {
     }
     function stopPoll() {
       if (ctl.timer) { clearTimeout(ctl.timer); ctl.timer = null; }
+      if (typeof stopCoverPoll === "function") stopCoverPoll();
     }
     function fetchDetail(signal) {
       return api("/api/events/" + id, signal ? { signal } : {});
@@ -1359,7 +1375,167 @@ export function render(root, query = {}, opts = {}) {
       const rb = m.body.querySelector("#evThumbRepresentative");
       if (rb) rb.onclick = () => doThumbRepair("representative");
       const sb = m.body.querySelector("#evThumbReselect");
-      if (sb) sb.onclick = () => doThumbReselect();
+      if (sb) sb.onclick = () => startCoverWorkbench();
+      bindCoverWorkbench();
+    }
+
+    // ---- 封面候选工作台 (KJ-R60-001/002/003) ------------------------------
+    // 只读提取候选帧、用户明确选择后才 CAS 应用；旧封面在应用前一直可读，
+    // 应用后可在有限时间内撤销。不自动解码列表/SSE，不重建正在播放的视频。
+    function coverReasonText(code) {
+      const map = {
+        no_eligible_segment: "没有可用的原始录像或短片片段",
+        no_readable_segment: "原始录像文件不可读",
+        too_many_candidates: "候选过多",
+        busy: "已有任务在进行",
+        timeout: "处理超时",
+        canceled: "已取消",
+        extract_failed: "取帧失败",
+        decode_failed: "解码失败",
+        no_usable_frames: "没有可用的候选帧",
+        helper_unavailable: "评分辅助程序不可用",
+        no_media: "没有可用的媒体源",
+      };
+      return map[code] || code || "未知原因";
+    }
+    function coverTimeText(c) {
+      const rel = Number(c.relative_offset_ms) || 0;
+      const src = c.source_kind === "raw" ? "原始录像" : (c.source_kind === "archive" ? "归档录像" : "事件短片");
+      const q = c.time_quality === "estimated" ? "（相对时间，推算）" : (c.time_quality === "unknown" ? "（时间未证实）" : "");
+      const relTxt = rel >= 0 ? `+${(rel / 1000).toFixed(1)}s` : `${(rel / 1000).toFixed(1)}s`;
+      return `${src} · 相对事件 ${relTxt}${q}`;
+    }
+    function coverQualityText(c) {
+      const m = { trigger_visible: "触发时刻可见画面", target_present: "同帧检测到目标", motion_nearby: "局部运动证据", representative: "代表画面（非触发时刻）", unverified: "内容未验证", no_target: "未确认目标" };
+      const p = c.present === "current" ? "当前帧含运动主体" : (c.present === "previous" ? "前一帧含运动主体" : "主体位置不确定");
+      return `${m[c.quality] || c.quality || "未验证"} · ${p}`;
+    }
+    function coverWorkbenchHTML() {
+      if (!ctl.covJob) return "";
+      const j = ctl.covJob;
+      if (j.state === "queued" || j.state === "running") {
+        return `<div class="ev-cover-wb" data-cover-wb><div class="hint">正在从该事件的原始录像/短片寻找运动画面…（旧封面保持不变）</div></div>`;
+      }
+      if (j.state !== "ready") {
+        return `<div class="ev-cover-wb" data-cover-wb><div class="hint">未找到候选画面：${esc(coverReasonText(j.reason_code))}。旧封面保持不变。</div><button class="btn sm" data-cov-close>关闭</button></div>`;
+      }
+      const cs = j.candidates || [];
+      if (!cs.length) {
+        return `<div class="ev-cover-wb" data-cover-wb><div class="hint">没有提取到可用候选帧，旧封面保持不变。</div><button class="btn sm" data-cov-close>关闭</button></div>`;
+      }
+      const cards = cs.map((c) => {
+        const idx = c.index;
+        const src = mediaURL(`/api/events/${id}/cover-candidates/${encodeURIComponent(j.job_id)}/frames/${idx}`);
+        const rec = c.recommended || j.recommended === idx;
+        return `<div class="ev-cov-cand" data-cov-idx="${idx}">
+          <img src="${src}" alt="候选画面 ${idx + 1}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'候选帧加载失败'}))">
+          <div class="ev-cov-meta"><b>${idx + 1}${rec ? " · 推荐" : ""}</b><span class="hint">${esc(coverTimeText(c))}</span><span class="hint">${esc(coverQualityText(c))}</span></div>
+          <button class="btn sm" data-cov-apply="${idx}" ${ctl.covBusy ? "disabled" : ""}>设为事件封面</button>
+        </div>`;
+      }).join("");
+      const applied = j.applied_index >= 0 ? `<div class="hint">已应用候选 ${j.applied_index + 1}${j.undo_until_ms > Date.now() ? "，可在倒计时内撤销" : ""}</div>` : "";
+      const undo = (j.applied_index >= 0 && j.undo_until_ms > Date.now())
+        ? `<button class="btn sm" data-cov-undo ${ctl.covBusy ? "disabled" : ""}>撤销更换</button>` : "";
+      return `<div class="ev-cover-wb" data-cover-wb><div class="ev-cov-grid">${cards}</div>${applied}${ctl.covMsg ? `<div class="hint">${esc(ctl.covMsg)}</div>` : ""}<div class="ev-cov-act">${undo}<button class="btn sm" data-cov-close>关闭候选</button></div></div>`;
+    }
+    function bindCoverWorkbench() {
+      const wb = m.body.querySelector("[data-cover-wb]");
+      if (!wb) return;
+      wb.querySelectorAll("[data-cov-apply]").forEach((b) => {
+        b.onclick = () => applyCoverCandidate(Number(b.dataset.covApply));
+      });
+      const ub = wb.querySelector("[data-cov-undo]");
+      if (ub) ub.onclick = () => undoCoverCandidate();
+      const cb = wb.querySelector("[data-cov-close]");
+      if (cb) cb.onclick = () => { stopCoverPoll(); ctl.covJob = null; ctl.covMsg = ""; if (ctl.current) refreshThumbAct(ctl.current); };
+    }
+    function stopCoverPoll() {
+      if (ctl.covTimer) { clearTimeout(ctl.covTimer); ctl.covTimer = null; }
+    }
+    async function startCoverWorkbench() {
+      if (ctl.covBusy || ctl.closed) return;
+      ctl.covBusy = true; ctl.covMsg = ""; ctl.covTries = 0;
+      if (ctl.current) refreshThumbAct(ctl.current);
+      try {
+        const j = await api(`/api/events/${id}/cover-candidates`, { method: "POST" });
+        if (ctl.closed) return;
+        ctl.covJob = j;
+        toast("已开始寻找运动画面", "ok");
+        pollCoverJob();
+      } catch (err) {
+        ctl.covBusy = false;
+        ctl.covMsg = (err && err.message) || "无法开始寻找运动画面";
+        if (ctl.current) refreshThumbAct(ctl.current);
+        toast(ctl.covMsg, "warn");
+      }
+    }
+    function pollCoverJob() {
+      stopCoverPoll();
+      const jobID = ctl.covJob && ctl.covJob.job_id;
+      if (!jobID || ctl.closed) return;
+      ctl.covTries = (ctl.covTries || 0) + 1;
+      ctl.covTimer = setTimeout(async () => {
+        ctl.covTimer = null;
+        if (ctl.closed || !ctl.covJob || ctl.covJob.job_id !== jobID) return;
+        try {
+          const j = await api(`/api/events/${id}/cover-candidates/${encodeURIComponent(jobID)}`);
+          if (ctl.closed || !ctl.covJob || ctl.covJob.job_id !== jobID) return;
+          ctl.covJob = j;
+          if (j.state === "queued" || j.state === "running") {
+            if (ctl.covTries < 20) { pollCoverJob(); }
+            else {
+              ctl.covBusy = false;
+              ctl.covMsg = "仍在处理，状态暂未知，可关闭后重新尝试。";
+              if (ctl.current) refreshThumbAct(ctl.current);
+            }
+            return;
+          }
+          ctl.covBusy = false;
+          ctl.covTries = 0;
+          if (j.state !== "ready") ctl.covMsg = coverReasonText(j.reason_code);
+          if (ctl.current) refreshThumbAct(ctl.current);
+        } catch (err) {
+          ctl.covBusy = false;
+          ctl.covMsg = "查询候选任务失败：" + ((err && err.message) || "网络错误");
+          if (ctl.current) refreshThumbAct(ctl.current);
+        }
+      }, 1500);
+    }
+    async function applyCoverCandidate(idx) {
+      if (ctl.covBusy || ctl.closed || !ctl.covJob) return;
+      ctl.covBusy = true; ctl.covMsg = "";
+      if (ctl.current) refreshThumbAct(ctl.current);
+      try {
+        const j = await api(`/api/events/${id}/cover-candidates/${encodeURIComponent(ctl.covJob.job_id)}/apply`, { method: "POST", body: { index: idx } });
+        ctl.covJob = j;
+        ctl.covBusy = false;
+        ctl.covMsg = "已设为事件封面";
+        toast("封面已更新", "ok");
+        await refreshDetailNow();
+      } catch (err) {
+        ctl.covBusy = false;
+        ctl.covMsg = (err && err.message) || "应用失败";
+        if (String(ctl.covMsg).includes("cover_stale") || String(ctl.covMsg).includes("已被其他操作修改")) {
+          ctl.covMsg = "封面已被其他操作修改，请重新寻找运动画面。";
+        }
+        if (ctl.current) refreshThumbAct(ctl.current);
+        toast(ctl.covMsg, "warn");
+      }
+    }
+    async function undoCoverCandidate() {
+      if (ctl.covBusy || ctl.closed || !ctl.covJob) return;
+      ctl.covBusy = true;
+      try {
+        const j = await api(`/api/events/${id}/cover-candidates/${encodeURIComponent(ctl.covJob.job_id)}/undo`, { method: "POST" });
+        ctl.covJob = j;
+        ctl.covBusy = false;
+        ctl.covMsg = "已恢复原封面";
+        await refreshDetailNow();
+      } catch (err) {
+        ctl.covBusy = false;
+        ctl.covMsg = (err && err.message) || "撤销失败";
+        if (ctl.current) refreshThumbAct(ctl.current);
+      }
     }
 
     // 对已就绪但内容不理想的封面重新选帧；旧封面在新帧通过校验并 CAS 发布前保持不变（KJ-R58-004）。
@@ -1458,8 +1634,8 @@ export function render(root, query = {}, opts = {}) {
         const canRe = (e.raw_status === "full" || e.raw_status === "partial" ||
           e.clip_state === "ready" || e.clip_state === "partial");
         return `<div class="ev-snap-act" data-thumb-act><span class="hint">${esc(text)}</span>${canRe
-          ? `<button class="btn sm" id="evThumbReselect" data-act="thumb-reselect" ${ctl.thumbBusy ? "disabled" : ""}>${ctl.thumbBusy ? "正在请求…" : "重新选择事件封面"}</button>`
-          : ""}</div>`;
+          ? `<button class="btn sm" id="evThumbReselect" data-act="cover-wb" ${ctl.covBusy ? "disabled" : ""}>${ctl.covBusy ? "正在寻找…" : "寻找运动画面"}</button>`
+          : ""}${coverWorkbenchHTML()}</div>`;
       }
       const cd = Math.max(0, Number(e.thumb_retry_after_ms) || 0);
       if (thumbRepairOffered(e)) {

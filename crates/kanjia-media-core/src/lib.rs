@@ -8,6 +8,7 @@
 
 use std::io::Cursor;
 
+pub mod cover_score;
 pub mod mediaverify;
 pub mod timeline;
 

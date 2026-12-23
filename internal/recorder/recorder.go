@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AlexxIT/go2rtc/pkg/h264"
@@ -229,7 +230,36 @@ type Manager struct {
 	modes   map[string]string
 	windows map[string]targetWindow
 	closed  bool
+	// paused stops all recording writes while the recordings volume is over
+	// its safety reserve (KJ-R60-004). It is a runtime gate only: the persisted
+	// recording settings are never changed, and writes resume after the volume
+	// recovers.
+	paused atomic.Bool
 }
+
+// SetPaused stops or resumes recording writes. Pausing closes open segments
+// cleanly and drops buffered frames so nothing half-written stays behind; it
+// never deletes existing files and never changes the persisted settings.
+func (m *Manager) SetPaused(paused bool, reason string) {
+	if m.paused.Swap(paused) == paused {
+		return
+	}
+	if !paused {
+		return
+	}
+	m.mu.Lock()
+	recs := make([]*Recorder, 0, len(m.recs))
+	for _, r := range m.recs {
+		recs = append(recs, r)
+	}
+	m.mu.Unlock()
+	for _, r := range recs {
+		r.Reset(reason)
+	}
+}
+
+// Paused reports whether recording writes are currently paused.
+func (m *Manager) Paused() bool { return m.paused.Load() }
 
 // targetWindow is the per-lens AI target pre-roll / post-roll window set by
 // the lens recording policy (KJ-R36).
@@ -419,7 +449,7 @@ func (m *Manager) LensEnabled(lens string) bool {
 // Write feeds one frame. Frames of disabled lenses are dropped here.
 func (m *Manager) Write(f media.Frame) {
 	m.mu.Lock()
-	if m.closed || m.enabled[f.Lens] {
+	if m.closed || m.paused.Load() || m.enabled[f.Lens] {
 		m.mu.Unlock()
 		return
 	}
