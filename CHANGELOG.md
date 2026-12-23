@@ -7,6 +7,13 @@
   （`cover_score_protocol=2` 保持 v2 语义），修复 helper `protocol mismatch` 导致
   候选任务全部回退 Go 的问题；Rust 评分在候选工作台与自动封面中真正生效。
 
+## v0.36.84
+
+### 修复
+- 封面候选/自动封面的 Go 参考原因码与 Rust cover-score 契约对齐
+  （no_reference / no_change / global_change / localized_* / uncertain），修复整批
+  严格比较误判 diverged 导致 Rust 评分结果无法采纳的问题。
+
 ## v0.36.82
 
 ### 新增

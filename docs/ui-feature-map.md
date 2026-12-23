@@ -635,3 +635,4 @@
 | 原始录像删除保护 | store.DeleteSegmentSafe；DELETE /api/recordings/{id}、bulk | 回放页保存列表删除 | 可用 | 保护中/写入中 409；批量返回 skipped |
 | 容量安全暂停 | runtime capacityLoop/capacitySafetyTick + recorder.SetPaused | 设置→录像与存储（capacity_paused 横幅） | 可用 | 卷状态未知按不安全处理；恢复带滞后 |
 | Round 61 热修复 | v0.36.83 | 封面候选 Rust 评分信封协议修正（protocol=1 / cover_score_protocol=2） | cover-score helper 真正生效 | 候选任务 engine=rust；自动封面 | 生产探针/guard | 可用 |
+| Round 61 热修复 | v0.36.84 | 封面候选 Rust 评分原因码与 Go 参考对齐 | 候选任务 engine=rust / shadow=matched | 候选工作台、自动封面 | 生产探针/guard | 可用 |

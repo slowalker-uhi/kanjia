@@ -110,3 +110,9 @@
 - cover-score 信封 `protocol` 固定为 1，`cover_score_protocol=2` 表示 v2 语义；Go 侧
   发送与响应校验都按此约定，修复 helper `protocol mismatch` 导致全部回退 Go 的问题。
 - 无其他行为变化；整批严格校验、Go 权威与回退语义保持不变。
+
+## Round 61 热修复 / v0.36.84 — 原因码对齐
+
+- Go 参考实现的 cover-score 原因码与 Rust 契约逐项对齐：no_reference、no_change、
+  global_change、localized_current、localized_previous、uncertain。
+- 无其他行为变化；整批严格校验、Go 权威与回退语义保持不变。

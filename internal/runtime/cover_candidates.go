@@ -413,12 +413,13 @@ func (r *Runtime) buildCoverCandidates(ctx context.Context, ev store.Event, dir,
 		rows[i].curGrid, rows[i].prevGrid = curGrid, prevGrid
 		if frames[i].prevRGB == nil {
 			rows[i].present = "uncertain"
+			rows[i].reason = "no_reference"
 			continue
 		}
 		cr, rr, present, ok := coverEvidenceGrid(frames[i].rgb, frames[i].prevRGB, frames[i].w, frames[i].h)
 		rows[i].ok, rows[i].changed, rows[i].region, rows[i].present = ok, cr, rr, present
 		rows[i].score = coverScoreOf(cr, rr, present)
-		rows[i].reason = coverReasonOf(present, ok)
+		rows[i].reason = coverReasonCode(cr, rr, present)
 	}
 	// Optional Rust cover-score on the same coarse grids.
 	engine, shadow := "go", "unavailable"
@@ -650,6 +651,25 @@ func coverScoreOf(changedRatio, regionRatio float64, present string) float64 {
 		s = 0
 	}
 	return s
+}
+
+// coverReasonCode mirrors the Rust cover-score reason codes exactly: the
+// rejected states no_change/global_change are distinct from uncertain, and a
+// present result keeps its localized_* reason even when ok is false.
+func coverReasonCode(changedRatio, regionRatio float64, present string) string {
+	if changedRatio == 0 && regionRatio == 0 {
+		return "no_change"
+	}
+	if changedRatio > 0.5 {
+		return "global_change"
+	}
+	switch present {
+	case "current":
+		return "localized_current"
+	case "previous":
+		return "localized_previous"
+	}
+	return "uncertain"
 }
 
 func coverReasonOf(present string, ok bool) string {
