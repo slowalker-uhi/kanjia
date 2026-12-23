@@ -713,7 +713,7 @@ func coverScoreBatchOf(rows []coverEvidenceRow) (coverScoreBatch, bool) {
 	if len(rows) == 0 {
 		return coverScoreBatch{}, false
 	}
-	b := coverScoreBatch{Protocol: 2}
+	b := coverScoreBatch{Protocol: 1}
 	for i, r := range rows {
 		if r.cols < 2 || r.rows < 2 || len(r.curGrid) != r.cols*r.rows {
 			return coverScoreBatch{}, false
@@ -795,7 +795,7 @@ func (r *Runtime) rustCoverScore(ctx context.Context, batch coverScoreBatch) (co
 	if err := json.Unmarshal(out.buf.Bytes(), &res); err != nil {
 		return coverScoreOut{}, false
 	}
-	if res.Protocol != 2 || res.CoverScoreProtocol != 2 || len(res.Results) != len(batch.Candidates) {
+	if res.Protocol != 1 || res.CoverScoreProtocol != 2 || len(res.Results) != len(batch.Candidates) {
 		return coverScoreOut{}, false
 	}
 	return res, true

@@ -1,5 +1,12 @@
 # 变更记录
 
+## v0.36.83
+
+### 修复
+- 封面候选/自动封面的 Rust cover-score 信封协议：Go 侧发送与校验 `protocol=1`
+  （`cover_score_protocol=2` 保持 v2 语义），修复 helper `protocol mismatch` 导致
+  候选任务全部回退 Go 的问题；Rust 评分在候选工作台与自动封面中真正生效。
+
 ## v0.36.82
 
 ### 新增
