@@ -48,3 +48,24 @@ func TestCoverEvidencePrefersLocalizedMotionOverTexture(t *testing.T) {
 		t.Fatalf("global change score %.2f >= localized %.2f", glob.Score, ev.Score)
 	}
 }
+
+// Round 60 follow-up: the Rust cover-score contract accepts grids up to
+// 64x64 cells. High-resolution frames (e.g. 2560x1440) must be downscaled by
+// the Go grid builder so both engines see the same bounded grid instead of
+// the helper rejecting the batch and falling back.
+func TestCoverLumaGridBoundedForHighResolution(t *testing.T) {
+	for _, tc := range []struct{ w, h int }{{2560, 1440}, {1920, 1080}, {1280, 720}, {640, 360}} {
+		w, h := tc.w, tc.h
+		cur := make([]byte, w*h*3)
+		for i := range cur {
+			cur[i] = 80
+		}
+		cols, rows, a, _ := coverLumaGrid(cur, nil, w, h)
+		if cols < 2 || rows < 2 || cols > 64 || rows > 64 {
+			t.Fatalf("grid %dx%d for %dx%d exceeds Rust contract 64x64", cols, rows, w, h)
+		}
+		if len(a) != cols*rows {
+			t.Fatalf("grid length %d != %d for %dx%d", len(a), cols*rows, w, h)
+		}
+	}
+}

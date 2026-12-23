@@ -621,7 +621,7 @@
 |---|---|---|---|---|
 | 封面候选工作台 | `POST/GET /api/events/{id}/cover-candidates*`、`POST .../apply`、`POST .../undo` | 事件详情「当前封面」→「寻找运动画面」 | 可用 | 生产 E2E（见 round-60 报告） |
 | 默认封面局部运动证据 | 新事件创建路径 `writeThumbResult` | 事件卡片/详情封面 | 可用 | LAB 合成媒体 + 单测 |
-| Rust cover-score | helper `cover-score`（`cover_score_protocol=1`） | 候选工作台（低频任务） | 可用（失败回退 Go） | Rust 单测/门禁；生产样本见报告 |
+| Rust cover-score | helper `cover-score`（`cover_score_protocol=1`） | 候选工作台（低频任务） | 可用（失败回退 Go） | Rust 单测/门禁；v0.36.81 生产 engine=rust 样本见报告 |
 | 容量安全暂停 | 保留清理 + 录制暂停 | 设置→录像与存储（容量不足提示） | 可用 | Go 单测（LAB 模拟） |
 | 证据窗口一致 | `coverage-input` / media-check 范围 | 事件详情「本次录像范围」 | 可用 | Go 测试 |
 | 组卡成员原始状态 | 事件列表字段 | 事件列表合并卡展开 | 可用 | 生产 E2E |

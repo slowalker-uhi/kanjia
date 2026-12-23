@@ -493,7 +493,15 @@ func coverRootAlias(path string, roots []string) string {
 // coverLumaGrid builds the coarse luma grids (cell 8px) shared with the Rust
 // cover-score helper.
 func coverLumaGrid(cur, prev []byte, w, h int) (int, int, []int, []int) {
-	const cell = 8
+	// The Rust cover-score contract bounds grids to 64x64 cells; scale the
+	// cell size for high-resolution frames so both engines see the same grid.
+	cell := 8
+	if c := (w + 63) / 64; c > cell {
+		cell = c
+	}
+	if c := (h + 63) / 64; c > cell {
+		cell = c
+	}
 	cols, rows := w/cell, h/cell
 	if cols < 2 || rows < 2 || len(cur) < w*h*3 {
 		return 0, 0, nil, nil
