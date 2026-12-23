@@ -25,5 +25,5 @@
 
 ## 文档提交
 
-- 本轮审计文档提交：待定（本文件写于 docs commit 前；以仓库 main 最新 commit 为准）。
+- 本轮审计文档提交：c315f87（docs round-60 + remove round-59），CI 51251111150 success。
 - 产物：`CODE-REVIEW-PACK-ROUND-60.zip` 2,785,689 B / 1067 entries / snapshot 1047 / dropped 7；`KANJIA-UI-ROUND-60-v0.36.81.zip` 6,416,095 B / 76 entries / 66 shots。
