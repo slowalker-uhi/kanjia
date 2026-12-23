@@ -15,3 +15,5 @@
 - 生产：运行 v0.36.79 image `46223e3f26e9…`（2026-12-23T00:47:11Z 启动，restarts=0）；回滚 v0.36.78 image `528951affa8a…`；guard pre/post 0 failures（详情见 ROUND-59-REPORT / evidence JSON）。
 - 截图与源码包：KANJIA-UI-ROUND-59-v0.36.79.zip（9,269,523 B，109 entries，99 shots）、CODE-REVIEW-PACK-ROUND-59.zip（2,731,180 B，1061 entries，snapshot 1041）。
 - 说明：R58 审计中 12:29Z 与 11:29Z 时间冲突及 R57 样本版本归属在 AUDIT-ROUND-59.md 第三节勘误，未回改历史文件。
+
+- 文档提交：`741674d` — docs(audit): round 59 safe retention, motion cover evidence and raw reason report, evidence and cleanup; remove round 58（10 files：删除 R58 5 个跟踪文档 + 新增 R59 5 个跟踪文件）；CI `51216395463` success。
