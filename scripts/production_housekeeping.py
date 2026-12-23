@@ -204,7 +204,7 @@ def backup_sets():
             and isinstance(m.get("created_at_ms"), int)
             and isinstance(m.get("db_sha256"), str) and len(m["db_sha256"]) == 64
             and isinstance(m.get("config_sha256"), str) and len(m["config_sha256"]) == 64
-            and isinstance(m.get("tag"), str) and m.get("tag", "").startswith("v")
+            and isinstance(m.get("tag"), str) and (m.get("tag", "").startswith("v") or m.get("tag", "").startswith("kanjia:v"))
             and isinstance(m.get("image_id"), str) and len(m["image_id"]) > 10
             and isinstance(m.get("pinned"), bool)
         )
