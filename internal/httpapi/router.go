@@ -271,6 +271,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/maintenance/patrol", s.requireAuth(s.handlePatrolStorage))
 	mux.HandleFunc("POST /api/maintenance/clips", s.requireAuth(s.handleBackfillClips))
 	mux.HandleFunc("GET /api/maintenance/clips/inventory", s.requireAuth(s.handleClipInventory))
+	mux.HandleFunc("GET /api/maintenance/housekeeping", s.requireAuth(s.handleHousekeepingSummary))
 	// Motion governance diagnostics (KJ-R45): live detector counters plus
 	// per-classification event counts for a short window; read-only.
 	mux.HandleFunc("GET /api/motion/diagnostics", s.requireAuth(s.handleMotionDiagnostics))

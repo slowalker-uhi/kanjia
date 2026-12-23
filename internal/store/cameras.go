@@ -577,6 +577,20 @@ func (s *Store) GetSegment(ctx context.Context, id int64) (Segment, error) {
 	return seg, nil
 }
 
+// SegmentByPath reports whether an index row still references path. Used by
+// pending-delete recovery so a path that was re-indexed after a crash is never
+// unlinked (KJ-R62-005).
+func (s *Store) SegmentByPath(ctx context.Context, path string) (Segment, error) {
+	seg, err := scanSegment(s.db.QueryRowContext(ctx, `SELECT `+segmentCols+` FROM segments WHERE path = ? LIMIT 1`, path))
+	if errors.Is(err, sql.ErrNoRows) {
+		return seg, ErrNotFound
+	}
+	if err != nil {
+		return seg, fmt.Errorf("store: segment by path: %w", err)
+	}
+	return seg, nil
+}
+
 // DeleteSegment removes one row and reports the file path that was recorded.
 func (s *Store) DeleteSegment(ctx context.Context, id int64) (string, error) {
 	seg, err := s.GetSegment(ctx, id)
@@ -596,10 +610,30 @@ var ErrSegmentOpen = errors.New("segment is still open")
 // segment's raw recording (body, applied policy window or evidence window).
 var ErrSegmentProtected = errors.New("segment is protected by live events")
 
+// protectionUnionSQL lists every raw-recording window a live event depends on:
+// the event body, the applied policy window (first_seen-pre .. last_confirm+post)
+// and the recorder-armed evidence window. A segment overlapping ANY of them is
+// protected (KJ-R62-005); the previous CASE expression picked only one window
+// per event and could drop evidence that another window still needed.
+const protectionUnionSQL = `
+	SELECT lens_id, start_ms AS pfrom, end_ms AS pto FROM events
+	UNION ALL
+	SELECT lens_id, first_seen_ms - policy_pre_ms, last_confirm_ms + policy_post_ms FROM events
+	  WHERE policy_mode <> '' AND first_seen_ms > 0 AND last_confirm_ms > 0
+	UNION ALL
+	SELECT lens_id, evidence_from_ms, evidence_to_ms FROM events
+	  WHERE evidence_to_ms > 0 AND evidence_to_ms > evidence_from_ms`
+
 // DeleteSegmentSafe removes one closed segment only when no live event still
-// depends on its raw recording (KJ-R61-004). The protection check and the
-// DELETE run in the same SQL statement, so an event created or extended
-// concurrently is either seen by the check or the delete affects zero rows.
+// depends on its raw recording (KJ-R61-004, KJ-R62-005).
+//
+// The protection check and the DELETE run inside one write transaction on the
+// single write connection. Event inserts/extends also go through that
+// connection, so they either commit before the check (and are seen) or wait
+// until the delete commits. A durable pending-delete row is written in the same
+// transaction; the caller unlinks the file and then clears the row, so a crash
+// between the two leaves a recoverable journal entry instead of an invisible
+// orphan.
 // It returns the path that was actually removed.
 func (s *Store) DeleteSegmentSafe(ctx context.Context, id int64) (string, error) {
 	seg, err := s.GetSegment(ctx, id)
@@ -609,52 +643,76 @@ func (s *Store) DeleteSegmentSafe(ctx context.Context, id int64) (string, error)
 	if !seg.Closed {
 		return "", ErrSegmentOpen
 	}
-	const protFrom = `CASE WHEN e.policy_mode <> '' AND e.first_seen_ms > 0 AND e.last_confirm_ms > 0
-		THEN e.first_seen_ms - e.policy_pre_ms
-		WHEN e.evidence_to_ms > 0 THEN e.evidence_from_ms
-		ELSE e.start_ms END`
-	const protTo = `CASE WHEN e.policy_mode <> '' AND e.first_seen_ms > 0 AND e.last_confirm_ms > 0
-		THEN e.last_confirm_ms + e.policy_post_ms
-		WHEN e.evidence_to_ms > 0 THEN e.evidence_to_ms
-		ELSE e.end_ms END`
-	for attempt := 0; attempt < 2; attempt++ {
-		res, derr := s.exec(ctx, `DELETE FROM segments WHERE id = ? AND closed = 1 AND path = ? AND NOT EXISTS (
-			SELECT 1 FROM events e WHERE e.lens_id = segments.lens_id
-			AND (`+protTo+`) > segments.start_ms AND (`+protFrom+`) < segments.end_ms)`, id, seg.Path)
-		if derr != nil {
-			return "", fmt.Errorf("store: delete segment: %w", derr)
-		}
-		if n, _ := res.RowsAffected(); n == 1 {
-			return seg.Path, nil
-		}
-		cur, gerr := s.GetSegment(ctx, id)
-		if errors.Is(gerr, ErrNotFound) {
-			return "", ErrNotFound
-		}
-		if gerr != nil {
-			return "", gerr
-		}
-		if !cur.Closed {
-			return "", ErrSegmentOpen
-		}
-		if cur.Path != seg.Path {
-			// Archive moved the file between the read and the delete; retry
-			// once with the new path so the path condition stays exact.
-			seg = cur
-			continue
-		}
-		prot, perr := s.EventProtection(ctx, cur.StartMS, cur.EndMS)
-		if perr != nil {
-			return "", perr
-		}
-		for _, pr := range prot {
-			if pr.LensID == cur.LensID && pr.FromMS < cur.EndMS && pr.ToMS > cur.StartMS {
-				return "", ErrSegmentProtected
-			}
-		}
+	tx, err := s.wdb.BeginTx(ctx, nil)
+	if err != nil {
+		return "", fmt.Errorf("store: delete segment: %w", err)
+	}
+	defer tx.Rollback()
+	var curPath string
+	var curClosed bool
+	var curStart, curEnd int64
+	err = tx.QueryRowContext(ctx, `SELECT path, closed, start_ms, end_ms FROM segments WHERE id = ?`, id).
+		Scan(&curPath, &curClosed, &curStart, &curEnd)
+	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
-	return "", ErrNotFound
+	if err != nil {
+		return "", fmt.Errorf("store: delete segment: %w", err)
+	}
+	if !curClosed {
+		return "", ErrSegmentOpen
+	}
+	var overlap int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+protectionUnionSQL+`) p
+		WHERE p.lens_id = ? AND p.pto > ? AND p.pfrom < ?`, seg.LensID, curStart, curEnd).Scan(&overlap); err != nil {
+		return "", fmt.Errorf("store: delete segment protection: %w", err)
+	}
+	if overlap > 0 {
+		return "", ErrSegmentProtected
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO segment_deletes(path, created_ms) VALUES (?, ?)`,
+		curPath, time.Now().UnixMilli()); err != nil {
+		return "", fmt.Errorf("store: journal segment delete: %w", err)
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM segments WHERE id = ? AND closed = 1 AND path = ?`, id, curPath)
+	if err != nil {
+		return "", fmt.Errorf("store: delete segment: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return "", ErrNotFound
+	}
+	if err := tx.Commit(); err != nil {
+		return "", fmt.Errorf("store: delete segment commit: %w", err)
+	}
+	return curPath, nil
+}
+
+// PendingSegmentDeletes lists files whose index row was deleted but whose
+// unlink may not have completed (crash between DB commit and os.Remove).
+func (s *Store) PendingSegmentDeletes(ctx context.Context) ([]string, error) {
+	rows, err := s.query(ctx, `SELECT path FROM segment_deletes ORDER BY created_ms LIMIT 200`)
+	if err != nil {
+		return nil, fmt.Errorf("store: pending segment deletes: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, fmt.Errorf("store: scan pending segment delete: %w", err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// CompleteSegmentDelete clears a pending-delete journal entry after the file
+// has been unlinked (or proven absent).
+func (s *Store) CompleteSegmentDelete(ctx context.Context, path string) error {
+	if _, err := s.exec(ctx, `DELETE FROM segment_deletes WHERE path = ?`, path); err != nil {
+		return fmt.Errorf("store: complete segment delete: %w", err)
+	}
+	return nil
 }
 
 // EventProtect is a media interval that a live event still needs its raw
@@ -674,20 +732,11 @@ func (s *Store) EventProtection(ctx context.Context, fromMS, toMS int64) ([]Even
 	if toMS <= fromMS {
 		return nil, nil
 	}
-	// KJ-R59-002: protection uses the window the recorder actually armed.
-	// Policy events protect first_seen-pre .. last_confirm+post; evidence
-	// events protect the persisted evidence window; legacy rows without
-	// either only protect their display window (no invented padding).
-	const exprFrom = `CASE WHEN policy_mode <> '' AND first_seen_ms > 0 AND last_confirm_ms > 0
-		THEN first_seen_ms - policy_pre_ms
-		WHEN evidence_to_ms > 0 THEN evidence_from_ms
-		ELSE start_ms END`
-	const exprTo = `CASE WHEN policy_mode <> '' AND first_seen_ms > 0 AND last_confirm_ms > 0
-		THEN last_confirm_ms + policy_post_ms
-		WHEN evidence_to_ms > 0 THEN evidence_to_ms
-		ELSE end_ms END`
-	rows, err := s.query(ctx, `SELECT lens_id, `+exprFrom+` AS pfrom, `+exprTo+` AS pto
-		FROM events WHERE `+exprTo+` > ? AND `+exprFrom+` < ?`, fromMS, toMS)
+	// KJ-R62-005: every window of an event protects its raw recording (body,
+	// applied policy window and recorder-armed evidence window), not just one
+	// window chosen by CASE.
+	rows, err := s.query(ctx, `SELECT lens_id, pfrom, pto FROM (`+protectionUnionSQL+`)
+		WHERE pto > ? AND pfrom < ?`, fromMS, toMS)
 	if err != nil {
 		return nil, fmt.Errorf("store: event protection: %w", err)
 	}

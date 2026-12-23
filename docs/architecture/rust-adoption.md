@@ -116,3 +116,12 @@
 - Go 参考实现的 cover-score 原因码与 Rust 契约逐项对齐：no_reference、no_change、
   global_change、localized_current、localized_previous、uncertain。
 - 无其他行为变化；整批严格校验、Go 权威与回退语义保持不变。
+
+## Round 62 / v0.36.85 — cover-score 结果真实采纳
+
+- 自动封面与手动候选共用 buildCoverCandidates：Rust cover-score 整批返回后，逐项校验 ID、
+  有限数值、范围、present 枚举与原因码，再与 Go 参考结果比较（容差 0.01）；通过后整批
+  ok/changed/region/present/score/reason 取 Rust 结果（engine=rust、shadow=matched），
+  任何分歧/非法值/超时/协议错误整批保留 Go 结果（shadow=diverged/fallback）。
+- 手动封面（thumb_manual）优先：自动封面遇到手动标记直接跳过；撤销恢复原封面并保留手动标记。
+- Rust 评分只影响事件封面候选排序与证据标签，不改变录像、检测阈值或事件语义。

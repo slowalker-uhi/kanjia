@@ -636,3 +636,4 @@
 | 容量安全暂停 | runtime capacityLoop/capacitySafetyTick + recorder.SetPaused | 设置→录像与存储（capacity_paused 横幅） | 可用 | 卷状态未知按不安全处理；恢复带滞后 |
 | Round 61 热修复 | v0.36.83 | 封面候选 Rust 评分信封协议修正（protocol=1 / cover_score_protocol=2） | cover-score helper 真正生效 | 候选任务 engine=rust；自动封面 | 生产探针/guard | 可用 |
 | Round 61 热修复 | v0.36.84 | 封面候选 Rust 评分原因码与 Go 参考对齐 | 候选任务 engine=rust / shadow=matched | 候选工作台、自动封面 | 生产探针/guard | 可用 |
+| Round 62 | v0.36.85 | 事件自动封面真实改善（就绪触发/重试/Rust 采纳/手动优先）、删除保护并集与两阶段删除、生产空间有界治理与设置页“本项目占用与维护”只读卡片 | 设置→录像与存储；事件详情→封面候选；GET /api/maintenance/housekeeping | 自动封面、封面候选、设置存储 | 生产探针/guard/清理验证 | 可用 |

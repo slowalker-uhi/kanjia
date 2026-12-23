@@ -403,6 +403,13 @@ func (cm *clipManager) statusWriter() {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			_, _ = cm.rt.st.SetEventClipStatusGen(ctx, m.eventID, m.gen, m.status, m.errText)
 			cancel()
+			// A finished clip is a source-ready signal for the auto cover
+			// worker (KJ-R62-001): it can now sample clip frames even when no
+			// closed raw segment covers the event yet.
+			if m.status == "ready" && cm.rt != nil {
+				cm.rt.resetAutoCoverAttempts(m.eventID)
+				cm.rt.scheduleAutoCover(m.eventID)
+			}
 		}
 	}
 }

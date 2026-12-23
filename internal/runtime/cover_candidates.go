@@ -173,7 +173,7 @@ func (r *Runtime) RequestCoverCandidates(ctx context.Context, eventID int64) (Co
 		return CoverJob{}, ErrCoverBusy
 	}
 	jobID := fmt.Sprintf("%d-%d", eventID, now.UnixMilli())
-	dir := filepath.Join(r.cfg.ThumbsDir(), "candidates", fmt.Sprintf("%d", eventID))
+	dir := filepath.Join(r.cfg.ThumbsDir(), "candidates", fmt.Sprintf("%d", eventID), jobID)
 	_ = os.MkdirAll(dir, 0o755)
 	job := CoverJob{
 		JobID: jobID, EventID: eventID, State: "queued",
@@ -295,8 +295,16 @@ func (r *Runtime) buildCoverCandidates(ctx context.Context, ev store.Event, dir,
 	if to <= from {
 		to = from + 1000
 	}
+	// Sampling looks a little before/after the display window: the trigger
+	// frame is the first motion/detection frame, and the best "subject" frame
+	// is often 0.5-2s around it (KJ-R62-002). Coverage semantics are untouched;
+	// this only widens the bounded set of frames considered for the cover.
+	sampleFrom, sampleTo := from-2000, to+2000
+	if sampleFrom < 0 {
+		sampleFrom = 0
+	}
 	anchor := eventAnchorMS(ev)
-	segs, err := r.st.SegmentsBetween(ctx, from-1, to+1)
+	segs, err := r.st.SegmentsBetween(ctx, sampleFrom-1, sampleTo+1)
 	if err != nil {
 		return nil, nil, "failed", "index_query_failed", "", ""
 	}
@@ -334,8 +342,8 @@ func (r *Runtime) buildCoverCandidates(ctx context.Context, ev store.Event, dir,
 			return
 		}
 		var prev []byte
-		if off >= 1.0 {
-			if p, pw, ph, perr := r.extractFrameAt(ctx, sg.Path, off-1.0); perr == nil && pw == w && ph == h && !decode.IsConcealment(p) {
+		if off >= 0.5 {
+			if p, pw, ph, perr := r.extractFrameAt(ctx, sg.Path, off-0.5); perr == nil && pw == w && ph == h && !decode.IsConcealment(p) {
 				prev = p
 			}
 		}
@@ -364,9 +372,9 @@ func (r *Runtime) buildCoverCandidates(ctx context.Context, ev store.Event, dir,
 		if a >= sg.EndMS {
 			a = sg.EndMS - 500
 		}
-		pts := []int64{a, a - 1000, a - 2000, a + 1000, (sg.StartMS + sg.EndMS) / 2}
+		pts := []int64{a, a - 500, a + 500, a - 1000, a + 1000, (sg.StartMS + sg.EndMS) / 2}
 		for _, ms := range pts {
-			if ms < from || ms > to {
+			if ms < sampleFrom || ms > sampleTo {
 				continue
 			}
 			addRaw(sg, ms)
@@ -445,8 +453,19 @@ func (r *Runtime) buildCoverCandidates(ctx context.Context, ev store.Event, dir,
 				}
 			}
 			if matched {
-				// Identical to the Go reference: the whole batch is adopted as
-				// one unit and the rows keep the same values.
+				// KJ-R62-003: the Rust result is the real scoring engine for
+				// this batch. Every row takes the Rust values as one unit;
+				// any invalid ID/value or divergence above fell back to the Go
+				// reference for the whole batch instead.
+				for i := range rows {
+					rr := out.Results[i]
+					rows[i].ok = rr.OK
+					rows[i].changed = rr.ChangedRatio
+					rows[i].region = rr.RegionRatio
+					rows[i].present = rr.Present
+					rows[i].score = rr.Score
+					rows[i].reason = rr.Reason
+				}
 				engine, shadow = "rust", "matched"
 			} else {
 				// Divergence: keep the Go reference result for every row.
@@ -889,7 +908,7 @@ func (r *Runtime) ApplyCoverCandidate(ctx context.Context, eventID int64, jobID 
 	}
 	meta := store.EventThumbMeta{
 		State: "ready", FrameMS: frameMS, Source: cand.SourceKind, SourceOffsetMS: cand.RelativeOffsetMS,
-		VerifyEngine: vr.Engine, VerifyMS: vr.ElapsedMS, Quality: cand.Quality,
+		VerifyEngine: vr.Engine, VerifyMS: vr.ElapsedMS, Quality: cand.Quality, Manual: true,
 	}
 	okPub, perr := r.st.PublishEventThumbCandidate(ctx, eventID, baseUpdated, dst, meta)
 	if perr != nil || !okPub {
@@ -906,7 +925,7 @@ func (r *Runtime) ApplyCoverCandidate(ctx context.Context, eventID int64, jobID 
 		e.prevMeta = store.EventThumbMeta{
 			State: ev.ThumbState, Error: ev.ThumbError, FrameMS: ev.ThumbFrameMS, Source: ev.ThumbSource,
 			SourceOffsetMS: ev.ThumbSourceOffsetMS, VerifyEngine: ev.ThumbVerifyEngine, VerifyMS: ev.ThumbVerifyMS,
-			Quality: ev.ThumbQuality,
+			Quality: ev.ThumbQuality, Manual: ev.ThumbManual,
 		}
 		e.prevUpdatedMS = ev.ThumbUpdatedMS
 		e.appliedPath = dst
@@ -942,6 +961,9 @@ func (r *Runtime) UndoCoverCandidate(ctx context.Context, eventID int64, jobID s
 	}
 	prevPath := e.prevPath
 	prevMeta := e.prevMeta
+	// Restoring the previous cover is also an explicit user choice: the cover
+	// must not be silently replaced by the next automatic pass (KJ-R62-004).
+	prevMeta.Manual = true
 	appliedPath := e.appliedPath
 	appliedUpdated := e.appliedUpdatedMS
 	jobSnap := e.job

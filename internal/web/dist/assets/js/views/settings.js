@@ -63,14 +63,15 @@ export async function render(root) {
     </div>`;
 
   const body = root.querySelector("#setBody");
-  let cfg, tok, cams, ai, store;
+  let cfg, tok, cams, ai, store, hk;
   try {
-    [cfg, tok, cams, ai, store] = await Promise.all([
+    [cfg, tok, cams, ai, store, hk] = await Promise.all([
       api("/api/settings"),
       api("/api/system/xiaomi").catch(() => null),
       api("/api/cameras").catch(() => ({ cameras: [] })),
       api("/api/ai/status").catch(() => null),
       api("/api/storage").catch(() => null),
+      api("/api/maintenance/housekeeping").catch(() => null),
     ]);
     S.cfg = cfg;
   } catch (e) {
@@ -271,6 +272,46 @@ export async function render(root) {
     </div>`;
   }
 
+  function hkPartsText(parts) {
+    const label = { recordings: "录像", clips: "事件短片", thumbs: "缩略图", database: "数据库", backups: "备份", models: "模型/运行库", logs: "日志", cache: "缓存", docker: "Docker 文件", other: "其他" };
+    return (parts || []).map((p) => `${label[p.key] || p.key} ${fmtB(p.bytes)}`).join(" · ");
+  }
+  function hkCardHTML(hk) {
+    if (!hk || !hk.available) {
+      return `<p class="hint">${esc((hk && hk.reason) || "暂无宿主统计")}。这里只显示宿主清理脚本写入的脱敏摘要，不在页面执行宿主命令；未统计时不显示 0。</p>`;
+    }
+    const s = hk.summary || {};
+    const stale = hk.stale || s.status === "stale";
+    const gen = s.generated_at_ms ? new Date(s.generated_at_ms).toLocaleString() : "—";
+    const lc = s.last_cleanup || {};
+    const lcText = lc.at_ms ? `${new Date(lc.at_ms).toLocaleString()} · ${esc(lc.result || "—")} · 释放 ${fmtB(lc.freed_bytes || 0)} · 删除镜像 ${lc.removed_images || 0} / 备份 ${lc.removed_backups || 0} / 临时包 ${lc.removed_tars || 0}` : "尚无清理记录";
+    return `<div class="set-grid">
+      <div class="disk-card">
+        <div class="dim fs-12">本项目已知占用${s.project_usage && s.project_usage.complete === false ? "（部分统计）" : ""}</div>
+        <div class="big">${fmtB((s.project_usage && s.project_usage.total_bytes) || 0)}</div>
+        <div class="dim fs-12">${esc(hkPartsText(s.project_usage && s.project_usage.parts))}</div>
+        <div class="faint fs-11" style="margin-top:4px">由宿主脚本按目录实测；不含未列出的文件与卷外数据。</div>
+      </div>
+      <div class="disk-card">
+        <div class="dim fs-12">镜像</div>
+        <div class="big">${s.images ? s.images.kanjia_count : "—"}<span class="dim fs-13"> 个 Kanjia 镜像</span></div>
+        <div class="dim fs-12">当前 ${esc((s.images && s.images.current_tag) || "—")} · 回滚 ${esc((s.images && s.images.rollback_tag) || "—")} · ${fmtB((s.images && s.images.total_bytes) || 0)}</div>
+      </div>
+      <div class="disk-card">
+        <div class="dim fs-12">自动备份</div>
+        <div class="big">${s.backups ? s.backups.auto_sets : "—"}<span class="dim fs-13"> / ${s.backups ? s.backups.auto_max : "—"} 组</span></div>
+        <div class="dim fs-12">${fmtB((s.backups && s.backups.total_bytes) || 0)} · 固定保留 ${s.backups ? s.backups.pinned : "—"} 组 · 旧格式 ${s.backups ? s.backups.legacy_files : "—"} 个（${fmtB((s.backups && s.backups.legacy_bytes) || 0)}）</div>
+        <div class="faint fs-11">旧格式备份没有清单，按未知处理，不自动删除。</div>
+      </div>
+      <div class="disk-card">
+        <div class="dim fs-12">最近一次安全清理</div>
+        <div class="fs-12">${lcText}</div>
+        <div class="faint fs-11">清理由宿主脚本按白名单执行，页面只读摘要；当前版本与可回滚版本不会被删。</div>
+      </div>
+    </div>
+    <div class="faint fs-11" style="margin-top:6px">统计生成于 ${esc(gen)}${stale ? "（已过期，显示的是最近一次成功结果）" : ""} · 状态 ${esc(s.status || "—")}</div>`;
+  }
+
   // ---------------- 1. recordings & storage ----------------
   function renderRec() {
     const rec = (store && store.recordings) || {};
@@ -417,6 +458,12 @@ export async function render(root) {
             <div class="faint fs-11" style="margin-top:8px">“24 小时已闭合”只统计已闭合且仍在保留中的分段；正在写入的段单独列出，不计入该数字。“索引覆盖”是录像索引中的区间在窗口内的并集（重叠只算一次，未逐文件校验可读性）；“无保存”里可能包含目标模式待命、计划暂停或历史模式未知，不一定是故障。非连续录像模式没有触发时不录像，属正常策略。“最近保留的录像”来自索引（未逐帧解码）；“最近实际录像”来自本次会话已闭合段的统计。</div>`;
         })() : ""}
         ${rec.writable === false ? `<div class="msg err">目录当前不可写：${esc(rec.message || "")}</div>` : ""}
+      </div>
+
+      <div class="spacer"></div>
+      <div class="card" data-hk-card>
+        <h3>本项目占用与维护 <span class="sub">宿主只读统计</span></h3>
+        ${hkCardHTML(hk)}
       </div>
 
       <div class="spacer"></div>

@@ -7,6 +7,17 @@
   （`cover_score_protocol=2` 保持 v2 语义），修复 helper `protocol mismatch` 导致
   候选任务全部回退 Go 的问题；Rust 评分在候选工作台与自动封面中真正生效。
 
+## v0.36.85
+
+### 新增
+- 自动封面：事件/短片就绪即调度，最多 2 次尝试；Rust cover-score 整批校验通过后真正采纳其结果；候选采样覆盖事件窗口 ±2 秒、更密采样点；手动封面优先不被自动覆盖。
+- 删除保护改为事件本体/策略窗口/证据窗口的并集；两阶段删除日志与重启恢复；容量安全加入录像卷设备变更检测。
+- 生产存储治理：scripts/production_housekeeping.py（inventory/plan/apply/verify/backup/status，白名单 + 锁 + 重新校验）、设置页“本项目占用与维护”只读卡片、GET /api/maintenance/housekeeping。
+- 自动备份组带 manifest（DB/配置 SHA256、integrity_check、镜像 tag/ID、pinned）。
+
+### 修复
+- 修复删除保护按 CASE 单分支判断导致窗口并集被低估的问题；修复自动封面只固定等待 2.5 秒、无重试与无就绪触发的问题；修复 Rust 评分结果未替换 Go 行的问题。
+
 ## v0.36.84
 
 ### 修复

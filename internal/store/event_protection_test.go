@@ -43,13 +43,18 @@ func TestEventProtectionCoversPolicyAndEvidenceWindows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EventProtection: %v", err)
 	}
-	if len(prot) != 3 {
-		t.Fatalf("protection windows = %d, want 3 (%+v)", len(prot), prot)
+	// KJ-R62-005: protection is the union of every window an event depends on
+	// (body, applied policy window and recorder-armed evidence window), not a
+	// single CASE-selected window.
+	if len(prot) != 5 {
+		t.Fatalf("protection windows = %d, want 5 (%+v)", len(prot), prot)
 	}
 	want := map[[2]int64]bool{
-		{base - 2000, base + 12000}:    true,
-		{base + 95000, base + 130000}:  true,
-		{base + 200000, base + 208000}: true,
+		{base, base + 8000}:            true, // evidence event body
+		{base - 2000, base + 12000}:    true, // evidence window
+		{base + 99000, base + 125000}:  true, // policy event body
+		{base + 95000, base + 130000}:  true, // policy window
+		{base + 200000, base + 208000}: true, // legacy event body
 	}
 	for _, p := range prot {
 		if p.LensID != "cam1#1" {

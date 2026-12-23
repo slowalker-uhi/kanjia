@@ -254,6 +254,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		{"events", "thumb_source_offset_ms", `ALTER TABLE events ADD COLUMN thumb_source_offset_ms INTEGER NOT NULL DEFAULT 0`},
 		{"events", "thumb_verify_engine", `ALTER TABLE events ADD COLUMN thumb_verify_engine TEXT NOT NULL DEFAULT ''`},
 		{"events", "thumb_verify_ms", `ALTER TABLE events ADD COLUMN thumb_verify_ms INTEGER NOT NULL DEFAULT 0`},
+		{"events", "thumb_manual", `ALTER TABLE events ADD COLUMN thumb_manual INTEGER NOT NULL DEFAULT 0`},
 		{"cameras", "transport", `ALTER TABLE cameras ADD COLUMN transport TEXT NOT NULL DEFAULT 'auto'`},
 		{"cameras", "low_bandwidth", `ALTER TABLE cameras ADD COLUMN low_bandwidth INTEGER NOT NULL DEFAULT 0`},
 		{"cameras", "audio", `ALTER TABLE cameras ADD COLUMN audio INTEGER NOT NULL DEFAULT -1`},

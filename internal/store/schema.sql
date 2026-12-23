@@ -347,3 +347,12 @@ CREATE TABLE IF NOT EXISTS face_scan_tasks (
 -- 100k rows). A composite index satisfies the equality, the range and the ORDER
 -- BY from one structure.
 CREATE INDEX IF NOT EXISTS idx_face_scan_tasks_state_due ON face_scan_tasks(state, next_try_ms, event_id);
+
+-- Durable journal for segment deletions (KJ-R62-005): the row is written in the
+-- same transaction that removes the segment index row, then cleared after the
+-- file is unlinked. A crash in between leaves a recoverable entry instead of an
+-- invisible orphan file, and recovery never guesses paths outside the roots.
+CREATE TABLE IF NOT EXISTS segment_deletes (
+    path       TEXT PRIMARY KEY,
+    created_ms INTEGER NOT NULL DEFAULT 0
+);

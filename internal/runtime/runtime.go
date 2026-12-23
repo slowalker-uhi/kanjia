@@ -18,6 +18,7 @@ import (
 
 	"kanjia/internal/ai"
 	"kanjia/internal/config"
+	"kanjia/internal/covinput"
 	"kanjia/internal/face"
 	"kanjia/internal/hub"
 	"kanjia/internal/livetx"
@@ -62,6 +63,10 @@ type Runtime struct {
 	// auto cover worker (Round 61, KJ-R60-001)
 	autoCoverOnce sync.Once
 	autoCoverCh   chan int64
+	// autoCoverMu guards autoCoverTried: bounded per-event attempts for the
+	// auto cover worker (KJ-R62-001), cleared once an event is decided.
+	autoCoverMu    sync.Mutex
+	autoCoverTried map[int64]int
 	// retMu guards the cross-tick retention cursors (KJ-R60-004): a protected
 	// prefix larger than one keyset page must not restart from the beginning
 	// on every tick and starve cleanup forever.
@@ -69,6 +74,9 @@ type Runtime struct {
 	retAgeStart, retAgeID int64
 	retCapStart, retCapID int64
 	capPaused             atomic.Bool
+	// recDev is the device id of the recordings filesystem first observed by
+	// the capacity safety gate (KJ-R62-005). A change pauses recording.
+	recDev atomic.Uint64
 	// clipRetryMu guards clipRetry: one in-flight single-event retry per
 	// event, so a double click cannot cut the same clip twice (KJ-R46).
 	clipRetryMu sync.Mutex
@@ -1474,6 +1482,9 @@ func (r *Runtime) retentionLoop() {
 				rcancel()
 			}
 			if tick%12 == 0 {
+				pctx, pcancel := context.WithTimeout(r.ctx, 30*time.Second)
+				r.recoverPendingSegmentDeletes(pctx)
+				pcancel()
 				// Archive before retention so a segment that is about to age out
 				// still gets its copy when archive_after_days < retain_days.
 				r.archiveLoopTick(r.ctx)
@@ -1724,6 +1735,36 @@ func (r *Runtime) capacitySafetyTick(ctx context.Context) {
 			Detail: "录像卷容量状态未知（挂载或磁盘统计失败），录制已暂停以确保安全", LastMS: nowMS})
 		return
 	}
+	// KJ-R62-005: the safety gate must be looking at the same filesystem it
+	// measured the reserve on. A remount/swap changes the device id; treat it
+	// like an unknown volume and pause recording until the original volume (or
+	// an explicitly verified replacement) is back.
+	dev, dok := diskDevice(r.cfg.Storage.RecordingsDir)
+	if !dok {
+		if r.capPaused.CompareAndSwap(false, true) {
+			if r.rec != nil {
+				r.rec.SetPaused(true, "capacity")
+			}
+			r.log.Warn("capacity safety: recordings volume device unavailable, recording paused")
+		}
+		r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
+			Detail: "录像卷设备状态未知（挂载或磁盘统计失败），录制已暂停以确保安全", LastMS: nowMS})
+		return
+	}
+	if prev := r.recDev.Load(); prev == 0 {
+		r.recDev.Store(dev)
+	} else if prev != dev {
+		if r.capPaused.CompareAndSwap(false, true) {
+			if r.rec != nil {
+				r.rec.SetPaused(true, "capacity")
+			}
+			r.log.Warn("capacity safety: recordings volume device changed, recording paused",
+				"old_dev", prev, "new_dev", dev)
+		}
+		r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
+			Detail: "录像卷设备发生变化（可能重新挂载或更换磁盘），录制已暂停以确保安全；恢复原卷后自动继续", LastMS: nowMS})
+		return
+	}
 	usedPct := 100 - int(free*100/maxUint64(total, 1))
 	if r.capPaused.Load() {
 		if free >= minFree+hysteresis && usedPct < r.cfg.Storage.WaterPercent {
@@ -1767,7 +1808,54 @@ func (r *Runtime) removeSegment(ctx context.Context, seg store.Segment) bool {
 		r.log.Warn("segment file removal failed", "path", path, "err", err)
 		return false
 	}
+	// The index row is gone; clear the durable pending-delete journal entry now
+	// that the file is unlinked (KJ-R62-005). A failure here is retried
+	// idempotently by recoverPendingSegmentDeletes on the next retention tick.
+	if err := r.st.CompleteSegmentDelete(ctx, path); err != nil {
+		r.log.Warn("segment delete journal cleanup failed", "id", seg.ID, "err", err)
+	}
 	return true
+}
+
+// recoverPendingSegmentDeletes finishes deletions interrupted between the
+// index DELETE commit and the file unlink (KJ-R62-005). Only paths inside the
+// configured recordings/archive roots are touched, and only when no segment
+// row still references the path.
+func (r *Runtime) recoverPendingSegmentDeletes(ctx context.Context) {
+	paths, err := r.st.PendingSegmentDeletes(ctx)
+	if err != nil {
+		r.log.Warn("pending segment delete query failed", "err", err)
+		return
+	}
+	if len(paths) == 0 {
+		return
+	}
+	roots := []string{r.cfg.Storage.RecordingsDir}
+	if r.cfg.Storage.ArchiveDir != "" {
+		roots = append(roots, r.cfg.Storage.ArchiveDir)
+	}
+	for _, p := range paths {
+		if !covinput.PathWithinRoots(p, roots) {
+			if err := r.st.CompleteSegmentDelete(ctx, p); err != nil {
+				r.log.Warn("pending segment delete journal cleanup failed", "err", err)
+			}
+			continue
+		}
+		if _, gerr := r.st.SegmentByPath(ctx, p); gerr == nil {
+			// A row references the path again; the deletion did not stick.
+			if err := r.st.CompleteSegmentDelete(ctx, p); err != nil {
+				r.log.Warn("pending segment delete journal cleanup failed", "err", err)
+			}
+			continue
+		}
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			r.log.Warn("pending segment delete unlink failed", "err", err)
+			continue
+		}
+		if err := r.st.CompleteSegmentDelete(ctx, p); err != nil {
+			r.log.Warn("pending segment delete journal cleanup failed", "err", err)
+		}
+	}
 }
 
 // maxUint64 is a tiny helper so the capacity log can compute a percentage

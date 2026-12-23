@@ -205,3 +205,46 @@ func TestEventThumbRepairClaimAndRevert(t *testing.T) {
 		t.Fatalf("missing event claim = %+v, want not_found", c)
 	}
 }
+
+// KJ-R62-003/R62-001: a manual cover choice is protected from automatic
+// overwrite. Publishing without the manual flag must not replace a manual
+// cover, while an explicit manual publish is still allowed (undo path).
+func TestPublishEventThumbManualProtection(t *testing.T) {
+	st := openTemp(t)
+	ctx := context.Background()
+	id, err := st.InsertEvent(ctx, Event{
+		LensID: "cam#1", Type: "motion", StartMS: 1000, EndMS: 2000,
+		ThumbState: "ready", ThumbPath: "/thumbs/base.jpg", ThumbUpdatedMS: 1000,
+	})
+	if err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	ok, err := st.PublishEventThumbCandidate(ctx, id, 1000, "/thumbs/manual.jpg", EventThumbMeta{
+		State: "ready", Source: "raw_anchor", Quality: "motion_nearby", Manual: true,
+	})
+	if err != nil || !ok {
+		t.Fatalf("manual publish = %v, %v; want true, nil", ok, err)
+	}
+	ev, _ := st.GetEvent(ctx, id)
+	if !ev.ThumbManual || ev.ThumbPath != "/thumbs/manual.jpg" {
+		t.Fatalf("manual flag/path not stored: %+v", ev)
+	}
+	// An automatic publish with the fresh revision must still be refused.
+	ok, err = st.PublishEventThumbCandidate(ctx, id, ev.ThumbUpdatedMS, "/thumbs/auto.jpg", EventThumbMeta{
+		State: "ready", Source: "auto_cover", Quality: "motion_nearby",
+	})
+	if err != nil || ok {
+		t.Fatalf("auto publish over manual = %v, %v; want false, nil", ok, err)
+	}
+	ev, _ = st.GetEvent(ctx, id)
+	if ev.ThumbPath != "/thumbs/manual.jpg" {
+		t.Fatalf("manual cover overwritten: %s", ev.ThumbPath)
+	}
+	// Undo restores the previous cover with the manual flag kept set.
+	ok, err = st.PublishEventThumbCandidate(ctx, id, ev.ThumbUpdatedMS, "/thumbs/base.jpg", EventThumbMeta{
+		State: "ready", Source: "trigger_frame", Manual: true,
+	})
+	if err != nil || !ok {
+		t.Fatalf("manual restore = %v, %v; want true, nil", ok, err)
+	}
+}
