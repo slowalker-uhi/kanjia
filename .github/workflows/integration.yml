@@ -252,6 +252,18 @@ jobs:
             --base http://127.0.0.1:18780 --state runs/lab/state.json \
             --minutes 20 --out events-lab.json
 
+      # Round 67 (B) follow-up: the lab records continuous by default, so its
+      # motion events carry no saved coverage window and the jump acceptance
+      # would have nothing to open. Put one recorded H.264 lens (Playwright's
+      # chromium has no HEVC decoder) into ai_targets with an explicit policy
+      # for this step only; the restore step below puts the lab back even when
+      # the jump acceptance fails.
+      - name: prepare coverage event (ai_targets)
+        run: |
+          python3 scripts/testing/coverage_prepare.py \
+            --base http://127.0.0.1:18780 --state runs/lab/state.json \
+            --out coverage-prep.json --wait 300
+
       # Round 67 (B): a real detector event with saved coverage must open the
       # unified playback workspace at the event body and at the saved pre-roll,
       # with the event source bar still bound to the clicked event. A run with
@@ -262,6 +274,15 @@ jobs:
             --base http://127.0.0.1:18780 --state runs/lab/state.json \
             --out event-jump.json --require-coverage --shots-dir shots-event
 
+      - name: restore lab record mode
+        if: always()
+        run: |
+          if [ -f coverage-prep.json ]; then
+            python3 scripts/testing/coverage_prepare.py \
+              --base http://127.0.0.1:18780 --state runs/lab/state.json \
+              --restore coverage-prep.json --out coverage-restore.json || true
+          fi
+
       - name: upload evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -271,6 +292,8 @@ jobs:
             continuity.json
             events-lab.json
             event-jump.json
+            coverage-prep.json
+            coverage-restore.json
             shots-event/
             lab-lenses.json
           retention-days: 7
