@@ -400,14 +400,14 @@ func (s *Store) SetLensRecordMode(ctx context.Context, id, mode string) error {
 
 // ---------- segments ----------
 
-const segmentCols = `id, lens_id, path, start_ms, end_ms, keyframes, bytes, codec, width, height, closed, created_at`
+const segmentCols = `id, lens_id, path, start_ms, end_ms, keyframes, bytes, codec, width, height, closed, created_at, COALESCE(error,'')`
 
 func scanSegment(sc interface{ Scan(...any) error }) (Segment, error) {
 	var s Segment
 	var keys string
 	var closed int
 	err := sc.Scan(&s.ID, &s.LensID, &s.Path, &s.StartMS, &s.EndMS, &keys, &s.Bytes,
-		&s.Codec, &s.Width, &s.Height, &closed, &s.CreatedAt)
+		&s.Codec, &s.Width, &s.Height, &closed, &s.CreatedAt, &s.Error)
 	s.Closed = closed != 0
 	if keys != "" {
 		_ = json.Unmarshal([]byte(keys), &s.Keyframes)
@@ -770,29 +770,6 @@ func (s *Store) SegmentsToArchive(ctx context.Context, cutMS int64, limit int) (
 		out = append(out, seg)
 	}
 	return out, rows.Err()
-}
-
-// MarkSegmentArchived records that a copy exists in the archive dir. The row
-// keeps pointing at the local file, so playback is unaffected.
-func (s *Store) MarkSegmentArchived(ctx context.Context, id, atMS int64) error {
-	if _, err := s.wdb.ExecContext(ctx, `UPDATE segments SET archived_at = ? WHERE id = ?`, atMS, id); err != nil {
-		return fmt.Errorf("store: mark archived: %w", err)
-	}
-	return nil
-}
-
-// MoveSegmentPath repoints a segment at the archive copy and marks it archived.
-// Used by archive_move, where the local file is deleted after the copy checks out.
-func (s *Store) MoveSegmentPath(ctx context.Context, id int64, path string, atMS int64) error {
-	res, err := s.wdb.ExecContext(ctx,
-		`UPDATE segments SET path = ?, archived_at = ? WHERE id = ?`, path, atMS, id)
-	if err != nil {
-		return fmt.Errorf("store: move segment: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
 }
 
 // ArchivedBytes reports how many bytes live in the archive, for the storage card.

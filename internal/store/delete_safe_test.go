@@ -64,6 +64,7 @@ func TestDeleteSegmentSafeRejectsProtectedAndOpen(t *testing.T) {
 
 	// An unprotected closed segment can be deleted and returns its real path.
 	freePath := testSegFile(t, "free.mp4")
+	st.SetSegmentRoots([]string{filepath.Dir(freePath)})
 	freeID, err := st.InsertSegment(ctx, Segment{
 		LensID: "cam1#1", Path: freePath, StartMS: base + 200_000, EndMS: base + 210_000,
 		Codec: "h265", Closed: true,
@@ -117,6 +118,7 @@ func TestDeleteSegmentSafeProtectsBodyOutsidePolicyWindow(t *testing.T) {
 	}
 	// A segment outside all three windows is still deletable.
 	outsidePath := testSegFile(t, "outside.mp4")
+	st.SetSegmentRoots([]string{filepath.Dir(outsidePath)})
 	freeID, err := st.InsertSegment(ctx, Segment{
 		LensID: "cam1#1", Path: outsidePath, StartMS: base + 300_000, EndMS: base + 310_000,
 		Closed: true,
@@ -140,6 +142,7 @@ func TestDeleteSegmentSafeJournalsPendingDelete(t *testing.T) {
 	defer st.Close()
 	base := int64(1_700_000_000_000)
 	journalPath := testSegFile(t, "journal.mp4")
+	st.SetSegmentRoots([]string{filepath.Dir(journalPath)})
 	id, err := st.InsertSegment(ctx, Segment{
 		LensID: "cam1#1", Path: journalPath, StartMS: base, EndMS: base + 1000, Closed: true,
 	})

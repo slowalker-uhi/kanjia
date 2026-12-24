@@ -365,5 +365,23 @@ CREATE TABLE IF NOT EXISTS segment_deletes (
     ino        INTEGER NOT NULL DEFAULT 0,
     state      TEXT NOT NULL DEFAULT '',
     quarantine TEXT NOT NULL DEFAULT '',
-    updated_ms INTEGER NOT NULL DEFAULT 0
+    updated_ms INTEGER NOT NULL DEFAULT 0,
+    meta       TEXT NOT NULL DEFAULT ''            -- full index row (JSON) for a late-event restore
 );
+
+-- Per-lens connection/recording state transitions (KJ-R65-003). Written only when
+-- a lens changes state, never per frame; pruned to the newest 10000 rows / 30
+-- days by PruneLensStateEvents. No paths, credentials or frame data live here.
+CREATE TABLE IF NOT EXISTS lens_state_events (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    lens_id       TEXT NOT NULL,
+    state         TEXT NOT NULL,
+    reason        TEXT NOT NULL DEFAULT '',
+    at_ms         INTEGER NOT NULL DEFAULT 0,
+    last_frame_ms INTEGER NOT NULL DEFAULT 0,
+    gen           INTEGER NOT NULL DEFAULT 0,
+    evidence      TEXT NOT NULL DEFAULT '',
+    mode          TEXT NOT NULL DEFAULT '',
+    detail        TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_lens_state_lens_at ON lens_state_events(lens_id, at_ms);

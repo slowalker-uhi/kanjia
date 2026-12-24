@@ -88,6 +88,9 @@ func TestReconcileAdoptsFilesAndDropsGhostRows(t *testing.T) {
 		LensID: "cam1#1", Path: ghost,
 		StartMS: time.Now().Add(-48 * time.Hour).UnixMilli(),
 		EndMS:   time.Now().Add(-48*time.Hour + time.Minute).UnixMilli(),
+		// Finished segments are the only ones the recorder indexes; a ghost
+		// row left behind by a crash is closed like any other (KJ-R65-002).
+		Closed: true,
 	}); err != nil {
 		t.Fatalf("seed ghost: %v", err)
 	}

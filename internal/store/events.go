@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -127,6 +128,15 @@ type Event struct {
 	// that became the cover, its SHA-256 and the verifier outcome. Compact
 	// JSON; empty on rows recorded before the column existed.
 	ThumbEvidence string `json:"thumb_evidence,omitempty"`
+	// ThumbHash / ThumbRev / ThumbCurEvidence describe the cover that is
+	// CURRENTLY published (KJ-R65-005), unlike the immutable ThumbEvidence of
+	// the trigger frame. ThumbHash is "sha256:"+hex of the stored JPEG bytes,
+	// ThumbRev is monotonic per event, and ThumbCurEvidence is compact JSON
+	// with the hash, source, frame time, verifier, quality, manual flag and
+	// revision of that image. Empty on rows recorded before the columns.
+	ThumbHash        string `json:"thumb_hash,omitempty"`
+	ThumbRev         int64  `json:"thumb_rev,omitempty"`
+	ThumbCurEvidence string `json:"thumb_cur_evidence,omitempty"`
 	// Snapshot (thumbnail) lifecycle (KJ-R51), independent of the clip: the
 	// picture of the trigger frame can be pending while the clip is ready and
 	// the other way round. ThumbState is '' (legacy), pending, ready,
@@ -335,6 +345,10 @@ func (s *Store) EventClipSummary(ctx context.Context, f EventFilter) (EventClipS
 
 // InsertEvent stores an event and returns its id.
 func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
+	// Round 65: event creation can extend a protection window, so it shares the
+	// gate with DeleteSegmentSafe and recovery (KJ-R65-001).
+	s.segGate.Lock()
+	defer s.segGate.Unlock()
 	if e.LensID == "" {
 		return 0, errors.New("store: event lens is required")
 	}
@@ -343,6 +357,15 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 	}
 	if e.CreatedAt == 0 {
 		e.CreatedAt = time.Now().UnixMilli()
+	}
+	if e.ThumbHash != "" {
+		if e.ThumbRev <= 0 {
+			e.ThumbRev = 1
+		}
+		if e.ThumbCurEvidence == "" {
+			e.ThumbCurEvidence = thumbCurEvidence(e.ThumbHash, e.ThumbSource, e.ThumbSourceOffsetMS,
+				e.ThumbFrameMS, "", e.ThumbVerifyEngine, e.ThumbVerifyMS, e.ThumbQuality, e.ThumbManual, e.ThumbRev)
+		}
 	}
 	res, err := s.exec(ctx, `
 		INSERT INTO events (lens_id, type, level, start_ms, end_ms, score, has_person,
@@ -353,8 +376,8 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 		                    thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt,
 		                    thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms,
 		                    thumb_verify_engine, thumb_verify_ms, thumb_quality, thumb_manual,
-		                    thumb_evidence)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		                    thumb_evidence, thumb_hash, thumb_rev, thumb_cur_evidence)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.LensID, e.Type, e.Level, e.StartMS, e.EndMS, e.Score, boolInt(e.HasPerson),
 		e.Zones, e.ClipPath, e.ThumbPath, e.Detections, boolInt(e.Handled), e.HandledAt, e.CreatedAt, e.FaceStatus,
 		e.FaceScanMS, e.FirstSeenMS, e.ConfirmMS, e.LastConfirmMS, e.PolicyPreMS, e.PolicyPostMS,
@@ -362,7 +385,8 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 		e.MotionQuality, e.MotionReason, e.RecordIntent, e.EvidenceFromMS, e.EvidenceToMS,
 		e.ThumbState, e.ThumbError, e.ThumbUpdatedMS, e.ThumbFrameMS, e.ThumbSource, e.ThumbAttempt,
 		e.ThumbRequestedMS, e.ThumbRequestedMode, e.ThumbSourceOffsetMS, e.ThumbVerifyEngine, e.ThumbVerifyMS,
-		e.ThumbQuality, boolInt(e.ThumbManual), e.ThumbEvidence)
+		e.ThumbQuality, boolInt(e.ThumbManual), e.ThumbEvidence,
+		e.ThumbHash, e.ThumbRev, e.ThumbCurEvidence)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert event: %w", err)
 	}
@@ -385,6 +409,14 @@ type EventThumbMeta struct {
 	// Quality classifies the cover content (KJ-R58-004): trigger_visible,
 	// motion_nearby, representative, unverified ...
 	Quality string
+	// Hash is "sha256:"+hex of the JPEG bytes that are stored at the path
+	// being published (KJ-R65-005). The runtime has the bytes, so it passes
+	// the hash; store-side paths never read files.
+	Hash string
+	// TimeQuality says how the frame time was derived: captured_trigger_frame,
+	// anchor_verified, estimated, representative_not_trigger_time or unknown.
+	// Empty lets the store derive it from Source and FrameMS.
+	TimeQuality string
 }
 
 // UpdateEventThumb publishes a snapshot result only while attempt is still
@@ -395,24 +427,44 @@ func (s *Store) UpdateEventThumb(ctx context.Context, id int64, attempt int, pat
 		return false, nil
 	}
 	now := time.Now().UnixMilli()
-	// A writer without verification evidence must not erase the verification
-	// identity of the stored image (KJ-R64-005).
-	q := `UPDATE events SET thumb_path = ?, thumb_state = ?, thumb_error = ?,
-		thumb_updated_ms = ?, thumb_frame_ms = ?, thumb_source = ?, thumb_source_offset_ms = ?,
-		thumb_quality = ?`
-	args := []any{path, meta.State, meta.Error, now, meta.FrameMS, meta.Source, meta.SourceOffsetMS, meta.Quality}
-	if meta.VerifyEngine != "" {
-		q += `, thumb_verify_engine = ?, thumb_verify_ms = ?`
-		args = append(args, meta.VerifyEngine, meta.VerifyMS)
-	}
-	q += ` WHERE id = ? AND thumb_attempt = ? AND thumb_state = 'pending'`
-	args = append(args, id, attempt)
-	res, err := s.exec(ctx, q, args...)
+	ok := false
+	err := s.writeTx(ctx, "update event thumb", func(tx *sql.Tx) error {
+		ok = false
+		// A writer without verification evidence must not erase the verification
+		// identity of the stored image (KJ-R64-005).
+		q := `UPDATE events SET thumb_path = ?, thumb_state = ?, thumb_error = ?,
+			thumb_updated_ms = ?, thumb_frame_ms = ?, thumb_source = ?, thumb_source_offset_ms = ?,
+			thumb_quality = ?`
+		args := []any{path, meta.State, meta.Error, now, meta.FrameMS, meta.Source, meta.SourceOffsetMS, meta.Quality}
+		if meta.VerifyEngine != "" {
+			q += `, thumb_verify_engine = ?, thumb_verify_ms = ?`
+			args = append(args, meta.VerifyEngine, meta.VerifyMS)
+		}
+		if path != "" {
+			// A published image is a new revision of the CURRENT cover: its
+			// hash and self-describing evidence travel with the row (KJ-R65-005).
+			rev, rerr := thumbNextRev(ctx, tx, id)
+			if rerr != nil {
+				return rerr
+			}
+			q += `, thumb_hash = ?, thumb_rev = ?, thumb_cur_evidence = ?`
+			args = append(args, meta.Hash, rev, thumbCurEvidence(meta.Hash, meta.Source, meta.SourceOffsetMS,
+				meta.FrameMS, meta.TimeQuality, meta.VerifyEngine, meta.VerifyMS, meta.Quality, meta.Manual, rev))
+		}
+		q += ` WHERE id = ? AND thumb_attempt = ? AND thumb_state = 'pending'`
+		args = append(args, id, attempt)
+		res, err := tx.ExecContext(ctx, q, args...)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		ok = n > 0
+		return nil
+	})
 	if err != nil {
 		return false, fmt.Errorf("store: update event thumb: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
+	return ok, nil
 }
 
 // PublishEventThumbCandidate atomically publishes a user-selected cover
@@ -429,24 +481,132 @@ func (s *Store) PublishEventThumbCandidate(ctx context.Context, id int64, expect
 	if !meta.Manual {
 		guard = " AND thumb_manual = 0"
 	}
-	// Publish the candidate without erasing a verification identity the caller
-	// did not supply: the previous image's engine/ms stay attached (KJ-R64-005).
-	q := `UPDATE events SET thumb_path = ?, thumb_state = 'ready', thumb_error = '',
-		thumb_updated_ms = ?, thumb_frame_ms = ?, thumb_source = ?, thumb_source_offset_ms = ?,
-		thumb_quality = ?, thumb_manual = ?`
-	args := []any{path, now, meta.FrameMS, meta.Source, meta.SourceOffsetMS, meta.Quality, manual}
-	if meta.VerifyEngine != "" {
-		q += `, thumb_verify_engine = ?, thumb_verify_ms = ?`
-		args = append(args, meta.VerifyEngine, meta.VerifyMS)
-	}
-	q += ` WHERE id = ? AND thumb_state = 'ready' AND thumb_updated_ms = ?` + guard
-	args = append(args, id, expectUpdatedMS)
-	res, err := s.exec(ctx, q, args...)
+	ok := false
+	err := s.writeTx(ctx, "publish event thumb candidate", func(tx *sql.Tx) error {
+		ok = false
+		// Publish the candidate without erasing a verification identity the caller
+		// did not supply: the previous image's engine/ms stay attached (KJ-R64-005).
+		// The hash, evidence and revision always describe the image being
+		// published (KJ-R65-005); undo passes the pre-apply snapshot so its
+		// hash/evidence come back identical, only the revision moves on.
+		rev, rerr := thumbNextRev(ctx, tx, id)
+		if rerr != nil {
+			return rerr
+		}
+		q := `UPDATE events SET thumb_path = ?, thumb_state = 'ready', thumb_error = '',
+			thumb_updated_ms = ?, thumb_frame_ms = ?, thumb_source = ?, thumb_source_offset_ms = ?,
+			thumb_quality = ?, thumb_manual = ?, thumb_hash = ?, thumb_rev = ?, thumb_cur_evidence = ?`
+		args := []any{path, now, meta.FrameMS, meta.Source, meta.SourceOffsetMS, meta.Quality, manual,
+			meta.Hash, rev, thumbCurEvidence(meta.Hash, meta.Source, meta.SourceOffsetMS, meta.FrameMS,
+				meta.TimeQuality, meta.VerifyEngine, meta.VerifyMS, meta.Quality, meta.Manual, rev)}
+		if meta.VerifyEngine != "" {
+			q += `, thumb_verify_engine = ?, thumb_verify_ms = ?`
+			args = append(args, meta.VerifyEngine, meta.VerifyMS)
+		}
+		q += ` WHERE id = ? AND thumb_state = 'ready' AND thumb_updated_ms = ?` + guard
+		args = append(args, id, expectUpdatedMS)
+		res, err := tx.ExecContext(ctx, q, args...)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		ok = n > 0
+		return nil
+	})
 	if err != nil {
 		return false, fmt.Errorf("store: publish event thumb candidate: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
+	return ok, nil
+}
+
+// thumbNextRev returns the next cover revision of an event. It runs inside the
+// caller's write transaction so the value and the update that stores it see
+// the same row; a busy retry replays both.
+func thumbNextRev(ctx context.Context, tx *sql.Tx, id int64) (int64, error) {
+	var rev int64
+	err := tx.QueryRowContext(ctx, `SELECT thumb_rev FROM events WHERE id = ?`, id).Scan(&rev)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 1, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return rev + 1, nil
+}
+
+// thumbCurEvidenceDoc is the compact JSON stored in events.thumb_cur_evidence:
+// it describes the image the row currently points to (KJ-R65-005), never the
+// immutable trigger-frame evidence.
+type thumbCurEvidenceDoc struct {
+	V              int    `json:"v"`
+	Hash           string `json:"hash"`
+	Source         string `json:"source"`
+	SourceOffsetMS int64  `json:"source_offset_ms"`
+	FrameMS        int64  `json:"frame_ms"`
+	TimeQuality    string `json:"time_quality"`
+	VerifyEngine   string `json:"verify_engine"`
+	VerifyMS       int64  `json:"verify_ms"`
+	Quality        string `json:"quality"`
+	Manual         bool   `json:"manual"`
+	Rev            int64  `json:"rev"`
+}
+
+// thumbTimeQuality derives the frame-time provenance from the persisted source
+// and frame time when the caller does not state it explicitly.
+func thumbTimeQuality(source string, frameMS int64) string {
+	switch source {
+	case "trigger_frame":
+		if frameMS > 0 {
+			return "captured_trigger_frame"
+		}
+	case "raw_segment", "raw_anchor", "clip_anchor":
+		if frameMS > 0 {
+			return "anchor_verified"
+		}
+	case "event_clip_representative", "clip_representative":
+		return "representative_not_trigger_time"
+	}
+	return "unknown"
+}
+
+// ThumbTimeQuality exposes the same derivation to runtime callers that
+// snapshot the current cover before replacing it.
+func ThumbTimeQuality(source string, frameMS int64) string {
+	return thumbTimeQuality(source, frameMS)
+}
+
+// thumbCurEvidence builds the compact provenance of the current cover. A
+// cover without a verified hash has no evidence: an empty string is honest,
+// a hash-less document would not be.
+func thumbCurEvidence(hash, source string, offsetMS, frameMS int64, timeQuality, verifyEngine string, verifyMS int64, quality string, manual bool, rev int64) string {
+	if hash == "" {
+		return ""
+	}
+	if timeQuality == "" {
+		timeQuality = thumbTimeQuality(source, frameMS)
+	}
+	b, err := json.Marshal(thumbCurEvidenceDoc{
+		V: 1, Hash: hash, Source: source, SourceOffsetMS: offsetMS, FrameMS: frameMS,
+		TimeQuality: timeQuality, VerifyEngine: verifyEngine, VerifyMS: verifyMS,
+		Quality: quality, Manual: manual, Rev: rev,
+	})
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// ThumbCurTimeQuality returns the time_quality recorded in a
+// thumb_cur_evidence JSON string, or "" when it cannot be read.
+func ThumbCurTimeQuality(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	var ev thumbCurEvidenceDoc
+	if err := json.Unmarshal([]byte(raw), &ev); err != nil {
+		return ""
+	}
+	return ev.TimeQuality
 }
 
 // ClaimEventThumb bumps the attempt counter of a pending snapshot task and
@@ -951,6 +1111,8 @@ func (s *Store) SetEventHandled(ctx context.Context, id int64, handled bool) err
 
 // ExtendEvent pushes the end of an open event forward.
 func (s *Store) ExtendEvent(ctx context.Context, id, endMS int64) error {
+	s.segGate.Lock()
+	defer s.segGate.Unlock()
 	if _, err := s.exec(ctx, `UPDATE events SET end_ms = ? WHERE id = ? AND end_ms < ?`, endMS, id, endMS); err != nil {
 		return fmt.Errorf("store: extend event: %w", err)
 	}
@@ -960,6 +1122,8 @@ func (s *Store) ExtendEvent(ctx context.Context, id, endMS int64) error {
 // ExtendEventEvidence grows an evidence event's armed protection window to at
 // least [fromMS, toMS] (the recorder extends its window on every new trigger).
 func (s *Store) ExtendEventEvidence(ctx context.Context, id, fromMS, toMS int64) error {
+	s.segGate.Lock()
+	defer s.segGate.Unlock()
 	if _, err := s.exec(ctx,
 		`UPDATE events SET
 		   evidence_from_ms = CASE WHEN evidence_from_ms <= 0 OR evidence_from_ms > ? THEN ? ELSE evidence_from_ms END,
@@ -974,6 +1138,8 @@ func (s *Store) ExtendEventEvidence(ctx context.Context, id, fromMS, toMS int64)
 // ExtendEventConfirm pushes the end of an open AI target event forward and
 // records the media time of its last confirmed detection (KJ-R38-006).
 func (s *Store) ExtendEventConfirm(ctx context.Context, id, endMS, lastConfirmMS int64) error {
+	s.segGate.Lock()
+	defer s.segGate.Unlock()
 	if _, err := s.exec(ctx, `UPDATE events SET end_ms = CASE WHEN end_ms < ? THEN ? ELSE end_ms END,
 		last_confirm_ms = CASE WHEN last_confirm_ms < ? THEN ? ELSE last_confirm_ms END WHERE id = ?`,
 		endMS, endMS, lastConfirmMS, lastConfirmMS, id); err != nil {
@@ -1405,7 +1571,7 @@ const eventColumns = `SELECT id, lens_id, type, level, start_ms, end_ms, score, 
 	clip_task_gen, motion_quality, motion_reason, record_intent, evidence_from_ms, evidence_to_ms,
 	thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt,
 	thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms, thumb_verify_engine, thumb_verify_ms,
-	thumb_quality, thumb_manual, thumb_evidence FROM events`
+	thumb_quality, thumb_manual, thumb_evidence, thumb_hash, thumb_rev, thumb_cur_evidence FROM events`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -1424,7 +1590,7 @@ func scanEvent(row rowScanner) (Event, error) {
 		&e.MotionQuality, &e.MotionReason, &e.RecordIntent, &e.EvidenceFromMS, &e.EvidenceToMS,
 		&e.ThumbState, &e.ThumbError, &e.ThumbUpdatedMS, &e.ThumbFrameMS, &e.ThumbSource, &e.ThumbAttempt,
 		&e.ThumbRequestedMS, &e.ThumbRequestedMode, &e.ThumbSourceOffsetMS, &e.ThumbVerifyEngine, &e.ThumbVerifyMS,
-		&e.ThumbQuality, &thumbManual, &e.ThumbEvidence)
+		&e.ThumbQuality, &thumbManual, &e.ThumbEvidence, &e.ThumbHash, &e.ThumbRev, &e.ThumbCurEvidence)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Event{}, ErrNotFound
 	}

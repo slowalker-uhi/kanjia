@@ -140,7 +140,12 @@ func TestRecordingsAndMedia(t *testing.T) {
 	h := newHarness(t)
 	token := h.login(t)
 
-	dir := t.TempDir()
+	// Round 65: deletion only touches files under the registered recordings
+	// root (KJ-R65-002), so the fixture lives there.
+	dir := h.cfg.Storage.RecordingsDir
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(dir, "seg.mp4")
 	payload := []byte("\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2")
 	if err := os.WriteFile(path, payload, 0o644); err != nil {

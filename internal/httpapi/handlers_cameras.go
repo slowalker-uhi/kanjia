@@ -932,6 +932,18 @@ func (s *Server) handleDeleteRecording(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, store.ErrSegmentOpen):
 			writeJSON(w, http.StatusConflict, map[string]any{
 				"error": "录像仍在写入，暂不能删除", "code": "segment_open"})
+		case errors.Is(err, store.ErrSegmentRootsUnknown):
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+				"error": "录像根目录尚未确认，删除已冻结", "code": "segment_roots_unknown"})
+		case errors.Is(err, store.ErrSegmentUnsafePath):
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error": "录像路径不在受信任的根目录内，删除已冻结", "code": "segment_path_untrusted"})
+		case errors.Is(err, store.ErrSegmentQuarantineExists):
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error": "隔离目标已存在，删除已冻结", "code": "segment_quarantine_exists"})
+		case errors.Is(err, store.ErrSegmentIdentityChanged):
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error": "录像文件身份已变化，删除已冻结", "code": "segment_identity_changed"})
 		default:
 			writeErr(w, err)
 		}
@@ -969,6 +981,14 @@ func (s *Server) handleBulkDeleteRecordings(w http.ResponseWriter, r *http.Reque
 				skipped = append(skipped, map[string]any{"id": id, "code": "segment_protected", "reason": "仍有事件依赖此原始录像"})
 			case errors.Is(err, store.ErrSegmentOpen):
 				skipped = append(skipped, map[string]any{"id": id, "code": "segment_open", "reason": "录像仍在写入"})
+			case errors.Is(err, store.ErrSegmentRootsUnknown):
+				skipped = append(skipped, map[string]any{"id": id, "code": "segment_roots_unknown", "reason": "录像根目录尚未确认"})
+			case errors.Is(err, store.ErrSegmentUnsafePath):
+				skipped = append(skipped, map[string]any{"id": id, "code": "segment_path_untrusted", "reason": "路径不在受信任的根目录内"})
+			case errors.Is(err, store.ErrSegmentQuarantineExists):
+				skipped = append(skipped, map[string]any{"id": id, "code": "segment_quarantine_exists", "reason": "隔离目标已存在"})
+			case errors.Is(err, store.ErrSegmentIdentityChanged):
+				skipped = append(skipped, map[string]any{"id": id, "code": "segment_identity_changed", "reason": "文件身份已变化"})
 			default:
 				failed++
 			}

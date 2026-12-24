@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -144,15 +145,28 @@ func (r *Runtime) ReconcileRecordings(ctx context.Context, dryRun bool) (Reconci
 		if seen[s.Path] {
 			continue
 		}
-		if _, err := os.Stat(s.Path); err == nil {
+		// Only a definite "file is gone" justifies dropping the index row.
+		// A permission error, a stale network handle or a file that moved
+		// into a delete quarantine must not be read as "missing"
+		// (KJ-R65-002). The store method holds segGate, refuses while a
+		// delete journal owns the path and re-checks event protection.
+		_, statErr := os.Lstat(s.Path)
+		if statErr == nil {
 			continue
 		}
-		rep.DeletedRows++
-		if dryRun {
+		if !errors.Is(statErr, os.ErrNotExist) {
+			rep.Skipped++
+			rep.Errors = append(rep.Errors, fmt.Sprintf("stat %s: %v", s.Path, statErr))
 			continue
 		}
-		if _, err := r.st.DeleteSegment(ctx, s.ID); err != nil {
+		ok, err := r.st.DropMissingSegment(ctx, s.ID, s.Path, dryRun)
+		if err != nil {
+			rep.Skipped++
 			rep.Errors = append(rep.Errors, fmt.Sprintf("drop row %d: %v", s.ID, err))
+			continue
+		}
+		if ok {
+			rep.DeletedRows++
 		}
 	}
 

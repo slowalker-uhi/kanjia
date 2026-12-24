@@ -47,6 +47,14 @@ type Store struct {
 	writeMu sync.Mutex
 	closing atomic.Bool
 
+	// Round 65 (KJ-R65-001/002): segment delete/recovery and every writer that
+	// can extend an event's protection window take the same gate, so a late
+	// event cannot slip between the protection check and the unlink. The roots
+	// are the only directories a delete or recovery may touch.
+	segGate    sync.Mutex
+	segRootsMu sync.RWMutex
+	segRoots   []string
+
 	// faceFP maps a model name to the content hash of the file that produced
 	// the vectors currently being written. It is set once per engine load and
 	// read on every enrollment, so matching only ever compares vectors from the
@@ -256,6 +264,9 @@ func (s *Store) migrate(ctx context.Context) error {
 		{"events", "thumb_verify_engine", `ALTER TABLE events ADD COLUMN thumb_verify_engine TEXT NOT NULL DEFAULT ''`},
 		{"events", "thumb_verify_ms", `ALTER TABLE events ADD COLUMN thumb_verify_ms INTEGER NOT NULL DEFAULT 0`},
 		{"events", "thumb_manual", `ALTER TABLE events ADD COLUMN thumb_manual INTEGER NOT NULL DEFAULT 0`},
+		{"events", "thumb_hash", `ALTER TABLE events ADD COLUMN thumb_hash TEXT NOT NULL DEFAULT ''`},
+		{"events", "thumb_rev", `ALTER TABLE events ADD COLUMN thumb_rev INTEGER NOT NULL DEFAULT 0`},
+		{"events", "thumb_cur_evidence", `ALTER TABLE events ADD COLUMN thumb_cur_evidence TEXT NOT NULL DEFAULT ''`},
 		{"cameras", "transport", `ALTER TABLE cameras ADD COLUMN transport TEXT NOT NULL DEFAULT 'auto'`},
 		{"cameras", "low_bandwidth", `ALTER TABLE cameras ADD COLUMN low_bandwidth INTEGER NOT NULL DEFAULT 0`},
 		{"cameras", "audio", `ALTER TABLE cameras ADD COLUMN audio INTEGER NOT NULL DEFAULT -1`},
@@ -273,6 +284,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		{"segment_deletes", "state", `ALTER TABLE segment_deletes ADD COLUMN state TEXT NOT NULL DEFAULT ''`},
 		{"segment_deletes", "quarantine", `ALTER TABLE segment_deletes ADD COLUMN quarantine TEXT NOT NULL DEFAULT ''`},
 		{"segment_deletes", "updated_ms", `ALTER TABLE segment_deletes ADD COLUMN updated_ms INTEGER NOT NULL DEFAULT 0`},
+		{"segment_deletes", "meta", `ALTER TABLE segment_deletes ADD COLUMN meta TEXT NOT NULL DEFAULT ''`},
 	} {
 		if err := ensureColumn(ctx, s.wdb, c.table, c.column, c.ddl); err != nil {
 			return err

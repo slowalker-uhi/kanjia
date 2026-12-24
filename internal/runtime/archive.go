@@ -116,15 +116,15 @@ func (r *Runtime) archiveSegment(ctx context.Context, seg store.Segment) (bool, 
 
 	now := time.Now().UnixMilli()
 	if r.cfg.Storage.ArchiveMove {
-		if err := r.st.MoveSegmentPath(ctx, seg.ID, dest, now); err != nil {
+		// The store method holds segGate, uses the expected path as a CAS
+		// precondition and removes the local file itself, so a concurrent
+		// delete or recovery can no longer race the repoint (KJ-R65-002).
+		if err := r.st.MoveSegmentPathSafe(ctx, seg.ID, seg.Path, dest, now); err != nil {
 			return copied > 0, copied, err
-		}
-		if err := os.Remove(seg.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			r.log.Warn("archive: local removal failed", "path", seg.Path, "err", err)
 		}
 		return copied > 0, copied, nil
 	}
-	return copied > 0, copied, r.st.MarkSegmentArchived(ctx, seg.ID, now)
+	return copied > 0, copied, r.st.MarkSegmentArchivedSafe(ctx, seg.ID, seg.Path, now)
 }
 
 // copyFile writes through a .tmp sibling and renames, so a crash never leaves a
