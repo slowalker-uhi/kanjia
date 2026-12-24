@@ -6,7 +6,7 @@
 - 回滚：v0.36.88（`sha256:65ee3832…`）与 v0.36.87（`sha256:55e871cf…`）均在主机
 - 备份：第二次部署前 `deploy_guard pre --backup --require-fresh-backup --pre-backup-max-age-min 30` 通过，新建 `bk-20261224-164401-v0.36.88`（15,486,976 B，restore_ready=true，age_ms=4867，窗口 1,800,000 ms）
 - CI：`51551000326`（7493c68）success（4/4 jobs：test / rust / coverage-parity / docker）；`51549716017`（d35f1d1）success；`51547557073`（c62466b）**failure**（test / docker / coverage-parity success，`rust` job 拉取 `rust:1.100.1-bookworm` 时 Docker Hub oauth token 瞬时失败 exit 125）；Release：`51547557122` success（7 资产）；Integration：`51551060522`（7493c68）success（wall、continuity 两个 job 均通过）
-- 文档提交：__DOCS_COMMIT__（CI `__DOCS_CI__`）
+- 文档提交：aa6e125f5ec503be0d923cdba4cb09a7e9800b51（CI `51556708327`）
 
 ## 一、用户成果表
 
@@ -104,7 +104,7 @@
 ### CI / Release / Integration
 
 - CI `51551000326` success（7493c68，4/4 jobs）；`51549716017` success（d35f1d1）；`51547557073` failure（c62466b，rust job Docker Hub oauth 瞬时失败）；Release `51547557122` success（7 资产）；上一版 CI `51535445128` / Release `51537316505`（f116c7e，v0.36.88）；Integration：`51551060522`（7493c68）success（wall + continuity；continuity 27/27、events LAB 8/8、NOT_PROD_VERIFIED）。
-- 文档提交：__DOCS_COMMIT__（CI `__DOCS_CI__`）。
+- 文档提交：aa6e125f5ec503be0d923cdba4cb09a7e9800b51（CI `51556708327`）。
 
 ### 架构与数据流
 

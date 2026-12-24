@@ -73,4 +73,4 @@
 ## 五、与上一轮及文档提交的 compare
 
 - `v0.36.87...v0.36.88`：9 commits，72 文件；`v0.36.88...v0.36.89`：3 commits，6 文件（见上）。
-- 文档提交：PENDING（`docs: round 65 report, registry, UI audit, evidence and review`）→ CI PENDING。
+- 文档提交：`aa6e125f5ec503be0d923cdba4cb09a7e9800b51`（CI `51556708327`）。

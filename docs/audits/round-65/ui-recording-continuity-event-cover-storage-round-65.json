@@ -2738,6 +2738,6 @@
  "cleanup": {
   "note": "LAB containers torn down by workflow tear down; local medialab containers removed by a4-lab; no production data deleted in R65"
  },
- "docs_commit": "__DOCS_COMMIT__",
- "docs_ci": "__DOCS_CI__"
+ "docs_commit": "aa6e125f5ec503be0d923cdba4cb09a7e9800b51",
+ "docs_ci": "51556708327"
 }
