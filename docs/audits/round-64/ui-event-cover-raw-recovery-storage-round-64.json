@@ -1,0 +1,1689 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-12-24T04:47:47Z",
+ "round": 64,
+ "title": "同帧触发封面、原始录像状态、删除恢复与有界存储治理",
+ "version": "v0.36.87",
+ "commit": "764c5a1cc01212e471157f4a1a1e94b4af197683",
+ "head_main": "764c5a1cc01212e471157f4a1a1e94b4af197683",
+ "product_commits": [
+  "ae7fd64 (v0.36.87 product)",
+  "8294406 (ci raw playback h264 check)",
+  "764c5a1 (crash recovery tests)"
+ ],
+ "environment": {
+  "host": "Windows dev workstation",
+  "prod": "Linux NAS docker",
+  "browser": "Chrome headless (Playwright)"
+ },
+ "release": {
+  "tag": "v0.36.87",
+  "published_at": "2026-12-24T04:28:24Z",
+  "assets": 7,
+  "tar_bytes": 215000064,
+  "tar_sha256": "1471f7529329f57aa1efa093705e72b9323a7b41f25f2e2f2597eb28c6140691",
+  "kanjiad_bytes": 22328624,
+  "helper_bytes": 1026336,
+  "manifest_commit": "764c5a1cc01212e471157f4a1a1e94b4af197683",
+  "in_image_binary_sha256": "dfc52ebc12499b8a2ead4cbe7918e5beb96a3398666c8ea0a6d674e36c05efdd",
+  "in_image_rust_helper_sha256": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f",
+  "rust_helper_protocol": 3
+ },
+ "ci": {
+  "ci_run": 51507725745,
+  "ci_conclusion": "success",
+  "ci_jobs": [
+   "rust",
+   "coverage-parity",
+   "test",
+   "docker"
+  ],
+  "release_run": 51508843813,
+  "release_conclusion": "success",
+  "integration_run": 51508884780,
+  "integration_conclusion": "success",
+  "integration_run_prev": 51507340514,
+  "integration_conclusion_prev": "success",
+  "integration_run_first": 51506071638,
+  "integration_conclusion_first": "failed (pre-fix run, old workflow)",
+  "integration_steps_new": [
+   "event cover acceptance (A2 + B1 + apply/undo)",
+   "storage card acceptance (C2)"
+  ]
+ },
+ "deploy": {
+  "image_sha256": "55e871cfcbc313662e1f62f97bfb7b676ec94555f5f7d6840cdd88bd0663f886",
+  "started_at": "2026-12-24T04:30:37Z",
+  "restarts": 0,
+  "rollback": "v0.36.86 (570506d14a61)",
+  "pre_guard_failures": 0,
+  "post_guard_failures": 0,
+  "pre_backup": "skipped (verified set bk-20261224-093851-v0.36.86 within max age)",
+  "baseline_counts": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 5739,
+   "events": 26059,
+   "persons": 3,
+   "faces": 32,
+   "labels": 3
+  }
+ },
+ "after": {
+  "window": {
+   "start_utc": "2026-12-24T04:30:37Z",
+   "probe_utc": "2026-12-24T04:44:28Z",
+   "since_ms": 1798086637948
+  },
+  "denominator_note": "events created after deploy start and visible in the latest 300 list; all terminal (raw available, clip ready) at probe time",
+  "cohort_count": 5,
+  "cohort": [
+   {
+    "id": 26072,
+    "type": "motion",
+    "start_ms": 1798087091528,
+    "end_ms": 1798087101528,
+    "record_intent": "evidence",
+    "raw_status": "full",
+    "raw_media_state": "available",
+    "raw_reason_code": "ok",
+    "raw_coverage_ms": 10000,
+    "coverage": {
+     "status": "full",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "recording_intent": "evidence",
+     "event_anchor_ms": 1798087093522,
+     "required_ms": 15000,
+     "covered_ms": 15000
+    },
+    "coverage_gaps": [],
+    "thumb_quality": "unverified",
+    "thumb_source": "trigger_frame",
+    "thumb_verify_engine": "go",
+    "thumb_verify_ms": null,
+    "thumb_manual": null,
+    "thumb_frame_ms": 1798087093522,
+    "thumb_updated_ms": 1798087093653,
+    "motion_quality": "low_area_noise",
+    "motion_reason": "isolated_cells",
+    "clip_status": "ready",
+    "clip_duration_ms": 15987,
+    "clip_bytes": 1920467,
+    "thumb_evidence": {
+     "v": 1,
+     "quality": "unverified",
+     "motion_quality": "low_area_noise",
+     "motion_reason": "isolated_cells",
+     "changed": 2,
+     "connected": 2,
+     "score": 0,
+     "grid": "16x16",
+     "frame_ms": 1798087093522,
+     "frame_seq": 661,
+     "hash": "sha256:f18bc1c96b503e1dcdbb1d4ab68aff7851601f72f596cb67c91bc9fcdaedcfd7",
+     "verify_engine": "go",
+     "state": "ready"
+    },
+    "thumb_sha256": "sha256:f18bc1c96b503e1dcdbb1d4ab68aff7851601f72f596cb67c91bc9fcdaedcfd7",
+    "thumb_http": 200,
+    "thumb_bytes": 156364,
+    "thumb_hash_matches_evidence": true
+   },
+   {
+    "id": 26071,
+    "type": "person",
+    "start_ms": 1798086824778,
+    "end_ms": 1798086834278,
+    "record_intent": "target",
+    "raw_status": "full",
+    "raw_media_state": "available",
+    "raw_reason_code": "ok",
+    "raw_coverage_ms": 9500,
+    "coverage": {
+     "status": "full",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "recording_intent": "target",
+     "event_anchor_ms": 1798086826240,
+     "required_ms": 17554,
+     "covered_ms": 17554
+    },
+    "coverage_gaps": [],
+    "thumb_quality": "target_present",
+    "thumb_source": "trigger_frame",
+    "thumb_verify_engine": "go",
+    "thumb_verify_ms": null,
+    "thumb_manual": null,
+    "thumb_frame_ms": 1798086826240,
+    "thumb_updated_ms": 1798086826296,
+    "motion_quality": null,
+    "motion_reason": null,
+    "clip_status": "ready",
+    "clip_duration_ms": 16067,
+    "clip_bytes": 1360144,
+    "thumb_evidence": null,
+    "thumb_sha256": "sha256:23181d2f57be2c7281f338a1430e7ad56dba07ec7db6f3121b697954cb9880f8",
+    "thumb_http": 200,
+    "thumb_bytes": 105941,
+    "thumb_hash_matches_evidence": false
+   },
+   {
+    "id": 26070,
+    "type": "motion",
+    "start_ms": 1798086823205,
+    "end_ms": 1798086833205,
+    "record_intent": "evidence",
+    "raw_status": "full",
+    "raw_media_state": "available",
+    "raw_reason_code": "ok",
+    "raw_coverage_ms": 10000,
+    "coverage": {
+     "status": "full",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "recording_intent": "evidence",
+     "event_anchor_ms": 1798086825203,
+     "required_ms": 15000,
+     "covered_ms": 15000
+    },
+    "coverage_gaps": [],
+    "thumb_quality": "motion_nearby",
+    "thumb_source": "auto_cover",
+    "thumb_verify_engine": "rust",
+    "thumb_verify_ms": 36,
+    "thumb_manual": null,
+    "thumb_frame_ms": 1798086824203,
+    "thumb_updated_ms": 1798086851945,
+    "motion_quality": "static_suspect",
+    "motion_reason": "same_scene",
+    "clip_status": "ready",
+    "clip_duration_ms": 17999,
+    "clip_bytes": 1549486,
+    "thumb_evidence": {
+     "v": 1,
+     "quality": "unverified",
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "changed": 3,
+     "connected": 3,
+     "score": 0,
+     "grid": "16x16",
+     "frame_ms": 1798086825203,
+     "frame_seq": 350,
+     "hash": "sha256:7b915c18d224e9323f7996d086ed25c36681c7045dcc9d4d15801c1ba2c16f0b",
+     "verify_engine": "go",
+     "state": "ready"
+    },
+    "thumb_sha256": "sha256:14cf2adfbf8de2536d1ec6d9ec28b1e409362d3e348ea9425d0a2d1950dbd126",
+    "thumb_http": 200,
+    "thumb_bytes": 337965,
+    "thumb_hash_matches_evidence": false
+   },
+   {
+    "id": 26069,
+    "type": "person",
+    "start_ms": 1798086671734,
+    "end_ms": 1798086682741,
+    "record_intent": "target",
+    "raw_status": "full",
+    "raw_media_state": "available",
+    "raw_reason_code": "ok",
+    "raw_coverage_ms": 11007,
+    "coverage": {
+     "status": "full",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "recording_intent": "target",
+     "event_anchor_ms": 1798086673194,
+     "required_ms": 17013,
+     "covered_ms": 17013
+    },
+    "coverage_gaps": [],
+    "thumb_quality": "target_present",
+    "thumb_source": "trigger_frame",
+    "thumb_verify_engine": "go",
+    "thumb_verify_ms": null,
+    "thumb_manual": null,
+    "thumb_frame_ms": 1798086673194,
+    "thumb_updated_ms": 1798086673252,
+    "motion_quality": null,
+    "motion_reason": null,
+    "clip_status": "ready",
+    "clip_duration_ms": 16044,
+    "clip_bytes": 1245337,
+    "thumb_evidence": null,
+    "thumb_sha256": "sha256:1b335d9fe25b0ff45d7855f138ef3d883b17153c3a2e90d9bfec3fcc62e4fdc5",
+    "thumb_http": 200,
+    "thumb_bytes": 104947,
+    "thumb_hash_matches_evidence": false
+   },
+   {
+    "id": 26068,
+    "type": "motion",
+    "start_ms": 1798086670683,
+    "end_ms": 1798086680683,
+    "record_intent": "evidence",
+    "raw_status": "full",
+    "raw_media_state": "available",
+    "raw_reason_code": "ok",
+    "raw_coverage_ms": 10000,
+    "coverage": {
+     "status": "full",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok",
+     "raw_evidence_level": "index_only",
+     "recording_intent": "evidence",
+     "event_anchor_ms": 1798086672680,
+     "required_ms": 15000,
+     "covered_ms": 15000
+    },
+    "coverage_gaps": [],
+    "thumb_quality": "motion_nearby",
+    "thumb_source": "auto_cover",
+    "thumb_verify_engine": "rust",
+    "thumb_verify_ms": 37,
+    "thumb_manual": null,
+    "thumb_frame_ms": 1798086671680,
+    "thumb_updated_ms": 1798086699667,
+    "motion_quality": "needs_review",
+    "motion_reason": "ambiguous_area",
+    "clip_status": "ready",
+    "clip_duration_ms": 15491,
+    "clip_bytes": 1240950,
+    "thumb_evidence": {
+     "v": 1,
+     "quality": "unverified",
+     "motion_quality": "needs_review",
+     "motion_reason": "ambiguous_area",
+     "changed": 4,
+     "connected": 4,
+     "score": 0,
+     "grid": "16x16",
+     "frame_ms": 1798086672680,
+     "frame_seq": 45,
+     "hash": "sha256:7276373ae315237301d4de356558cbe105a5adda841111ee33567276e8cfb626",
+     "verify_engine": "go",
+     "state": "ready"
+    },
+    "thumb_sha256": "sha256:db3bc1bcc59fd4d0330615a2a6ded72489c5bb67635b438ac8de5c47122d465f",
+    "thumb_http": 200,
+    "thumb_bytes": 323601,
+    "thumb_hash_matches_evidence": false
+   }
+  ],
+  "aggregate": {
+   "raw_status": {
+    "full": 293,
+    "partial": 7
+   },
+   "raw_media_state": {
+    "available": 293,
+    "partial": 7
+   },
+   "raw_reason_code": {
+    "ok": 293,
+    "partial": 7
+   },
+   "record_intent": {
+    "evidence": 270,
+    "target": 30
+   },
+   "thumb_quality": {
+    "unverified": 201,
+    "target_present": 30,
+    "motion_nearby": 66,
+    "motion_confirmed": 3
+   },
+   "thumb_source": {
+    "trigger_frame": 234,
+    "auto_cover": 66
+   },
+   "motion_quality": {
+    "low_area_noise": 66,
+    "empty": 30,
+    "static_suspect": 128,
+    "needs_review": 39,
+    "confirmed_motion": 35,
+    "environment_change": 2
+   },
+   "thumb_verify_engine": {
+    "go": 231,
+    "rust": 66,
+    "empty": 3
+   },
+   "thumb_evidence": {
+    "present": 3,
+    "empty": 297
+   }
+  },
+  "motion_confirmed_natural": {
+   "count": 3,
+   "events": [
+    {
+     "id": 26060,
+     "type": "motion",
+     "thumb_quality": "motion_confirmed",
+     "thumb_source": "trigger_frame",
+     "thumb_evidence": false,
+     "start_ms": 1798084178830
+    },
+    {
+     "id": 26033,
+     "type": "motion",
+     "thumb_quality": "motion_confirmed",
+     "thumb_source": "trigger_frame",
+     "thumb_evidence": false,
+     "start_ms": 1798078198830
+    },
+    {
+     "id": 26030,
+     "type": "motion",
+     "thumb_quality": "motion_confirmed",
+     "thumb_source": "trigger_frame",
+     "thumb_evidence": false,
+     "start_ms": 1798077951655
+    }
+   ],
+   "note": "all motion_confirmed thumbs in the last 300 predate the deploy; post-deploy cohort has none yet -> NOT_PROD_VERIFIED for natural same-frame motion_confirmed, LAB covers the path"
+  },
+  "raw_partial_events": [
+   {
+    "id": 26067,
+    "type": "motion",
+    "raw_status": "partial",
+    "raw_media_state": "partial",
+    "raw_reason_code": "partial",
+    "record_intent": "evidence",
+    "start_ms": 1798086629330
+   },
+   {
+    "id": 26005,
+    "type": "vehicle",
+    "raw_status": "partial",
+    "raw_media_state": "partial",
+    "raw_reason_code": "partial",
+    "record_intent": "target",
+    "start_ms": 1798076436735
+   },
+   {
+    "id": 25979,
+    "type": "vehicle",
+    "raw_status": "partial",
+    "raw_media_state": "partial",
+    "raw_reason_code": "partial",
+    "record_intent": "target",
+    "start_ms": 1798072735763
+   },
+   {
+    "id": 25972,
+    "type": "vehicle",
+    "raw_status": "partial",
+    "raw_media_state": "partial",
+    "raw_reason_code": "partial",
+    "record_intent": "target",
+    "start_ms": 1798072512282
+   },
+   {
+    "id": 25968,
+    "type": "vehicle",
+    "raw_status": "partial",
+    "raw_media_state": "partial",
+    "raw_reason_code": "partial",
+    "record_intent": "target",
+    "start_ms": 1798072357141
+   },
+   {
+    "id": 25965,
+    "type": "vehicle",
+    "raw_status": "partial",
+    "raw_media_state": "partial",
+    "raw_reason_code": "partial",
+    "record_intent": "target",
+    "start_ms": 1798072235778
+   },
+   {
+    "id": 25963,
+    "type": "motion",
+    "raw_status": "partial",
+    "raw_media_state": "partial",
+    "raw_reason_code": "partial",
+    "record_intent": "evidence",
+    "start_ms": 1798072217704
+   }
+  ]
+ },
+ "raw": {
+  "contract": "top-level raw_media_state/raw_reason_code mirror coverage.raw_media_state/raw_reason_code; list, detail and SSE all annotate via annotateEventMedia",
+  "audit_before": {
+   "version": "v0.36.86",
+   "commit": "6d6b89b",
+   "scanned": 6000,
+   "ended_ai_targets": 806,
+   "count": 806,
+   "statuses": {
+    "full": 674,
+    "partial": 132
+   },
+   "pre_missing_any": 109,
+   "pre_missing_ms": {
+    "p50": 0,
+    "p95": 5000,
+    "max": 5000
+   },
+   "confirm_lag_ms": {
+    "p50": 2510,
+    "p95": 22782,
+    "max": 1205516
+   },
+   "event_span_ms": {
+    "p50": 4630,
+    "p95": 80663,
+    "max": 1318765
+   },
+   "gap_ms_max": 1124046,
+   "raw_statuses": {
+    "full": 792,
+    "partial": 14
+   },
+   "pre_states": {
+    "missing": 109,
+    "satisfied": 697
+   },
+   "anchor_qualities": {
+    "?": 0,
+    "estimated": 259
+   },
+   "evidences": {
+    "index_only": 806
+   }
+  },
+  "audit_after": {
+   "version": "v0.36.87",
+   "commit": "764c5a1",
+   "scanned": 6000,
+   "ended_ai_targets": 808,
+   "count": 808,
+   "statuses": {
+    "full": 676,
+    "partial": 132
+   },
+   "pre_missing_any": 109,
+   "pre_missing_ms": {
+    "p50": 0,
+    "p95": 5000,
+    "max": 5000
+   },
+   "confirm_lag_ms": {
+    "p50": 2510,
+    "p95": 22782,
+    "max": 1205516
+   },
+   "event_span_ms": {
+    "p50": 4630,
+    "p95": 80663,
+    "max": 1318765
+   },
+   "gap_ms_max": 1124046,
+   "raw_statuses": {
+    "full": 794,
+    "partial": 14
+   },
+   "pre_states": {
+    "missing": 109,
+    "satisfied": 699
+   },
+   "anchor_qualities": {
+    "?": 0,
+    "estimated": 261
+   },
+   "evidences": {
+    "index_only": 808
+   }
+  },
+  "gaps": "132/807 policy partial unchanged; pre_missing 109/807 unchanged; gap_ms_max 1124046 ms; outage 2026-12-24 06:58-08:30 CST registered KJ-R64-010 (camera_offline, root cause unknown, logs unavailable)"
+ },
+ "housekeeping": {
+  "status": {
+   "actual_freed_bytes": 594542592,
+   "backups": {
+    "auto_max": 3,
+    "auto_sets": 2,
+    "invalid_sets": 0,
+    "latest_valid_age_ms": 10378097,
+    "latest_valid_at_ms": 1798076336660,
+    "legacy_bytes": 780820480,
+    "legacy_files": 57,
+    "max_age_days": 30,
+    "max_bytes": 6442450944,
+    "minimum_restore_points": true,
+    "over_budget": false,
+    "over_budget_reason": null,
+    "pinned": 0,
+    "protected_bytes": 30768474,
+    "protected_sets": 2,
+    "total_bytes": 811588954,
+    "valid_bytes": 30768474
+   },
+   "error": null,
+   "errors": [],
+   "estimate_freed_bytes": null,
+   "freed_delta_bytes": null,
+   "freshness": {
+    "age_ms": 543,
+    "generated_at_ms": 1798086714214,
+    "stale": false
+   },
+   "generated_at_ms": 1798086714757,
+   "images": {
+    "current_id": "sha256:55e871cfcbc313662e1f62f97bfb7b676ec94555f5f7d6840cdd88bd0663f886",
+    "current_tag": "v0.36.87",
+    "kanjia_count": 3,
+    "rollback_id": "sha256:570506d14a6133f0574013d03f1f9e9a26ae3553e80272df0c946bd420f6fb78",
+    "rollback_known": true,
+    "rollback_tag": "v0.36.86",
+    "total_bytes": 1783627776
+   },
+   "invalid_sets": 0,
+   "last_cleanup": {
+    "at_ms": 1798076369947,
+    "estimate_freed_bytes": null,
+    "freed_bytes": 594542592,
+    "planned_bytes": null,
+    "removed_backups": 0,
+    "removed_images": 1,
+    "removed_tars": 0,
+    "result": "ok"
+   },
+   "max_age_days": 30,
+   "minimum_restore_points": true,
+   "over_budget": false,
+   "over_budget_reason": null,
+   "project_usage": {
+    "complete": true,
+    "parts": [
+     {
+      "bytes": 29957044309,
+      "key": "recordings",
+      "ok": true
+     },
+     {
+      "bytes": 30971758798,
+      "key": "clips",
+      "ok": true
+     },
+     {
+      "bytes": 2861319925,
+      "key": "thumbs",
+      "ok": true
+     },
+     {
+      "bytes": 47268496,
+      "key": "database",
+      "ok": true
+     },
+     {
+      "bytes": 98898581,
+      "key": "cache",
+      "ok": true
+     },
+     {
+      "bytes": 811592110,
+      "key": "backups",
+      "ok": true
+     },
+     {
+      "bytes": 679749204,
+      "key": "models",
+      "ok": true
+     },
+     {
+      "bytes": 4362771,
+      "key": "logs",
+      "ok": true
+     },
+     {
+      "bytes": 12148,
+      "key": "docker",
+      "ok": true
+     },
+     {
+      "bytes": 38,
+      "key": "other",
+      "ok": true
+     }
+    ],
+    "total_bytes": 65432006380
+   },
+   "rollback_known": true,
+   "safe_cleanable_bytes": 594542592,
+   "schedule": {
+    "interval_hours": 24,
+    "last_attempt_ms": 1798086577604,
+    "last_attempt_result": "skipped",
+    "last_backup_id": null,
+    "last_error": null,
+    "last_success_ms": null,
+    "next_run_ms": 1798172977604
+   },
+   "schema_version": 1,
+   "status": "ok",
+   "temp_tars": {
+    "bytes": 0,
+    "count": 0
+   },
+   "valid_bytes": 30768474,
+   "volume": {
+    "alias": "data-volume",
+    "free_bytes": 913794764800,
+    "known": true,
+    "total_bytes": 1000047902720,
+    "used_bytes": 82318585856
+   }
+  },
+  "status_after2": {
+   "actual_freed_bytes": 594542592,
+   "backups": {
+    "auto_max": 3,
+    "auto_sets": 2,
+    "invalid_sets": 0,
+    "latest_valid_age_ms": 10408576,
+    "latest_valid_at_ms": 1798076336660,
+    "legacy_bytes": 780820480,
+    "legacy_files": 57,
+    "max_age_days": 30,
+    "max_bytes": 6442450944,
+    "minimum_restore_points": true,
+    "over_budget": false,
+    "over_budget_reason": null,
+    "pinned": 0,
+    "protected_bytes": 30768474,
+    "protected_sets": 2,
+    "total_bytes": 811588954,
+    "valid_bytes": 30768474
+   },
+   "error": null,
+   "errors": [],
+   "estimate_freed_bytes": 594542592,
+   "freed_delta_bytes": 0,
+   "freshness": {
+    "age_ms": 128,
+    "generated_at_ms": 1798086745108,
+    "stale": false
+   },
+   "generated_at_ms": 1798086745236,
+   "images": {
+    "current_id": "sha256:55e871cfcbc313662e1f62f97bfb7b676ec94555f5f7d6840cdd88bd0663f886",
+    "current_tag": "v0.36.87",
+    "kanjia_count": 2,
+    "rollback_id": "sha256:570506d14a6133f0574013d03f1f9e9a26ae3553e80272df0c946bd420f6fb78",
+    "rollback_known": true,
+    "rollback_tag": "v0.36.86",
+    "total_bytes": 1189085184
+   },
+   "invalid_sets": 0,
+   "last_cleanup": {
+    "at_ms": 1798086731372,
+    "estimate_freed_bytes": 594542592,
+    "freed_bytes": 594542592,
+    "planned_bytes": 594542592,
+    "removed_backups": 0,
+    "removed_images": 1,
+    "removed_tars": 0,
+    "result": "ok"
+   },
+   "max_age_days": 30,
+   "minimum_restore_points": true,
+   "over_budget": false,
+   "over_budget_reason": null,
+   "project_usage": {
+    "complete": true,
+    "parts": [
+     {
+      "bytes": 29957044309,
+      "key": "recordings",
+      "ok": true
+     },
+     {
+      "bytes": 30971758798,
+      "key": "clips",
+      "ok": true
+     },
+     {
+      "bytes": 2861319925,
+      "key": "thumbs",
+      "ok": true
+     },
+     {
+      "bytes": 47268496,
+      "key": "database",
+      "ok": true
+     },
+     {
+      "bytes": 98898581,
+      "key": "cache",
+      "ok": true
+     },
+     {
+      "bytes": 811592110,
+      "key": "backups",
+      "ok": true
+     },
+     {
+      "bytes": 679749204,
+      "key": "models",
+      "ok": true
+     },
+     {
+      "bytes": 4362771,
+      "key": "logs",
+      "ok": true
+     },
+     {
+      "bytes": 12148,
+      "key": "docker",
+      "ok": true
+     },
+     {
+      "bytes": 38,
+      "key": "other",
+      "ok": true
+     }
+    ],
+    "total_bytes": 65432006380
+   },
+   "rollback_known": true,
+   "safe_cleanable_bytes": 0,
+   "schedule": {
+    "interval_hours": 24,
+    "last_attempt_ms": 1798086577604,
+    "last_attempt_result": "skipped",
+    "last_backup_id": null,
+    "last_error": null,
+    "last_success_ms": null,
+    "next_run_ms": 1798172977604
+   },
+   "schema_version": 1,
+   "status": "ok",
+   "temp_tars": {
+    "bytes": 0,
+    "count": 0
+   },
+   "valid_bytes": 30768474,
+   "volume": {
+    "alias": "data-volume",
+    "free_bytes": 913794539520,
+    "known": true,
+    "total_bytes": 1000047902720,
+    "used_bytes": 82318843904
+   }
+  },
+  "plan": {
+   "expires_at_ms": 1798087322698,
+   "items": [
+    {
+     "bytes": 594542592,
+     "id": "sha256:ad17f8fd3cf82f3f27d0ad54fcc89dce7f7b5261c0d7047adfebdff7b678ca27",
+     "kind": "image",
+     "reason": "kanjia image not current, not rollback, not referenced",
+     "short_id": "ad17f8fd3cf8",
+     "tag": "v0.36.85"
+    }
+   ],
+   "ok": true,
+   "over_budget": false,
+   "over_budget_reason": "",
+   "plan": {
+    "created_at_ms": 1798086722698,
+    "current_image": "sha256:55e871cfcbc313662e1f62f97bfb7b676ec94555f5f7d6840cdd88bd0663f886",
+    "expires_at_ms": 1798087322698,
+    "items": [
+     {
+      "bytes": 594542592,
+      "id": "sha256:ad17f8fd3cf82f3f27d0ad54fcc89dce7f7b5261c0d7047adfebdff7b678ca27",
+      "kind": "image",
+      "reason": "kanjia image not current, not rollback, not referenced",
+      "short_id": "ad17f8fd3cf8",
+      "tag": "v0.36.85"
+     }
+    ],
+    "over_budget": false,
+    "over_budget_reason": "",
+    "plan_id": "plan-1798086722698-4b4db8c3",
+    "protected_backup_bytes": 30768474,
+    "protected_backup_detail": [
+     {
+      "bytes": 15277741,
+      "id": "bk-20261223-223535-v0.36.85",
+      "reason": "minimum restore point (newest two)"
+     },
+     {
+      "bytes": 15490733,
+      "id": "bk-20261224-093851-v0.36.86",
+      "reason": "minimum restore point (newest two)"
+     }
+    ],
+    "protected_backups": [
+     "bk-20261223-223535-v0.36.85",
+     "bk-20261224-093851-v0.36.86"
+    ],
+    "protected_images": [
+     "sha256:55e871cfcbc313662e1f62f97bfb7b676ec94555f5f7d6840cdd88bd0663f886",
+     "sha256:570506d14a6133f0574013d03f1f9e9a26ae3553e80272df0c946bd420f6fb78"
+    ],
+    "rollback_image": "sha256:570506d14a6133f0574013d03f1f9e9a26ae3553e80272df0c946bd420f6fb78",
+    "rollback_known": true,
+    "root": "/vol5/1000/kanjia",
+    "schema_version": 1,
+    "totals": {
+     "backups": 0,
+     "bytes": 594542592,
+     "count": 1,
+     "images": 1,
+     "tars": 0
+    }
+   },
+   "plan_id": "plan-1798086722698-4b4db8c3",
+   "protected_backup_bytes": 30768474,
+   "protected_backup_detail": [
+    {
+     "bytes": 15277741,
+     "id": "bk-20261223-223535-v0.36.85",
+     "reason": "minimum restore point (newest two)"
+    },
+    {
+     "bytes": 15490733,
+     "id": "bk-20261224-093851-v0.36.86",
+     "reason": "minimum restore point (newest two)"
+    }
+   ],
+   "protected_backups": [
+    "bk-20261223-223535-v0.36.85",
+    "bk-20261224-093851-v0.36.86"
+   ],
+   "totals": {
+    "backups": 0,
+    "bytes": 594542592,
+    "count": 1,
+    "images": 1,
+    "tars": 0
+   }
+  },
+  "apply": {
+   "applied_at_ms": 1798086732424,
+   "before": 1798086730396,
+   "freed_bytes": 594542592,
+   "last_cleanup": {
+    "at_ms": 1798086731372,
+    "freed_bytes": 594542592,
+    "planned_bytes": 594542592,
+    "removed_backups": 0,
+    "removed_images": 1,
+    "removed_tars": 0,
+    "result": "ok"
+   },
+   "ok": true,
+   "plan_id": "plan-1798086722698-4b4db8c3",
+   "planned_bytes": 594542592,
+   "results": [
+    {
+     "bytes": 594542592,
+     "id": "sha256:ad17f8fd3cf82f3f27d0ad54fcc89dce7f7b5261c0d7047adfebdff7b678ca27",
+     "kind": "image",
+     "ok": true
+    }
+   ],
+   "schema_version": 1,
+   "summary_status": "ok"
+  },
+  "verify_summary": {
+   "actual_freed_bytes": 594542592,
+   "backups": {
+    "auto_max": 3,
+    "auto_sets": 2,
+    "invalid_sets": 0,
+    "latest_valid_age_ms": 10406490,
+    "latest_valid_at_ms": 1798076336660,
+    "legacy_bytes": 780820480,
+    "legacy_files": 57,
+    "max_age_days": 30,
+    "max_bytes": 6442450944,
+    "minimum_restore_points": true,
+    "over_budget": false,
+    "over_budget_reason": null,
+    "pinned": 0,
+    "protected_bytes": 30768474,
+    "protected_sets": 2,
+    "total_bytes": 811588954,
+    "valid_bytes": 30768474
+   },
+   "error": null,
+   "errors": [],
+   "estimate_freed_bytes": 594542592,
+   "freed_delta_bytes": 0,
+   "freshness": {
+    "age_ms": 119,
+    "generated_at_ms": 1798086743031,
+    "stale": false
+   },
+   "generated_at_ms": 1798086743150,
+   "images": {
+    "current_id": "sha256:55e871cfcbc313662e1f62f97bfb7b676ec94555f5f7d6840cdd88bd0663f886",
+    "current_tag": "v0.36.87",
+    "kanjia_count": 2,
+    "rollback_id": "sha256:570506d14a6133f0574013d03f1f9e9a26ae3553e80272df0c946bd420f6fb78",
+    "rollback_known": true,
+    "rollback_tag": "v0.36.86",
+    "total_bytes": 1189085184
+   },
+   "invalid_sets": 0,
+   "last_cleanup": {
+    "at_ms": 1798086731372,
+    "estimate_freed_bytes": 594542592,
+    "freed_bytes": 594542592,
+    "planned_bytes": 594542592,
+    "removed_backups": 0,
+    "removed_images": 1,
+    "removed_tars": 0,
+    "result": "ok"
+   },
+   "max_age_days": 30,
+   "minimum_restore_points": true,
+   "over_budget": false,
+   "over_budget_reason": null,
+   "project_usage": {
+    "complete": true,
+    "parts": [
+     {
+      "bytes": 29957044309,
+      "key": "recordings",
+      "ok": true
+     },
+     {
+      "bytes": 30971758798,
+      "key": "clips",
+      "ok": true
+     },
+     {
+      "bytes": 2861319925,
+      "key": "thumbs",
+      "ok": true
+     },
+     {
+      "bytes": 47268496,
+      "key": "database",
+      "ok": true
+     },
+     {
+      "bytes": 98898581,
+      "key": "cache",
+      "ok": true
+     },
+     {
+      "bytes": 811592110,
+      "key": "backups",
+      "ok": true
+     },
+     {
+      "bytes": 679749204,
+      "key": "models",
+      "ok": true
+     },
+     {
+      "bytes": 4362771,
+      "key": "logs",
+      "ok": true
+     },
+     {
+      "bytes": 12148,
+      "key": "docker",
+      "ok": true
+     },
+     {
+      "bytes": 38,
+      "key": "other",
+      "ok": true
+     }
+    ],
+    "total_bytes": 65432006380
+   },
+   "rollback_known": true,
+   "safe_cleanable_bytes": 0,
+   "schedule": {
+    "interval_hours": 24,
+    "last_attempt_ms": 1798086577604,
+    "last_attempt_result": "skipped",
+    "last_backup_id": null,
+    "last_error": null,
+    "last_success_ms": null,
+    "next_run_ms": 1798172977604
+   },
+   "schema_version": 1,
+   "status": "ok",
+   "temp_tars": {
+    "bytes": 0,
+    "count": 0
+   },
+   "valid_bytes": 30768474,
+   "volume": {
+    "alias": "data-volume",
+    "free_bytes": 913794539520,
+    "known": true,
+    "total_bytes": 1000047902720,
+    "used_bytes": 82318843904
+   }
+  },
+  "freed": {
+   "estimate_freed_bytes": 594542592,
+   "actual_freed_bytes": 594542592,
+   "freed_delta_bytes": 0,
+   "physical_reclaim": "NOT_MEASURED (DockerRootDir is not on the data volume; data-volume free moved -225280 B)",
+   "note": "freed_bytes is logical item bytes; not physical reclaimed space"
+  },
+  "lock": "OS flock on maintenance lock (production_housekeeping.py take_lock/release_lock); single holder enforced",
+  "legacy": "57 legacy files / 780820480 B kept untouched; no new legacy written by guard (backup command shares the verified-set lifecycle)",
+  "restore_points": {
+   "auto_sets": 2,
+   "minimum_restore_points": true,
+   "auto_max": 3,
+   "protected_sets": 2,
+   "protected_bytes": 30768474,
+   "over_budget": false
+  }
+ },
+ "lab": {
+  "event_cover": {
+   "ok": true,
+   "require_codec": "h264",
+   "checks": [
+    {
+     "name": "real detector event with same-frame cover, clip and raw",
+     "ok": true,
+     "detail": "polled 120 s"
+    },
+    {
+     "name": "detail endpoint returns the event",
+     "ok": true,
+     "detail": "200"
+    },
+    {
+     "name": "detail raw state mirrors coverage",
+     "ok": true,
+     "detail": "{'top': ['available', 'ok'], 'coverage': ['available', 'ok']}"
+    },
+    {
+     "name": "detail raw state is available/partial with a reason",
+     "ok": true,
+     "detail": "['available', 'ok']"
+    },
+    {
+     "name": "same-frame evidence present",
+     "ok": true,
+     "detail": "{'quality': 'motion_confirmed', 'motion_quality': 'confirmed_motion', 'hash': 'sha256:d5c81ee03b613db6d7fd44a345772bc11d96e390ecccb2b87fd1825e5e8da0e9', 'frame_ms': 1798085434948, 'frame_seq': 2006, 'grid': '16x16', 'verify_engine': 'go', 'verify_ms': None}"
+    },
+    {
+     "name": "cover bytes match the recorded frame hash",
+     "ok": true,
+     "detail": "{'status': 200, 'bytes': 20118, 'want': 'sha256:d5c81ee03b613db6d7fd44a345772bc11d96e390ecccb2b87fd1825e5e8da0e9', 'got': 'sha256:d5c81ee03b613db6d7fd44a345772bc11d96e390ecccb2b87fd1825e5e8da0e9'}"
+    },
+    {
+     "name": "event card shows the same-frame confirmation",
+     "ok": true,
+     "detail": "移动\n确认移动\n· lab-3 镜头1\n12:10\n可播放（0:16）\n播放短片\n分数 0.11\n时长 0:10\n原始录像已保存"
+    },
+    {
+     "name": "event card cover image is real (naturalWidth>0)",
+     "ok": true,
+     "detail": "http://127.0.0.1:18780/api/events/203/thumb?w=480&v=1798085434959&t=KWdVq4OsMRNqZLd-Fdb-9hNUtft9ezQdTwhdmr5BxgA"
+    },
+    {
+     "name": "detail names the confirmed trigger frame",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "detail raw label is not the generic closed fallback",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "event clip plays in the detail player",
+     "ok": true,
+     "detail": "{'t': 0.505, 'rs': 4, 'w': 640, 'h': 360, 'err': 0}"
+    },
+    {
+     "name": "cover workbench entry visible",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "name": "manual workbench lists real candidates",
+     "ok": true,
+     "detail": "6"
+    },
+    {
+     "name": "manual apply changed the stored cover",
+     "ok": true,
+     "detail": "{'thumb_path': '/data/data/thumbs/e271038ce4b983c5_1/20261224/203-c203-1798085585745-0.jpg', 'thumb_manual': True, 'thumb_source': 'raw_anchor', 'thumb_quality': 'motion_nearby', 'thumb_updated_ms': 1798085607101}"
+    },
+    {
+     "name": "manual undo restored the previous cover path",
+     "ok": true,
+     "detail": "{'thumb_path': '/data/data/thumbs/e271038ce4b983c5_1/20261224/1798085434956-203.jpg', 'thumb_manual': True, 'thumb_source': 'trigger_frame', 'thumb_quality': 'motion_confirmed'}"
+    },
+    {
+     "name": "raw recording opens in the playback player",
+     "ok": true,
+     "detail": "{'state': '已就绪', 'video': {'t': 24.046, 'rs': 4, 'w': 640, 'err': 0}}"
+    },
+    {
+     "name": "no page errors during the UI flow",
+     "ok": true,
+     "detail": "[]"
+    }
+   ],
+   "event": {
+    "id": 203,
+    "type": "motion",
+    "lens_id": "e271038ce4b983c5#1",
+    "start_ms": 1798085432949,
+    "end_ms": 1798085442949,
+    "motion_quality": "confirmed_motion",
+    "motion_reason": "connected_region",
+    "thumb_state": "ready",
+    "thumb_source": "trigger_frame",
+    "thumb_quality": "motion_confirmed",
+    "clip_state": "ready",
+    "raw_status": "full",
+    "raw_media_state": "available",
+    "raw_reason_code": "ok"
+   },
+   "candidate_pool": [
+    {
+     "id": 231,
+     "type": "motion",
+     "lens_id": "dc1fd80780b484d5#1",
+     "start_ms": 1798085578884,
+     "end_ms": 1798085588884,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "pending",
+     "raw_status": "pending",
+     "raw_media_state": "writing",
+     "raw_reason_code": "writing"
+    },
+    {
+     "id": 230,
+     "type": "motion",
+     "lens_id": "ce32a38fd982e515#1",
+     "start_ms": 1798085571949,
+     "end_ms": 1798085581949,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "pending",
+     "raw_status": "partial",
+     "raw_media_state": "partial",
+     "raw_reason_code": "partial"
+    },
+    {
+     "id": 229,
+     "type": "motion",
+     "lens_id": "a0e9009010d96242#1",
+     "start_ms": 1798085570358,
+     "end_ms": 1798085580358,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "pending",
+     "raw_status": "partial",
+     "raw_media_state": "partial",
+     "raw_reason_code": "partial"
+    },
+    {
+     "id": 228,
+     "type": "motion",
+     "lens_id": "1d3dd50d928b1fec#1",
+     "start_ms": 1798085555943,
+     "end_ms": 1798085565943,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "blocked",
+     "raw_status": "none",
+     "raw_media_state": "blocked",
+     "raw_reason_code": "record_disabled"
+    },
+    {
+     "id": 227,
+     "type": "motion",
+     "lens_id": "e271038ce4b983c5#1",
+     "start_ms": 1798085553943,
+     "end_ms": 1798085563943,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "ready",
+     "raw_status": "pending",
+     "raw_media_state": "writing",
+     "raw_reason_code": "writing"
+    },
+    {
+     "id": 226,
+     "type": "motion",
+     "lens_id": "b4bf357cee4a68eb#1",
+     "start_ms": 1798085552877,
+     "end_ms": 1798085562877,
+     "motion_quality": "confirmed_motion",
+     "motion_reason": "connected_region",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "motion_confirmed",
+     "clip_state": "blocked",
+     "raw_status": "none",
+     "raw_media_state": "blocked",
+     "raw_reason_code": "record_disabled"
+    },
+    {
+     "id": 225,
+     "type": "motion",
+     "lens_id": "dc1fd80780b484d5#1",
+     "start_ms": 1798085548880,
+     "end_ms": 1798085558880,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "ready",
+     "raw_status": "pending",
+     "raw_media_state": "writing",
+     "raw_reason_code": "writing"
+    },
+    {
+     "id": 224,
+     "type": "motion",
+     "lens_id": "ce32a38fd982e515#1",
+     "start_ms": 1798085541432,
+     "end_ms": 1798085551432,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "ready",
+     "raw_status": "full",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok"
+    },
+    {
+     "id": 223,
+     "type": "motion",
+     "lens_id": "a0e9009010d96242#1",
+     "start_ms": 1798085539884,
+     "end_ms": 1798085549884,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "ready",
+     "raw_status": "full",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok"
+    },
+    {
+     "id": 222,
+     "type": "motion",
+     "lens_id": "1d3dd50d928b1fec#1",
+     "start_ms": 1798085525434,
+     "end_ms": 1798085535434,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "blocked",
+     "raw_status": "none",
+     "raw_media_state": "blocked",
+     "raw_reason_code": "record_disabled"
+    },
+    {
+     "id": 221,
+     "type": "motion",
+     "lens_id": "e271038ce4b983c5#1",
+     "start_ms": 1798085523430,
+     "end_ms": 1798085533430,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "ready",
+     "raw_status": "partial",
+     "raw_media_state": "partial",
+     "raw_reason_code": "partial"
+    },
+    {
+     "id": 220,
+     "type": "motion",
+     "lens_id": "b4bf357cee4a68eb#1",
+     "start_ms": 1798085522876,
+     "end_ms": 1798085532876,
+     "motion_quality": "confirmed_motion",
+     "motion_reason": "connected_region",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "motion_confirmed",
+     "clip_state": "blocked",
+     "raw_status": "none",
+     "raw_media_state": "blocked",
+     "raw_reason_code": "record_disabled"
+    },
+    {
+     "id": 219,
+     "type": "motion",
+     "lens_id": "dc1fd80780b484d5#1",
+     "start_ms": 1798085518359,
+     "end_ms": 1798085528359,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "ready",
+     "raw_status": "partial",
+     "raw_media_state": "partial",
+     "raw_reason_code": "partial"
+    },
+    {
+     "id": 218,
+     "type": "motion",
+     "lens_id": "ce32a38fd982e515#1",
+     "start_ms": 1798085511430,
+     "end_ms": 1798085521430,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "ready",
+     "raw_status": "full",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok"
+    },
+    {
+     "id": 217,
+     "type": "motion",
+     "lens_id": "a0e9009010d96242#1",
+     "start_ms": 1798085509874,
+     "end_ms": 1798085519874,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "ready",
+     "raw_status": "partial",
+     "raw_media_state": "partial",
+     "raw_reason_code": "partial"
+    },
+    {
+     "id": 216,
+     "type": "motion",
+     "lens_id": "1d3dd50d928b1fec#1",
+     "start_ms": 1798085495428,
+     "end_ms": 1798085505428,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "blocked",
+     "raw_status": "none",
+     "raw_media_state": "blocked",
+     "raw_reason_code": "record_disabled"
+    },
+    {
+     "id": 215,
+     "type": "motion",
+     "lens_id": "e271038ce4b983c5#1",
+     "start_ms": 1798085493429,
+     "end_ms": 1798085503429,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "ready",
+     "raw_status": "full",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok"
+    },
+    {
+     "id": 214,
+     "type": "motion",
+     "lens_id": "b4bf357cee4a68eb#1",
+     "start_ms": 1798085492359,
+     "end_ms": 1798085502359,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "blocked",
+     "raw_status": "none",
+     "raw_media_state": "blocked",
+     "raw_reason_code": "record_disabled"
+    },
+    {
+     "id": 213,
+     "type": "motion",
+     "lens_id": "dc1fd80780b484d5#1",
+     "start_ms": 1798085487882,
+     "end_ms": 1798085497882,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "ready",
+     "raw_status": "full",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok"
+    },
+    {
+     "id": 212,
+     "type": "motion",
+     "lens_id": "ce32a38fd982e515#1",
+     "start_ms": 1798085480946,
+     "end_ms": 1798085490946,
+     "motion_quality": "static_suspect",
+     "motion_reason": "same_scene",
+     "thumb_state": "ready",
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "unverified",
+     "clip_state": "ready",
+     "raw_status": "full",
+     "raw_media_state": "available",
+     "raw_reason_code": "ok"
+    }
+   ],
+   "ui": {
+    "card_text": "移动\n确认移动\n· lab-3 镜头1\n12:10\n可播放（0:16）\n播放短片\n分数 0.11\n时长 0:10\n原始录像已保存",
+    "detail_text": "640×360 · H264 · 2.19 MiB · 实际时长 0:16 · 实际覆盖 12:10–12:10\n移动\nlab-3 镜头1\n未处理\n时间\n2026/12/24 12:10:32\n持续\n0:10\n分数\n0.11\n移动分类\n确认移动（connected_region） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。\n事件快照\n快照可用\n当前封面\n事件短片\n短片可播放（640×360 · H264 · 2.19 MiB · 实际时长 0:16 · 实际覆盖 12:10–12:10）\n原始录像（事件本体）\n原始录像已保存，覆盖事件本体；索引有记录，文件可读\n快照可用。 当前封面为触发时刻的已确认运动画面。\n寻找运动画面\n本次录像范围\n要求窗口\n未知\n实际覆盖\n未知\n首次有效发现\n—\n首次确认\n—\n最后确认\n—\n前录（要求前 0 秒）\n不要求前录\n技术细节（锚点来源、证据等级与缺失区间）\n录像抽查\n抽查状态\n未核验\n核验原始录像\n「实际覆盖」按要求窗口（首次有效发现前 0 秒 + 目标 + 最后确认后 0 秒）对照已闭合可读录像段；待写入与收尾写入中不等于已覆盖。首次发现若为推算时间（解码输出时钟），不能当作源媒体 PTS；「索引有记录」不等于逐帧解码验证，抽查只覆盖列出的采样点。\n短片是事件节选；完整上下文可用「跳转回放」查看原始录像。\n这条事件没有检测明细。",
+    "candidates": 6,
+    "applied": {
+     "thumb_path": "/data/data/thumbs/e271038ce4b983c5_1/20261224/203-c203-1798085585745-0.jpg",
+     "thumb_manual": true,
+     "thumb_source": "raw_anchor",
+     "thumb_quality": "motion_nearby",
+     "thumb_updated_ms": 1798085607101
+    },
+    "pre_path": "/data/data/thumbs/e271038ce4b983c5_1/20261224/1798085434956-203.jpg",
+    "undone": {
+     "thumb_path": "/data/data/thumbs/e271038ce4b983c5_1/20261224/1798085434956-203.jpg",
+     "thumb_manual": true,
+     "thumb_source": "trigger_frame",
+     "thumb_quality": "motion_confirmed"
+    },
+    "raw_player": {
+     "state": "已就绪",
+     "video": {
+      "t": 24.046,
+      "rs": 4,
+      "w": 640,
+      "err": 0
+     }
+    },
+    "console_errors": []
+   }
+  },
+  "storage_card": {
+   "ok": true,
+   "lab_fixtures": true,
+   "cases": [
+    "degraded",
+    "missing",
+    "ok",
+    "old_schema",
+    "stale"
+   ],
+   "checks_total": 34,
+   "checks_ok": 34
+  },
+  "fixtures": "LAB data dir fixtures for housekeeping summary cases (missing/ok/degraded/stale/old_schema); not production"
+ },
+ "rust": {
+  "protocol": 3,
+  "cover_score": {
+   "abstains": {
+    "low_change": 7,
+    "previous_frame": 14,
+    "uncertain_present": 1
+   },
+   "adopted": 4,
+   "batches": 4,
+   "diverged": 0,
+   "eligible": 2,
+   "fallback": 0,
+   "fallback_reasons": {},
+   "last_engine": "rust",
+   "last_fallback": "",
+   "last_shadow": "matched",
+   "latency_avg_us": 2280,
+   "latency_max_us": 4269,
+   "latency_samples": 4,
+   "latency_total_us": 9121,
+   "protocol": 3,
+   "reasons": {
+    "localized_current": 9,
+    "localized_previous": 14,
+    "uncertain": 1
+   },
+   "rows": 24
+  },
+  "decision": "unified discrete decision (changed_thousandths/region_thousandths/score_hundredths/quality/eligible/abstain); auto and manual share the same rule",
+  "tests": "rust lib 17, cover_score integration 11, fixtures 7, mediaverify 5, timeline 6; Go Cover tests 18 + full runtime"
+ },
+ "screenshots": {
+  "before": {
+   "version": "v0.36.86",
+   "commit": "6d6b89b",
+   "count": 37,
+   "ok": 36,
+   "overflow_nonzero": 0,
+   "failed": [
+    "cover-workbench-desktop"
+   ],
+   "failed_detail": [
+    {
+     "name": "cover-workbench-desktop",
+     "error": "Page.wait_for_selector: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-cover-wb]\") to be visible\n"
+    }
+   ],
+   "failed_note": "BEFORE capture script closed the cover workbench before the screenshot; flow-before.json records opened=true with 6 candidates on v0.36.86"
+  },
+  "after": {
+   "version": "v0.36.87",
+   "commit": "764c5a1",
+   "count": 37,
+   "ok": 37,
+   "overflow_nonzero": 0
+  },
+  "storage_card": {
+   "count": 4,
+   "overflow_nonzero": 0,
+   "note": "no BEFORE counterpart; settings page BEFORE covers the route"
+  },
+  "zip": "KANJIA-UI-ROUND-64-v0.36.87.zip"
+ },
+ "ui_flows": {
+  "version": "v0.36.87",
+  "commit": "764c5a1",
+  "cover_workbench": {
+   "desktop-dark": {
+    "opened": true,
+    "text": "1 原始录像 · 片段内 +9.0s（时间推算） 内容未验证 · 局部证据偏向当前帧 设为事件封面 2 原始录像 · 片段内 +8.5s（时间推算） 内容未验证 · 局部证据偏向前一帧 设为事件封面 3 原始录像 · 片段内 +9.5s（时间推算） 内容未验证 · 局部证据偏向前一帧 设为事件封面 4 原始录像 · 片段内 +8.0s（时间推算） 内容未验证 · 局部证据偏向前一帧 设为事件封面 5 原始录像 · 片段内 +10.0s（时间推算） 内容未验证 · 局部证据偏向前一帧 设为事件封面 6 原始录像 · 片段内 +9.5s（时间推算） 内容未验证 · 局部证据偏向前一帧 设为事件封面 关闭候选",
+    "candidates": 6
+   }
+  },
+  "raw_playback": {
+   "desktop-dark": {
+    "opened": true,
+    "panes": [
+     {
+      "lens": "4f83d53103567a43#1",
+      "state": "已就绪"
+     }
+    ]
+   }
+  }
+ },
+ "not_run": [
+  "natural post-deploy motion_confirmed same-frame event (NOT_PROD_VERIFIED; 0 in 5-event cohort)",
+  "production apply/undo on a real event (LAB only, not done on prod by design)",
+  "Rust benchmark speedup (NOT_MEASURED)",
+  "legacy backup cleanup (needs owner approval; NOT_RUN)"
+ ],
+ "cleanup": {
+  "local_containers_removed": [
+   "kj-nvr",
+   "kj-pub1",
+   "kj-pub2",
+   "kj-rtsp"
+  ],
+  "local_image_removed": "kanjia:r64local",
+  "local_lab_data_removed_bytes": 1932735283,
+  "local_release_tar_removed_bytes": 215000064,
+  "prod_tmp_removed": [
+   "/tmp/kanjia-image-v0.36.87.tar (215000064 B)",
+   "/tmp/production_housekeeping.py (71161 B)"
+  ],
+  "round63_audit_folder_removed": true,
+  "kept": [
+   "prod kanjia:v0.36.87 current",
+   "prod kanjia:v0.36.86 rollback",
+   "round-64 audit folder",
+   "runs/r64 evidence",
+   "release87 manifest+sha"
+  ]
+ },
+ "docs_commit": "__DOCS_COMMIT__",
+ "docs_ci": "__DOCS_CI__"
+}
