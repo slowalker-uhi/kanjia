@@ -1,0 +1,2122 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-12-24T12:02:48Z",
+ "round": 66,
+ "title": "统一回放入口、紧凑预览、有录像日期聚合与日期选择",
+ "version": "v0.36.90",
+ "commit": "29c8040e7825de1e03d152b8341a4fbe48596574",
+ "head_main": "46961fe5252e6e1d2fb8ab9e48382c9570caf455",
+ "product_commits": [
+  "f95ffaf feat(recordings): recorded-day aggregation API for the playback date picker",
+  "e6e11ea feat(playback): one playback entry, compact bounded preview, recorded-day date strip",
+  "9ff06ac test(ui): playback UI acceptance for unified workspace and recorded days",
+  "29c8040 docs: round 66 changelog, readme version, feature map",
+  "46961fe test(round66): TZ child process for local-midnight test and recorded-day order in UI acceptance"
+ ],
+ "environment": {
+  "host": "Windows dev workstation",
+  "prod": "Linux NAS docker",
+  "browser": "Chrome headless (Playwright, executable_path Chrome)"
+ },
+ "time": {
+  "tz": "Asia/Shanghai",
+  "after_probe_utc": "2026-12-24T11:48:43Z",
+  "after_probe_ms": 1798112923800,
+  "today_local": "2026-12-24"
+ },
+ "release": {
+  "tag": "v0.36.90",
+  "published_at": "2026-12-24T11:37:41Z",
+  "assets": 7,
+  "tar_bytes": 215064576,
+  "tar_sha256": "63d1438a1d9d4393e683af84e397a1c8ed23a060af1af2c4b3523574ebaabcc1",
+  "kanjiad_bytes": 22517200,
+  "kanjiad_sha256": "890ceb7330433e73c7737f5e6f2d504933f9cb20db5586bf97e6b4996a01b345",
+  "helper_bytes": 1026336,
+  "manifest_commit": "29c8040e7825de1e03d152b8341a4fbe48596574",
+  "in_image_binary_sha256": "7b060fb7fb688eec7cda46ee838a8ead7425d933619332c9e785caffd26334f0",
+  "in_image_rust_helper_sha256": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f",
+  "assets_detail": [
+   {
+    "name": "kanjia-image-v0.36.90.manifest.json",
+    "size": 900,
+    "digest": "sha256:81ca3c8aac46fcc5cab48fff5234837244414717debe66cf875bfc6ad2fb48b0"
+   },
+   {
+    "name": "kanjia-image-v0.36.90.tar",
+    "size": 215064576,
+    "digest": "sha256:63d1438a1d9d4393e683af84e397a1c8ed23a060af1af2c4b3523574ebaabcc1"
+   },
+   {
+    "name": "kanjia-image-v0.36.90.tar.sha256",
+    "size": 83,
+    "digest": "sha256:3cb540fe7ea22085b4470d2372521d42e933147b1fd9433d07621846b1be6773"
+   },
+   {
+    "name": "kanjia-media-core-linux-amd64",
+    "size": 1026336,
+    "digest": "sha256:da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f"
+   },
+   {
+    "name": "kanjia-media-core-linux-amd64.sha256",
+    "size": 96,
+    "digest": "sha256:0b43e2dcc2e9e75e8d603fdd173784914a7ca2703f31cc3bafb66478b0a80438"
+   },
+   {
+    "name": "kanjiad-linux-amd64",
+    "size": 22517200,
+    "digest": "sha256:890ceb7330433e73c7737f5e6f2d504933f9cb20db5586bf97e6b4996a01b345"
+   },
+   {
+    "name": "kanjiad-linux-amd64.sha256",
+    "size": 86,
+    "digest": "sha256:c1952d384f7838801acf1ad462bd6d5365a47949254bb82f2290b7d89c9804c1"
+   }
+  ]
+ },
+ "ci": {
+  "ci_run": 51580162325,
+  "ci_conclusion": "success",
+  "ci_note": "ci 51580162325 (46961fe) success 4/4 after fixing the race: ci 51576463018 (29c8040) failure was race detected in TestRecordingDaysAPILimitCap / TestRecordingDaysAPILocalTimezone (time.Local write in test vs httptest server read); fixed by removing the global write and running the timezone test in a child process with TZ=Asia/Shanghai (46961fe)",
+  "release_run": 51576475819,
+  "release_conclusion": "success",
+  "integration_run": 51576526325,
+  "integration_conclusion": "success",
+  "integration_jobs": [
+   {
+    "name": "wall",
+    "conclusion": "success"
+   },
+   {
+    "name": "continuity",
+    "conclusion": "success"
+   }
+  ],
+  "integration_note": "integration 51576526325 (29c8040) success: wall success; continuity success with continuity_accept 27/27 checks and events_lab_accept 27 events / 8/8 checks (NOT_PROD_VERIFIED).",
+  "previous_integration": {
+   "run": 51551060522,
+   "conclusion": "success",
+   "sha": "7493c68"
+  }
+ },
+ "deploy": {
+  "image_sha256": "3622661e39f82c7d647e61e71df22875afe389c953f3c918adaf498b75a2fe5e",
+  "started_at": "2026-12-24T11:47:18.23708324Z",
+  "restarts": 0,
+  "rollback": "v0.36.89 (a23ed32e9c7d)",
+  "rollback2": "v0.36.88 (65ee383238cd)",
+  "pre_guard_failures": 0,
+  "post_guard_failures": 0,
+  "pre_backup": "BACKUP_CREATED bk-20261224-194201-v0.36.89 (15958016 B, restore_ready)",
+  "pre_backup_age_ms": 1517,
+  "pre_backup_window_ms": 1800000,
+  "baseline_counts": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 5863,
+   "events": 26379,
+   "persons": 3,
+   "faces": 32,
+   "labels": 3
+  }
+ },
+ "before": {
+  "screenshots": {
+   "version": "v0.36.89",
+   "commit": "c62466b",
+   "count": 20,
+   "overflow_nonzero": 0
+  },
+  "flow": {
+   "desktop_playback_state": {
+    "hash": "#/playback?day=2026-12-24&mode=single&lens=4f83d53103567a43%231&lenses=4f83d53103567a43%231&t=1798112377884&layout=2",
+    "modeParam": "single",
+    "dayParam": "2026-12-24",
+    "tParam": "1798112377884",
+    "navLabels": [
+     "概览",
+     "实时",
+     "回放",
+     "多镜头",
+     "事件",
+     "相机",
+     "运维",
+     "设置"
+    ],
+    "h2": "回放工作台",
+    "strip": [
+     {
+      "day": "2026-12-18",
+      "text": "五12/18",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-19",
+      "text": "六12/19",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-20",
+      "text": "日12/20",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-21",
+      "text": "一12/21",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-22",
+      "text": "二12/22",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-23",
+      "text": "三12/23",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-24",
+      "text": "四12/24",
+      "disabled": false
+     }
+    ],
+    "selected": "2026-12-24",
+    "headDay": "2026-12-24",
+    "daysStatus": "",
+    "dateValue": "2026-12-24",
+    "dateMax": "",
+    "daysCard": false,
+    "daysCardTop": null,
+    "daysCardBottom": null,
+    "prevDisabled": false,
+    "nextDisabled": false,
+    "grids": 1,
+    "panes": 1,
+    "mode": "single",
+    "previewHeight": 767,
+    "previewTop": 265,
+    "previewBottom": 1032,
+    "tlTop": 1091,
+    "gapButtons": 27,
+    "camGapRows": 0,
+    "bodyLen": 1158,
+    "vh": 900
+   },
+   "days_api": {
+    "ok": false,
+    "error": "HTTP Error 404: Not Found"
+   },
+   "days_modal": {
+    "opened": false,
+    "note": "no #wsDaysAll button (older version)"
+   },
+   "day_step": {
+    "before": {
+     "available_days": [
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24"
+     ],
+     "day_texts": [
+      "五12/18",
+      "六12/19",
+      "日12/20",
+      "一12/21",
+      "二12/22",
+      "三12/23",
+      "四12/24"
+     ],
+     "selected_day": "2026-12-24",
+     "segment_count": "四12/24"
+    },
+    "after_next": {
+     "available_days": [
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-25"
+     ],
+     "day_texts": [
+      "六12/19",
+      "日12/20",
+      "一12/21",
+      "二12/22",
+      "三12/23",
+      "四12/24",
+      "五12/25"
+     ],
+     "selected_day": "2026-12-25",
+     "segment_count": "五12/25"
+    },
+    "changed": true
+   },
+   "desktop_playback_multi_state": {
+    "hash": "#/playback?day=2026-12-25&mode=multi&lens=4f83d53103567a43%231&lenses=4f83d53103567a43%231%2C14e50f073c83a0d2%231&t=1798128000000&layout=2",
+    "modeParam": "multi",
+    "dayParam": "2026-12-25",
+    "tParam": "1798128000000",
+    "navLabels": [
+     "概览",
+     "实时",
+     "回放",
+     "多镜头",
+     "事件",
+     "相机",
+     "运维",
+     "设置"
+    ],
+    "h2": "回放工作台",
+    "strip": [
+     {
+      "day": "2026-12-19",
+      "text": "六12/19",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-20",
+      "text": "日12/20",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-21",
+      "text": "一12/21",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-22",
+      "text": "二12/22",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-23",
+      "text": "三12/23",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-24",
+      "text": "四12/24",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-25",
+      "text": "五12/25",
+      "disabled": false
+     }
+    ],
+    "selected": "2026-12-25",
+    "headDay": "2026-12-25",
+    "daysStatus": "",
+    "dateValue": "2026-12-25",
+    "dateMax": "",
+    "daysCard": false,
+    "daysCardTop": null,
+    "daysCardBottom": null,
+    "prevDisabled": false,
+    "nextDisabled": false,
+    "grids": 1,
+    "panes": 2,
+    "mode": "multi",
+    "previewHeight": 525,
+    "previewTop": 265,
+    "previewBottom": 790,
+    "tlTop": 849,
+    "gapButtons": 2,
+    "camGapRows": 0,
+    "bodyLen": 524,
+    "vh": 900
+   },
+   "desktop_playback_multi3_state": {
+    "hash": "#/playback?day=2026-12-25&mode=multi&lens=4f83d53103567a43%231&lenses=4f83d53103567a43%231%2C14e50f073c83a0d2%231%2C14e50f073c83a0d2%232&t=1798128000000&layout=2",
+    "modeParam": "multi",
+    "dayParam": "2026-12-25",
+    "tParam": "1798128000000",
+    "navLabels": [
+     "概览",
+     "实时",
+     "回放",
+     "多镜头",
+     "事件",
+     "相机",
+     "运维",
+     "设置"
+    ],
+    "h2": "回放工作台",
+    "strip": [
+     {
+      "day": "2026-12-19",
+      "text": "六12/19",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-20",
+      "text": "日12/20",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-21",
+      "text": "一12/21",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-22",
+      "text": "二12/22",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-23",
+      "text": "三12/23",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-24",
+      "text": "四12/24",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-25",
+      "text": "五12/25",
+      "disabled": false
+     }
+    ],
+    "selected": "2026-12-25",
+    "headDay": "2026-12-25",
+    "daysStatus": "",
+    "dateValue": "2026-12-25",
+    "dateMax": "",
+    "daysCard": false,
+    "daysCardTop": null,
+    "daysCardBottom": null,
+    "prevDisabled": false,
+    "nextDisabled": false,
+    "grids": 1,
+    "panes": 3,
+    "mode": "multi",
+    "previewHeight": 236,
+    "previewTop": 265,
+    "previewBottom": 501,
+    "tlTop": 849,
+    "gapButtons": 3,
+    "camGapRows": 0,
+    "bodyLen": 605,
+    "vh": 900
+   },
+   "sync_normalized": {
+    "hash": "#/sync?day=2026-12-23&mode=multi&lens=4f83d53103567a43%231&lenses=4f83d53103567a43%231&t=1798040210234&layout=2",
+    "day": "2026-12-23",
+    "dayParam": "2026-12-23",
+    "tParam": "1798040210234",
+    "panes": 1,
+    "mode": "multi",
+    "grids": 1
+   },
+   "m390_playback_state": {
+    "hash": "#/playback?day=2026-12-24&mode=single&lens=4f83d53103567a43%231&lenses=4f83d53103567a43%231&t=1798112377884&layout=2",
+    "modeParam": "single",
+    "dayParam": "2026-12-24",
+    "tParam": "1798112377884",
+    "navLabels": [
+     "概览",
+     "实时",
+     "回放",
+     "多镜头",
+     "事件",
+     "相机",
+     "运维",
+     "设置"
+    ],
+    "h2": "回放工作台",
+    "strip": [
+     {
+      "day": "2026-12-18",
+      "text": "五12/18",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-19",
+      "text": "六12/19",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-20",
+      "text": "日12/20",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-21",
+      "text": "一12/21",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-22",
+      "text": "二12/22",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-23",
+      "text": "三12/23",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-24",
+      "text": "四12/24",
+      "disabled": false
+     }
+    ],
+    "selected": "2026-12-24",
+    "headDay": "2026-12-24",
+    "daysStatus": "",
+    "dateValue": "2026-12-24",
+    "dateMax": "",
+    "daysCard": false,
+    "daysCardTop": null,
+    "daysCardBottom": null,
+    "prevDisabled": false,
+    "nextDisabled": false,
+    "grids": 1,
+    "panes": 1,
+    "mode": "single",
+    "previewHeight": 186,
+    "previewTop": 332,
+    "previewBottom": 518,
+    "tlTop": 577,
+    "gapButtons": 27,
+    "camGapRows": 0,
+    "bodyLen": 1028,
+    "vh": 844
+   },
+   "m390_days_modal": {
+    "opened": false,
+    "note": "no #wsDaysAll button (older version)"
+   }
+  },
+  "days_api": {
+   "ok": false,
+   "error": "HTTP Error 404: Not Found"
+  }
+ },
+ "after": {
+  "probe_utc": "2026-12-24T11:48:43Z",
+  "version": {
+   "version": "v0.36.90",
+   "commit": "29c8040",
+   "go": "go1.26.12",
+   "os": "linux",
+   "arch": "amd64"
+  },
+  "info": {
+   "version": {
+    "version": "v0.36.90",
+    "commit": "29c8040",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "storage": {
+    "count": 5869,
+    "bytes": 29952077115,
+    "oldest_ms": 1797078413048,
+    "newest_ms": 1798112901258
+   }
+  },
+  "recorded_lenses": [
+   "4f83d53103567a43#1",
+   "14e50f073c83a0d2#1",
+   "14e50f073c83a0d2#2"
+  ],
+  "future_days": [],
+  "days": {
+   "all": {
+    "scope": "all",
+    "timezone": "local",
+    "tz_offset_min": 480,
+    "count": 13,
+    "has_more": false,
+    "days": [
+     {
+      "day": "2026-12-24",
+      "segment_count": 627,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-23",
+      "segment_count": 786,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-22",
+      "segment_count": 206,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-21",
+      "segment_count": 148,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-20",
+      "segment_count": 196,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-19",
+      "segment_count": 74,
+      "lens_count": 2,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-18",
+      "segment_count": 100,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-17",
+      "segment_count": 726,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-16",
+      "segment_count": 868,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-15",
+      "segment_count": 871,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-14",
+      "segment_count": 503,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-13",
+      "segment_count": 650,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-12",
+      "segment_count": 127,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     }
+    ]
+   },
+   "lens": {
+    "status": 200,
+    "ok": true,
+    "scope": "lenses",
+    "count": 13,
+    "days": [
+     {
+      "day": "2026-12-24",
+      "segment_count": 170,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-23",
+      "segment_count": 175,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-22",
+      "segment_count": 92,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-21",
+      "segment_count": 62,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-20",
+      "segment_count": 127,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-19",
+      "segment_count": 68,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-18",
+      "segment_count": 83,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-17",
+      "segment_count": 248,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-16",
+      "segment_count": 290,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-15",
+      "segment_count": 291,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-14",
+      "segment_count": 128,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-13",
+      "segment_count": 153,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-12",
+      "segment_count": 43,
+      "lens_count": 1,
+      "lenses": [
+       "4f83d53103567a43#1"
+      ]
+     }
+    ]
+   },
+   "lenses": {
+    "status": 200,
+    "ok": true,
+    "scope": "lenses",
+    "count": 13,
+    "days": [
+     {
+      "day": "2026-12-24",
+      "segment_count": 627,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-23",
+      "segment_count": 786,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-22",
+      "segment_count": 206,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-21",
+      "segment_count": 148,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-20",
+      "segment_count": 196,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-19",
+      "segment_count": 74,
+      "lens_count": 2,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-18",
+      "segment_count": 100,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-17",
+      "segment_count": 726,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-16",
+      "segment_count": 868,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-15",
+      "segment_count": 871,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-14",
+      "segment_count": 503,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-13",
+      "segment_count": 650,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-12",
+      "segment_count": 127,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     }
+    ]
+   }
+  },
+  "pagination": {
+   "first_status": 200,
+   "first_days": [
+    "2026-12-24"
+   ],
+   "has_more": true,
+   "next_before": "2026-12-24",
+   "second_status": 200,
+   "second_days": [
+    "2026-12-23"
+   ]
+  },
+  "error_semantics": {
+   "limit0": {
+    "status": 200,
+    "ok": true,
+    "error": null,
+    "count": 1,
+    "has_more": true
+   },
+   "limit_bad": {
+    "status": 400,
+    "ok": null,
+    "error": "limit 不是有效数字",
+    "count": 0,
+    "has_more": null
+   },
+   "limit_big": {
+    "status": 200,
+    "ok": true,
+    "error": null,
+    "count": 13,
+    "has_more": false
+   },
+   "from_gt_to": {
+    "status": 400,
+    "ok": null,
+    "error": "时间范围无效：结束时间必须晚于开始时间",
+    "count": 0,
+    "has_more": null
+   },
+   "before_bad": {
+    "status": 400,
+    "ok": null,
+    "error": "before 需为 YYYY-MM-DD",
+    "count": 0,
+    "has_more": null
+   },
+   "lens_unknown": {
+    "status": 200,
+    "ok": true,
+    "error": null,
+    "count": 0,
+    "has_more": false
+   },
+   "limit366": {
+    "status": 200,
+    "ok": true,
+    "error": null,
+    "count": 13,
+    "has_more": false
+   }
+  },
+  "cross_check": {
+   "lens": "4f83d53103567a43#1",
+   "day": "2026-12-24",
+   "api_segment_count": 170,
+   "api_lens_count": 1,
+   "recordings_status": 200,
+   "recordings_rows": 170,
+   "overlapping_rows": 170,
+   "match": true,
+   "first_start_ms": 1798044726240,
+   "last_end_ms": 1798112615270,
+   "day_start_ms": 1798041600000,
+   "day_end_ms": 1798128000000
+  },
+  "cross_check_all": {
+   "day": "2026-12-24",
+   "api_segment_count": 627,
+   "sum_recorded_lens_rows": 627,
+   "per_lens": {
+    "4f83d53103567a43#1": 170,
+    "14e50f073c83a0d2#1": 178,
+    "14e50f073c83a0d2#2": 279
+   },
+   "match": true
+  },
+  "host": {
+   "error": null,
+   "inspect": "kanjia:v0.36.90 sha256:3622661e39f82c7d647e61e71df22875afe389c953f3c918adaf498b75a2fe5e restarts=0 started=2026-12-24T11:47:18.23708324Z health=healthy",
+   "ps": "kanjia kanjia:v0.36.90 Up About a minute (healthy)",
+   "disk": "/dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0 1000047902720 83199025152 912916914176   9% /vol5",
+   "logs_error": "0",
+   "images": "v0.36.90 3622661e39f8\nv0.36.89 a23ed32e9c7d\nv0.36.88 65ee383238cd\nv0.36.87 55e871cfcbc3\nv0.36.86 570506d14a61",
+   "backups": "69\nauto\nkanjia-20261224-093157.db\nkanjia-20261223-223212.db\nkanjia-20261223-162152.db\nkanjia-20261223-155525.db"
+  },
+  "screenshots": {
+   "version": "v0.36.90",
+   "commit": "29c8040",
+   "count": 22,
+   "overflow_nonzero": 0
+  },
+  "flow": {
+   "desktop_playback_state": {
+    "hash": "#/playback?day=2026-12-24&mode=single&lens=4f83d53103567a43%231&lenses=4f83d53103567a43%231&t=1798112597402&layout=2",
+    "modeParam": "single",
+    "dayParam": "2026-12-24",
+    "tParam": "1798112597402",
+    "navLabels": [
+     "概览",
+     "实时",
+     "回放",
+     "事件",
+     "相机",
+     "运维",
+     "设置"
+    ],
+    "h2": "回放 2026-12-24",
+    "strip": [
+     {
+      "day": "2026-12-18",
+      "text": "周五12/1883 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-19",
+      "text": "周六12/1968 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-20",
+      "text": "周日12/20127 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-21",
+      "text": "周一12/2162 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-22",
+      "text": "周二12/2292 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-23",
+      "text": "周三12/23175 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-24",
+      "text": "周四12/24170 段",
+      "disabled": false
+     }
+    ],
+    "selected": "2026-12-24",
+    "headDay": "2026-12-24",
+    "daysStatus": "共 13 个有录像日期",
+    "dateValue": "2026-12-24",
+    "dateMax": "2026-12-24",
+    "daysCard": true,
+    "daysCardTop": 123,
+    "daysCardBottom": 186,
+    "prevDisabled": false,
+    "nextDisabled": true,
+    "grids": 1,
+    "panes": 1,
+    "mode": "single",
+    "previewHeight": 500,
+    "previewTop": 268,
+    "previewBottom": 768,
+    "tlTop": 827,
+    "gapButtons": 27,
+    "camGapRows": 0,
+    "bodyLen": 1199,
+    "vh": 900
+   },
+   "days_api": {
+    "ok": true,
+    "data": {
+     "days": [
+      {
+       "day": "2026-12-24",
+       "segment_count": 627,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-23",
+       "segment_count": 786,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-22",
+       "segment_count": 206,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-21",
+       "segment_count": 148,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-20",
+       "segment_count": 196,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-19",
+       "segment_count": 74,
+       "lens_count": 2,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-18",
+       "segment_count": 100,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-17",
+       "segment_count": 726,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-16",
+       "segment_count": 868,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-15",
+       "segment_count": 871,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-14",
+       "segment_count": 503,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-13",
+       "segment_count": 650,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      },
+      {
+       "day": "2026-12-12",
+       "segment_count": 127,
+       "lens_count": 3,
+       "lenses": [
+        "14e50f073c83a0d2#1",
+        "14e50f073c83a0d2#2",
+        "4f83d53103567a43#1"
+       ]
+      }
+     ],
+     "from_ms": 1766490537307,
+     "has_more": false,
+     "lenses": [],
+     "next_before": "",
+     "ok": true,
+     "scope": "all",
+     "timezone": "local",
+     "to_ms": 1798112937307,
+     "tz_offset_min": 480
+    }
+   },
+   "days_modal": {
+    "opened": true,
+    "text": "统计范围\n当前镜头\n全部可回放镜头\n13 个有录像日期\n2026-12-24\n周四 · 170 段录像\n2026-12-23\n周三 · 175 段录像\n2026-12-22\n周二 · 92 段录像\n2026-12-21\n周一 · 62 段录像\n2026-12-20\n周日 · 127 段录像\n2026-12-19\n周六 · 68 段录像\n2026-12-18\n周五 · 83 段录像\n2026-12-17\n周四 · 248 段录像\n2026-12-16\n周三 · 290 段录像\n2026-12-15\n周二 · 291 段录像\n2026-12-14\n周一 · 128 段录像\n2026-12-13\n周日 · 153 段录像\n2026-12-12\n周六 · 43 段录像",
+    "picks": [
+     "2026-12-24 周四 · 170 段录像",
+     "2026-12-23 周三 · 175 段录像",
+     "2026-12-22 周二 · 92 段录像",
+     "2026-12-21 周一 · 62 段录像",
+     "2026-12-20 周日 · 127 段录像",
+     "2026-12-19 周六 · 68 段录像",
+     "2026-12-18 周五 · 83 段录像",
+     "2026-12-17 周四 · 248 段录像",
+     "2026-12-16 周三 · 290 段录像",
+     "2026-12-15 周二 · 291 段录像",
+     "2026-12-14 周一 · 128 段录像",
+     "2026-12-13 周日 · 153 段录像"
+    ],
+    "pick_count": 13
+   },
+   "day_step": {
+    "before": {
+     "available_days": [
+      "2026-12-18",
+      "2026-12-19",
+      "2026-12-20",
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24"
+     ],
+     "day_texts": [
+      "周五12/1883 段",
+      "周六12/1968 段",
+      "周日12/20127 段",
+      "周一12/2162 段",
+      "周二12/2292 段",
+      "周三12/23175 段",
+      "周四12/24170 段"
+     ],
+     "selected_day": "2026-12-24",
+     "segment_count": "周四12/24170 段"
+    }
+   },
+   "desktop_playback_multi_state": {
+    "hash": "#/playback?day=2026-12-24&mode=multi&lens=4f83d53103567a43%231&lenses=4f83d53103567a43%231%2C14e50f073c83a0d2%231&t=1798112597402&layout=2",
+    "modeParam": "multi",
+    "dayParam": "2026-12-24",
+    "tParam": "1798112597402",
+    "navLabels": [
+     "概览",
+     "实时",
+     "回放",
+     "事件",
+     "相机",
+     "运维",
+     "设置"
+    ],
+    "h2": "回放 2026-12-24",
+    "strip": [
+     {
+      "day": "2026-12-18",
+      "text": "周五12/1891 段 · 2 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-19",
+      "text": "周六12/1974 段 · 2 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-20",
+      "text": "周日12/20168 段 · 2 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-21",
+      "text": "周一12/21103 段 · 2 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-22",
+      "text": "周二12/22156 段 · 2 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-23",
+      "text": "周三12/23439 段 · 2 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-24",
+      "text": "周四12/24348 段 · 2 路",
+      "disabled": false
+     }
+    ],
+    "selected": "2026-12-24",
+    "headDay": "2026-12-24",
+    "daysStatus": "共 13 个有录像日期",
+    "dateValue": "2026-12-24",
+    "dateMax": "2026-12-24",
+    "daysCard": true,
+    "daysCardTop": 123,
+    "daysCardBottom": 186,
+    "prevDisabled": false,
+    "nextDisabled": true,
+    "grids": 1,
+    "panes": 2,
+    "mode": "multi",
+    "previewHeight": 507,
+    "previewTop": 268,
+    "previewBottom": 775,
+    "tlTop": 834,
+    "gapButtons": 73,
+    "camGapRows": 0,
+    "bodyLen": 2513,
+    "vh": 900
+   },
+   "desktop_playback_multi3_state": {
+    "hash": "#/playback?day=2026-12-24&mode=multi&lens=4f83d53103567a43%231&lenses=4f83d53103567a43%231%2C14e50f073c83a0d2%231%2C14e50f073c83a0d2%232&t=1798112597402&layout=4",
+    "modeParam": "multi",
+    "dayParam": "2026-12-24",
+    "tParam": "1798112597402",
+    "navLabels": [
+     "概览",
+     "实时",
+     "回放",
+     "事件",
+     "相机",
+     "运维",
+     "设置"
+    ],
+    "h2": "回放 2026-12-24",
+    "strip": [
+     {
+      "day": "2026-12-18",
+      "text": "周五12/18100 段 · 3 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-19",
+      "text": "周六12/1974 段 · 2 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-20",
+      "text": "周日12/20196 段 · 3 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-21",
+      "text": "周一12/21148 段 · 3 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-22",
+      "text": "周二12/22206 段 · 3 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-23",
+      "text": "周三12/23786 段 · 3 路",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-24",
+      "text": "周四12/24627 段 · 3 路",
+      "disabled": false
+     }
+    ],
+    "selected": "2026-12-24",
+    "headDay": "2026-12-24",
+    "daysStatus": "共 13 个有录像日期",
+    "dateValue": "2026-12-24",
+    "dateMax": "2026-12-24",
+    "daysCard": true,
+    "daysCardTop": 123,
+    "daysCardBottom": 186,
+    "prevDisabled": false,
+    "nextDisabled": true,
+    "grids": 1,
+    "panes": 3,
+    "mode": "multi",
+    "previewHeight": 234,
+    "previewTop": 268,
+    "previewBottom": 502,
+    "tlTop": 848,
+    "gapButtons": 104,
+    "camGapRows": 0,
+    "bodyLen": 3403,
+    "vh": 900
+   },
+   "sync_normalized": {
+    "hash": "#/playback?day=2026-12-23&mode=multi&lens=4f83d53103567a43%231&lenses=4f83d53103567a43%231&t=1798040210234&layout=2",
+    "day": "2026-12-23",
+    "dayParam": "2026-12-23",
+    "tParam": "1798040210234",
+    "panes": 1,
+    "mode": "multi",
+    "grids": 1
+   },
+   "m390_playback_state": {
+    "hash": "#/playback?day=2026-12-24&mode=single&lens=4f83d53103567a43%231&lenses=4f83d53103567a43%231&t=1798112597402&layout=2",
+    "modeParam": "single",
+    "dayParam": "2026-12-24",
+    "tParam": "1798112597402",
+    "navLabels": [
+     "概览",
+     "实时",
+     "回放",
+     "事件",
+     "相机",
+     "运维",
+     "设置"
+    ],
+    "h2": "回放 2026-12-24",
+    "strip": [
+     {
+      "day": "2026-12-18",
+      "text": "周五12/1883 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-19",
+      "text": "周六12/1968 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-20",
+      "text": "周日12/20127 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-21",
+      "text": "周一12/2162 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-22",
+      "text": "周二12/2292 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-23",
+      "text": "周三12/23175 段",
+      "disabled": false
+     },
+     {
+      "day": "2026-12-24",
+      "text": "周四12/24170 段",
+      "disabled": false
+     }
+    ],
+    "selected": "2026-12-24",
+    "headDay": "2026-12-24",
+    "daysStatus": "共 13 个有录像日期",
+    "dateValue": "2026-12-24",
+    "dateMax": "2026-12-24",
+    "daysCard": true,
+    "daysCardTop": 168,
+    "daysCardBottom": 265,
+    "prevDisabled": false,
+    "nextDisabled": true,
+    "grids": 1,
+    "panes": 1,
+    "mode": "single",
+    "previewHeight": 186,
+    "previewTop": 379,
+    "previewBottom": 565,
+    "tlTop": 624,
+    "gapButtons": 27,
+    "camGapRows": 0,
+    "bodyLen": 1075,
+    "vh": 844
+   },
+   "m390_days_modal": {
+    "opened": true,
+    "text": "统计范围\n当前镜头\n全部可回放镜头\n13 个有录像日期\n2026-12-24\n周四 · 170 段录像\n2026-12-23\n周三 · 175 段录像\n2026-12-22\n周二 · 92 段录像\n2026-12-21\n周一 · 62 段录像\n2026-12-20\n周日 · 127 段录像\n2026-12-19\n周六 · 68 段录像\n2026-12-18\n周五 · 83 段录像\n2026-12-17\n周四 · 248 段录像\n2026-12-16\n周三 · 290 段录像\n2026-12-15\n周二 · 291 段录像\n2026-12-14\n周一 · 128 段录像\n2026-12-13\n周日 · 153 段录像\n2026-12-12\n周六 · 43 段录像",
+    "picks": [
+     "2026-12-24 周四 · 170 段录像",
+     "2026-12-23 周三 · 175 段录像",
+     "2026-12-22 周二 · 92 段录像",
+     "2026-12-21 周一 · 62 段录像",
+     "2026-12-20 周日 · 127 段录像",
+     "2026-12-19 周六 · 68 段录像",
+     "2026-12-18 周五 · 83 段录像",
+     "2026-12-17 周四 · 248 段录像",
+     "2026-12-16 周三 · 290 段录像",
+     "2026-12-15 周二 · 291 段录像",
+     "2026-12-14 周一 · 128 段录像",
+     "2026-12-13 周日 · 153 段录像"
+    ],
+    "pick_count": 13
+   }
+  },
+  "days_api": {
+   "ok": true,
+   "data": {
+    "days": [
+     {
+      "day": "2026-12-24",
+      "segment_count": 627,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-23",
+      "segment_count": 786,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-22",
+      "segment_count": 206,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-21",
+      "segment_count": 148,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-20",
+      "segment_count": 196,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-19",
+      "segment_count": 74,
+      "lens_count": 2,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-18",
+      "segment_count": 100,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-17",
+      "segment_count": 726,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-16",
+      "segment_count": 868,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-15",
+      "segment_count": 871,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-14",
+      "segment_count": 503,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-13",
+      "segment_count": 650,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     },
+     {
+      "day": "2026-12-12",
+      "segment_count": 127,
+      "lens_count": 3,
+      "lenses": [
+       "14e50f073c83a0d2#1",
+       "14e50f073c83a0d2#2",
+       "4f83d53103567a43#1"
+      ]
+     }
+    ],
+    "from_ms": 1766490537307,
+    "has_more": false,
+    "lenses": [],
+    "next_before": "",
+    "ok": true,
+    "scope": "all",
+    "timezone": "local",
+    "to_ms": 1798112937307,
+    "tz_offset_min": 480
+   }
+  }
+ },
+ "ui_accept": {
+  "lab": {
+   "ok": true,
+   "checks_total": 36,
+   "checks_failed": [],
+   "not_run": [
+    "event detail jumps into playback at the event time"
+   ],
+   "at": "2026-12-24T11:29:55Z",
+   "extra": {
+    "lens": "28f380ebe4433e77#1",
+    "api_days": [
+     "2026-12-24"
+    ],
+    "today": "2026-12-24"
+   },
+   "results": [
+    {
+     "name": "api /api/recordings/days returns recorded days",
+     "ok": true,
+     "detail": "days=1"
+    },
+    {
+     "name": "navigation has exactly one 回放 entry",
+     "ok": true,
+     "detail": "['概览', '实时', '回放', '事件', '相机', '运维', '设置']"
+    },
+    {
+     "name": "navigation has no separate 多镜头 entry",
+     "ok": true,
+     "detail": "['概览', '实时', '回放', '事件', '相机', '运维', '设置']"
+    },
+    {
+     "name": "one workspace grid on #/playback",
+     "ok": true,
+     "detail": "1"
+    },
+    {
+     "name": "date strip is not empty",
+     "ok": true,
+     "detail": "['2026-12-24']"
+    },
+    {
+     "name": "date strip has no future day",
+     "ok": true,
+     "detail": "{'today': '2026-12-24', 'strip': ['2026-12-24']}"
+    },
+    {
+     "name": "date strip only lists API recorded days",
+     "ok": true,
+     "detail": "{'api': ['2026-12-24'], 'strip': ['2026-12-24']}"
+    },
+    {
+     "name": "every date button shows a segment count",
+     "ok": true,
+     "detail": "['周四12/241 段']"
+    },
+    {
+     "name": "default day is the latest recorded day",
+     "ok": true,
+     "detail": "{'day': '2026-12-24', 'latest': '2026-12-24'}"
+    },
+    {
+     "name": "date input max is today",
+     "ok": true,
+     "detail": "2026-12-24"
+    },
+    {
+     "name": "single -> multi keeps the day",
+     "ok": true,
+     "detail": "{'before': '2026-12-24', 'after': '2026-12-24'}"
+    },
+    {
+     "name": "single -> multi keeps the time cursor",
+     "ok": true,
+     "detail": "{'before': '1798111638598', 'after': '1798111638598'}"
+    },
+    {
+     "name": "single -> multi keeps the lens",
+     "ok": true,
+     "detail": "{'pane': '28f380ebe4433e77#1', 'lenses': '28f380ebe4433e77#1'}"
+    },
+    {
+     "name": "multi mode is in the URL",
+     "ok": true,
+     "detail": "#/playback?day=2026-12-24&mode=multi&lens=28f380ebe4433e77%231&lenses=28f380ebe4433e77%231&t=1798111638598&layout=2"
+    },
+    {
+     "name": "multi -> single keeps the day",
+     "ok": true,
+     "detail": "2026-12-24"
+    },
+    {
+     "name": "previous/next disabled with a single recorded day",
+     "ok": true,
+     "detail": "{'prev': True, 'next': True, 'days': ['2026-12-24']}"
+    },
+    {
+     "name": "future date input is clamped to today",
+     "ok": true,
+     "detail": "{'day': '2026-12-24', 'today': '2026-12-24'}"
+    },
+    {
+     "name": "#/sync normalises to #/playback with mode=multi",
+     "ok": true,
+     "detail": "#/playback?day=2026-12-24&mode=multi&lens=28f380ebe4433e77%231&lenses=28f380ebe4433e77%231&t=1798111775633&layout=2"
+    },
+    {
+     "name": "#/sync keeps day and time",
+     "ok": true,
+     "detail": "{'day': '2026-12-24', 't': '1798111775633'}"
+    },
+    {
+     "name": "#/sync renders one workspace grid",
+     "ok": true,
+     "detail": "1"
+    },
+    {
+     "name": "mobile 更多 sheet has no 多镜头 item",
+     "ok": true,
+     "detail": "['相机设备、镜头与检测设置', '运维审计日志、媒体状态与磁盘', '设置录像、检测、账号与维护']"
+    },
+    {
+     "name": "mobile 更多 sheet has no 回放 item",
+     "ok": true,
+     "detail": "['相机设备、镜头与检测设置', '运维审计日志、媒体状态与磁盘', '设置录像、检测、账号与维护']"
+    },
+    {
+     "name": "no horizontal overflow at 1440x900",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 1024x768",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 390x844",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 320x568",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "desktop preview height is bounded (<= 560px)",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "control bar and dates are on the first screen",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "timeline entry is on the first screen",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "playback advances in the unified workspace",
+     "ok": true,
+     "detail": "{'v0': {'t': 0, 'paused': True, 'rs': 4}, 'v1': {'t': 2.5073, 'paused': False, 'rs': 4, 'w': 640}}"
+    },
+    {
+     "name": "date button is keyboard focusable",
+     "ok": true,
+     "detail": "2026-12-24"
+    },
+    {
+     "name": "focus stays in the date strip after the refresh",
+     "ok": true,
+     "detail": "{'tag': 'BUTTON', 'day': '2026-12-24', 'id': ''}"
+    },
+    {
+     "name": "Tab moves focus off the play button",
+     "ok": true,
+     "detail": "wsBack"
+    },
+    {
+     "name": "event detail jumps into playback at the event time",
+     "ok": true,
+     "detail": "NOT_RUN: the first event has no saved-coverage jump button (coverage empty in this environment)"
+    },
+    {
+     "name": "camera 查看回放 link uses the unified playback route",
+     "ok": true,
+     "detail": "['#/playback?lens=c659354cc2acafc2%231&day=2026-12-23&t=1798025395152', '#/playback?lens=cb39f762d8a6e814%231&day=2026-12-23&t=1798025395152', '#/playback?lens=d2bfcf50b12361c1%231&day=2026-12-23&t=17"
+    },
+    {
+     "name": "no uncaught page errors",
+     "ok": true,
+     "detail": "[]"
+    }
+   ]
+  },
+  "production": {
+   "ok": true,
+   "checks_total": 37,
+   "checks_failed": [],
+   "not_run": [
+    "event detail jumps into playback at the event time"
+   ],
+   "at": "2026-12-24T11:56:37Z",
+   "extra": {
+    "lens": "14e50f073c83a0d2#1",
+    "api_days": [
+     "2026-12-24",
+     "2026-12-23",
+     "2026-12-22",
+     "2026-12-21",
+     "2026-12-20",
+     "2026-12-19",
+     "2026-12-18",
+     "2026-12-17",
+     "2026-12-16",
+     "2026-12-15",
+     "2026-12-14",
+     "2026-12-13",
+     "2026-12-12"
+    ],
+    "today": "2026-12-24"
+   },
+   "results": [
+    {
+     "name": "api /api/recordings/days returns recorded days",
+     "ok": true,
+     "detail": "days=13"
+    },
+    {
+     "name": "navigation has exactly one 回放 entry",
+     "ok": true,
+     "detail": "['概览', '实时', '回放', '事件', '相机', '运维', '设置']"
+    },
+    {
+     "name": "navigation has no separate 多镜头 entry",
+     "ok": true,
+     "detail": "['概览', '实时', '回放', '事件', '相机', '运维', '设置']"
+    },
+    {
+     "name": "one workspace grid on #/playback",
+     "ok": true,
+     "detail": "1"
+    },
+    {
+     "name": "date strip is not empty",
+     "ok": true,
+     "detail": "['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']"
+    },
+    {
+     "name": "date strip has no future day",
+     "ok": true,
+     "detail": "{'today': '2026-12-24', 'strip': ['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']}"
+    },
+    {
+     "name": "date strip only lists API recorded days",
+     "ok": true,
+     "detail": "{'api': ['2026-12-24', '2026-12-23', '2026-12-22', '2026-12-21', '2026-12-20', '2026-12-19', '2026-12-18', '2026-12-17', '2026-12-16', '2026-12-15'], 'strip': ['2026-12-18', '2026-12-19', '2026-12-20'"
+    },
+    {
+     "name": "every date button shows a segment count",
+     "ok": true,
+     "detail": "['周五12/188 段', '周六12/196 段', '周日12/2041 段', '周一12/2141 段']"
+    },
+    {
+     "name": "default day is the latest recorded day",
+     "ok": true,
+     "detail": "{'day': '2026-12-24', 'latest': '2026-12-24'}"
+    },
+    {
+     "name": "date input max is today",
+     "ok": true,
+     "detail": "2026-12-24"
+    },
+    {
+     "name": "single -> multi keeps the day",
+     "ok": true,
+     "detail": "{'before': '2026-12-24', 'after': '2026-12-24'}"
+    },
+    {
+     "name": "single -> multi keeps the time cursor",
+     "ok": true,
+     "detail": "{'before': '1798113172696', 'after': '1798113172696'}"
+    },
+    {
+     "name": "single -> multi keeps the lens",
+     "ok": true,
+     "detail": "{'pane': '14e50f073c83a0d2#1', 'lenses': '14e50f073c83a0d2#1'}"
+    },
+    {
+     "name": "multi mode is in the URL",
+     "ok": true,
+     "detail": "#/playback?day=2026-12-24&mode=multi&lens=14e50f073c83a0d2%231&lenses=14e50f073c83a0d2%231&t=1798113172696&layout=2"
+    },
+    {
+     "name": "multi -> single keeps the day",
+     "ok": true,
+     "detail": "2026-12-24"
+    },
+    {
+     "name": "previous day jumps to the previous recorded day",
+     "ok": true,
+     "detail": "{'got': '2026-12-23', 'want': '2026-12-23', 'days': ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']}"
+    },
+    {
+     "name": "next day jumps to the next recorded day",
+     "ok": true,
+     "detail": "2026-12-24"
+    },
+    {
+     "name": "future date input is clamped to today",
+     "ok": true,
+     "detail": "{'day': '2026-12-24', 'today': '2026-12-24'}"
+    },
+    {
+     "name": "#/sync normalises to #/playback with mode=multi",
+     "ok": true,
+     "detail": "#/playback?day=2026-12-24&mode=multi&lens=14e50f073c83a0d2%231&lenses=14e50f073c83a0d2%231&t=1798113376712&layout=2"
+    },
+    {
+     "name": "#/sync keeps day and time",
+     "ok": true,
+     "detail": "{'day': '2026-12-24', 't': '1798113376712'}"
+    },
+    {
+     "name": "#/sync renders one workspace grid",
+     "ok": true,
+     "detail": "1"
+    },
+    {
+     "name": "mobile 更多 sheet has no 多镜头 item",
+     "ok": true,
+     "detail": "['相机设备、镜头与检测设置', '运维审计日志、媒体状态与磁盘', '设置录像、检测、账号与维护']"
+    },
+    {
+     "name": "mobile 更多 sheet has no 回放 item",
+     "ok": true,
+     "detail": "['相机设备、镜头与检测设置', '运维审计日志、媒体状态与磁盘', '设置录像、检测、账号与维护']"
+    },
+    {
+     "name": "no horizontal overflow at 1440x900",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 1024x768",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 390x844",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 320x568",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "desktop preview height is bounded (<= 560px)",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "control bar and dates are on the first screen",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "timeline entry is on the first screen",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "playback advances in the unified workspace",
+     "ok": true,
+     "detail": "{'v0': {'t': 0, 'paused': True, 'rs': 4}, 'v1': {'t': 2.475771, 'paused': False, 'rs': 4, 'w': 2560}}"
+    },
+    {
+     "name": "date button is keyboard focusable",
+     "ok": true,
+     "detail": "2026-12-24"
+    },
+    {
+     "name": "focus stays in the date strip after the refresh",
+     "ok": true,
+     "detail": "{'tag': 'BUTTON', 'day': '2026-12-24', 'id': ''}"
+    },
+    {
+     "name": "Tab moves focus off the play button",
+     "ok": true,
+     "detail": "wsBack"
+    },
+    {
+     "name": "event detail jumps into playback at the event time",
+     "ok": true,
+     "detail": "NOT_RUN: the first event has no saved-coverage jump button (coverage empty in this environment)"
+    },
+    {
+     "name": "camera 查看回放 link uses the unified playback route",
+     "ok": true,
+     "detail": "['#/playback?lens=4f83d53103567a43%231&day=2026-12-24&t=1798113238671', '#/playback?lens=14e50f073c83a0d2%231&day=2026-12-24&t=1798112676323', '#/playback?lens=14e50f073c83a0d2%232&day=2026-12-24&t=17"
+    },
+    {
+     "name": "no uncaught page errors",
+     "ok": true,
+     "detail": "[]"
+    }
+   ]
+  }
+ },
+ "test_matrix": {
+  "local_full_go_test": "PASS before the race-only test change (36 ok, 0 FAIL; docker golang:1.26-bookworm)",
+  "local_race_recording_days": "docker golang:1.26-bookworm go test -race -count=1 -run ^TestRecordingDaysAPI ./internal/httpapi ok 31.806s (runs/r66/race-check2.log)",
+  "frontend": "check_js_syntax 27/0; check_encoding 1019/0; node --test workspace_test.mjs 22 pass 0 fail",
+  "ci": "ci 51576463018 failure (race in recording_days tests) -> 46961fe -> ci 51580162325 success 4/4",
+  "integration": "integration 51576526325 success: wall + continuity (continuity 27/27 checks; events 27 events 8/8, NOT_PROD_VERIFIED)",
+  "prod_guard": "pre/post 0 failures",
+  "prod_after_probe": "ok",
+  "lab_ui_accept": "36 checks, 0 failed",
+  "prod_ui_accept": "37 checks, 0 failed"
+ },
+ "not_run": [
+  "event detail jump into playback on production (first event had no coverage buttons; NOT_RUN in both UI acceptance runs)",
+  "real browser playback of a selected recorded day in production beyond the acceptance checks (playback advance verified in prod UI acceptance)",
+  "screen reader / touch gesture a11y (NOT_RUN)",
+  "iOS/Safari (NOT_RUN)"
+ ],
+ "cleanup": {},
+ "docs_commit": "__DOCS_COMMIT__",
+ "docs_ci": "__DOCS_CI__"
+}
