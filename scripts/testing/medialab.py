@@ -57,13 +57,19 @@ SYNC_AUDIO = ("aevalsrc=if(lt(mod(t\\,%(period).3f)\\,0.05)\\,"
 TARGET_PERIOD = 40.0
 TARGET_ON = 6.0
 TARGET_SPEED = 180
+# The box also steps to a new row on every pass. A fixed row made the 8x8
+# average hash repeat every two passes (measured collisions at t=1s vs 81s),
+# so the detector marked the next pass static_suspect/same_scene and the
+# event cover fell back to auto_cover instead of the trigger frame.
+TARGET_YSTEP = 67
 # The box moves through an overlay: drawbox evaluates t as the box thickness,
 # not as time, so its x stayed constant and the detector never saw two
 # consecutive changed samples (measured: box at the same column on every frame).
 TARGET_BG = "color=c=0x303030:s=%(size)s:r=%(fps)d"
 TARGET_BOX = "color=c=white:s=%(bw)dx%(bh)d:r=%(fps)d[box]"
 TARGET_OVERLAY = ("%(box)s;[0:v][box]overlay=x='mod(t*%(speed)d\\,%(xrange)d)':"
-                  "y=%(y)d:enable='between(mod(t\\,%(period).3f)\\,0\\,%(on).3f)'[out]")
+                  "y='mod(floor(t/%(period).3f)*%(ystep)d\\,%(yrange)d)':"
+                  "enable='between(mod(t\\,%(period).3f)\\,0\\,%(on).3f)'[out]")
 
 # Hard quotas from AGENTS.md section 六: one lab at a time, at most 4 cores and
 # 6 GiB for the whole project. The sum of the containers below is 4.0 cores and
@@ -137,6 +143,7 @@ def publish(image, idx, size, fps, open_gop=False, gop=0, audio=False, sync=Fals
         enc = ["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", x265]
     else:
         enc = ["-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-g", str(keyint)]
+    extra = []
     if target:
         # One real moving target per pass, no audio: event acceptance needs
         # timing that comes from the detector, not from another fixture track.
@@ -183,7 +190,8 @@ def target_overlay(size, fps, period, on, speed):
     bw, bh = max(16, w // 6), max(16, h // 3)
     return TARGET_OVERLAY % {"box": TARGET_BOX % {"bw": bw, "bh": bh, "fps": fps},
                              "speed": int(speed), "xrange": max(2, w - bw - 1),
-                             "y": (h - bh) // 2, "period": float(period),
+                             "ystep": TARGET_YSTEP, "yrange": max(1, h - bh),
+                             "period": float(period),
                              "on": float(on)}
 
 

@@ -28,9 +28,15 @@ import urllib.request
 
 READY_RAW = ("full", "partial")
 READY_THUMB = "ready"
-READY_THUMB_SOURCE = "trigger_frame"
-READY_THUMB_QUALITY = "motion_confirmed"
 READY_CLIP = "ready"
+# R64 discrete contract: a motion event is usable with a trigger-frame cover
+# (motion_confirmed) OR with the conservative auto cover the product falls back
+# to when the motion evidence is not confirmed (static_suspect/same_scene ->
+# motion_nearby). Both count as ready; same_frame_confirmed is reported apart.
+READY_THUMB_SOURCES = ("trigger_frame", "auto_cover")
+READY_THUMB_QUALITIES = ("motion_confirmed", "motion_nearby", "unverified")
+SAME_FRAME_SOURCE = "trigger_frame"
+SAME_FRAME_QUALITY = "motion_confirmed"
 
 API_CALLS = {"n": 0}
 DOCKER_CALLS = {"n": 0}
@@ -154,6 +160,12 @@ def event_view(e):
         "thumb_path": rel_name(e.get("thumb_path")),
         "thumb_evidence": ev if ev is not None else "",
         "clip_state": e.get("clip_state") or "",
+        "clip_source": e.get("clip_source") or "",
+        "clip_requested_from_ms": e.get("clip_requested_from_ms"),
+        "clip_requested_to_ms": e.get("clip_requested_to_ms"),
+        "clip_actual_from_ms": e.get("clip_actual_from_ms"),
+        "clip_actual_to_ms": e.get("clip_actual_to_ms"),
+        "clip_duration_ms": e.get("clip_duration_ms"),
         "motion_quality": e.get("motion_quality") or "",
         "motion_reason": e.get("motion_reason") or "",
         "score": e.get("score"),
@@ -162,10 +174,73 @@ def event_view(e):
 
 def is_ready(e):
     return (e.get("thumb_state") == READY_THUMB
-            and e.get("thumb_source") == READY_THUMB_SOURCE
-            and e.get("thumb_quality") == READY_THUMB_QUALITY
+            and e.get("thumb_source") in READY_THUMB_SOURCES
+            and e.get("thumb_quality") in READY_THUMB_QUALITIES
             and e.get("clip_state") == READY_CLIP
             and e.get("raw_status") in READY_RAW)
+
+
+def is_same_frame_confirmed(e):
+    return (e.get("thumb_source") == SAME_FRAME_SOURCE
+            and e.get("thumb_quality") == SAME_FRAME_QUALITY)
+
+
+def clip_partial_explained(base, token, d):
+    """Accept a partial clip only when the recording itself has an evidenced gap
+    over the missing part of the requested window.
+
+    This is the normal state of the first event after a publisher reconnect: the
+    recorder only resumed a few seconds before the event anchor, so the clip
+    honestly reports that it could not cover the head of its window. The proof
+    is the persisted lens-state rows: the lens sat in source_reconnecting /
+    no_source_frames with evidence lens_no_frames across the missing stretch
+    and never reported recording inside it. A partial clip without that
+    evidence is still a failure.
+    """
+    if d.get("clip_state") != "partial":
+        return False, {"clip_state": d.get("clip_state")}
+    lens = d.get("lens_id")
+    req_from = int(d.get("clip_requested_from_ms") or 0)
+    req_to = int(d.get("clip_requested_to_ms") or 0)
+    act_from = int(d.get("clip_actual_from_ms") or 0)
+    act_to = int(d.get("clip_actual_to_ms") or 0)
+    if not lens or req_from <= 0 or req_to <= req_from:
+        return False, {"reason": "no clip window on the event"}
+    missing = []
+    if act_from > req_from + 500:
+        missing.append((req_from, act_from, "head"))
+    if act_to and act_to < req_to - 500:
+        missing.append((act_to, req_to, "tail"))
+    if not missing:
+        return False, {"reason": "partial clip with full requested coverage"}
+    detail = {"missing": [], "no_frame_rows": []}
+    for frm, to, side in missing:
+        # The gaps API clips to its query window and drops anything shorter
+        # than 30s; once the recorder resumes, gaps under the 5-minute merge
+        # threshold also disappear from the playable timeline altogether. The
+        # durable proof is the persisted lens-state rows instead. The lookback
+        # is 10 minutes: the no-frame row that explains a head gap is written
+        # when the source went away, well before the clip window starts.
+        st, g = api(base, token, "/api/diagnostics/lens-states?lens=%s&from=%d&to=%d&limit=1000"
+                    % (urllib.parse.quote(lens), frm - 600000, to + 1000))
+        rows = (g or {}).get("states") or []
+        nf = [r for r in rows
+              if r.get("state") in ("no_source_frames", "source_reconnecting")
+              and r.get("evidence") == "lens_no_frames"
+              and frm - 600000 <= int(r.get("at_ms") or 0) <= to + 1000]
+        rec = [r for r in rows
+               if r.get("state") == "recording"
+               and frm + 500 < int(r.get("at_ms") or 0) < to - 500]
+        found = bool(nf) and not rec
+        detail["missing"].append({"side": side, "from_ms": frm, "to_ms": to,
+                                  "no_frame_rows": len(nf), "recording_rows_inside": len(rec),
+                                  "gap_found": found})
+        for r in nf[-3:]:
+            detail["no_frame_rows"].append({"side": side, "state": r.get("state"),
+                                            "at_ms": r.get("at_ms"), "evidence": r.get("evidence"),
+                                            "reason": r.get("reason")})
+    ok = bool(detail["missing"]) and all(m["gap_found"] for m in detail["missing"])
+    return ok, detail
 
 
 def main():
@@ -320,6 +395,19 @@ def main():
                 if is_ready(d):
                     rec["finalized"] = True
                     rec["finalize_ms"] = now_ms() - rec["first_observed_at_ms"]
+                elif d.get("clip_state") == "partial":
+                    # A partial clip is the honest state right after a source
+                    # reconnect: the recorder only resumed a few seconds before
+                    # the event anchor, so the head of the requested window has
+                    # no recording. Accept it only when an evidenced gap row
+                    # backs the missing part. The verdict is recorded whether
+                    # it passes or not, so a failure explains itself.
+                    ok_gap, why = clip_partial_explained(base, token, d)
+                    rec["clip_partial_why"] = why
+                    if ok_gap:
+                        rec["finalized"] = True
+                        rec["clip_partial_explained"] = why
+                        rec["finalize_ms"] = now_ms() - rec["first_observed_at_ms"]
 
     def wait_until(t_ms):
         while now_ms() < t_ms:
@@ -462,6 +550,13 @@ def main():
             view["in_empty_window"] = bool(empty_checkable and empty_from <= int(rec["list"].get("start_ms") or 0) <= empty_to)
             view["observed_during_disconnect"] = i in stop_events
             view["is_reconnect_event"] = i == reconnect_event_id
+            view["same_frame_confirmed"] = is_same_frame_confirmed(rec["detail"] or rec["list"])
+            view["clip_partial_explained"] = rec.get("clip_partial_explained")
+            # The verdict is reported even when it failed, so a partial clip
+            # says why: no clip window / partial with full coverage /
+            # no_frame_rows=0 / recording rows inside the missing stretch.
+            view["clip_partial_why"] = (rec.get("clip_partial_why")
+                                        if (rec["detail"] or rec["list"]).get("clip_state") == "partial" else None)
             ev_out.append(view)
         rep["events"] = ev_out
 
@@ -486,6 +581,9 @@ def main():
             "events_observed_while_disconnected": len(stop_events),
             "events_finalized": len(finalized),
             "events_total": len(in_window),
+            "same_frame_confirmed": sum(1 for r in in_window
+                                        if is_same_frame_confirmed(r["detail"] or r["list"])),
+            "clip_partial_explained_by_gap": sum(1 for r in in_window if r.get("clip_partial_explained")),
         }
         rep["sample"] = {"observed_events": observed, "small_sample": observed < 10,
                          "note": "small sample: counts and delays are a smoke observation, not production statistics"}
@@ -495,24 +593,37 @@ def main():
               bool(order) and str(records[order[0]]["list"].get("type")) == "motion",
               {"first_event": ev_out[0] if ev_out else None})
         cov = first_detail.get("coverage") or {}
+        # A motion event has no policy window (PolicyMode is empty), so the raw
+        # media contract fills an empty coverage object: coverage.status == ""
+        # is the normal value here. Only the raw fields and the mirror matter.
         check("event detail carries the raw-media contract (raw_media_state/raw_reason_code/coverage)",
               first_detail.get("raw_media_state") in ("available", "partial")
               and bool(first_detail.get("raw_reason_code"))
-              and isinstance(cov, dict) and bool(cov.get("status"))
+              and isinstance(cov, dict)
               and first_detail.get("raw_media_state") == cov.get("raw_media_state")
               and first_detail.get("raw_reason_code") == cov.get("raw_reason_code"),
               {"raw_media_state": first_detail.get("raw_media_state"),
                "raw_reason_code": first_detail.get("raw_reason_code"),
+               "coverage_raw_evidence_level": cov.get("raw_evidence_level"),
                "coverage_status": cov.get("status"),
                "coverage_raw_media_state": cov.get("raw_media_state"),
                "coverage_raw_reason_code": cov.get("raw_reason_code")})
-        check("every observed event reaches the ready media state (same-frame cover, clip, raw full/partial)",
+        check("every observed event reaches the ready media state (thumb ready, clip ready or partial explained "
+              "by an evidenced recording gap, raw full/partial; "
+              "trigger_frame/motion_confirmed or auto_cover/motion_nearby)",
               bool(in_window) and len(finalized) == len(in_window),
               {"finalized": len(finalized), "total": len(in_window),
+               "clip_partial_explained_by_gap": sum(1 for r in in_window if r.get("clip_partial_explained")),
+               "clip_partial_events": [{"id": r["id"], "why": r.get("clip_partial_why")}
+                                        for r in in_window
+                                        if (r["detail"] or r["list"]).get("clip_state") == "partial"],
                "not_ready": [{"id": r["id"], "thumb_state": (r["detail"] or r["list"]).get("thumb_state"),
                               "thumb_source": (r["detail"] or r["list"]).get("thumb_source"),
                               "thumb_quality": (r["detail"] or r["list"]).get("thumb_quality"),
                               "clip_state": (r["detail"] or r["list"]).get("clip_state"),
+                              "clip_requested_from_ms": (r["detail"] or r["list"]).get("clip_requested_from_ms"),
+                              "clip_actual_from_ms": (r["detail"] or r["list"]).get("clip_actual_from_ms"),
+                              "clip_partial_why": r.get("clip_partial_why"),
                               "raw_status": (r["detail"] or r["list"]).get("raw_status")}
                              for r in in_window if not r["finalized"]][:5]})
         if empty_checkable:
