@@ -51,7 +51,21 @@ def day_key(ms):
     return time.strftime("%Y-%m-%d", time.gmtime(ms / 1000.0))
 
 
-def wait_event(base, token, since_ms, timeout):
+def recording_codec(base, token, ev):
+    """Codec of the raw segment covering the event window ('' when unknown)."""
+    q = urllib.parse.urlencode({"lens": ev.get("lens_id", ""),
+                                "day": day_key(ev.get("start_ms") or 0), "limit": 200})
+    st, d = api(base, token, "/api/recordings?" + q)
+    if st != 200:
+        return ""
+    start, end = ev.get("start_ms") or 0, ev.get("end_ms") or 0
+    for seg in d.get("segments") or []:
+        if (seg.get("start_ms") or 0) <= end and (seg.get("end_ms") or 0) >= start:
+            return seg.get("codec") or ""
+    return ""
+
+
+def wait_event(base, token, since_ms, timeout, require_codec=""):
     """Poll until a real motion event has its same-frame cover, clip and raw."""
     end = time.time() + timeout
     seen = []
@@ -73,6 +87,11 @@ def wait_event(base, token, since_ms, timeout):
                     and e.get("thumb_quality") == "motion_confirmed"
                     and e.get("clip_state") == "ready"
                     and e.get("raw_status") in ("full", "partial")):
+                # The raw player must be able to decode this codec in the
+                # test browser: headless Chromium on CI has no HEVC decoder,
+                # so an HEVC event would time out waiting for the first frame.
+                if require_codec and recording_codec(base, token, e) != require_codec:
+                    continue
                 return e, seen
         time.sleep(2)
     return None, seen
@@ -87,6 +106,8 @@ def main():
     ap.add_argument("--timeout", type=int, default=180)
     ap.add_argument("--out", default="")
     ap.add_argument("--channel", default=os.environ.get("KJ_CHANNEL", ""))
+    ap.add_argument("--require-codec", default="h264",
+                    help="raw recording codec the browser must decode ('' = any)")
     args = ap.parse_args()
 
     checks = []
@@ -100,8 +121,9 @@ def main():
         print("event_cover_accept: login failed", file=sys.stderr)
         return 2
 
-    ev, seen = wait_event(args.base, token, args.since_ms, args.timeout)
+    ev, seen = wait_event(args.base, token, args.since_ms, args.timeout, args.require_codec)
     out = {"ok": False, "base": args.base, "checks": checks,
+           "require_codec": args.require_codec,
            "candidate_pool": seen[:20]}
     if not check("real detector event with same-frame cover, clip and raw", ev is not None,
                  "polled %d s" % args.timeout):
