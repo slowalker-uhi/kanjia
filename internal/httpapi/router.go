@@ -143,6 +143,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/recordings/stats", s.requireAuth(s.handleSegmentStats))
 	mux.HandleFunc("GET /api/recordings/neighbors", s.requireAuth(s.handleRecordingNeighbors))
 	mux.HandleFunc("GET /api/recordings/gaps", s.requireAuth(s.handleRecordingGaps))
+	mux.HandleFunc("GET /api/recordings/days", s.requireAuth(s.handleRecordingDays))
 	mux.HandleFunc("DELETE /api/recordings/{id}", s.requireAuth(s.handleDeleteRecording))
 	mux.HandleFunc("POST /api/recordings/delete", s.requireAuth(s.handleBulkDeleteRecordings))
 	mux.HandleFunc("GET /api/stats/series", s.requireAuth(s.handleSeries))
