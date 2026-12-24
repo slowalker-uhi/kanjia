@@ -63,6 +63,9 @@ func newHarnessCfg(t *testing.T, live Live, modify func(*config.Config)) *harnes
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	// Round 65: deletion is frozen until the trusted roots are registered
+	// (KJ-R65-002); the real runtime does this at startup.
+	st.SetSegmentRoots([]string{cfg.Storage.RecordingsDir, cfg.Storage.ArchiveDir})
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
 	as := auth.New(st, log)

@@ -1222,6 +1222,7 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		ThumbVerifyEngine: tr.VerifyEngine,
 		ThumbVerifyMS:     tr.VerifyMS,
 		ThumbQuality:      tr.Quality,
+		ThumbHash:         tr.Hash,
 		RecordIntent:      r.eventRecordIntent(a.lens, targetKind != ""),
 	}
 	if targetKind != "" {
@@ -1385,6 +1386,43 @@ func (r *Runtime) aiConfirmLagMaxMS() int64 {
 	return lag
 }
 
+// aiConfirmExtra is the ring retention the recorder keeps beyond its own
+// confirm grace so a delayed confirmation can still reach the first observed
+// frame. Start hands this value to recorder.Options.AITargetConfirm.
+//
+// The retention must cover the same anchor bound targetFirstSeen enforces
+// (aiConfirmLagMaxMS): an event anchored at the oldest first hit the runtime
+// accepts still needs the configured pre-roll in front of it. The legacy
+// formula below only did that while the sampling period was short. At a low AI
+// frame rate (or with a long static supplement interval) the anchor outlived
+// the ring: the oldest GOP it needed had been evicted, the segment opened at
+// the anchor itself and the requested pre-roll was missing (KJ-R65-004).
+func (r *Runtime) aiConfirmExtra() time.Duration {
+	r.mu.Lock()
+	supp := r.cfg.AI.SupplementSec
+	fps := r.cfg.AI.FPS
+	r.mu.Unlock()
+	extra := time.Duration(supp)*time.Second + time.Second
+	if fps > 0 {
+		extra += time.Duration(2000.0/fps) * time.Millisecond
+	}
+	lag := time.Duration(r.aiConfirmLagMaxMS()) * time.Millisecond
+	if lag > extra {
+		extra = lag
+	}
+	// The historical five minute ceiling stays for the legacy formula, but it
+	// must not cut the retention below the anchor bound the event code may
+	// actually use (300 s supplement at 0.1 fps is a 322 s bound).
+	limit := 5 * time.Minute
+	if lag > limit {
+		limit = lag
+	}
+	if extra > limit {
+		extra = limit
+	}
+	return extra
+}
+
 // recordRuleEvents stores one event per rule trigger. A dwell fires once per
 // stay and a crossing once per crossing, so there is no burst to merge — unlike
 // the per-frame detections, which share one open row.
@@ -1442,6 +1480,7 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 			ThumbVerifyEngine: tr.VerifyEngine,
 			ThumbVerifyMS:     tr.VerifyMS,
 			ThumbQuality:      tr.Quality,
+			ThumbHash:         tr.Hash,
 			RecordIntent:      r.eventRecordIntent(a.lens, false),
 		}
 		if from, to, ok := r.evidenceWindow(a.lens, f.At, now); ok {

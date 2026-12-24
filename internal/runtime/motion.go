@@ -584,6 +584,7 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 		ThumbVerifyEngine: tr.VerifyEngine,
 		ThumbVerifyMS:     tr.VerifyMS,
 		ThumbQuality:      tr.Quality,
+		ThumbHash:         tr.Hash,
 		ThumbEvidence:     motionThumbEvidence(tr, quality, reason, mm, m.frames.Load()),
 		RecordIntent:      r.eventRecordIntent(m.lens, false),
 		MotionQuality:     quality,

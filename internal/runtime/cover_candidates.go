@@ -1243,6 +1243,7 @@ func (r *Runtime) ApplyCoverCandidate(ctx context.Context, eventID int64, jobID 
 	meta := store.EventThumbMeta{
 		State: "ready", FrameMS: frameMS, Source: cand.SourceKind, SourceOffsetMS: cand.RelativeOffsetMS,
 		VerifyEngine: vr.Engine, VerifyMS: vr.ElapsedMS, Quality: cand.Quality, Manual: true,
+		Hash: thumbHashOf(data), TimeQuality: cand.TimeQuality,
 	}
 	okPub, perr := r.st.PublishEventThumbCandidate(ctx, eventID, baseUpdated, dst, meta)
 	if perr != nil || !okPub {
@@ -1256,10 +1257,14 @@ func (r *Runtime) ApplyCoverCandidate(ctx context.Context, eventID int64, jobID 
 	r.coverMu.Lock()
 	if cur, ok2 := r.coverJobs[jobID]; ok2 && cur == e {
 		e.prevPath = ev.ThumbPath
+		prevTQ := store.ThumbCurTimeQuality(ev.ThumbCurEvidence)
+		if prevTQ == "" {
+			prevTQ = store.ThumbTimeQuality(ev.ThumbSource, ev.ThumbFrameMS)
+		}
 		e.prevMeta = store.EventThumbMeta{
 			State: ev.ThumbState, Error: ev.ThumbError, FrameMS: ev.ThumbFrameMS, Source: ev.ThumbSource,
 			SourceOffsetMS: ev.ThumbSourceOffsetMS, VerifyEngine: ev.ThumbVerifyEngine, VerifyMS: ev.ThumbVerifyMS,
-			Quality: ev.ThumbQuality, Manual: ev.ThumbManual,
+			Quality: ev.ThumbQuality, Manual: ev.ThumbManual, Hash: ev.ThumbHash, TimeQuality: prevTQ,
 		}
 		e.prevUpdatedMS = ev.ThumbUpdatedMS
 		e.appliedPath = dst

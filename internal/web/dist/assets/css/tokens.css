@@ -53,6 +53,16 @@
   --tl-sel:rgba(68,147,248,.22); --tl-sel-edge:rgba(68,147,248,.9);
   --tl-playhead:#e7edf5; --tl-hover:rgba(231,237,245,.22);
   --tl-span:rgba(47,129,247,.30);
+  /* recording-gap kinds (Round 65 A3): solid = band edge, bg = band fill,
+     ink = label text on the track. unknown is deliberately neutral, never
+     green; a gap is never drawn in the "has recording" colour. */
+  --tl-gap-noframes:#f85149; --tl-gap-noframes-bg:rgba(248,81,73,.20); --tl-gap-noframes-ink:#ffb3ad;
+  --tl-gap-offline:#d29922; --tl-gap-offline-bg:rgba(210,153,34,.20); --tl-gap-offline-ink:#f0c674;
+  --tl-gap-reconnect:#fb923c; --tl-gap-reconnect-bg:rgba(251,146,60,.20); --tl-gap-reconnect-ink:#fdba74;
+  --tl-gap-policy:#8b949e; --tl-gap-policy-bg:rgba(139,148,158,.18); --tl-gap-policy-ink:#b9c2cc;
+  --tl-gap-storage:#a371f7; --tl-gap-storage-bg:rgba(163,113,247,.20); --tl-gap-storage-ink:#d2b8ff;
+  --tl-gap-index:#38bdf8; --tl-gap-index-bg:rgba(56,189,248,.20); --tl-gap-index-ink:#a5e3fb;
+  --tl-gap-unknown:#6e7681; --tl-gap-unknown-bg:rgba(110,118,129,.20); --tl-gap-unknown-ink:#a8b0ba;
   --media-matte:#0b0e13;
 
   /* ---- misc surfaces ---- */
@@ -108,6 +118,13 @@
   --tl-sel:rgba(11,92,213,.16); --tl-sel-edge:rgba(11,92,213,.85);
   --tl-playhead:#1a1d22; --tl-hover:rgba(26,29,34,.22);
   --tl-span:rgba(11,92,213,.24);
+  --tl-gap-noframes:#c9252d; --tl-gap-noframes-bg:rgba(201,37,45,.20); --tl-gap-noframes-ink:#8c1c24;
+  --tl-gap-offline:#8f5d00; --tl-gap-offline-bg:rgba(143,93,0,.18); --tl-gap-offline-ink:#7a5200;
+  --tl-gap-reconnect:#b45309; --tl-gap-reconnect-bg:rgba(180,83,9,.18); --tl-gap-reconnect-ink:#8a4207;
+  --tl-gap-policy:#58616d; --tl-gap-policy-bg:rgba(88,97,109,.16); --tl-gap-policy-ink:#3f4852;
+  --tl-gap-storage:#6e40c9; --tl-gap-storage-bg:rgba(110,64,201,.16); --tl-gap-storage-ink:#4e2f8f;
+  --tl-gap-index:#0369a1; --tl-gap-index-bg:rgba(3,105,161,.16); --tl-gap-index-ink:#03507a;
+  --tl-gap-unknown:#5c6672; --tl-gap-unknown-bg:rgba(92,102,114,.16); --tl-gap-unknown-ink:#3f4852;
   --media-matte:#1c2027;
 
   --zone-off:#e4e2dc; --zone-hover:#d4d2cb; --zone-on:#e8a29a;

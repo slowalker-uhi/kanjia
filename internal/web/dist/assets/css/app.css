@@ -1315,3 +1315,67 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
 .ev-cov-cand img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; background: var(--black); }
 .ev-cov-meta { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
 .ev-cov-act { display: flex; gap: 8px; margin-top: 6px; align-items: center; }
+
+/* Round 65 A3: recording gaps on the playback timeline. The legend and the
+   keyboard button list only exist while a gap exists (hidden otherwise), so a
+   healthy day stays as quiet as before. Colour tokens live in tokens.css;
+   every kind also has its own pattern so colour is never the only cue. */
+.tl-gap-legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px;font-size:12px;color:var(--dim)}
+.tl-gap-legend-title{color:var(--text-soft);font-weight:600}
+.tl-gap-key{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;max-width:100%}
+.tl-gap-sw{display:inline-block;width:14px;height:10px;flex:0 0 auto;border-radius:2px;border:1px solid var(--sw,var(--dim));background:var(--sw,var(--dim))}
+.tl-gap-sw[data-kind="no_source_frames"]{background:repeating-linear-gradient(45deg,var(--sw) 0 1.5px,transparent 1.5px 4px)}
+.tl-gap-sw[data-kind="camera_offline_overlap"]{background:repeating-linear-gradient(45deg,var(--sw) 0 1.5px,transparent 1.5px 4px),repeating-linear-gradient(-45deg,var(--sw) 0 1.5px,transparent 1.5px 4px)}
+.tl-gap-sw[data-kind="source_reconnecting"]{background:repeating-linear-gradient(90deg,var(--sw) 0 1.5px,transparent 1.5px 4px)}
+.tl-gap-sw[data-kind="policy_idle"]{background:radial-gradient(var(--sw) 1px,transparent 1.2px) 0 0/4px 4px}
+.tl-gap-sw[data-kind="scheduled_pause"]{background:repeating-linear-gradient(0deg,var(--sw) 0 1.5px,transparent 1.5px 4px)}
+.tl-gap-sw[data-kind="storage_guard"]{background:repeating-linear-gradient(-45deg,var(--sw) 0 1.5px,transparent 1.5px 4px)}
+.tl-gap-sw[data-kind="capacity_paused"]{background:repeating-linear-gradient(135deg,var(--sw) 0 1.5px,transparent 1.5px 4px)}
+.tl-gap-sw[data-kind="index_gap"]{background:repeating-linear-gradient(90deg,var(--sw) 0 1px,transparent 1px 4px),repeating-linear-gradient(0deg,var(--sw) 0 1px,transparent 1px 4px)}
+.tl-gap-sw[data-kind="unknown"]{background:linear-gradient(var(--sw),var(--sw)) center/100% 1px no-repeat,linear-gradient(var(--sw),var(--sw)) center/1px 100% no-repeat;border-style:dashed}
+.tl-gap-list{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:6px;min-width:0}
+.tl-gap-btn{display:inline-flex;align-items:center;gap:5px;min-height:28px;max-width:100%;min-width:0;padding:2px 9px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface-2);color:var(--text-soft);font:inherit;font-size:12px;cursor:pointer;text-align:left}
+.tl-gap-btn:hover{border-color:var(--line-3);color:var(--text)}
+.tl-gap-btn:focus-visible{outline:var(--ring);outline-offset:1px}
+.tl-gap-btn-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl-gap-tag{display:inline-flex;align-items:center;gap:5px}
+.tl-gap-detail{margin:0}
+.tl-gap-detail dt{white-space:nowrap}
+.tl-gap-detail dd{overflow-wrap:anywhere}
+@media (max-width:560px){
+  .tl-gap-btn{min-height:32px}
+  .tl-gap-legend{gap:3px 8px}
+}
+
+/* Round 65 A3 — cameras page: one quiet row per interrupted recording lens. */
+.cam-gap-list{margin-top:6px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.cam-gap-list.hide{display:none}
+.cam-gap-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:4px 8px;border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:6px;font-size:12px;line-height:1.4;min-width:0}
+.cam-gap-name{font-weight:600;color:var(--text)}
+.cam-gap-time{color:var(--dim);white-space:nowrap}
+.cam-gap-link{color:var(--info);white-space:nowrap}
+.cam-gap-link:focus-visible{outline:2px solid var(--info);outline-offset:2px;border-radius:4px}
+.cam-gap-more{flex-basis:100%;min-width:0}
+.cam-gap-more>summary{cursor:pointer;color:var(--dim);font-size:11px}
+.cam-gap-more>summary:focus-visible{outline:2px solid var(--info);outline-offset:2px;border-radius:4px}
+.cam-gap-detail{display:flex;flex-direction:column;gap:2px;margin-top:3px;color:var(--text-soft);font-size:12px;overflow-wrap:anywhere;word-break:break-word}
+@media (max-width:560px){
+  .cam-gap-row{padding:4px 6px;gap:4px 8px}
+  .cam-gap-time{white-space:normal}
+  .cam-gap-more{flex-basis:100%}
+  .cam-gap-more>summary{min-height:32px;display:flex;align-items:center}
+}
+
+/* Round 65 cover-c: the current cover carries its own label. The tag sits on
+   the image so the event's motion_quality badge is not read as cover
+   confirmation. */
+.ev-cover-cell{position:relative;display:inline-block;max-width:100%}
+.ev-cover-tag{position:absolute;left:6px;bottom:6px;z-index:1;max-width:calc(100% - 12px);padding:1px 6px;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font-size:11px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.ev-cover-tag.ok{background:rgba(22,120,72,.85)}
+.ev-cover-tag.info{background:rgba(30,90,160,.85)}
+.ev-cover-tag.warn{background:rgba(140,90,20,.85)}
+@media (max-width:560px){
+  .ev-cov-grid{grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr))}
+  .ev-cov-act{flex-wrap:wrap}
+  .ev-cover-tag{font-size:10px;left:4px;bottom:4px;max-width:calc(100% - 8px)}
+}

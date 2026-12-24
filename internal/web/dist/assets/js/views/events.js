@@ -69,6 +69,32 @@ function thumbURL(e, w) {
   const v = e.thumb_updated_ms || e.thumb_attempt || 1;
   return mediaURL(w ? `/api/events/${e.id}/thumb?w=${w}&v=${v}` : `/api/events/${e.id}/thumb?v=${v}`);
 }
+// 当前封面的来源标签：只依据当前封面的证据（thumb_cur_evidence / thumb_hash），
+// 不拿事件分类（motion_quality）或不可变的触发帧证据（thumb_evidence）推断。
+// 只有当前封面就是被哈希绑定的触发帧且质量已确认，才叫“触发同帧已确认”。
+function coverInfoOf(e) {
+  let cur = null, trigger = null;
+  try { cur = e && e.thumb_cur_evidence ? JSON.parse(e.thumb_cur_evidence) : null; } catch (_) { cur = null; }
+  try { trigger = e && e.thumb_evidence ? JSON.parse(e.thumb_evidence) : null; } catch (_) { trigger = null; }
+  if (!cur || typeof cur !== "object") cur = null;
+  const hash = String((e && e.thumb_hash) || "");
+  const triggerHash = trigger && typeof trigger === "object" ? String(trigger.hash || "") : "";
+  const src = cur ? String(cur.source || "") : "";
+  const confirmed = !!cur && src === "trigger_frame" && cur.quality === "motion_confirmed" &&
+    (e && e.thumb_quality) === "motion_confirmed" && hash !== "" &&
+    String(cur.hash || "") === hash && triggerHash !== "" && triggerHash === hash;
+  let label = "未验证", cls = "warn";
+  if (confirmed) { label = "触发同帧已确认"; cls = "ok"; }
+  else if (cur && cur.manual === true) { label = "手动选择"; cls = "info"; }
+  else if (cur && src === "auto_cover") { label = "自动推荐帧"; cls = "info"; }
+  else if (cur && (src === "event_clip_representative" || src === "clip_representative")) { label = "代表封面"; cls = ""; }
+  return { cur, hash, src, confirmed, label, cls };
+}
+function coverTagHTML(e) {
+  if (thumbStateOf(e) !== "ready") return "";
+  const ci = coverInfoOf(e);
+  return `<span class="ev-cover-tag ${ci.cls}" data-cover-tag="${esc(ci.label)}">${esc(ci.label)}</span>`;
+}
 function snapBlock(e) {
   const ts = thumbStateOf(e);
   const lbl = THUMB_LABEL[ts] || "快照状态未知";
@@ -77,13 +103,13 @@ function snapBlock(e) {
   const ph = `<span class="ev-shot-ph"><span class="ev-shot-ph-type"><i style="background:${colorOf(e.type)}"></i>${esc(labelOf(e.type))} · ${esc(lensName(e.lens_id))}</span><span class="ev-shot-ph-time">${esc(fmtHM(e.start_ms))}</span><span class="ev-shot-ph-state ${cls}">${esc(lbl)}${err ? `：${esc(err)}` : ""}</span></span>`;
   if (ts === "ready") {
     return `<div class="ev-shot big"><img src="${thumbURL(e, 0)}" alt="事件快照"
-      onerror="this.parentNode.classList.add('missing');var s=this.parentNode.querySelector('.ev-shot-ph-state');if(s)s.textContent='快照文件缺失'">${ph}</div>`;
+      onerror="this.parentNode.classList.add('missing');var s=this.parentNode.querySelector('.ev-shot-ph-state');if(s)s.textContent='快照文件缺失'">${ph}${coverTagHTML(e)}</div>`;
   }
   return `<div class="ev-shot big noimg" data-thumb="${esc(ts)}">${ph}</div>`;
 }
 function coverCellHTML(e) {
   if (thumbStateOf(e) !== "ready") return '<span class="hint">—</span>';
-  return `<img src="${thumbURL(e, 0)}" alt="当前封面" style="max-width:140px;max-height:80px;border-radius:6px;display:block" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'封面加载失败，稍后刷新'}))">`;
+  return `<span class="ev-cover-cell"><img src="${thumbURL(e, 0)}" alt="当前封面" style="max-width:140px;max-height:80px;border-radius:6px;display:block" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'封面加载失败，稍后刷新'}))">${coverTagHTML(e)}</span>`;
 }
 function cardShot(e) {
   const ts = thumbStateOf(e);
@@ -93,7 +119,7 @@ function cardShot(e) {
   const ph = `<span class="ev-shot-ph"><span class="ev-shot-ph-type"><i style="background:${colorOf(e.type)}"></i>${esc(labelOf(e.type))} · ${esc(lensName(e.lens_id))}</span><span class="ev-shot-ph-time">${esc(fmtHM(e.start_ms))}</span><span class="ev-shot-ph-state ${cls}">${esc(lbl)}${err ? `：${esc(err)}` : ""}</span></span>`;
   if (ts === "ready") {
     return `<div class="ev-shot" data-thumb="ready"><img loading="lazy" decoding="async" src="${thumbURL(e, 480)}" srcset="${thumbURL(e, 480)} 480w, ${thumbURL(e, 0)} 960w" sizes="(max-width: 720px) 45vw, 232px" alt="事件快照"
-      onerror="this.parentNode.classList.add('missing');var s=this.parentNode.querySelector('.ev-shot-ph-state');if(s)s.textContent='快照文件缺失'">${ph}</div>`;
+      onerror="this.parentNode.classList.add('missing');var s=this.parentNode.querySelector('.ev-shot-ph-state');if(s)s.textContent='快照文件缺失'">${ph}${coverTagHTML(e)}</div>`;
   }
   return `<div class="ev-shot noimg" data-thumb="${esc(ts)}">${ph}</div>`;
 }
@@ -144,7 +170,7 @@ function thumbRepairReasonText(e) {
 // Fields that, when changed by a poll, mean the one card can stay mounted and
 // only its lifecycle text/cover updated.
 function eventChanged(a, b) {
-  for (const k of ["thumb_state", "thumb_error", "thumb_updated_ms", "thumb_source", "thumb_attempt", "thumb_requested_ms", "thumb_retry_after_ms", "thumb_repair", "thumb_repair_reason", "thumb_requested_mode", "thumb_source_offset_ms", "thumb_verify_engine", "source_capability", "source_reason", "thumb_source_type", "frame_time_quality", "thumb_representative", "thumb_representative_offered", "thumb_quality", "thumb_frame_ms", "thumb_path", "clip_state", "clip_error", "clip_path", "clip_bytes", "clip_duration_ms", "clip_width", "clip_height", "clip_codec", "raw_status"]) {
+  for (const k of ["thumb_state", "thumb_error", "thumb_updated_ms", "thumb_source", "thumb_attempt", "thumb_requested_ms", "thumb_retry_after_ms", "thumb_repair", "thumb_repair_reason", "thumb_requested_mode", "thumb_source_offset_ms", "thumb_verify_engine", "source_capability", "source_reason", "thumb_source_type", "frame_time_quality", "thumb_representative", "thumb_representative_offered", "thumb_quality", "thumb_frame_ms", "thumb_path", "thumb_hash", "thumb_rev", "thumb_cur_evidence", "thumb_evidence", "clip_state", "clip_error", "clip_path", "clip_bytes", "clip_duration_ms", "clip_width", "clip_height", "clip_codec", "raw_status"]) {
     if ((a[k] || "") !== (b[k] || "")) return true;
   }
   if (JSON.stringify(a.coverage || null) !== JSON.stringify(b.coverage || null)) return true;
@@ -677,6 +703,14 @@ export function render(root, query = {}, opts = {}) {
     const c = e.coverage || {};
     return c.raw_reason_code || "";
   }
+  // R65 A3: the evidence level behind the raw state. index_only means the
+  // recording index (and file readability) was consulted, not every segment
+  // decoded — the wording must say so and never claim a per-frame check.
+  function rawEvidenceOf(e) {
+    if (e.raw_evidence_level) return e.raw_evidence_level;
+    const c = e.coverage || {};
+    return c.raw_evidence_level || "";
+  }
   // 跳转原始录像只对确实有可读原始素材的状态成立。
   function rawKeptOf(e) {
     const st = rawStateOf(e);
@@ -692,9 +726,9 @@ export function render(root, query = {}, opts = {}) {
       if (r === "policy_not_triggered") return "当时计划未允许";
       return "原始录像未保留（原因未知）";
     }
-    if (st === "unknown") return e.raw_status === "none" ? "当前无对应录像" : "原始录像状态未知";
+    if (st === "unknown") return e.raw_status === "none" ? "原始录像状态未知（索引无对应录像，未验证）" : "原始录像状态未知（未验证）";
     if (RAW_STATE_LABEL[st]) return RAW_STATE_LABEL[st];
-    return "原始录像状态未知";
+    return "原始录像状态未知（未验证）";
   }
 
   function clipLabel(e) {
@@ -934,8 +968,9 @@ export function render(root, query = {}, opts = {}) {
     const reason = rawReasonOf(e);
     const rtext = reason && RAW_REASON_LABEL[reason] ? RAW_REASON_LABEL[reason] : "";
     const part = e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : "";
-    if (st === "available") return `原始录像已保存，覆盖事件本体${part}${rtext ? "；" + rtext : ""}`;
-    if (st === "partial") return `原始录像部分保存${part}${rtext ? "；" + rtext : ""}`;
+    const idxNote = rawEvidenceOf(e) === "index_only" ? "索引覆盖/文件可读，未逐段验证" : "";
+    if (st === "available") return `原始录像已保存，覆盖事件本体${part}${idxNote ? "；" + idxNote : ""}${rtext ? "；" + rtext : ""}`;
+    if (st === "partial") return `原始录像部分保存${part}${idxNote ? "；" + idxNote : ""}${rtext ? "；" + rtext : ""}`;
     if (st === "writing") return "原始录像写入中";
     if (st === "missing") return `原始录像缺失${rtext ? "（" + rtext + "）" : ""}`;
     if (st === "blocked") return `原始录像未保留（${rtext || "原因未知"}）`;
@@ -983,6 +1018,26 @@ export function render(root, query = {}, opts = {}) {
     else if (preState === "missing") preText = `缺失 ${fmtDur(c.pre_missing_ms || 0)}`;
     const firstSeen = c.first_seen_ms || e.first_seen_ms;
     const lastConfirm = c.last_confirm_ms || e.last_confirm_ms;
+    // R65 A3: the event body and the policy pre/post windows are separate
+    // claims. Pre-roll has a server-computed saved amount (full merged
+    // intervals); the post window is derived from the bounded available spans
+    // and labelled as such, so neither reads as "the whole event is covered".
+    const preSavedMs = Number(c.pre_saved_ms) || 0;
+    const postRequired = Number(c.policy_post_ms) > 0;
+    let postText = "未知";
+    if (!postRequired) postText = "不要求后录";
+    else if (reqKnown && statusKnown) {
+      const postFrom = Number(lastConfirm) || 0;
+      const postTo = Number(c.required_to_ms) || 0;
+      let got = 0;
+      for (const sp of (c.available_spans || [])) {
+        const x = Math.max(Number(sp[0]) || 0, postFrom);
+        const y = Math.min(Number(sp[1]) || 0, postTo);
+        if (y > x) got += y - x;
+      }
+      const need = Math.max(0, postTo - postFrom);
+      postText = `要求 ${fmtDur(need)}，可用区间覆盖约 ${fmtDur(got)}` + (need > 0 && got >= need ? "（满足）" : got > 0 ? "（不完整）" : "（未保存）");
+    }
     const evidence = c.evidence === "index_only"
       ? "仅录像索引区间（未逐帧解码验证；可点下方「核验原始录像」抽查）"
       : (c.evidence === "unknown" ? "未知（索引查询失败）" : (c.evidence || "未记录"));
@@ -996,7 +1051,9 @@ export function render(root, query = {}, opts = {}) {
         <dt>首次有效发现</dt><dd>${firstSeen ? fmtT(firstSeen) : "—"}</dd>
         <dt>首次确认</dt><dd>${e.confirm_ms ? fmtT(e.confirm_ms) : (firstSeen ? "同首次发现（或未记录）" : "—")}</dd>
         <dt>最后确认</dt><dd>${lastConfirm ? fmtT(lastConfirm) : "—"}</dd>
-        <dt>前录（要求前 ${preSeconds} 秒）</dt><dd>${esc(preText)}</dd>
+        <dt>原始录像（事件本体）</dt><dd>${esc(rawIndexText(e))}</dd>
+        <dt>前录（按策略，要求前 ${preSeconds} 秒）</dt><dd>${esc(preText)}${preSavedMs > 0 ? `；已保存 ${esc(fmtDur(preSavedMs))}` : ""}</dd>
+        ${postRequired ? `<dt>后录（按策略，要求后 ${postSeconds} 秒）</dt><dd>${esc(postText)}</dd>` : ""}
         ${spans ? `<dt>可用区间</dt><dd>${esc(spans)}</dd>` : ""}
       </dl>
       <details class="ev-cover-more">
@@ -1235,6 +1292,7 @@ export function render(root, query = {}, opts = {}) {
       const raw = m.body.querySelector("[data-raw-val]");
       if (raw) raw.textContent = rawIndexText(e);
       refreshJumpPre(e);
+      refreshJumpBody(e);
     }
     // Only a readable, trustworthy stored pre-roll gets a jump button. The
     // handler reads the latest controller state at click time, so a later
@@ -1246,7 +1304,6 @@ export function render(root, query = {}, opts = {}) {
     function preJumpInfo(e) {
       const cov = e && e.coverage && !e.coverage.historical ? e.coverage : null;
       if (!cov) return null;
-      if (cov.anchor_quality === "unavailable" || cov.pre_state === "unknown") return null;
       if (!(Number(cov.policy_pre_ms) > 0)) return null;
       const firstSeen = Number(cov.first_seen_ms) || Number(e.first_seen_ms) || 0;
       const reqFrom = Number(cov.required_from_ms) || 0;
@@ -1260,11 +1317,17 @@ export function render(root, query = {}, opts = {}) {
         }
       }
       if (!from || from <= 0 || !total) return null;
+      // R65 A3: raw partial/missing still gets a pre-roll jump when a real
+      // saved span exists. Anchor/pre-state being unknown only downgrades the
+      // label; it never invents a target.
+      if (cov.anchor_quality === "unavailable" || cov.pre_state === "unknown") {
+        return { at: from, label: "从已保存的前录播放（按可用区间）", mode: "partial", why: "前录状态/锚点未知，只按已保存的可用区间跳转" };
+      }
       const estimated = cov.anchor_quality === "estimated" || cov.anchor_quality === "legacy";
       if (cov.pre_state === "satisfied" && from <= reqFrom + 500) {
-        return { at: from, label: estimated ? "从已保存的前录开始（按推算时间）" : "从已保存的前录开始", mode: "full" };
+        return { at: from, label: "从已保存的前录播放", mode: "full", why: estimated ? "跳到已保存的前录起点（按推算时间定位）" : "跳到已保存的前录起点" };
       }
-      return { at: from, label: "从已保存的部分开始（前录不完整）", mode: "partial" };
+      return { at: from, label: "从已保存的前录播放（前录不完整）", mode: "partial", why: "只跳到已保存的部分，前录不完整" };
     }
     function preStartOf(e) {
       const info = preJumpInfo(e);
@@ -1284,7 +1347,7 @@ export function render(root, query = {}, opts = {}) {
       }
       if (!info) return;
       jp.textContent = info.label;
-      jp.title = info.mode === "full" ? "跳到已保存的前录起点" : "只跳到已保存的部分，前录不完整";
+      jp.title = info.why || (info.mode === "full" ? "跳到已保存的前录起点" : "只跳到已保存的部分，前录不完整");
       jp.onclick = () => {
         const cur = ctl.current;
         const now = preJumpInfo(cur);
@@ -1426,7 +1489,7 @@ export function render(root, query = {}, opts = {}) {
       return `${src} · 片段内 ${relTxt}${q}`;
     }
     function coverQualityText(c) {
-      const m = { motion_confirmed: "已确认运动（触发帧）", trigger_visible: "触发时刻可见画面", target_present: "检测记录邻近（画面未验证）", motion_nearby: "局部运动证据（启发式）", representative: "代表画面（非触发时刻）", unverified: "内容未验证", no_target: "未确认目标" };
+      const m = { motion_confirmed: "已确认运动（候选帧自身）", trigger_visible: "触发时刻可见画面", target_present: "检测记录邻近（画面未验证）", motion_nearby: "局部运动证据（启发式）", representative: "代表画面（非触发时刻）", unverified: "内容未验证", no_target: "未确认目标" };
       const p = c.present === "current" ? "局部证据偏向当前帧" : (c.present === "previous" ? "局部证据偏向前一帧" : "主体位置不确定");
       return `${m[c.quality] || c.quality || "未验证"} · ${p}`;
     }
@@ -1645,11 +1708,15 @@ export function render(root, query = {}, opts = {}) {
       }
       if (ts === "ready") {
         const src = e.thumb_source;
+        const ci = coverInfoOf(e);
         let text = "快照可用。";
         if (src === "raw_segment") text += "（从原始录像回溯）";
         else if (src === "clip_anchor") text += "（事件时刻回补帧）";
         else if (src === "event_clip_representative") text = "代表封面（非触发时刻）：从事件短片选取的一帧，不代表事件触发瞬间。";
-        if (e.thumb_quality === "motion_confirmed") text += " 当前封面为触发时刻的已确认运动画面。";
+        // 只有当前封面自身的证据与哈希确认它仍是触发同帧，才能这么说；
+        // 事件分类 motion_quality 或不可变的触发帧证据都不代表当前这张图。
+        if (ci.confirmed) text += " 当前封面为触发时刻的已确认运动画面。";
+        else if (e.thumb_quality === "motion_confirmed") text += " 当前封面来源未经触发同帧哈希确认。";
         else if (e.thumb_quality === "motion_nearby") text += " 当前封面为附近较有内容的画面（非目标验证）。";
         else if (e.thumb_quality === "unverified") text += " 封面内容未验证。";
         const rst = rawStateOf(e);
@@ -1729,6 +1796,60 @@ export function render(root, query = {}, opts = {}) {
         };
       }
       refreshJumpPre(e);
+      refreshJumpBody(e);
+    }
+
+    // Round 65 A3: the event-body jump is only offered when the server
+    // confirms readable recording inside [start_ms, end_ms]. The target is the
+    // earliest saved span that overlaps the body (never the gap before it),
+    // and an older server that reports full coverage without a span list falls
+    // back to the event start. No confirmed recording -> no button, so the
+    // player is never opened on an empty window.
+    function bodyJumpInfo(e) {
+      const cov = e && e.coverage && !e.coverage.historical ? e.coverage : null;
+      const start = Number(e && e.start_ms) || 0;
+      if (!cov || !start) return null;
+      const end = Math.max(start, Number(e.end_ms) || start);
+      const spans = Array.isArray(cov.available_spans) ? cov.available_spans : null;
+      let at = 0;
+      if (spans) {
+        for (const sp of spans) {
+          const a = Number(sp && sp[0]) || 0, b = Number(sp && sp[1]) || 0;
+          const x = Math.max(a, start), y = Math.min(b, end);
+          if (y > x && (!at || x < at)) at = x;
+        }
+      } else if (cov.status === "full") {
+        at = start;
+      }
+      if (!at) return null;
+      return { at, label: "从事件本体播放" };
+    }
+    function refreshJumpBody(e) {
+      const info = bodyJumpInfo(e);
+      let jj = m.foot.querySelector('[data-act="jump-body"]');
+      if (info && !jj) {
+        jj = document.createElement("button");
+        jj.className = "btn"; jj.dataset.act = "jump-body";
+        const pre = m.foot.querySelector('[data-act="jump-pre"]');
+        const del = m.foot.querySelector('[data-act="del"]');
+        if (pre) m.foot.insertBefore(jj, pre.nextSibling); else if (del) m.foot.insertBefore(jj, del); else m.foot.appendChild(jj);
+      } else if (!info && jj) {
+        jj.remove();
+        return;
+      }
+      if (!info) return;
+      const start = Number(e.start_ms) || 0;
+      jj.textContent = info.label;
+      jj.title = info.at <= start + 500
+        ? "跳到事件本体起点（已确认有可读录像）"
+        : `事件起点没有可读录像，跳到本体内的可读位置 ${fmtT(info.at)}`;
+      jj.onclick = () => {
+        const cur = ctl.current;
+        const now = bodyJumpInfo(cur);
+        if (!cur || !now) return;
+        m.close();
+        jumpRaw(cur, now.at);
+      };
     }
 
     // --- polling controller -------------------------------------------------
@@ -1863,6 +1984,7 @@ export function render(root, query = {}, opts = {}) {
         <button class="btn" data-act="handled">${e.handled ? "标记未处理" : "标记已处理"}</button>
         ${rawKept ? `<button class="btn" data-act="jump">跳转回放</button>` : ""}
         ${preJumpInfo(e) ? `<button class="btn" data-act="jump-pre">${esc(preJumpInfo(e).label)}</button>` : ""}
+        ${bodyJumpInfo(e) ? `<button class="btn" data-act="jump-body">${esc(bodyJumpInfo(e).label)}</button>` : ""}
         ${canRetry || ctl.retryBusy ? `<button class="btn" data-act="retry-clip" ${ctl.retryBusy ? "disabled" : ""}>${retryLabel}</button>` : ""}
         ${clipReady ? `<button class="btn" data-act="dl">下载短片</button>` : ""}
         <button class="btn danger" data-act="del">删除</button>`;
@@ -1886,6 +2008,14 @@ export function render(root, query = {}, opts = {}) {
       if (jp) jp.onclick = () => {
         const cur = ctl.current;
         const info = preJumpInfo(cur);
+        if (!cur || !info) return;
+        m.close();
+        jumpRaw(cur, info.at);
+      };
+      const jj = m.foot.querySelector('[data-act="jump-body"]');
+      if (jj) jj.onclick = () => {
+        const cur = ctl.current;
+        const info = bodyJumpInfo(cur);
         if (!cur || !info) return;
         m.close();
         jumpRaw(cur, info.at);

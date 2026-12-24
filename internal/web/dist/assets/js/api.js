@@ -165,3 +165,38 @@ export async function downloadStream(url, filename, { onProgress, signal } = {})
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   return got;
 }
+
+// recordingGaps returns the recording interruptions of one lens inside
+// [from, to] (CONTRACT-A2). The answer is
+//   { ok, lens, from_ms, to_ms, playable: [{start_ms, end_ms}],
+//     spans: [{start_ms, end_ms, gap_ms, kind, label, evidence, confidence,
+//              detail, prev_playable_ms, next_playable_ms}] }
+// Spans are sorted, clipped to [from, to] and never shorter than 30 s. A server
+// that does not know the endpoint (404) or fails is reported as an ApiError so
+// callers can degrade silently to the plain recording index.
+export function recordingGaps(lens, from, to, opts = {}) {
+  const q = new URLSearchParams();
+  q.set("lens", String(lens));
+  q.set("from", String(Math.max(0, Math.round(Number(from) || 0))));
+  q.set("to", String(Math.max(0, Math.round(Number(to) || 0))));
+  return api("/api/recordings/gaps?" + q.toString(), opts);
+}
+
+// lensStates returns the recorded state transitions of one lens (same
+// contract): { ok, lens, states: [{lens, state, reason, at_ms, last_frame_ms,
+// gen, evidence, mode, detail}] }, oldest first. A failed/unknown endpoint is
+// left to the caller to ignore.
+export function lensStates(lens, from, to, limit = 200, opts = {}) {
+  const q = new URLSearchParams();
+  q.set("lens", String(lens));
+  q.set("from", String(Math.max(0, Math.round(Number(from) || 0))));
+  q.set("to", String(Math.max(0, Math.round(Number(to) || 0))));
+  const n = Math.round(Number(limit) || 0);
+  q.set("limit", String(n > 0 ? Math.min(1000, n) : 200));
+  return api("/api/diagnostics/lens-states?" + q.toString(), opts);
+}
+
+// Both helpers are also reachable as api.recordingGaps(...) / api.lensStates(...)
+// so a view that only imports the default-style wrapper keeps one call shape.
+api.recordingGaps = recordingGaps;
+api.lensStates = lensStates;

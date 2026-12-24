@@ -2,9 +2,9 @@
 
 import { api, mediaURL } from "../api.js";
 import { S, loadCameras, rtspBase } from "../store.js";
-import { esc, fmtAgo, fmtB } from "../util.js";
+import { esc, fmtAgo, fmtB, fmtT, fmtDur, dayKey } from "../util.js";
 import { modal, toast, confirmDialog, copyText, empty, icon } from "../ui.js";
-import { healthById, lensState, LENS_STATE, mediaState, MEDIA_STATE, tally, aiReasonText, targetFailText, recordQualityLabel, elapsedText } from "../lensstate.js";
+import { healthById, lensState, LENS_STATE, mediaState, MEDIA_STATE, tally, aiReasonText, targetFailText, recordQualityLabel, elapsedText, gapKindLabel, gapEvidenceLabel, gapConfidenceLabel, gapIsConfirmed } from "../lensstate.js";
 
 const QUALITY = [
   { v: 3, t: "主码流（最高）" },
@@ -51,6 +51,10 @@ export async function render(root) {
   let defaultRecMode = "continuous";
   let policies = {};
   let qualityStates = {};
+  // Round 65 A3: latest real interruption per recording lens (last 24h).
+  let recentGaps = new Map();
+  let gapFetchAt = 0;
+  let gapFetching = false;
   const openCams = new Set(); // which device details the operator expanded
 
   // The picker exists so adding a camera does not mean copying a did out of the
@@ -120,6 +124,7 @@ export async function render(root) {
     } catch { /* health is decoration; the list still renders */ }
     listEl.innerHTML = S.cams.map((c) => camRow(c, live.get(c.id))).join("");
     bind();
+    loadRecentGaps();
     if (focusLens) {
       const cam = S.cams.find((c) => (c.lenses || []).some((l) => l.id === focusLens));
       if (cam) {
@@ -449,6 +454,104 @@ export async function render(root) {
     return { text, tone: st.tone, title: detail, key: st.key };
   }
 
+  // Round 65 A3: one compact row per recording lens whose most recent 24h
+  // window contains a real interruption. Healthy lenses render nothing — no
+  // extra green badges. An older server without /api/recordings/gaps stays
+  // silent and the page behaves exactly as before.
+  function gapRowHTML(l, gap) {
+    if (!gap) return "";
+    const start = Number(gap.start_ms) || 0;
+    const end = Number(gap.end_ms) || 0;
+    const next = Number(gap.next_playable_ms) || 0;
+    const lastFrame = Number(gap.last_frame_ms) || 0;
+    const kind = gapKindLabel(gap.kind);
+    const evidence = gapEvidenceLabel(gap.evidence);
+    const conf = gapConfidenceLabel(gap.confidence);
+    const alertDerived = gap.evidence === "camera_offline_overlap" || gap.confidence === "related";
+    const confirmed = gapIsConfirmed(gap);
+    // Alert overlap is "related", never a confirmed lens-level no-frame claim.
+    const verdict = confirmed
+      ? `镜头级证据（${evidence}）：已确认这段时间没有可播放画面`
+      : alertDerived
+        ? `告警重叠（${evidence}）：只是时间上重叠，未确认是镜头无源帧`
+        : `${conf}：${evidence}`;
+    const href = `#/playback?lens=${encodeURIComponent(l.id)}&day=${encodeURIComponent(dayKey(start))}&t=${start}`;
+    return `<div class="cam-gap-row" data-gap-lens="${esc(l.id)}">
+      <span class="cam-gap-name">${esc(l.name || ("镜头 " + l.channel))}</span>
+      <span class="badge warn">${esc(kind)}</span>
+      <span class="cam-gap-time">开始 ${esc(fmtT(start))}</span>
+      <span class="cam-gap-time">最后画面 ${lastFrame ? esc(fmtT(lastFrame)) : "—"}</span>
+      <span class="cam-gap-time">${next ? "恢复 " + esc(fmtT(next)) : "尚无恢复录像"}</span>
+      <a class="cam-gap-link" href="${href}">查看回放</a>
+      <details class="cam-gap-more"><summary>详情</summary>
+        <div class="cam-gap-detail">
+          <div>中断 ${esc(fmtDur(Math.max(0, end - start)))} · 类型 ${esc(kind)} · 证据 ${esc(evidence)} · 置信 ${esc(conf)}</div>
+          <div>${esc(verdict)}</div>
+          ${gap.detail ? `<div>${esc(gap.detail)}</div>` : ""}
+          ${next ? `<div>恢复后的首段可播：${esc(fmtT(next))}</div>` : `<div>尚未找到恢复后的可播放段。</div>`}
+        </div>
+      </details>
+    </div>`;
+  }
+
+  function renderGapRows() {
+    listEl.querySelectorAll("[data-cam-gaps]").forEach((box) => {
+      const cam = S.cams.find((c) => c.id === box.dataset.camGaps);
+      const html = ((cam && cam.lenses) || [])
+        .filter((l) => l.enabled && l.record)
+        .map((l) => gapRowHTML(l, recentGaps.get(l.id))).join("");
+      // Unchanged markup is left alone so an open <details> or a focused link
+      // is never rebuilt by a refresh (no focus stealing).
+      if (box._gapHTML === html) return;
+      const open = new Set([...box.querySelectorAll("details[open]")]
+        .map((d) => { const row = d.closest("[data-gap-lens]"); return row ? row.dataset.gapLens : ""; }));
+      box._gapHTML = html;
+      box.innerHTML = html;
+      box.querySelectorAll("details").forEach((d) => {
+        const row = d.closest("[data-gap-lens]");
+        if (row && open.has(row.dataset.gapLens)) d.open = true;
+      });
+      box.classList.toggle("hide", !html);
+    });
+  }
+
+  async function loadRecentGaps() {
+    if (gapFetching) return;
+    gapFetching = true;
+    gapFetchAt = Date.now();
+    try {
+      const now = Date.now();
+      const from = now - 24 * 3600 * 1000;
+      const lenses = S.cams.flatMap((c) => c.lenses || []).filter((l) => l.enabled && l.record);
+      const next = new Map();
+      await Promise.all(lenses.map(async (l) => {
+        try {
+          const r = await api.recordingGaps(l.id, from, now, { timeout: 20000 });
+          const spans = Array.isArray(r && r.spans) ? r.spans : [];
+          if (!spans.length) return;
+          const gap = spans.reduce((a, b) => ((Number(b.start_ms) || 0) >= (Number(a.start_ms) || 0) ? b : a));
+          const start = Number(gap.start_ms) || 0;
+          // Last written frame before the interruption. Only asked when a gap
+          // exists; any failure leaves the field blank instead of inventing one.
+          let lastFrame = 0;
+          try {
+            const ls = await api.lensStates(l.id, Math.max(0, start - 15 * 60 * 1000), Number(gap.end_ms) || now, 200, { timeout: 15000 });
+            for (const st of (ls && ls.states) || []) {
+              const at = Number(st.at_ms) || 0;
+              const lf = Number(st.last_frame_ms) || 0;
+              if (at <= start + 1000 && lf > lastFrame) lastFrame = lf;
+            }
+          } catch { /* diagnostics optional */ }
+          next.set(l.id, { ...gap, last_frame_ms: lastFrame });
+        } catch { /* endpoint absent or failed: keep quiet, no row */ }
+      }));
+      recentGaps = next;
+    } finally {
+      gapFetching = false;
+    }
+    renderGapRows();
+  }
+
   function camRow(c, st) {
     const lenses = c.lenses || [];
     const firstLens = lenses.find((l) => l.enabled) || lenses[0] || null;
@@ -486,6 +589,7 @@ export async function render(root) {
         </div>
         <div class="cam-meta">${esc(c.model || "未知型号")} · ${lenses.length} 镜头${recText}</div>
         <div class="cam-lenses">${chips}</div>
+        <div class="cam-gap-list" data-cam-gaps="${esc(c.id)}"></div>
       </div>
       <div class="cam-actions">
         <label class="sw" title="停用后不取流、不录像"><input type="checkbox" data-cam-enable ${c.enabled ? "checked" : ""}><span>启用</span></label>
@@ -961,6 +1065,7 @@ export async function render(root) {
           }
         }
       }
+      if (Date.now() - gapFetchAt > 60000) loadRecentGaps();
     } catch {
       healthLoaded = false;
     }

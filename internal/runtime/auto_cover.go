@@ -178,7 +178,7 @@ func (r *Runtime) autoSelectCover(ctx context.Context, eventID int64) bool {
 		if st, err := os.Lstat(ev.ThumbPath); err == nil && st.Mode().IsRegular() && st.Size() > 0 {
 			meta := store.EventThumbMeta{
 				State: "ready", FrameMS: ev.ThumbFrameMS, Source: ThumbSourceTrigger,
-				Quality: "motion_confirmed", Manual: false,
+				Quality: "motion_confirmed", Manual: false, Hash: ev.ThumbHash,
 			}
 			ok, perr := r.st.PublishEventThumbCandidate(ctx, eventID, ev.ThumbUpdatedMS, ev.ThumbPath, meta)
 			if perr != nil || !ok {
@@ -264,6 +264,7 @@ func (r *Runtime) autoSelectCover(ctx context.Context, eventID int64) bool {
 	meta := store.EventThumbMeta{
 		State: "ready", FrameMS: frameMS, Source: "auto_cover", SourceOffsetMS: cand.RelativeOffsetMS,
 		VerifyEngine: vr.Engine, VerifyMS: vr.ElapsedMS, Quality: "motion_nearby",
+		Hash: thumbHashOf(data), TimeQuality: cand.TimeQuality,
 	}
 	ok, perr := r.st.PublishEventThumbCandidate(ctx, eventID, ev.ThumbUpdatedMS, dst, meta)
 	if perr != nil || !ok {

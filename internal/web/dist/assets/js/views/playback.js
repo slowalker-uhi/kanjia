@@ -13,6 +13,7 @@ import { api, mediaURL, download } from "../api.js";
 import { S, lensList } from "../store.js";
 import { esc, fmtB, fmtHM, fmtHMS, fmtT, fmtDur, dayStart, dayKey, pad, labelOf } from "../util.js";
 import { toast, icon, modal, confirmDialog } from "../ui.js";
+import { gapKindLabel, gapEvidenceLabel, gapConfidenceLabel } from "../lensstate.js";
 import { snapshot, supportsHEVC } from "../player.js";
 import { PlaybackCoordinator, PANE, isReadyState } from "../coordinator.js";
 import { navigate } from "../router.js";
@@ -45,6 +46,68 @@ const STATE_TEXT = {
   [PANE.ERROR]: "读取失败",
   [PANE.STALE]: "状态过期",
 };
+
+// Round 65 A3 — recording interruptions returned by GET /api/recordings/gaps.
+// Every kind carries its own colour token AND its own hatch pattern so the band
+// is readable without relying on colour alone. "unknown" is deliberately a
+// neutral grey and is never drawn in the "has recording" blue/green.
+const GAP_KIND = {
+  no_source_frames: { tok: "--tl-gap-noframes", pat: "hatch" },
+  camera_offline_overlap: { tok: "--tl-gap-offline", pat: "cross" },
+  source_reconnecting: { tok: "--tl-gap-reconnect", pat: "vstripe" },
+  policy_idle: { tok: "--tl-gap-policy", pat: "dots" },
+  scheduled_pause: { tok: "--tl-gap-policy", pat: "hstripe" },
+  storage_guard: { tok: "--tl-gap-storage", pat: "diag" },
+  capacity_paused: { tok: "--tl-gap-storage", pat: "diag2" },
+  index_gap: { tok: "--tl-gap-index", pat: "grid" },
+  unknown: { tok: "--tl-gap-unknown", pat: "dashed" },
+};
+function gapKindOf(kind) {
+  const k = GAP_KIND[kind] || GAP_KIND.unknown;
+  return { tok: k.tok, pat: k.pat, label: gapKindLabel(kind) };
+}
+function gapKeyOf(lens, span) {
+  return lens + "|" + (Number(span.start_ms) || 0) + "|" + (span.kind || "unknown");
+}
+// drawGapPattern paints the per-kind hatch inside a band rect (CSS px).
+function drawGapPattern(ctx, x, y, w, h, pat, color) {
+  if (w < 5) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 1;
+  const step = 6;
+  if (pat === "hatch" || pat === "cross" || pat === "diag" || pat === "diag2") {
+    const up = pat === "diag2";
+    for (let i = -h; i < w + h; i += step) {
+      ctx.beginPath();
+      if (up) { ctx.moveTo(x + i, y + h); ctx.lineTo(x + i + h, y); }
+      else { ctx.moveTo(x + i, y); ctx.lineTo(x + i + h, y + h); }
+      ctx.stroke();
+      if (pat === "cross") {
+        ctx.beginPath();
+        ctx.moveTo(x + i, y + h); ctx.lineTo(x + i + h, y);
+        ctx.stroke();
+      }
+    }
+  } else if (pat === "vstripe" || pat === "grid") {
+    for (let i = 1; i < w; i += 4) { ctx.beginPath(); ctx.moveTo(x + i + 0.5, y); ctx.lineTo(x + i + 0.5, y + h); ctx.stroke(); }
+  }
+  if (pat === "hstripe" || pat === "grid") {
+    for (let j = 2; j < h; j += 4) { ctx.beginPath(); ctx.moveTo(x, y + j + 0.5); ctx.lineTo(x + w, y + j + 0.5); ctx.stroke(); }
+  } else if (pat === "dots") {
+    ctx.fillStyle = color;
+    for (let i = 2; i < w; i += 5) for (let j = 3; j < h; j += 5) ctx.fillRect(x + i, y + j, 1.5, 1.5);
+  } else if (pat === "dashed") {
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x, y + h / 2 + 0.5); ctx.lineTo(x + w, y + h / 2 + 0.5); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
 
 function startNextDay(ms) {
   const d = new Date(ms);
@@ -87,6 +150,16 @@ export async function render(root, query = {}) {
   let dayErrors = new Set();
   let loadGen = 0;
   let loadAbort = null;
+
+  // Round 65 A3: per-lens interruptions (advisory enrichment; absent when the
+  // server does not provide /api/recordings/gaps).
+  let gapsByLens = new Map();
+  let gapsAbort = null;
+  let gapsSeq = 0;
+  let gapBands = [];        // painted hit areas, CSS px inside the canvas
+  let gapIndex = new Map(); // key → {lens, span} for the keyboard buttons
+  let gapPress = null;      // pointerdown on a gap: click opens, drag seeks
+  let tlSize = { w: 0, h: 0 };
 
   let dragMs = null;
   let locVisible = false;
@@ -184,7 +257,9 @@ export async function render(root, query = {}) {
     </div>
     <div class="card sync-tl" id="wsTlCard">
       <div class="row tight"><b>当天时间轴</b><span class="faint fs-12">每行一个镜头；点击或拖动任意位置，所有镜头跳到那一秒</span></div>
-      <canvas id="wsCanvas" class="tl-canvas" tabindex="0"></canvas>
+      <canvas id="wsCanvas" class="tl-canvas" tabindex="0" aria-label="当天时间轴：每行一个镜头，画有缺口标记"></canvas>
+      <div class="tl-gap-legend hide" id="wsGapLegend" aria-hidden="true"></div>
+      <div class="tl-gap-list hide" id="wsGapList" role="group" aria-label="当天录像中断"></div>
     </div>`;
 
   const $ = (id) => root.querySelector("#" + id);
@@ -411,6 +486,8 @@ export async function render(root, query = {}) {
     for (const [lid, p] of panes) p.el.classList.toggle("sel", lid === id);
     updateConsole();
     commit();
+    // Single mode shows only the primary lens, so its gap bands must follow.
+    if (ws.mode === "single") loadGaps();
   }
 
   function focusPane(id) {
@@ -424,6 +501,7 @@ export async function render(root, query = {}) {
     }
     renderPanes();
     commit();
+    if (ws.mode === "single") loadGaps();
   }
 
   function renderStrip(main) {
@@ -883,6 +961,8 @@ export async function render(root, query = {}) {
     const v = (n, f) => (cs.getPropertyValue(n) || f || "").trim();
     const span = Math.max(1, to - from);
     const xOf = (ms) => ((ms - from) / span) * w;
+    tlSize = { w, h };
+    gapBands = [];
     ctx2d.clearRect(0, 0, w, h);
     ctx2d.fillStyle = v("--tl-track", "#141a23");
     ctx2d.fillRect(0, 18, w, h - 18);
@@ -896,13 +976,45 @@ export async function render(root, query = {}) {
     const names = new Map(lenses.map((l) => [l.id, l.name]));
     rows.forEach((l, i) => {
       const y = 22 + i * ROW_H;
+      ctx2d.font = "11px system-ui, sans-serif";
       ctx2d.fillStyle = v("--text-soft", "#cbd5e1");
       ctx2d.fillText((names.get(l.id) || l.id).slice(0, 14), 4, y + 10);
       const segs = coord.segmentsOf(l.id);
+      // Gaps are keyed by lens id: a gap on one lens is never read by another.
+      const gaps = gapsByLens.get(l.id) || [];
       const total = segs.reduce((s, x) => s + Math.max(0, x.end_ms - x.start_ms), 0);
       const pct = Math.min(100, Math.round((total / span) * 100));
       ctx2d.fillStyle = v("--dim", "#93a1b3");
-      ctx2d.fillText(`${pct}%${segs.length ? " · 至 " + fmtHM(segs[segs.length - 1].end_ms) : ""}`, 4, y + 23);
+      ctx2d.fillText(`${pct}%${segs.length ? " · 至 " + fmtHM(segs[segs.length - 1].end_ms) : ""}${gaps.length ? " · 缺口 " + gaps.length + " 处" : ""}`, 4, y + 23);
+      // Gap bands sit in the same track as the segments (only where there is
+      // no recording); the plain segment colour is drawn afterwards so a
+      // playable span can never be hidden by a gap. During a drag the hatch is
+      // skipped: only the fill matters while scrubbing.
+      const light = dragMs != null;
+      for (const g of gaps) {
+        const gs = Number(g.start_ms) || 0, ge = Number(g.end_ms) || 0;
+        if (!(ge > from && gs < to)) continue;
+        const x0 = xOf(Math.max(from, gs));
+        const bw = Math.max(3, xOf(Math.min(to, ge)) - x0);
+        const k = gapKindOf(g.kind);
+        const solid = v(k.tok, "#8b949e");
+        ctx2d.fillStyle = v(k.tok + "-bg", "rgba(139,148,158,.2)");
+        ctx2d.fillRect(x0, y + 12, bw, 14);
+        if (!light) drawGapPattern(ctx2d, x0, y + 12, bw, 14, k.pat, solid);
+        ctx2d.strokeStyle = solid;
+        ctx2d.lineWidth = 1;
+        ctx2d.strokeRect(x0 + 0.5, y + 12.5, Math.max(1, bw - 1), 13);
+        if (!light && bw >= 34) {
+          ctx2d.font = "9px system-ui, sans-serif";
+          const tw = ctx2d.measureText(k.label).width;
+          if (bw >= tw + 10) {
+            ctx2d.fillStyle = v(k.tok + "-ink", "#cbd5e1");
+            ctx2d.fillText(k.label, x0 + 4, y + 22.5);
+          }
+          ctx2d.font = "11px system-ui, sans-serif";
+        }
+        gapBands.push({ lens: l.id, span: g, x0, x1: x0 + bw, y0: y + 11, y1: y + 28 });
+      }
       ctx2d.fillStyle = v("--tl-segment", "#2f81f7");
       for (const s of segs) {
         const x0 = xOf(Math.max(from, s.start_ms)), x1 = xOf(Math.min(to, s.end_ms));
@@ -927,8 +1039,22 @@ export async function render(root, query = {}) {
   }
 
   let dragging = false;
-  canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+  // A press on a gap band opens its detail on release; moving more than 4 px
+  // turns the same press into the usual scrub gesture, so the bands take
+  // nothing away from the timeline that worked before.
+  function gapAt(clientX, clientY) {
+    if (!gapBands.length || !tlSize.w) return null;
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const x = (clientX - r.left) * (tlSize.w / r.width);
+    const y = (clientY - r.top) * (tlSize.h / r.height);
+    for (let i = gapBands.length - 1; i >= 0; i--) {
+      const b = gapBands[i];
+      if (x >= b.x0 - 3 && x <= b.x1 + 3 && y >= b.y0 && y <= b.y1) return b;
+    }
+    return null;
+  }
+  function startDrag(e) {
     dragging = true;
     try { canvas.setPointerCapture(e.pointerId); } catch {}
     dragMs = timeAt(e.clientX);
@@ -937,9 +1063,29 @@ export async function render(root, query = {}) {
     paintLocate();
     paintTimeline();
     paintClock();
+  }
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const hit = gapAt(e.clientX, e.clientY);
+    if (hit) {
+      gapPress = { hit, x: e.clientX, y: e.clientY, moved: false };
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+      return;
+    }
+    startDrag(e);
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
+    if (gapPress) {
+      if (!gapPress.moved && Math.abs(e.clientX - gapPress.x) + Math.abs(e.clientY - gapPress.y) > 4) {
+        gapPress.moved = true;
+        startDrag(e);
+      }
+      return;
+    }
+    if (!dragging) {
+      canvas.style.cursor = gapAt(e.clientX, e.clientY) ? "pointer" : "";
+      return;
+    }
     dragMs = timeAt(e.clientX);
     paintLocate();
     paintTimeline();
@@ -952,8 +1098,19 @@ export async function render(root, query = {}) {
     dragMs = null;
     jumpTo(t, { locate: true });
   };
-  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointerup", (e) => {
+    const gp = gapPress;
+    gapPress = null;
+    if (gp && !gp.moved) {
+      dragging = false;
+      dragMs = null;
+      openGapDetail(gp.hit.lens, gp.hit.span);
+      return;
+    }
+    endDrag(e);
+  });
   canvas.addEventListener("pointercancel", () => {
+    gapPress = null;
     if (!dragging) return;
     dragging = false;
     dragMs = null;
@@ -968,6 +1125,140 @@ export async function render(root, query = {}) {
     tlRaf = requestAnimationFrame(() => { tlRaf = 0; paintTimeline(); });
   });
   ro.observe(canvas);
+
+  // ---------------- recording gaps (Round 65 A3) ----------------
+  // Advisory enrichment only: a 404 / failed request leaves the timeline
+  // exactly as it was before (no toast, no console noise, no retry loop).
+  async function loadGaps() {
+    if (gapsAbort) { try { gapsAbort.abort(); } catch {} }
+    gapsAbort = new AbortController();
+    const sig = gapsAbort.signal;
+    const my = ++gapsSeq;
+    const ids = activeLenses(ws);
+    const got = new Map();
+    await Promise.all(ids.map(async (id) => {
+      try {
+        const res = await api.recordingGaps(id, from, to, { signal: sig, timeout: 20000 });
+        const spans = res && Array.isArray(res.spans) ? res.spans.filter((s) => s && Number(s.end_ms) > Number(s.start_ms)) : [];
+        got.set(id, spans);
+      } catch (e) {
+        if (e && e.code === "aborted") return;
+        got.set(id, null);
+      }
+    }));
+    if (disposed || my !== gapsSeq) return;
+    const next = new Map();
+    for (const [id, spans] of got) if (spans) next.set(id, spans);
+    gapsByLens = next;
+    renderGapUI();
+    paintTimeline();
+  }
+
+  function activeGapRows() {
+    const rows = [];
+    for (const l of activeLensObjs()) {
+      for (const g of gapsByLens.get(l.id) || []) rows.push({ lens: l.id, name: l.name || l.id, span: g });
+    }
+    rows.sort((a, b) => (Number(a.span.start_ms) || 0) - (Number(b.span.start_ms) || 0));
+    return rows;
+  }
+
+  // The legend and the keyboard button list only exist while a gap exists:
+  // a healthy day keeps the timeline card exactly as quiet as before.
+  function renderGapUI() {
+    const legend = $("wsGapLegend"), list = $("wsGapList");
+    if (!legend || !list) return;
+    const rows = activeGapRows();
+    gapIndex = new Map();
+    if (!rows.length) {
+      legend.classList.add("hide"); legend.innerHTML = ""; legend._gapHTML = "";
+      list.classList.add("hide"); list.innerHTML = ""; list._gapHTML = "";
+      canvas.setAttribute("aria-label", "当天时间轴：每行一个镜头");
+      return;
+    }
+    const kinds = [];
+    const seen = new Set();
+    for (const r of rows) {
+      const id = r.span.kind || "unknown";
+      if (seen.has(id)) continue;
+      seen.add(id);
+      kinds.push({ id, k: gapKindOf(r.span.kind) });
+    }
+    // Unchanged markup is left alone so a focused gap button is never rebuilt
+    // by a refresh (no focus stealing).
+    const legendHTML = `<span class="tl-gap-legend-title">录像中断</span>` + kinds.map(({ id, k }) =>
+      `<span class="tl-gap-key"><i class="tl-gap-sw" data-kind="${esc(id)}" style="--sw:var(${esc(k.tok)})"></i>${esc(k.label)}</span>`).join("");
+    if (legend._gapHTML !== legendHTML) { legend.innerHTML = legendHTML; legend._gapHTML = legendHTML; }
+    legend.classList.remove("hide");
+    const listHTML = rows.map((r) => {
+      const key = gapKeyOf(r.lens, r.span);
+      gapIndex.set(key, { lens: r.lens, span: r.span });
+      const k = gapKindOf(r.span.kind);
+      const label = `${r.name} ${fmtHM(r.span.start_ms)}–${fmtHM(r.span.end_ms)} ${k.label}`;
+      return `<button type="button" class="tl-gap-btn" data-gap-key="${esc(key)}" aria-label="录像中断：${esc(label)}，查看详情与可播放位置"><i class="tl-gap-sw" data-kind="${esc(r.span.kind || "unknown")}" style="--sw:var(${esc(k.tok)})"></i><span class="tl-gap-btn-text">${esc(label)}</span></button>`;
+    }).join("");
+    if (list._gapHTML !== listHTML) { list.innerHTML = listHTML; list._gapHTML = listHTML; }
+    list.classList.remove("hide");
+    canvas.setAttribute("aria-label", `当天时间轴：每行一个镜头，有 ${rows.length} 处录像中断，见下方中断列表`);
+  }
+  $("wsGapList").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-gap-key]");
+    if (!b) return;
+    const it = gapIndex.get(b.dataset.gapKey);
+    if (it) openGapDetail(it.lens, it.span);
+  });
+
+  function openGapDetail(lensId, span0) {
+    const l = lenses.find((x) => x.id === lensId);
+    const name = l ? (l.name || lensId) : lensId;
+    // Re-read the current span: the list may have been refreshed since the
+    // band was painted, and a stale target must never be offered.
+    const cur = (gapsByLens.get(lensId) || []).find((s) => Number(s.start_ms) === Number(span0 && span0.start_ms) && (s.kind || "unknown") === ((span0 && span0.kind) || "unknown")) || span0;
+    if (!cur) return;
+    const k = gapKindOf(cur.kind);
+    const start = Number(cur.start_ms) || 0;
+    const end = Number(cur.end_ms) || 0;
+    const prev = Number(cur.prev_playable_ms) > 0 ? Number(cur.prev_playable_ms) : 0;
+    const next = Number(cur.next_playable_ms) > 0 ? Number(cur.next_playable_ms) : 0;
+    const conf = gapConfidenceLabel(cur.confidence);
+    const evid = gapEvidenceLabel(cur.evidence);
+    const html = `<dl class="kv tl-gap-detail">
+      <dt>开始</dt><dd>${esc(fmtT(start))}</dd>
+      <dt>结束</dt><dd>${esc(fmtT(end))}</dd>
+      <dt>持续</dt><dd>${esc(fmtDur(end - start))}</dd>
+      <dt>类型</dt><dd><span class="tl-gap-tag"><i class="tl-gap-sw" data-kind="${esc(cur.kind || "unknown")}" style="--sw:var(${esc(k.tok)})"></i>${esc(cur.label || k.label)}</span></dd>
+      <dt>证据</dt><dd>${esc(evid)}</dd>
+      <dt>置信度</dt><dd>${esc(conf)}</dd>
+      <dt>说明</dt><dd>${esc(cur.detail || "没有更多说明")}</dd>
+      <dt>可播放位置</dt><dd>上一段：${prev ? esc(fmtT(prev)) : "无可播录像"}<br>下一段：${next ? esc(fmtT(next)) : "无可播录像"}</dd>
+    </dl>`;
+    const foot = [
+      `<button type="button" class="btn" data-gap-act="prev"${prev ? "" : " disabled title=\"无可播录像\""}>上一段可播放</button>`,
+      `<button type="button" class="btn" data-gap-act="next"${next ? "" : " disabled title=\"无可播录像\""}>下一段可播放</button>`,
+      `<button type="button" class="btn subtle" data-close>关闭</button>`,
+    ].join("");
+    const m = modal({ title: `录像中断 · ${name}`, html, footer: foot });
+    const go = (at) => {
+      if (!at) return;
+      m.close();
+      jumpTo(at, { locate: true });
+      if (!playing) setPlaying(true);
+    };
+    const bp = m.foot.querySelector('[data-gap-act="prev"]');
+    if (bp) bp.onclick = () => go(prev);
+    const bn = m.foot.querySelector('[data-gap-act="next"]');
+    if (bn) bn.onclick = () => go(next);
+  }
+
+  function gapSnapshot() {
+    const out = [];
+    for (const l of activeLensObjs()) {
+      for (const g of gapsByLens.get(l.id) || []) {
+        out.push({ lens: l.id, start_ms: g.start_ms, end_ms: g.end_ms, kind: g.kind, label: g.label, evidence: g.evidence, confidence: g.confidence, prev_playable_ms: g.prev_playable_ms, next_playable_ms: g.next_playable_ms });
+      }
+    }
+    return out;
+  }
 
   // ---------------- day / data loading ----------------
   function renderDays() {
@@ -991,6 +1282,9 @@ export async function render(root, query = {}) {
     from = dayStart(ws.day);
     to = startNextDay(from);
     coord.setWindow(from, to);
+    // The previous day's gaps belong to the previous window: drop them before
+    // the new window is painted, then refill from the server.
+    if (gapsByLens.size) { gapsByLens = new Map(); renderGapUI(); }
     if (clock < from || clock >= to) clock = from;
     $("wsHeadDay").textContent = ws.day;
     $("wsDate").value = ws.day;
@@ -1042,6 +1336,9 @@ export async function render(root, query = {}) {
     // Keep the URL in step with the loaded state even when the user did not
     // change anything (initial open / reload) so a refresh restores the view.
     syncURLSoon();
+    // Gap enrichment runs after the day is on screen: the timeline never
+    // waits for it, and a server without the endpoint just shows no bands.
+    loadGaps();
   }
 
   function setDay(nd) {
@@ -1080,6 +1377,7 @@ export async function render(root, query = {}) {
     renderPanes();
     jumpTo(clock, { commit: false });
     commit();
+    loadGaps();
   }
 
   function applyMode(mode) {
@@ -1092,6 +1390,7 @@ export async function render(root, query = {}) {
     renderPanes();
     jumpTo(clock, { commit: false });
     commit();
+    loadGaps();
   }
 
   function openPicker() {
@@ -1333,6 +1632,8 @@ export async function render(root, query = {}) {
       layout: effectiveLayout(ws), lenses: ws.lenses.slice(), active: activeLenses(ws),
       primary: ws.primary, focused: ws.focused, playing, speed, locVisible,
       counts: c, panes: paneSnapshot(),
+      gaps: gapSnapshot(), gapBands: gapBands.length,
+      gapButtons: root.querySelectorAll("#wsGapList .tl-gap-btn").length,
       dragMS: dragMs, url: location.hash,
     };
   };
@@ -1369,6 +1670,7 @@ export async function render(root, query = {}) {
     disposed = true;
     loadGen++;
     if (loadAbort) { try { loadAbort.abort(); } catch {} }
+    if (gapsAbort) { try { gapsAbort.abort(); } catch {} }
     cancelAnimationFrame(raf);
     if (tlRaf) cancelAnimationFrame(tlRaf);
     if (locTimer) clearTimeout(locTimer);

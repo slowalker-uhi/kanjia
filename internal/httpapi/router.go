@@ -142,6 +142,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/recordings", s.requireAuth(s.handleListRecordings))
 	mux.HandleFunc("GET /api/recordings/stats", s.requireAuth(s.handleSegmentStats))
 	mux.HandleFunc("GET /api/recordings/neighbors", s.requireAuth(s.handleRecordingNeighbors))
+	mux.HandleFunc("GET /api/recordings/gaps", s.requireAuth(s.handleRecordingGaps))
 	mux.HandleFunc("DELETE /api/recordings/{id}", s.requireAuth(s.handleDeleteRecording))
 	mux.HandleFunc("POST /api/recordings/delete", s.requireAuth(s.handleBulkDeleteRecordings))
 	mux.HandleFunc("GET /api/stats/series", s.requireAuth(s.handleSeries))
@@ -265,6 +266,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/backup", s.requireAuth(s.handleBackup))
 	mux.HandleFunc("POST /api/backup/restore", s.requireAuth(s.handleRestore))
 	mux.HandleFunc("GET /api/diagnostics", s.requireAuth(s.handleDiagnostics))
+	mux.HandleFunc("GET /api/diagnostics/lens-states", s.requireAuth(s.handleLensStates))
 	// Recordings tree vs index reconciliation (M15).
 	mux.HandleFunc("GET /api/maintenance/reconcile", s.requireAuth(s.handleReconcileStatus))
 	mux.HandleFunc("POST /api/maintenance/reconcile", s.requireAuth(s.handleReconcileRecordings))

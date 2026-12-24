@@ -12,14 +12,164 @@ Usage:
 import argparse
 import hashlib
 import json
+import math
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from playwright.sync_api import sync_playwright
+
+# KJ-R65-005: the current cover must describe itself. These fields are the
+# current cover identity (thumb_evidence stays the immutable trigger frame).
+COVER_META_KEYS = ("thumb_path", "thumb_hash", "thumb_source", "thumb_frame_ms",
+                   "thumb_source_offset_ms", "thumb_verify_engine", "thumb_verify_ms",
+                   "thumb_quality", "thumb_manual", "thumb_rev", "thumb_evidence",
+                   "thumb_cur_evidence")
+
+
+def cover_meta(ev):
+    return {k: (ev or {}).get(k) for k in COVER_META_KEYS}
+
+
+def json_obj(raw):
+    try:
+        v = json.loads(raw) if isinstance(raw, str) and raw else {}
+    except ValueError:
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
+def sha256_hex(data):
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def ffmpeg_gray(ffmpeg, src, width, height, seek_s=None, timeout=30):
+    cmd = [ffmpeg, "-v", "error"]
+    if seek_s is not None:
+        cmd += ["-ss", "%.3f" % seek_s]
+    cmd += ["-i", src, "-frames:v", "1", "-vf", "scale=%d:%d" % (width, height),
+            "-f", "rawvideo", "-pix_fmt", "gray", "-"]
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    if p.returncode != 0 or len(p.stdout) < width * height:
+        raise RuntimeError((p.stderr or b"").decode(errors="replace")[:300] or "short decode")
+    return p.stdout[:width * height]
+
+
+def gray_cells(buf, width, height, grid=8):
+    cells = []
+    cw, ch = width / float(grid), height / float(grid)
+    for gy in range(grid):
+        y0, y1 = int(gy * ch), max(int(gy * ch) + 1, int((gy + 1) * ch))
+        for gx in range(grid):
+            x0, x1 = int(gx * cw), max(int(gx * cw) + 1, int((gx + 1) * cw))
+            total, n = 0, 0
+            for y in range(y0, min(y1, height)):
+                row = buf[y * width + x0:y * width + min(x1, width)]
+                total += sum(row)
+                n += len(row)
+            cells.append(total / float(max(n, 1)))
+    return cells
+
+
+def pearson(a, b):
+    n = len(a)
+    ma, mb = sum(a) / n, sum(b) / n
+    va = sum((x - ma) ** 2 for x in a)
+    vb = sum((y - mb) ** 2 for y in b)
+    if va <= 1e-9 or vb <= 1e-9:
+        return 0.0
+    cov = sum((x - ma) * (y - mb) for x, y in zip(a, b))
+    return cov / math.sqrt(va * vb)
+
+
+def mean_abs_diff(a, b):
+    return sum(abs(x - y) for x, y in zip(a, b)) / float(len(a))
+
+
+def in_viewport(box, vw, vh):
+    return bool(box) and box["x"] >= -1 and box["y"] >= -1 \
+        and box["x"] + box["width"] <= vw + 1 and box["y"] + box["height"] <= vh + 1
+
+
+def pts_decode_check(base, token, ev, detail, cover_bytes, ffmpeg):
+    """Decode the raw frame at the cover's PTS and compare with the stored JPEG.
+
+    Different codecs/compression are fine, so the comparison is a per-cell luma
+    correlation + mean-abs-diff, with a negative control from the farthest
+    point of the same segment (assumed to have no moving subject).
+    """
+    info = {"status": "NOT_RUN", "reason": "", "cover_frame_ms": (detail or {}).get("thumb_frame_ms"),
+            "cover_hash": (detail or {}).get("thumb_hash"),
+            "tolerance": {"grid": "8x8 luma cells", "min_corr": 0.75, "max_mad": 20.0,
+                          "negative_min_mad": 8.0}}
+    frame_ms = int((detail or {}).get("thumb_frame_ms") or 0)
+    if not frame_ms:
+        info["reason"] = "detail has no thumb_frame_ms for the current cover"
+        return info
+    if not ffmpeg:
+        info["reason"] = "ffmpeg not found on PATH"
+        return info
+    if not cover_bytes:
+        info["reason"] = "stored cover bytes were not readable"
+        return info
+    from_ms = max(0, int(ev.get("start_ms") or 0) - 60000)
+    to_ms = max(from_ms + 1, int(ev.get("end_ms") or 0) + 60000)
+    q = urllib.parse.urlencode({"lens": ev.get("lens_id", ""), "from": from_ms, "to": to_ms, "limit": 200})
+    st, d = api(base, token, "/api/recordings?" + q)
+    segs = (d or {}).get("segments") or [] if st == 200 else []
+    seg = None
+    for s in segs:
+        if (s.get("start_ms") or 0) <= frame_ms <= (s.get("end_ms") or 0):
+            seg = s
+            break
+    if seg is None:
+        info["reason"] = "no raw segment covers cover frame time %d (recordings api status %s)" % (frame_ms, st)
+        return info
+    seg_start, seg_end = int(seg.get("start_ms") or 0), int(seg.get("end_ms") or 0)
+    path = seg.get("path") or ""
+    info["segment"] = {"id": seg.get("id"), "path": path, "start_ms": seg_start,
+                       "end_ms": seg_end, "codec": seg.get("codec")}
+    if not path or not os.path.isfile(path):
+        info["reason"] = "segment is not on the local disk: %s" % (path or "(empty path)")
+        return info
+    seek_s = (frame_ms - seg_start) / 1000.0
+    neg_ms = max((seg_start + 300, seg_end - 300, (seg_start + seg_end) // 2),
+                 key=lambda t: abs(t - frame_ms))
+    if abs(neg_ms - frame_ms) < 1500:
+        info["reason"] = "segment %d..%d is too short for a separated negative control" % (seg_start, seg_end)
+        return info
+    info["seek_s"] = round(seek_s, 3)
+    info["negative_time_ms"] = neg_ms
+    try:
+        with tempfile.TemporaryDirectory(prefix="kj-cover-pts-") as td:
+            cover_path = os.path.join(td, "cover.jpg")
+            with open(cover_path, "wb") as f:
+                f.write(cover_bytes)
+            gw, gh = 64, 36
+            cover_buf = ffmpeg_gray(ffmpeg, cover_path, gw, gh)
+            pos_buf = ffmpeg_gray(ffmpeg, path, gw, gh, seek_s)
+            neg_buf = ffmpeg_gray(ffmpeg, path, gw, gh, (neg_ms - seg_start) / 1000.0)
+    except Exception as e:  # noqa: BLE001 - reported as NOT_RUN with the real error
+        info["reason"] = "ffmpeg decode failed: %s" % str(e)[:300]
+        return info
+    cover_cells = gray_cells(cover_buf, gw, gh)
+    pos_cells = gray_cells(pos_buf, gw, gh)
+    neg_cells = gray_cells(neg_buf, gw, gh)
+    pos_corr, pos_mad = pearson(cover_cells, pos_cells), mean_abs_diff(cover_cells, pos_cells)
+    neg_corr, neg_mad = pearson(cover_cells, neg_cells), mean_abs_diff(cover_cells, neg_cells)
+    info["positive"] = {"corr": round(pos_corr, 4), "mad": round(pos_mad, 3)}
+    info["negative"] = {"time_ms": neg_ms, "corr": round(neg_corr, 4), "mad": round(neg_mad, 3),
+                        "note": "farthest point in the same segment from the cover frame"}
+    ok = pos_corr >= 0.75 and pos_mad <= 20.0 and (neg_mad >= max(8.0, pos_mad * 1.5) or neg_corr <= 0.5)
+    info["status"] = "PASS" if ok else "FAIL"
+    info["reason"] = "" if ok else "positive/negative luma comparison outside tolerance"
+    return info
 
 
 def login(base, user, password):
@@ -108,6 +258,8 @@ def main():
     ap.add_argument("--channel", default=os.environ.get("KJ_CHANNEL", ""))
     ap.add_argument("--require-codec", default="h264",
                     help="raw recording codec the browser must decode ('' = any)")
+    ap.add_argument("--lab-shots", default="",
+                    help="directory for LAB screenshots of the narrow-viewport workbench ('' = skip)")
     args = ap.parse_args()
 
     checks = []
@@ -227,6 +379,24 @@ def main():
             # ---- manual cover workbench: apply then undo ----
             pre = api(args.base, token, "/api/events/%d" % ev_id)[1]
             pre_path = pre.get("thumb_path")
+            # Current-cover provenance (KJ-R65-005): record the pre-apply cover
+            # identity and prove the stored bytes match its recorded hash.
+            pre_meta = cover_meta(pre)
+            pre_ev = json_obj(pre.get("thumb_cur_evidence"))
+            trig_ev = json_obj(pre.get("thumb_evidence"))
+            ui["pre_cover"] = pre_meta
+            st, pre_thumb = api(args.base, token, "/api/events/%d/thumb" % ev_id, raw=True)
+            pre_thumb_hash = sha256_hex(pre_thumb) if st == 200 else ""
+            check("pre-apply cover bytes match thumb_hash",
+                  st == 200 and bool(pre_meta["thumb_hash"]) and pre_meta["thumb_hash"] == pre_thumb_hash,
+                  {"status": st, "bytes": len(pre_thumb) if st == 200 else 0,
+                   "detail": pre_meta["thumb_hash"], "bytes_hash": pre_thumb_hash})
+            check("pre-apply current evidence confirms the trigger frame",
+                  pre_ev.get("v") == 1 and pre_ev.get("source") == "trigger_frame"
+                  and pre_ev.get("hash") == pre_meta["thumb_hash"] == trig_ev.get("hash")
+                  and pre_ev.get("quality") == "motion_confirmed"
+                  and pre_ev.get("rev") == pre_meta["thumb_rev"],
+                  {"cur": pre_ev, "trigger_hash": trig_ev.get("hash")})
             check("cover workbench entry visible",
                   page.query_selector("#evThumbReselect") is not None, "")
             page.click("#evThumbReselect")
@@ -246,13 +416,45 @@ def main():
             check("manual apply changed the stored cover",
                   bool(applied.get("thumb_manual")) and applied.get("thumb_path") != pre_path,
                   ui["applied"])
+            applied_meta = cover_meta(applied)
+            applied_ev = json_obj(applied.get("thumb_cur_evidence"))
+            st, app_thumb = api(args.base, token, "/api/events/%d/thumb" % ev_id, raw=True)
+            app_thumb_hash = sha256_hex(app_thumb) if st == 200 else ""
+            ui["applied_cover"] = applied_meta
+            check("applied cover bytes match thumb_hash",
+                  st == 200 and bool(applied.get("thumb_hash")) and app_thumb_hash == applied.get("thumb_hash"),
+                  {"status": st, "detail": applied.get("thumb_hash"), "bytes_hash": app_thumb_hash})
+            check("applied cover is manual and rev moved forward",
+                  applied.get("thumb_manual") is True
+                  and int(applied.get("thumb_rev") or 0) > int(pre.get("thumb_rev") or 0),
+                  {"manual": applied.get("thumb_manual"), "pre_rev": pre.get("thumb_rev"),
+                   "rev": applied.get("thumb_rev")})
+            check("applied current evidence describes the candidate",
+                  applied_ev.get("v") == 1
+                  and applied_ev.get("hash") == applied.get("thumb_hash") == app_thumb_hash
+                  and applied_ev.get("source") == applied.get("thumb_source")
+                  and applied_ev.get("source") in ("raw_anchor", "clip_representative")
+                  and applied_ev.get("source_offset_ms") == applied.get("thumb_source_offset_ms")
+                  and applied_ev.get("frame_ms") == applied.get("thumb_frame_ms")
+                  and applied_ev.get("quality") == applied.get("thumb_quality")
+                  and applied_ev.get("verify_engine") == applied.get("thumb_verify_engine")
+                  and applied_ev.get("verify_ms") == applied.get("thumb_verify_ms")
+                  and bool(applied_ev.get("time_quality"))
+                  and applied_ev.get("manual") is True
+                  and applied_ev.get("rev") == applied.get("thumb_rev"),
+                  applied_ev)
+            check("trigger thumb_evidence stays immutable across apply",
+                  applied.get("thumb_evidence") == pre.get("thumb_evidence"),
+                  {"pre": pre_meta["thumb_evidence"], "applied": applied_meta["thumb_evidence"]})
             page.wait_for_selector("[data-cover-wb] [data-cov-undo]", timeout=15000)
             page.click("[data-cover-wb] [data-cov-undo]")
             undone = None
+            applied_rev = int(applied.get("thumb_rev") or 0)
             end = time.time() + 20
             while time.time() < end:
                 undone = api(args.base, token, "/api/events/%d" % ev_id)[1]
-                if undone.get("thumb_path") == pre_path and not undone.get("thumb_manual"):
+                if (undone.get("thumb_path") == pre_path and bool(undone.get("thumb_manual"))
+                        and int(undone.get("thumb_rev") or 0) > applied_rev):
                     break
                 time.sleep(0.5)
             ui["pre_path"] = pre_path
@@ -262,6 +464,103 @@ def main():
             check("manual undo restored the previous cover path",
                   undone.get("thumb_path") == pre_path and bool(undone.get("thumb_manual")),
                   ui["undone"])
+            undone_meta = cover_meta(undone)
+            undo_ev = json_obj(undone.get("thumb_cur_evidence"))
+            st, undo_thumb = api(args.base, token, "/api/events/%d/thumb" % ev_id, raw=True)
+            undo_thumb_hash = sha256_hex(undo_thumb) if st == 200 else ""
+            ui["undone_cover"] = undone_meta
+            same_keys = ("thumb_path", "thumb_hash", "thumb_source", "thumb_frame_ms",
+                         "thumb_source_offset_ms", "thumb_verify_engine", "thumb_verify_ms",
+                         "thumb_quality", "thumb_evidence")
+            restored = all(undone.get(k) == pre.get(k) for k in same_keys)
+            check("undo restores path/hash/source/frame/offset/verify/quality/evidence",
+                  restored and st == 200 and undone.get("thumb_hash") == undo_thumb_hash,
+                  {"restored": restored, "status": st, "detail": undone.get("thumb_hash"),
+                   "bytes_hash": undo_thumb_hash,
+                   "diff": {k: [pre.get(k), undone.get(k)] for k in same_keys if pre.get(k) != undone.get(k)}})
+            check("undo keeps manual true and rev moves forward",
+                  undone.get("thumb_manual") is True
+                  and int(undone.get("thumb_rev") or 0) > applied_rev,
+                  {"manual": undone.get("thumb_manual"), "applied_rev": applied_rev,
+                   "rev": undone.get("thumb_rev")})
+            ev_keys = ("v", "hash", "source", "source_offset_ms", "frame_ms", "time_quality",
+                       "verify_engine", "verify_ms", "quality")
+            check("undo current evidence equals pre-apply evidence",
+                  all(undo_ev.get(k) == pre_ev.get(k) for k in ev_keys)
+                  and undo_ev.get("manual") is True
+                  and undo_ev.get("rev") == undone.get("thumb_rev"),
+                  {"same": all(undo_ev.get(k) == pre_ev.get(k) for k in ev_keys),
+                   "cur": undo_ev, "pre": pre_ev})
+            # ---- narrow viewports: real scroll + keyboard reach the workbench ----
+            for vw, vh in ((390, 844), (320, 568)):
+                tag = "%dx%d" % (vw, vh)
+                res = {"viewport": [vw, vh]}
+                try:
+                    page.set_viewport_size({"width": vw, "height": vh})
+                    page.wait_for_timeout(200)
+                    page.locator("[data-cover-wb]").scroll_into_view_if_needed()
+                    n = page.eval_on_selector_all("[data-cover-wb] [data-cov-apply]", "els => els.length")
+                    res["candidates"] = n
+                    check("workbench lists candidates at %s" % tag, n >= 1, n)
+                    last_sel = '[data-cover-wb] [data-cov-apply="%d"]' % (n - 1)
+                    page.wait_for_function("(sel) => { const b = document.querySelector(sel); return !!(b && !b.disabled); }", arg=last_sel, timeout=15000)
+                    focus_prev = """(sel) => {
+                        const root = document.querySelector('.modal') || document;
+                        const items = Array.from(root.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex=\"-1\"])'));
+                        const t = document.querySelector(sel);
+                        const i = items.indexOf(t);
+                        if (i > 0) items[i - 1].focus(); else if (t) t.focus();
+                    }"""
+                    # Focus the focusable element right before the last candidate
+                    # apply button, then Tab once: that is real keyboard travel.
+                    page.evaluate(focus_prev, last_sel)
+                    page.keyboard.press("Tab")
+                    active = page.evaluate("(sel) => { const a = document.activeElement; return !!(a && a.matches && a.matches(sel)); }", last_sel)
+                    page.locator(last_sel).scroll_into_view_if_needed()
+                    box = page.locator(last_sel).bounding_box()
+                    res["apply"] = {"tab_focus": active, "box": box}
+                    check("Tab reaches last candidate apply in viewport at %s" % tag,
+                          active and in_viewport(box, vw, vh), res["apply"])
+                    page.keyboard.press("Enter")
+                    page.wait_for_selector("[data-cover-wb] [data-cov-undo]", timeout=20000)
+                    undo_sel = "[data-cover-wb] [data-cov-undo]"
+                    page.evaluate(focus_prev, undo_sel)
+                    page.keyboard.press("Tab")
+                    active_undo = page.evaluate("(sel) => { const a = document.activeElement; return !!(a && a.matches && a.matches(sel)); }", undo_sel)
+                    page.locator(undo_sel).scroll_into_view_if_needed()
+                    ubox = page.locator(undo_sel).bounding_box()
+                    res["undo"] = {"tab_focus": active_undo, "box": ubox}
+                    check("Tab reaches undo in viewport at %s" % tag,
+                          active_undo and in_viewport(ubox, vw, vh), res["undo"])
+                    page.keyboard.press("Enter")
+                    cur = None
+                    end = time.time() + 20
+                    while time.time() < end:
+                        cur = api(args.base, token, "/api/events/%d" % ev_id)[1]
+                        if (cur.get("thumb_path") == pre_path and bool(cur.get("thumb_manual"))
+                                and int(cur.get("thumb_rev") or 0) > applied_rev):
+                            break
+                        time.sleep(0.4)
+                    res["restored"] = {"path": cur.get("thumb_path") == pre_path,
+                                       "manual": cur.get("thumb_manual"), "rev": cur.get("thumb_rev")}
+                    check("narrow apply/undo restored the cover at %s" % tag,
+                          cur.get("thumb_path") == pre_path and bool(cur.get("thumb_manual"))
+                          and int(cur.get("thumb_rev") or 0) > applied_rev, res["restored"])
+                    overflow = page.evaluate("() => { const d = document.documentElement; const b = document.querySelector('.modal-body'); return {page: d.scrollWidth - d.clientWidth, modal_body: b ? b.scrollWidth - b.clientWidth : 0}; }")
+                    res["overflow_px"] = overflow
+                    check("no horizontal overflow at %s" % tag,
+                          overflow["page"] <= 1 and overflow["modal_body"] <= 1, overflow)
+                    if args.lab_shots:
+                        os.makedirs(args.lab_shots, exist_ok=True)
+                        shot = os.path.join(args.lab_shots, "LAB-cover-workbench-%s.png" % tag)
+                        page.locator("[data-cover-wb]").scroll_into_view_if_needed()
+                        page.screenshot(path=shot)
+                        res["screenshot"] = shot
+                except Exception as e:  # noqa: BLE001
+                    res["exception"] = repr(e)[:300]
+                    check("workbench scroll/keyboard at %s" % tag, False, repr(e)[:300])
+                ui.setdefault("viewports", []).append(res)
+            page.set_viewport_size({"width": 1440, "height": 900})
             page.click(".modal [data-close]")
             # ---- raw recording playback page at the event time ----
             q = urllib.parse.urlencode({"lens": ev["lens_id"], "day": day_key(ev["start_ms"]),
@@ -290,11 +589,28 @@ def main():
             ctx.close()
             browser.close()
 
-    out["ok"] = all(c["ok"] for c in checks)
+    # ---- independent PTS-matched decode of the restored trigger cover ----
+    st, det_final = api(args.base, token, "/api/events/%d" % ev_id)
+    st2, cover_final = api(args.base, token, "/api/events/%d/thumb" % ev_id, raw=True)
+    pts = pts_decode_check(args.base, token, ev, det_final if st == 200 else {},
+                           cover_final if st2 == 200 else b"", shutil.which("ffmpeg"))
+    out["pts_decode"] = pts
+    if pts.get("status") == "PASS":
+        check("independent PTS decode matches the stored cover", True,
+              {"seek_s": pts.get("seek_s"), "positive": pts.get("positive"),
+               "negative": pts.get("negative")})
+    elif pts.get("status") == "FAIL":
+        check("independent PTS decode matches the stored cover", False, pts)
+    else:
+        out.setdefault("not_run", []).append({"name": "pts_decode", "reason": pts.get("reason", "")})
+
+    out["ok"] = all(c["ok"] for c in checks) and pts.get("status") != "FAIL"
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2, ensure_ascii=False)
     print(json.dumps({"ok": out["ok"], "event": out.get("event"),
+                      "pts_decode": {"status": pts.get("status"), "reason": pts.get("reason", "")},
+                      "not_run": out.get("not_run", []),
                       "failed": [c for c in checks if not c["ok"]]}, ensure_ascii=False, indent=2))
     return 0 if out["ok"] else 1
 

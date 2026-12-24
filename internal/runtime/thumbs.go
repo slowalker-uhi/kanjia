@@ -189,11 +189,16 @@ func (r *Runtime) writeThumbResult(lens string, f decode.Frame, dets []ai.Detect
 	if len(dets) > 0 {
 		quality = "target_present"
 	}
-	sum := sha256.Sum256(data)
 	return thumbOutcome{
 		Path: path, State: ThumbReady, Source: ThumbSourceTrigger, FrameMS: f.At.UnixMilli(),
-		VerifyEngine: "go", VerifyMS: v.ElapsedMS, Quality: quality, Hash: "sha256:" + hex.EncodeToString(sum[:]),
+		VerifyEngine: "go", VerifyMS: v.ElapsedMS, Quality: quality, Hash: thumbHashOf(data),
 	}
+}
+
+// thumbHashOf binds a stored JPEG to its bytes (KJ-R65-005).
+func thumbHashOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // triggerThumbQuality decides the cover quality of a trigger-frame snapshot:
@@ -736,7 +741,7 @@ func (r *Runtime) backfillThumb(job thumbJob) {
 		meta := store.EventThumbMeta{
 			State: ThumbReady, Error: "", FrameMS: frameMS, Source: thumbSourceType(src.Kind),
 			SourceOffsetMS: fr.OffsetMS, VerifyEngine: vres.Engine, VerifyMS: vres.ElapsedMS,
-			Quality: qualityOfEvent(ev, mode),
+			Quality: qualityOfEvent(ev, mode), Hash: thumbHashOf(data),
 		}
 		okp, pubErr := r.st.UpdateEventThumb(ctx, job.eventID, attempt, path, meta)
 		if pubErr == nil && okp {
@@ -1052,7 +1057,7 @@ func (r *Runtime) reselectThumb(job thumbJob) {
 	meta := store.EventThumbMeta{
 		State: ThumbReady, Error: "", FrameMS: 0, Source: thumbSourceType(src.Kind),
 		SourceOffsetMS: int64(bestOff*1000 + 0.5), VerifyEngine: vres.Engine, VerifyMS: vres.ElapsedMS,
-		Quality: quality,
+		Quality: quality, Hash: thumbHashOf(data),
 	}
 	okp, pubErr := r.st.UpdateEventThumb(ctx, job.eventID, job.token, path, meta)
 	if pubErr != nil || !okp {

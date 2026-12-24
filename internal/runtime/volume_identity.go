@@ -44,6 +44,9 @@ func (s volumeState) String() string {
 }
 
 func (r *Runtime) volumeStatePath() string {
+	if r.cfg.DataDir == "" {
+		return ""
+	}
 	return filepath.Join(r.cfg.DataDir, "data", "recording_volume.json")
 }
 
@@ -52,7 +55,13 @@ func (r *Runtime) volumeStatePath() string {
 // pauses recording instead of adopting the current mount.
 func (r *Runtime) loadExpectedVolume() (recordingVolume, volumeState) {
 	var v recordingVolume
-	raw, err := os.ReadFile(r.volumeStatePath())
+	path := r.volumeStatePath()
+	if path == "" {
+		// No data directory configured (tests, dry runs): there is nothing
+		// persisted to compare against, and no file may be created.
+		return v, volumeMissing
+	}
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return v, volumeMissing
@@ -74,6 +83,9 @@ func (r *Runtime) saveExpectedVolume(v recordingVolume) error {
 		return err
 	}
 	path := r.volumeStatePath()
+	if path == "" {
+		return errors.New("data dir not configured")
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}

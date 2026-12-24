@@ -41,6 +41,10 @@ type Runtime struct {
 
 	hub *hub.Hub
 	rec *recorder.Manager
+	// lensStates is the per-lens connection/recording state evidence trail
+	// (KJ-R65-003): consume() feeds it frames/resets, lensStateLoop() persists
+	// transitions only. Nil-safe so tests that build a Runtime directly work.
+	lensStates *lensStateTracker
 	// clips captures the short independent clip of every normal video event
 	// (KJ-R41). It reads the recorder's clip ring and the camera pump frames.
 	clips *clipManager
@@ -311,6 +315,9 @@ func (r *Runtime) aiFloorRelease() {
 // the operator can see why nothing is recording.
 func (r *Runtime) Start(ctx context.Context) error {
 	r.ctx, r.cancel = context.WithCancel(ctx)
+	// The tracker must exist before Reload starts any consume() pump: those
+	// pumps call noteFrame/noteReset from their own goroutines.
+	r.lensStates = newLensStateTracker()
 	// Read the note the previous process left before anything else logs, so a
 	// planned stop can be explained in the same startup window it caused.
 	r.loadRestartNote()
@@ -385,13 +392,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	} else {
 		r.log.Warn("segment delete recovery skipped: recordings volume not verified")
 	}
-	confirmExtra := time.Duration(r.cfg.AI.SupplementSec)*time.Second + time.Second
-	if fps := r.cfg.AI.FPS; fps > 0 {
-		confirmExtra += time.Duration(2000.0/fps) * time.Millisecond
-	}
-	if confirmExtra > 5*time.Minute {
-		confirmExtra = 5 * time.Minute
-	}
+	confirmExtra := r.aiConfirmExtra()
 	r.rec = recorder.NewManager(recorder.Options{
 		Root:   r.cfg.Storage.RecordingsDir,
 		Target: time.Duration(r.cfg.Storage.SegmentSec) * time.Second,
@@ -453,6 +454,8 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 	r.wg.Add(1)
 	go r.retentionLoop()
+	r.wg.Add(1)
+	go r.lensStateLoop()
 	r.wg.Add(1)
 	go r.capacityLoop()
 	r.wg.Add(1)
@@ -925,6 +928,7 @@ func (r *Runtime) consume(c *cameraRun) {
 		case ev = <-c.sub.Events():
 		}
 		if ev.Reset {
+			r.lensStates.noteReset(c.lenses, ev.Gen)
 			// The upstream reconnected: close this camera's open segments so
 			// the next keyframe starts a clean file. Only this camera's: a
 			// reconnect on one camera must not cut another camera's recording.
@@ -942,6 +946,7 @@ func (r *Runtime) consume(c *cameraRun) {
 		if !known[ev.Frame.Lens] {
 			continue
 		}
+		r.lensStates.noteFrame(ev.Frame.Lens, ev.Gen, ev.Frame.Audio)
 		r.rec.Write(ev.Frame)
 		r.pipeFrame(ev.Frame.Lens)
 		if r.clips != nil {
@@ -1508,6 +1513,13 @@ func (r *Runtime) retentionLoop() {
 				} else if n > 0 {
 					r.log.Info("tokens pruned", "count", n)
 				}
+				// Lens state evidence is bounded to 30 days / the newest 10000 rows
+				// (KJ-R65-003): it is diagnostics, not a history to keep forever.
+				if n, err := r.st.PruneLensStateEvents(ctx, int64(store.LensStateRetentionDays)*24*int64(time.Hour/time.Millisecond), store.LensStateMaxRows); err != nil {
+					r.log.Warn("lens state prune failed", "err", err)
+				} else if n > 0 {
+					r.log.Info("lens state pruned", "count", n)
+				}
 				cancel()
 				r.sweepCache(r.ctx)
 				// Events whose clip never got cut (restart, unindexed segment)
@@ -1865,6 +1877,9 @@ func (r *Runtime) recoverPendingSegmentDeletes(ctx context.Context) {
 	if r.cfg.Storage.ArchiveDir != "" {
 		roots = append(roots, r.cfg.Storage.ArchiveDir)
 	}
+	// Round 65: the store only touches paths under these roots. Register them
+	// before the first delete or recovery attempt.
+	r.st.SetSegmentRoots(roots)
 	rep, err := r.st.RecoverSegmentDeletes(ctx, roots)
 	if err != nil {
 		r.log.Warn("segment delete recovery failed", "err", err)

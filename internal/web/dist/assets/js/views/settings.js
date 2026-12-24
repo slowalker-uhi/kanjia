@@ -319,11 +319,14 @@ export async function render(root) {
     const overReason = hkStr(s.over_budget_reason) || hkStr(bk.over_budget_reason);
     const invalidSets = hkNum(s.invalid_sets != null ? s.invalid_sets : bk.invalid_sets);
     const validSets = hkNum(bk.auto_sets);
+    const restorableSets = hkNum(bk.restorable_sets);
     const autoMax = hkNum(bk.auto_max);
+    const points = Array.isArray(bk.restore_points) ? bk.restore_points : [];
+    const notReadyPoints = points.filter((p) => p && p.restore_ready === false);
     const alerts = [];
     if (rollbackKnown === false) alerts.push("回滚镜像未知：无法确认可回滚版本");
     if (rollbackKnown === null) alerts.push("回滚状态未知");
-    if (minPoints === false) alerts.push("可恢复自动备份不足 2 套");
+    if (minPoints === false) alerts.push("可恢复自动备份不足 2 个恢复点");
     if (minPoints === null) alerts.push("恢复点是否达标未知");
     if (overBudget === true) alerts.push(`保护集超出预算${overReason ? "：" + overReason : ""}`);
     if (overBudget === null) alerts.push("保护集预算状态未知");
@@ -331,9 +334,19 @@ export async function render(root) {
     if (errText) alerts.push(`摘要错误：${errText}`);
     const alertHtml = alerts.length ? `<div class="pill ${stale ? "warn" : (rollbackKnown === false || overBudget === true || minPoints === false || (invalidSets || 0) > 0 ? "err" : "warn")}" style="margin-bottom:6px">${esc(alerts.join("；"))}</div>` : "";
     const lcResult = hkStr(lc.result);
-    const actual = hkNum(lc.freed_bytes != null ? lc.freed_bytes : s.actual_freed_bytes);
+    // KJ-R65-006: logical size and physical reclaim are different numbers. An
+    // old summary that only has freed_bytes reported a logical size, so it is
+    // shown as logical, never as measured physical reclaim.
+    const hasNewSpace = lc.removed_item_logical_bytes != null || s.removed_item_logical_bytes != null ||
+      lc.actual_physical_reclaim_bytes != null || s.actual_physical_reclaim_bytes != null;
+    const logical = hkNum(lc.removed_item_logical_bytes != null ? lc.removed_item_logical_bytes :
+      (s.removed_item_logical_bytes != null ? s.removed_item_logical_bytes :
+        (hasNewSpace ? null : (lc.freed_bytes != null ? lc.freed_bytes : s.actual_freed_bytes))));
+    const physical = hkNum(lc.actual_physical_reclaim_bytes != null ? lc.actual_physical_reclaim_bytes :
+      (s.actual_physical_reclaim_bytes != null ? s.actual_physical_reclaim_bytes :
+        (hasNewSpace ? (lc.actual_freed_bytes != null ? lc.actual_freed_bytes : s.actual_freed_bytes) : null)));
     const estimate = hkNum(lc.estimate_freed_bytes != null ? lc.estimate_freed_bytes : (s.estimate_freed_bytes != null ? s.estimate_freed_bytes : s.safe_cleanable_bytes));
-    const delta = hkNum(s.freed_delta_bytes);
+    const delta = physical === null ? null : hkNum(s.freed_delta_bytes);
     const lcLine = hkNum(lc.at_ms) ? `${hkTime(lc.at_ms)} · ${esc(lcResult || "未知")}` : "尚无清理记录";
     const lcExtra = hkNum(lc.at_ms) ? ` · 删除镜像 ${hkInt(lc.removed_images)} / 备份 ${hkInt(lc.removed_backups)} / 临时包 ${hkInt(lc.removed_tars)}` : "";
     const latestValidAt = hkNum(bk.latest_valid_at_ms);
@@ -364,26 +377,29 @@ export async function render(root) {
       </div>
       <div class="disk-card">
         <div class="dim fs-12">可恢复自动备份</div>
-        <div class="big">${hkInt(validSets)}<span class="dim fs-13"> / ${autoMax === null ? "未知" : autoMax} 组</span></div>
-        <div class="dim fs-12">有效 ${hkInt(validSets)} 套 · 无效 ${hkInt(invalidSets)} 套 · 旧格式 ${hkInt(bk.legacy_files)} 个（${hkSize(bk.legacy_bytes)}）</div>
+        <div class="big">${hkInt(restorableSets)}<span class="dim fs-13"> / ${autoMax === null ? "未知" : autoMax} 个恢复点</span></div>
+        <div class="dim fs-12">有效 ${hkInt(validSets)} 套 · 可恢复 ${hkInt(restorableSets)} 套 · 无效 ${hkInt(invalidSets)} 套 · 旧格式 ${hkInt(bk.legacy_files)} 个（${hkSize(bk.legacy_bytes)}）</div>
+        ${notReadyPoints.length ? `<div class="dim fs-12">不可恢复 ${notReadyPoints.length} 套：${esc(notReadyPoints.slice(0, 3).map((p) => `${p.id || "?"}（${(Array.isArray(p.reasons) && p.reasons.length ? p.reasons : ["未知"]).join("/")}）`).join("；"))}${notReadyPoints.length > 3 ? " 等" : ""}</div>` : ""}
         <div class="dim fs-12">最近有效备份：${latestValidAt ? esc(hkTime(latestValidAt)) + "（" + latestValidAge + "）" : "未知"} · 自动组 ${hkSize(bk.valid_bytes != null ? bk.valid_bytes : s.valid_bytes)} / 总 ${hkSize(bk.total_bytes)}</div>
         <div class="dim fs-12">固定保留 ${hkInt(bk.pinned)} 组 · 保护 ${hkInt(bk.protected_sets)} 组（${hkSize(bk.protected_bytes)}） · 最长 ${hkInt(bk.max_age_days != null ? bk.max_age_days : s.max_age_days, " 天")} · 上限 ${hkSize(bk.max_bytes)}</div>
-        <div class="faint fs-11">旧格式备份没有清单，按未知处理，不自动删除。</div>
+        <div class="faint fs-11">只有清单、哈希、SQLite 校验通过且镜像完整可加载的备份才算恢复点；有效套数不等于可恢复点数。旧格式备份没有清单，按未知处理，不自动删除。</div>
       </div>
       <div class="disk-card">
-        <div class="dim fs-12">清理：计划估算 vs 实测释放</div>
+        <div class="dim fs-12">清理：计划估算 vs 已移除逻辑大小</div>
         <div class="fs-12">计划估算可清理：${hkSize(s.safe_cleanable_bytes)}</div>
-        <div class="fs-12">最近实测释放：${actual === null ? "未知（无实测数据）" : fmtB(actual)}${delta === null ? "" : `（与估算差 ${delta >= 0 ? "+" : ""}${fmtB(delta)}）`}</div>
+        <div class="fs-12">最近已移除项目逻辑大小：${logical === null ? "未知（无记录）" : fmtB(logical)}</div>
+        <div class="fs-12">物理回收：${physical === null ? "未知（未做同卷独占测量）" : fmtB(physical)}${delta === null ? "" : `（与估算差 ${delta >= 0 ? "+" : ""}${fmtB(delta)}）`}</div>
         <div class="dim fs-12">${lcLine}${lcExtra}</div>
-        <div class="faint fs-11">Docker 显示大小不是实际回收；只把实测值写作已释放，不可测时保留未知。清理由宿主脚本按白名单执行，页面只读摘要。</div>
+        <div class="faint fs-11">Docker 显示大小与目录表观大小只是逻辑值，不等于实际回收；物理回收只在同卷独占测量时给出，未测量时保留未知。清理由宿主脚本按白名单执行，页面只读摘要。</div>
       </div>
       <div class="disk-card">
         <div class="dim fs-12">维护计划</div>
         <div class="fs-12">间隔 ${hkInt(sch.interval_hours, " 小时")} · 上次尝试 ${hkTime(sch.last_attempt_ms)}（${esc(hkStr(sch.last_attempt_result) || "未知")}）</div>
         <div class="fs-12">上次成功 ${hkTime(sch.last_success_ms)}${hkStr(sch.last_backup_id) ? " · " + esc(sch.last_backup_id) : ""}</div>
-        <div class="fs-12">下次计划 ${hkTime(sch.next_run_ms)}</div>
+        <div class="fs-12">宿主调度器：${hkBool(sch.scheduler_installed) === true ? `已安装${hkStr(sch.scheduler_kind) ? "（" + esc(sch.scheduler_kind) + "）" : ""}` : (hkBool(sch.scheduler_installed) === false ? "未检测到（不会自动执行）" : "未知")}</div>
+        <div class="fs-12">下次运行：${hkNum(sch.next_run_estimated_ms) !== null ? `预计 ${esc(hkTime(sch.next_run_estimated_ms))}（按上次尝试 + 间隔推算，非调度器承诺）` : `未知（旧摘要 ${hkTime(sch.next_run_ms)}）`}</div>
         ${hkStr(sch.last_error) ? `<div class="fs-12">最近错误：${esc(sch.last_error)}</div>` : ""}
-        <div class="faint fs-11">上次成功与当前状态分开显示；当前失败不会覆盖上次成功时间。</div>
+        <div class="faint fs-11">上次成功与当前状态分开显示；当前失败不会覆盖上次成功时间。未探测到真实宿主调度项时不会把推算时间当作已安装计划。</div>
       </div>
     </div>
     ${errs.length ? `<div class="faint fs-11" style="margin-top:6px">宿主统计错误项：${esc(errs.join("；"))}</div>` : ""}

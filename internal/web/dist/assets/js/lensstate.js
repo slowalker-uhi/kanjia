@@ -598,3 +598,50 @@ export function overviewIssues(entries, openAlerts, opts) {
   }
   return out;
 }
+
+
+// Round 65 A3 — one vocabulary for real recording interruptions, shared by
+// the playback gap bands, the gap detail panel and the cameras page row.
+// Labels live here (no imports) so the Node tests and every view agree.
+export const GAP_KIND_LABEL = {
+  no_source_frames: '无源画面',
+  camera_offline_overlap: '摄像头离线（告警重叠）',
+  source_reconnecting: '源重连中',
+  policy_idle: '按策略未录',
+  scheduled_pause: '录像计划暂停',
+  storage_guard: '存储保护暂停',
+  capacity_paused: '容量保护暂停',
+  index_gap: '索引/媒体暂不可用',
+  unknown: '原因未知',
+};
+export const GAP_EVIDENCE_LABEL = {
+  lens_no_frames: '镜头无源帧',
+  camera_offline_overlap: '摄像头离线告警重叠',
+  policy: '录像策略',
+  storage_guard: '存储保护',
+  index_gap: '索引/媒体',
+  unknown: '未知',
+};
+export const GAP_CONFIDENCE_LABEL = {
+  confirmed: '已确认（镜头级证据）',
+  related: '相关（告警重叠，未确认）',
+  unknown: '未知',
+};
+
+export function gapKindLabel(kind) {
+  return GAP_KIND_LABEL[kind] || GAP_KIND_LABEL.unknown;
+}
+export function gapEvidenceLabel(evidence) {
+  return GAP_EVIDENCE_LABEL[evidence] || GAP_EVIDENCE_LABEL.unknown;
+}
+export function gapConfidenceLabel(confidence) {
+  return GAP_CONFIDENCE_LABEL[confidence] || GAP_CONFIDENCE_LABEL.unknown;
+}
+
+// An alert overlap is never lens-level confirmation, even if a server labels
+// it otherwise: only confirmed lens_no_frames (or another confirmed
+// non-alert evidence) counts as a confirmed interruption.
+export function gapIsConfirmed(span) {
+  if (!span) return false;
+  return span.confidence === 'confirmed' && span.evidence !== 'camera_offline_overlap';
+}
