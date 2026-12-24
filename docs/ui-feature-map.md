@@ -663,3 +663,13 @@
 | 删除/归档/对账统一生命周期门 | store.segGate 协调删除、隔离、恢复、归档、事件写入与保护；不可覆盖隔离；全量元数据恢复；子进程崩溃恢复 | 回放页删除（409/503 类型化错误码） | 可用 | Go 单测（含子进程崩溃） |
 | 备份可恢复点与新鲜度 | production_housekeeping.py restorable_sets/restore_ready/backup-check；deploy_guard.py --require-fresh-backup（≤30min） | 设置→录像与存储「本项目占用与维护」备份/维护卡 | 可用 | Python 单测 + 生产探针 |
 | 调度器与空间口径 | 真实 scheduler 探测（systemd timer / cron 文件）；逻辑大小 vs 物理回收（未知显示未知） | 设置→录像与存储卡片 | 可用 | Python 单测 + 生产探针 |
+
+
+## Round 66（v0.36.90）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 统一回放入口 | router.js / main.js 单一「回放」导航；views/sync.js 规范化到 #/playback?mode=multi | 导航「回放」；#/sync 旧链接 | 可用 | LAB 浏览器验收（playback_ui_accept 36 项） |
+| 紧凑回放布局 | app.css 单镜头预览高度上限、多镜头网格高度有界 | 回放页页头/控制条/日期条/时间轴首屏 | 可用 | LAB 1440/1024/390/320 溢出 0，预览 543px |
+| 有录像日期聚合 | GET /api/recordings/days（store/recording_days.go、httpapi/recording_days.go） | 回放页日期条 #wsDaysCard、全部日期弹层 | 可用 | Go 单测（store/httpapi）+ LAB |
+| 日期跳转与空状态 | stepRecordedDay/nearestRecordedDay/normalizeDayInput | 日期条前后按钮、日期输入、无录像日空状态与跳转 | 可用 | node --test workspace_test.mjs（22 通过） |
