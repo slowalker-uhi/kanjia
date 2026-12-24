@@ -140,3 +140,11 @@
 - **安全回退原因**（计入 `fallback_reasons`）：helper_absent、input_too_large、encode_failed、timeout、canceled、helper_rejected(exit 2)、helper_panic(exit 101)、helper_failed、output_too_large、invalid_output、protocol_mismatch、row_count、mismatch_*（id / duplicate_id / decision / float / recommended / protocol / row_count）。
 - **计数**：`Runtime.CoverScoreStats()`（`coverScoreCounters`）暴露 batches / rows / adopted / fallback / diverged / eligible、reasons、abstains、fallback_reasons、latency_samples / total_us / max_us / avg_us、last_engine / last_shadow / last_fallback。
 - **测试**：Rust `cargo test -p kanjia-media-core` 全绿；Go `go test ./internal/runtime -run Cover` 覆盖阈值边界（10‰/9‰、5‰/4‰、score 1000/1001）、previous/uncertain 不可选、no_reference、global_change、非法输入、重复 ID、版本不符、超时/取消、helper 缺席、计数。
+
+## Round 65 / v0.36.88 — 保持协议 3，不扩展 Rust 边界
+
+- 本轮不迁移任何新模块：网络会话、录制、SQLite 访问、删除/清理与录像缺口计算全部留在 Go，Rust 仍只承担 JPEG 完整解码校验与 cover-score 评分两个可选核心。
+- cover-score 协议 3、信封 protocol=1、media_verify=1 保持不变；当前封面来源追溯（thumb_hash / thumb_rev / thumb_cur_evidence）在 Go 侧计算与比较，Rust helper 不参与。
+- 回放缺口（`/api/recordings/gaps`）与镜头状态证据在 Go 侧由 SQLite 片段表与 lens_state_events 计算，没有把区间相交下沉到 Rust：现有数据量下 Go 侧一次查询 + 合并已足够，下沉只会增加跨语言边界与 IPC 失败路径。
+- **Go vs Rust 同工作负载基准：NOT_MEASURED。** 本轮没有改动 Rust 评分路径，也没有新增需要决策下沉的边界；按任务书「仅当自然时做」的条件，没有为凑数字跑一次无对照意义的基准。测量方式与入口保留在 `crates/kanjia-media-core` 的 Rust 测试与 `/api/system` 的 cover_score 延迟样本（latency_samples / total_us / max_us），后续若调整协议或批量规模，再按同一批输入（序列化 + IPC 预热/冷启动，n、p50/p95、CPU/峰值 RSS、输出一致性）补测。
+- 发布资产仍包含 Rust helper 的 SHA256 与协议号（release manifest 中 helper 字段），Go 侧 helper 缺席时自动回退参考决策。

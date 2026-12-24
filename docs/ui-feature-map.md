@@ -650,3 +650,16 @@
 | 删除状态机与启动恢复 | store/segment_delete.go、runtime.Start 恢复、RecoverSegmentDeletes | 回放页删除（保护/写入中 409） | 可用 | Go 单测 |
 | 卷身份 fail-closed 与暂停屏障 | volume_identity.go 状态机、recorder.writeMu | 设置→录像与存储容量提示 | 可用 | Go 单测 |
 | 真实媒体自动封面 E2E | integration.yml + scripts/testing/event_cover_accept.py、storage_card_accept.py | 事件列表/详情、回放页、设置存储卡 | 可用 | GitHub-hosted integration（见 round-64 报告 run id） |
+
+## Round 65（v0.36.88）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 回放缺口标注与跳转 | GET /api/recordings/gaps（可播放段、≥30s 缺口、类型/证据/置信度、prev/next_playable_ms） | 回放页时间轴缺口色带 + #wsGapLegend + #wsGapList（键盘可达）→ 缺口详情面板 + 上一段/下一段可播放 | 可用 | Go 单测 + 生产复测 |
+| 镜头状态转移证据 | lens_state_events 表 + GET /api/diagnostics/lens-states；仅状态变化落库（≤30 天 / 1 万行） | 运维/摄像头页「最近中断」行（最近 24h 缺口 + 最后有帧时间 + 查看回放） | 可用 | Go 单测 + 生产复测 |
+| 事件原始录像与前录/后录分区 | raw_media_state/raw_reason_code 顶层 == coverage；「从已保存的前录播放」「从事件本体播放」仅在有真实覆盖时出现 | 事件卡片/详情 | 可用 | Go 单测 + LAB |
+| 目标事件前录保留边界 | runtime.aiConfirmExtra() 使前录保留 ≥ 锚点确认上界（修复低帧率/大补充窗口下的前录丢失） | 无独立入口（事件详情前录可播放） | 可用 | Go 单测（TestAITargetPreRollCoversAnchorBound） |
+| 当前封面来源可追溯 | events.thumb_hash / thumb_rev / thumb_cur_evidence；「触发同帧已确认」只在来源=trigger_frame 且质量=motion_confirmed 且 hash 一致时显示 | 事件卡片/详情封面标签 + 工作台 | 可用 | Go 单测 + event_cover_accept |
+| 删除/归档/对账统一生命周期门 | store.segGate 协调删除、隔离、恢复、归档、事件写入与保护；不可覆盖隔离；全量元数据恢复；子进程崩溃恢复 | 回放页删除（409/503 类型化错误码） | 可用 | Go 单测（含子进程崩溃） |
+| 备份可恢复点与新鲜度 | production_housekeeping.py restorable_sets/restore_ready/backup-check；deploy_guard.py --require-fresh-backup（≤30min） | 设置→录像与存储「本项目占用与维护」备份/维护卡 | 可用 | Python 单测 + 生产探针 |
+| 调度器与空间口径 | 真实 scheduler 探测（systemd timer / cron 文件）；逻辑大小 vs 物理回收（未知显示未知） | 设置→录像与存储卡片 | 可用 | Python 单测 + 生产探针 |
