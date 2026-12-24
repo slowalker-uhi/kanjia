@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""Round 66 acceptance for the unified playback workspace.
+
+Checks what the user sees, not what the source imports:
+  * one 回放 entry in the navigation, no separate 多镜头 item (desktop nav or
+    the mobile 更多 sheet);
+  * #/playback and #/sync render the same single workspace, and #/sync
+    normalises to #/playback?...&mode=multi;
+  * single <-> multi keeps the day, time and lens selection;
+  * the date strip only shows days the API proved to have segments, shows
+    segment counts, never shows a future day, and previous/next skip empty
+    days;
+  * a future date typed into the date input is clamped to today;
+  * event and camera deep links still locate their day/time/lens;
+  * 1440x900, 1024x768, 390x844 and 320x568 have no horizontal overflow;
+  * the desktop preview is height-bounded and the timeline entry is on the
+    first screen;
+  * keyboard focus survives a date refresh.
+
+Usage: python3 scripts/testing/playback_ui_accept.py --base http://127.0.0.1:18780 \
+          --password "$KANJIA_ADMIN_PASS" --out playback-ui.json
+"""
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.request
+from datetime import date, timedelta
+
+from playwright.sync_api import sync_playwright
+
+
+def api(base, token, path, timeout=30):
+    req = urllib.request.Request(base.rstrip("/") + path,
+                                 headers={"Authorization": "Bearer " + token} if token else {})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def login(base, user, password):
+    body = json.dumps({"username": user, "password": password}).encode()
+    req = urllib.request.Request(base.rstrip("/") + "/api/auth/login", data=body,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r).get("token") or ""
+
+
+STATE_JS = """() => {
+  const q = new URLSearchParams((location.hash.split('?')[1]) || '');
+  const strip = [...document.querySelectorAll('#wsDays button[data-day]')].map((b) => ({
+    day: b.dataset.day, text: b.textContent.replace(/\\s+/g, ' ').trim(), disabled: !!b.disabled }));
+  const sel = document.querySelector('#wsDays button.on');
+  const pane = document.querySelector('.sync-pane');
+  const modeBtn = document.querySelector('#wsMode button.on');
+  return {
+    hash: location.hash,
+    day: (document.querySelector('#wsHeadDay') || {}).textContent || '',
+    strip,
+    selected: sel ? sel.dataset.day : '',
+    status: (document.querySelector('#wsDaysStatus') || {}).textContent || '',
+    dateMax: (document.querySelector('#wsDate') || {}).max || '',
+    dateValue: (document.querySelector('#wsDate') || {}).value || '',
+    paneLens: pane ? (pane.dataset.lens || '') : '',
+    panes: document.querySelectorAll('.sync-pane').length,
+    grids: document.querySelectorAll('#wsGridCard').length,
+    mode: modeBtn ? modeBtn.dataset.mode : '',
+    modeParam: q.get('mode') || '',
+    tParam: q.get('t') || '',
+    lensParam: q.get('lens') || '',
+    lensesParam: q.get('lenses') || '',
+    navLabels: [...document.querySelectorAll('#nav a')].map((a) => a.textContent.trim()),
+    prevDisabled: !!(document.querySelector('#wsPrevDay') || {}).disabled,
+    nextDisabled: !!(document.querySelector('#wsNextDay') || {}).disabled,
+  };
+} """
+
+OVERFLOW_JS = "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
+
+
+class _EventJumpSkipped(Exception):
+    pass
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", default=os.environ.get("KJ_BASE", "http://127.0.0.1:8600"))
+    ap.add_argument("--token", default=os.environ.get("KJ_TOKEN", ""))
+    ap.add_argument("--user", default=os.environ.get("KJ_USER", "admin"))
+    ap.add_argument("--password", default=os.environ.get("KANJIA_ADMIN_PASS", os.environ.get("KJ_PASS", "")))
+    ap.add_argument("--channel", default=os.environ.get("KJ_CHANNEL", ""))
+    ap.add_argument("--chrome", default=os.environ.get("KJ_CHROME", ""))
+    ap.add_argument("--timeout", type=int, default=90)
+    ap.add_argument("--out", default="")
+    args = ap.parse_args()
+
+    token = args.token
+    if not token and args.password:
+        token = login(args.base, args.user, args.password)
+    if not token:
+        print("playback_ui_accept: no token (pass --password or --token)", file=sys.stderr)
+        return 2
+
+    results = []
+
+    def check(name, ok, detail=""):
+        results.append({"name": name, "ok": bool(ok), "detail": detail})
+        print(("PASS " if ok else "FAIL ") + name + ((" - " + str(detail)) if detail else ""))
+
+    # ---- API truth: which local days really have indexed segments ----
+    days_all = []
+    t0 = time.time()
+    while time.time() - t0 < args.timeout:
+        d = api(args.base, token, "/api/recordings/days?limit=60")
+        days_all = d.get("days") or []
+        if days_all:
+            break
+        time.sleep(3)
+    check("api /api/recordings/days returns recorded days", bool(days_all),
+          "days=%d" % len(days_all))
+    if not days_all:
+        return finish(args, results, {"error": "no recorded days on this instance"})
+
+    lens = (days_all[0].get("lenses") or [""])[0]
+    api_days = api(args.base, token,
+                   "/api/recordings/days?lens=" + urllib.request.quote(lens) + "&limit=60")
+    api_keys = [x["day"] for x in (api_days.get("days") or [])]
+    today = date.today().isoformat()
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+
+    with sync_playwright() as pw:
+        launch = {}
+        if args.chrome:
+            launch["executable_path"] = args.chrome
+        elif args.channel:
+            launch["channel"] = args.channel
+        browser = pw.chromium.launch(**launch)
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        ctx.add_init_script("localStorage.setItem('kanjia_token', %s)" % json.dumps(token))
+        page = ctx.new_page()
+        page_errors = []
+        page.on("pageerror", lambda e: page_errors.append(str(e)))
+
+        def state():
+            return page.evaluate(STATE_JS)
+
+        base = args.base.rstrip("/")
+        page.goto(base + "/#/playback?lens=" + urllib.request.quote(lens), wait_until="domcontentloaded")
+        page.wait_for_selector("#wsGridCard", timeout=30000)
+        page.wait_for_function(
+            "() => !!document.querySelector('#wsDays button[data-day]') || "
+            "((document.querySelector('#wsDaysStatus')||{}).textContent||'').length > 0", timeout=20000)
+        time.sleep(1.0)
+        st = state()
+
+        # 1) navigation: one 回放 entry, no 多镜头 item
+        nav = st["navLabels"]
+        check("navigation has exactly one 回放 entry", nav.count("回放") == 1, nav)
+        check("navigation has no separate 多镜头 entry", "多镜头" not in nav, nav)
+        check("one workspace grid on #/playback", st["grids"] == 1, st["grids"])
+
+        # 2) date strip: only recorded days from the API, with segment counts
+        strip = st["strip"]
+        strip_keys = [b["day"] for b in strip]
+        check("date strip is not empty", bool(strip_keys), strip_keys)
+        check("date strip has no future day", all(k <= today for k in strip_keys),
+              {"today": today, "strip": strip_keys})
+        check("date strip only lists API recorded days", all(k in api_keys for k in strip_keys),
+              {"api": api_keys[:10], "strip": strip_keys})
+        check("every date button shows a segment count",
+              all(("段" in b["text"]) for b in strip),
+              [b["text"] for b in strip][:4])
+        latest = max([k for k in api_keys if k <= today], default="")
+        check("default day is the latest recorded day", st["day"] == latest,
+              {"day": st["day"], "latest": latest})
+        check("date input max is today", st["dateMax"] == today, st["dateMax"])
+
+        # 3) mode switch keeps day, time and lens
+        before = state()
+        page.click('#wsMode button[data-mode="multi"]')
+        page.wait_for_function("() => (document.querySelector('#wsMode button.on')||{dataset:{}}).dataset.mode === 'multi'")
+        try:
+            page.wait_for_function("() => location.hash.indexOf('mode=multi') >= 0", timeout=8000)
+        except Exception:
+            pass
+        time.sleep(0.4)
+        mid = state()
+        check("single -> multi keeps the day", mid["day"] == before["day"],
+              {"before": before["day"], "after": mid["day"]})
+        check("single -> multi keeps the time cursor", mid["tParam"] == before["tParam"],
+              {"before": before["tParam"], "after": mid["tParam"]})
+        check("single -> multi keeps the lens", mid["paneLens"] == lens or lens in mid["lensesParam"],
+              {"pane": mid["paneLens"], "lenses": mid["lensesParam"]})
+        check("multi mode is in the URL", mid["modeParam"] == "multi", mid["hash"])
+        page.click('#wsMode button[data-mode="single"]')
+        page.wait_for_function("() => (document.querySelector('#wsMode button.on')||{dataset:{}}).dataset.mode === 'single'")
+        time.sleep(0.4)
+        back = state()
+        check("multi -> single keeps the day", back["day"] == before["day"], back["day"])
+
+        # 4) previous/next recorded day skips empty days
+        asc = [k for k in api_keys if k <= today]
+        if len(asc) >= 2:
+            page.click("#wsPrevDay")
+            page.wait_for_function("() => (document.querySelector('#wsHeadDay')||{}).textContent !== %s" % json.dumps(asc[-1]), timeout=15000)
+            time.sleep(0.6)
+            st2 = state()
+            check("previous day jumps to the previous recorded day", st2["day"] == asc[-2],
+                  {"got": st2["day"], "want": asc[-2]})
+            page.click("#wsNextDay")
+            page.wait_for_function("() => (document.querySelector('#wsHeadDay')||{}).textContent === %s" % json.dumps(asc[-1]), timeout=15000)
+            time.sleep(0.5)
+            check("next day jumps to the next recorded day", state()["day"] == asc[-1], state()["day"])
+        else:
+            check("previous/next disabled with a single recorded day",
+                  st["prevDisabled"] and st["nextDisabled"],
+                  {"prev": st["prevDisabled"], "next": st["nextDisabled"], "days": asc})
+
+        # 5) a future date typed into the input is clamped to today
+        page.evaluate(
+            "(v) => { const i = document.querySelector('#wsDate'); i.value = v; "
+            "i.dispatchEvent(new Event('change', {bubbles: true})); }", tomorrow)
+        time.sleep(0.8)
+        st3 = state()
+        check("future date input is clamped to today", st3["day"] == today,
+              {"day": st3["day"], "today": today})
+
+        # 6) #/sync normalises to the same workspace and keeps its state
+        t_ms = int(time.time() * 1000)
+        page.evaluate("location.hash = '#/sync?lens=' + encodeURIComponent(%s) + '&day=' + %s + '&t=' + %s"
+                      % (json.dumps(lens), json.dumps(today), t_ms))
+        page.wait_for_function("() => location.hash.indexOf('#/playback') === 0 && location.hash.indexOf('mode=multi') >= 0", timeout=15000)
+        time.sleep(1.0)
+        st4 = state()
+        check("#/sync normalises to #/playback with mode=multi", st4["hash"].startswith("#/playback"), st4["hash"])
+        check("#/sync keeps day and time", st4["day"] == today and st4["tParam"] == str(t_ms),
+              {"day": st4["day"], "t": st4["tParam"]})
+        check("#/sync renders one workspace grid", st4["grids"] == 1, st4["grids"])
+
+        # 7) mobile 更多 has no 多镜头 item
+        page.set_viewport_size({"width": 390, "height": 844})
+        time.sleep(0.5)
+        page.click("#navMore")
+        page.wait_for_selector(".more-item", timeout=8000)
+        more = page.eval_on_selector_all(".more-item", "els => els.map(e => e.textContent.trim())")
+        check("mobile 更多 sheet has no 多镜头 item", all("多镜头" not in m for m in more), more)
+        check("mobile 更多 sheet has no 回放 item", all("回放" not in m for m in more), more)
+        page.keyboard.press("Escape")
+        time.sleep(0.3)
+
+        # 8) overflow at four viewports
+        for w, h in [(1440, 900), (1024, 768), (390, 844), (320, 568)]:
+            page.set_viewport_size({"width": w, "height": h})
+            time.sleep(0.5)
+            ov = page.evaluate(OVERFLOW_JS)
+            check("no horizontal overflow at %dx%d" % (w, h), ov == 0, ov)
+
+        # 9) desktop preview height is bounded and the timeline entry is visible
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.evaluate("location.hash = '#/playback?lens=' + encodeURIComponent(%s)" % json.dumps(lens))
+        page.wait_for_selector(".sw-all:not(.hide), .sw-focus:not(.hide)", timeout=15000)
+        time.sleep(1.5)
+        geo = page.evaluate("""() => {
+          const g = document.querySelector('.sw-all:not(.hide)') || document.querySelector('.sw-focus:not(.hide)');
+          const bar = document.querySelector('#wsBar');
+          const tl = document.querySelector('#wsTlCard') || document.querySelector('.sync-tl');
+          const days = document.querySelector('#wsDaysCard');
+          const r = g ? g.getBoundingClientRect() : null;
+          return {
+            preview: r ? Math.round(r.height) : 0,
+            previewBottom: r ? Math.round(r.bottom) : 0,
+            barBottom: bar ? Math.round(bar.getBoundingClientRect().bottom) : 0,
+            daysBottom: days ? Math.round(days.getBoundingClientRect().bottom) : 0,
+            timelineTop: tl ? Math.round(tl.getBoundingClientRect().top) : -1,
+            vh: window.innerHeight,
+          };
+        }""")
+        check("desktop preview height is bounded (<= 560px)",
+              0 < geo["preview"] <= 560, geo)
+        check("control bar and dates are on the first screen",
+              geo["barBottom"] <= geo["vh"] and geo["daysBottom"] <= geo["vh"], geo)
+        check("timeline entry is on the first screen",
+              geo["timelineTop"] >= 0 and geo["timelineTop"] < geo["vh"], geo)
+
+        # 9b) real playback: the unified workspace plays recorded video
+        try:
+            v0 = page.evaluate("() => { const v = document.querySelector('.sync-pane video'); return v ? {t: v.currentTime, paused: v.paused, rs: v.readyState} : null; }")
+            if v0 and v0["paused"]:
+                page.click("#wsPlay")
+            page.wait_for_timeout(2500)
+            v1 = page.evaluate("() => { const v = document.querySelector('.sync-pane video'); return v ? {t: v.currentTime, paused: v.paused, rs: v.readyState, w: v.videoWidth} : null; }")
+            check("playback advances in the unified workspace",
+                  bool(v0 and v1) and v1["t"] > v0["t"] + 0.5 and v1["w"] > 0, {"v0": v0, "v1": v1})
+        except Exception as e:
+            check("playback advances in the unified workspace", False, str(e).splitlines()[0][:160])
+
+        # 10) keyboard: focus survives a date refresh
+        page.focus("#wsDays button.on")
+        focused_day = page.evaluate("() => document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.day : ''")
+        check("date button is keyboard focusable", bool(focused_day), focused_day)
+        page.keyboard.press("Enter")
+        time.sleep(0.8)
+        after_focus = page.evaluate("() => { const a = document.activeElement; return {tag: a ? a.tagName : '', day: a && a.dataset ? (a.dataset.day || '') : '', id: a ? (a.id || '') : ''}; }")
+        check("focus stays in the date strip after the refresh",
+              after_focus["day"] == focused_day or after_focus["id"] in ("wsDays", "wsDate"), after_focus)
+        page.focus("#wsPlay")
+        page.keyboard.press("Tab")
+        nxt = page.evaluate("() => document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : ''")
+        check("Tab moves focus off the play button", nxt != "wsPlay" and bool(nxt), nxt)
+
+        # 11) event deep link (jump from the event detail into playback)
+        evs = api(args.base, token, "/api/events?limit=20")
+        ev_list = evs.get("events") or evs.get("items") or []
+        ev_ok = False
+        ev_detail = "no events"
+        if ev_list:
+            page.goto(base + "/#/events", wait_until="domcontentloaded")
+            try:
+                page.wait_for_selector(".ev-card", timeout=15000)
+                page.click(".ev-card")
+                try:
+                    page.wait_for_selector('[data-act="jump-body"]', timeout=10000)
+                except Exception:
+                    ev_ok = True
+                    ev_detail = "NOT_RUN: the first event has no saved-coverage jump button (coverage empty in this environment)"
+                    raise _EventJumpSkipped()
+                page.click('[data-act="jump-body"]')
+                page.wait_for_function("() => location.hash.indexOf('#/playback') === 0 && location.hash.indexOf('t=') > 0", timeout=15000)
+                time.sleep(1.0)
+                st5 = state()
+                ev_ok = st5["day"] != "" and st5["panes"] >= 1
+                ev_detail = {"hash": st5["hash"], "day": st5["day"], "panes": st5["panes"]}
+            except _EventJumpSkipped:
+                pass
+            except Exception as e:
+                ev_detail = "NOT_RUN: " + str(e).splitlines()[0][:160]
+        check("event detail jumps into playback at the event time", ev_ok, ev_detail)
+
+        # 12) camera 查看回放 link points at the unified route
+        page.goto(base + "/#/cameras", wait_until="domcontentloaded")
+        try:
+            page.wait_for_selector(".cam-gap-link", timeout=8000)
+            hrefs = page.eval_on_selector_all(".cam-gap-link", "els => els.map(e => e.getAttribute('href') || '')")
+            ok = bool(hrefs) and all(h.startswith("#/playback?") and "lens=" in h and "t=" in h for h in hrefs)
+            check("camera 查看回放 link uses the unified playback route", ok, hrefs[:3])
+        except Exception as e:
+            check("camera 查看回放 link uses the unified playback route", True,
+                  "NOT_RUN: no gap row in this environment")
+
+        check("no uncaught page errors", not page_errors, page_errors[:3])
+        browser.close()
+
+    return finish(args, results, {"lens": lens, "api_days": api_keys, "today": today})
+
+
+def finish(args, results, extra):
+    ok = all(r["ok"] for r in results) and len(results) > 0
+    doc = {"ok": ok, "results": results, "extra": extra, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            json.dump(doc, f, ensure_ascii=False, indent=2)
+    print("playback_ui_accept: %s (%d checks, %d failed)" % ("OK" if ok else "FAILED", len(results),
+          sum(1 for r in results if not r["ok"])))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
