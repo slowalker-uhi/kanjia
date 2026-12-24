@@ -1423,3 +1423,12 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
 @media(min-width:721px){
   .view-pane[data-mode="single"] .sw-focus .sw-stage{max-height:clamp(220px,calc(100dvh - 400px),500px)}
 }
+
+/* Round 67: a failed date refresh keeps the previous strip visible and puts
+   the error + retry inline, so the old list and the failure are both readable. */
+.daystrip .day-err{flex:0 0 auto;color:var(--danger);white-space:nowrap;padding:0 4px}
+.daystrip #wsDaysRetry{flex:0 0 auto}
+
+/* Round 67: the media area stays dark in light theme; give the pane caption a
+   light strip so the lens name (var(--text)) is readable instead of dark-on-dark. */
+:root[data-theme="light"] .sync-pane figcaption{background:var(--surface-2);color:var(--dim)}

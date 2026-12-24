@@ -183,6 +183,7 @@ export async function render(root, query = {}) {
   let daysError = "";
   let daysSeq = 0;
   let daysAbort = null;
+  let daysFocusPending = false;
   let daysScope = (() => {
     try { return localStorage.getItem("kanjia_days_scope") === "all" ? "all" : "workspace"; } catch { return "workspace"; }
   })();
@@ -1292,6 +1293,15 @@ export async function render(root, query = {}) {
   // is shown as a failure, never as "no recordings".
   function todayKey() { return dayKey(Date.now()); }
 
+  // Round 67: the date scope is one selection with three possible requests:
+  // lens= (single), lenses= (multi) or no lens filter (all lenses). The label
+  // must say what the request actually covers, never call several lenses the
+  // "current lens".
+  function daysScopeLabel() {
+    if (daysScope === "all") return "全部可回放镜头";
+    return ws.mode === "multi" ? "已选镜头" : "当前镜头";
+  }
+
   function dayLabelOf(k) {
     const d = new Date(dayBoundsOf(k).from);
     return `${d.getMonth() + 1}/${d.getDate()}`;
@@ -1317,18 +1327,24 @@ export async function render(root, query = {}) {
     // button that had it and put focus back on the same (or selected) day.
     const act = document.activeElement;
     const hadFocus = !!(act && box.contains(act));
+    if (hadFocus) daysFocusPending = true;
     const focusDay = hadFocus && act.dataset ? (act.dataset.day || "") : "";
     const keys = dayStripKeys();
-    if (daysError) {
-      box.innerHTML = `<span class="faint fs-12" role="alert">日期列表加载失败：${esc(daysError)}</span><button type="button" class="btn sm" id="wsDaysRetry">重试</button>`;
-      const rb = $("wsDaysRetry");
-      if (rb) rb.onclick = () => loadDays();
+    const errHTML = daysError
+      ? `<span class="faint fs-12 day-err" role="alert">日期列表加载失败：${esc(daysError)}</span><button type="button" class="btn sm" id="wsDaysRetry">重试</button>`
+      : "";
+    // A failed refresh keeps the list that was already proven: the error and
+    // retry control sit next to it, and only a successful response replaces
+    // it. A first load has no list to keep, so it shows the error state alone.
+    const keepOld = !!daysError && daysLoaded && keys.length > 0;
+    if (daysError && !keepOld) {
+      box.innerHTML = errHTML;
     } else if (!daysLoaded) {
       box.innerHTML = `<span class="faint fs-12">正在读取有录像的日期…</span>`;
     } else if (!keys.length) {
       box.innerHTML = `<span class="faint fs-12">该范围内没有录像日期</span>`;
     } else {
-      box.innerHTML = keys.map((k) => {
+      box.innerHTML = errHTML + keys.map((k) => {
         const d = new Date(dayBoundsOf(k).from);
         const st = dayStatsOf(dayList, k) || { segment_count: 0, lens_count: 0 };
         const wd = "日一二三四五六"[d.getDay()];
@@ -1339,9 +1355,18 @@ export async function render(root, query = {}) {
       }).join("");
       box.querySelectorAll("[data-day]").forEach((b) => { b.onclick = () => setDay(b.dataset.day); });
     }
-    if (hadFocus) {
-      const want = box.querySelector(`button[data-day="${focusDay || ws.day}"]`) || box.querySelector("button.on");
-      if (want) want.focus({ preventScroll: true });
+    if (errHTML) {
+      const rb = $("wsDaysRetry");
+      if (rb) rb.onclick = () => loadDays();
+    }
+    if (daysFocusPending) {
+      const want = daysError
+        ? (box.querySelector("#wsDaysRetry") || box.querySelector("button.on"))
+        : (box.querySelector(`button[data-day="${focusDay || ws.day}"]`) || box.querySelector("button.on"));
+      if (want) {
+        want.focus({ preventScroll: true });
+        if (want.id === "wsDaysRetry" || (daysLoaded && !daysError)) daysFocusPending = false;
+      }
     }
     updateDayControls();
   }
@@ -1374,13 +1399,13 @@ export async function render(root, query = {}) {
     if (st) {
       if (daysError) st.textContent = "";
       else if (!daysLoaded) st.textContent = "日期加载中…";
-      else if (!dayList.length) st.textContent = daysScope === "all" ? "全部镜头都没有录像" : "当前镜头没有录像日期";
+      else if (!dayList.length) st.textContent = daysScope === "all" ? "全部镜头都没有录像" : `${daysScopeLabel()}没有录像日期`;
       else st.textContent = `共 ${dayList.length} 个有录像日期${daysMore ? "（还有更早的）" : ""}`;
     }
     const tag = $("wsDaysScopeTag");
     if (tag) {
-      tag.classList.toggle("hide", daysScope !== "all");
-      tag.textContent = "统计范围：全部可回放镜头";
+      tag.classList.remove("hide");
+      tag.textContent = "统计范围：" + daysScopeLabel();
     }
   }
 
@@ -1393,7 +1418,7 @@ export async function render(root, query = {}) {
     const known = dayList.some((d) => d.day === ws.day);
     if (known && !future) { el.classList.add("hide"); el.innerHTML = ""; return; }
     const nearest = nearestRecordedDay(dayList, ws.day, today);
-    const scopeText = daysScope === "all" ? "全部可回放镜头" : "当前镜头";
+    const scopeText = daysScopeLabel();
     const oldest = dayList.length ? dayList[dayList.length - 1].day : "";
     const olderThanLoaded = !future && daysMore && oldest && ws.day < oldest;
     const head = future ? `<b>${esc(ws.day)} 还没到</b>` : `<b>${esc(ws.day)} 没有录像</b>`;
@@ -1413,13 +1438,20 @@ export async function render(root, query = {}) {
     if (daysAbort) { try { daysAbort.abort(); } catch {} }
     daysAbort = new AbortController();
     const sig = daysAbort.signal;
+    const hadLoaded = daysLoaded;
     const params = { limit: 60 };
     if (daysScope === "workspace") {
       if (ws.mode === "single") { if (ws.primary) params.lens = ws.primary; }
       else if (ws.lenses.length) params.lenses = ws.lenses.slice();
     }
     if (before) params.before = before;
-    if (!append) { daysLoaded = false; daysError = ""; renderDays(); }
+    if (!append) {
+      daysError = "";
+      // Keep an already-loaded list visible while the refresh is in flight;
+      // it is replaced only after the server answers.
+      if (!hadLoaded) daysLoaded = false;
+      renderDays();
+    }
     try {
       const res = await recordingDays(params, { signal: sig, timeout: 20000 });
       if (disposed || my !== daysSeq) return;
@@ -1438,8 +1470,8 @@ export async function render(root, query = {}) {
       if (e && e.code === "aborted") return;
       if (disposed || my !== daysSeq) return;
       if (append) { toast("加载更早日期失败：" + ((e && e.message) || e), "err"); return; }
-      daysLoaded = false;
       daysError = (e && e.message) || "请求失败";
+      if (!hadLoaded) daysLoaded = false;
     }
     renderDays();
     updateDayEmpty();
@@ -1463,7 +1495,7 @@ export async function render(root, query = {}) {
       wide: true,
       html: `<div class="row tight wrap" id="wsDaysScope">
           <span class="faint fs-12">统计范围</span>
-          <button type="button" class="btn sm ${daysScope === "workspace" ? "on" : ""}" data-days-scope="workspace" aria-pressed="${daysScope === "workspace"}">当前镜头</button>
+          <button type="button" class="btn sm ${daysScope === "workspace" ? "on" : ""}" data-days-scope="workspace" aria-pressed="${daysScope === "workspace"}">${ws.mode === "multi" ? "已选镜头" : "当前镜头"}</button>
           <button type="button" class="btn sm ${daysScope === "all" ? "on" : ""}" data-days-scope="all" aria-pressed="${daysScope === "all"}">全部可回放镜头</button>
           <span class="grow"></span>
           <span class="faint fs-12">${daysLoaded ? `${keys.length} 个有录像日期` : ""}</span>
