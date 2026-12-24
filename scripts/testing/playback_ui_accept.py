@@ -139,7 +139,31 @@ def main():
     if not days_all:
         return finish(args, results, {"error": "no recorded days on this instance"})
 
-    lens = (days_all[0].get("lenses") or [""])[0]
+    # Round 67 CI fix: the bundled Playwright Chromium cannot decode HEVC, so a
+    # HEVC lens makes "playback advances" read readyState=0 even though the
+    # workspace is correct. The LAB publishes cam1 as H.264 and cam2 as HEVC on
+    # purpose, and /api/recordings/days orders lenses by id: pick the first
+    # lens whose newest segment is H.264.
+    day0 = days_all[0].get("day") or ""
+    cand_lenses = list(days_all[0].get("lenses") or [""])
+    lens = cand_lenses[0] if cand_lenses else ""
+    lens_codec = ""
+    try:
+        ds0 = int(time.mktime(time.strptime(day0, "%Y-%m-%d")) * 1000)
+        for cand in cand_lenses:
+            rec0 = api(args.base, token, "/api/recordings?lens=%s&from=%d&to=%d&limit=50" % (
+                urllib.request.quote(cand), ds0, ds0 + 86400000))
+            segs0 = [s for s in (rec0.get("segments") or []) if s.get("codec")]
+            if not segs0:
+                continue
+            segs0.sort(key=lambda s: int(s.get("start_ms") or 0))
+            c0 = str(segs0[-1].get("codec") or "").lower()
+            if c0 in ("h264", "avc1", "avc"):
+                lens = cand
+                lens_codec = c0
+                break
+    except Exception as e:
+        print("playback_ui_accept: h264 lens pick failed: %s" % str(e)[:120], file=sys.stderr)
     api_days = api(args.base, token,
                    "/api/recordings/days?lens=" + urllib.request.quote(lens) + "&limit=60")
     api_keys = [x["day"] for x in (api_days.get("days") or [])]
@@ -355,11 +379,11 @@ def main():
             except Exception:
                 pass
             time.sleep(0.5)
-            v0 = page.evaluate("() => { const v = document.querySelector('.sync-pane video'); return v ? {t: v.currentTime, paused: v.paused, rs: v.readyState} : null; }")
+            v0 = page.evaluate("() => { const v = document.querySelector('.sync-pane video'); return v ? {t: v.currentTime, paused: v.paused, rs: v.readyState, err: v.error ? v.error.code : 0} : null; }")
             if v0 and v0["paused"]:
                 page.click("#wsPlay")
             page.wait_for_timeout(2500)
-            v1 = page.evaluate("() => { const v = document.querySelector('.sync-pane video'); return v ? {t: v.currentTime, paused: v.paused, rs: v.readyState, w: v.videoWidth} : null; }")
+            v1 = page.evaluate("() => { const v = document.querySelector('.sync-pane video'); return v ? {t: v.currentTime, paused: v.paused, rs: v.readyState, w: v.videoWidth, err: v.error ? v.error.code : 0} : null; }")
             check("playback advances in the unified workspace",
                   bool(v0 and v1) and v1["t"] > v0["t"] + 0.5 and v1["w"] > 0, {"v0": v0, "v1": v1})
         except Exception as e:
@@ -475,7 +499,7 @@ def main():
         check("no uncaught page errors", not page_errors, page_errors[:3])
         browser.close()
 
-    return finish(args, results, {"lens": lens, "api_days": api_keys, "today": today, "diagnostics": diag})
+    return finish(args, results, {"lens": lens, "lens_codec": lens_codec, "api_days": api_keys, "today": today, "diagnostics": diag})
 
 
 def finish(args, results, extra):

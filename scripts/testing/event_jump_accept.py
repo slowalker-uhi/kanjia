@@ -604,7 +604,8 @@ def main():
                            "sourceText": (st4 or {}).get("sourceText")})
                 else:
                     check("b3: jumping from a second event replaces the event context (no stale id)", False,
-                          {"opened": r5.get("opened"), "hasBody": foot5.get("hasBody")})
+                          {"opened": r5.get("opened"), "via": r5.get("via"), "reason": r5.get("reason"),
+                           "hasBody": foot5.get("hasBody"), "second_id": mask_id(sid)})
             else:
                 check("b3: second coverage event available for context replacement", True,
                       {"coverage_events": len(cov_events), "note": "explicit not_applicable: only one coverage event in the window"})
