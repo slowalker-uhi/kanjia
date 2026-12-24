@@ -6,7 +6,7 @@
 - 回滚：v0.36.89（`sha256:a23ed32e…`）与 v0.36.88（`sha256:65ee3832…`）均在主机
 - 备份：部署前 `deploy_guard pre --backup --require-fresh-backup --pre-backup-max-age-min 30` 通过，新建 `bk-20261224-194201-v0.36.89`（15,958,016 B，restore_ready=true，age_ms=1517，窗口 1,800,000 ms）
 - CI：`51576463018`（29c8040）failure（仅 `test` job 的 race 步骤：测试直接写 `time.Local`）；修复 `46961fe` → `51580162325` success（4/4 jobs：test / rust / coverage-parity / docker）；Release：`51576475819` success（7 资产）；Integration：`51576526325`（29c8040）success（wall + continuity 两个 job 均通过）
-- 文档提交：__DOCS_COMMIT__（CI __DOCS_CI__）
+- 文档提交：497dc9d18bded2302ddf3ebd04599952dc4ba477（CI 51582312315）
 
 ## 一、用户成果表
 
@@ -116,7 +116,7 @@
 ### 仓库与版本
 
 - repo `https://github.com/slowalker-uhi/kanjia`，分支 `main`；产品 SHA `29c8040e7825de1e03d152b8341a4fbe48596574`（tag `v0.36.90`）；最新 main `46961fe`（测试与验收脚本修正，不改产品代码）。
-- 本轮提交：`f95ffaf`（日期聚合 API）、`e6e11ea`（统一回放/紧凑预览/日期条）、`9ff06ac`（回放 UI 验收脚本）、`29c8040`（文档/版本 v0.36.90）、`46961fe`（TZ 子进程测试 + 验收脚本日期升序）、文档提交 __DOCS_COMMIT__。
+- 本轮提交：`f95ffaf`（日期聚合 API）、`e6e11ea`（统一回放/紧凑预览/日期条）、`9ff06ac`（回放 UI 验收脚本）、`29c8040`（文档/版本 v0.36.90）、`46961fe`（TZ 子进程测试 + 验收脚本日期升序）、文档提交 497dc9d18bded2302ddf3ebd04599952dc4ba477。
 - 未提交工作：无（提交后核对 `git status`）；未推送：无。
 
 ### 生产
@@ -130,7 +130,7 @@
 - CI：`51576463018`（29c8040）failure（test job race，测试写 `time.Local`）；`51580162325`（46961fe）success（4/4 jobs：test / rust / coverage-parity / docker）；`51558205885`（7b298b3）success。
 - Release：`51576475819` success，7 资产，published 2026-12-24T11:37:41Z；tar sha256 `63d1438a1d9d4393e683af84e397a1c8ed23a060af1af2c4b3523574ebaabcc1`；in-image binary `7b060fb7…`；helper `da464fcb…`。
 - Integration：`51576526325`（29c8040）success（wall + continuity；continuity 27/27 checks；events 27 事件、8/8 checks、NOT_PROD_VERIFIED）；上一轮 `51551060522`（7493c68）success。
-- 文档提交：__DOCS_COMMIT__（CI __DOCS_CI__）。
+- 文档提交：497dc9d18bded2302ddf3ebd04599952dc4ba477（CI 51582312315）。
 
 ### 架构与数据流
 
