@@ -48,6 +48,23 @@ SYNC_VIDEO = ("testsrc2=size=%(size)s:rate=%(fps)d,"
 SYNC_AUDIO = ("aevalsrc=if(lt(mod(t\\,%(period).3f)\\,0.05)\\,"
               "0.9*sin(2*PI*2000*t)\\,0):s=48000:d=7200")
 
+# The motion-target fixture: a static charcoal scene with a white box that
+# crosses the frame during the first TARGET_ON seconds of every TARGET_PERIOD.
+# One stream then has two kinds of time for the real detector: a target pass
+# (motion event) and an empty scene (nothing moves, an event there is a false
+# positive). The background is charcoal, not black, because the detector drops
+# frames below mean luma 18 and a black scene could never fire at all.
+TARGET_PERIOD = 40.0
+TARGET_ON = 6.0
+TARGET_SPEED = 180
+# The box moves through an overlay: drawbox evaluates t as the box thickness,
+# not as time, so its x stayed constant and the detector never saw two
+# consecutive changed samples (measured: box at the same column on every frame).
+TARGET_BG = "color=c=0x303030:s=%(size)s:r=%(fps)d"
+TARGET_BOX = "color=c=white:s=%(bw)dx%(bh)d:r=%(fps)d[box]"
+TARGET_OVERLAY = ("%(box)s;[0:v][box]overlay=x='mod(t*%(speed)d\\,%(xrange)d)':"
+                  "y=%(y)d:enable='between(mod(t\\,%(period).3f)\\,0\\,%(on).3f)'[out]")
+
 # Hard quotas from AGENTS.md section 六: one lab at a time, at most 4 cores and
 # 6 GiB for the whole project. The sum of the containers below is 4.0 cores and
 # 4.25 GiB with two publishers, so a runaway encoder cannot take the host down
@@ -101,7 +118,7 @@ def ensure_rtsp():
     time.sleep(2)
 
 
-def publish(image, idx, size, fps, open_gop=False, gop=0, audio=False, sync=False):
+def publish(image, idx, size, fps, open_gop=False, gop=0, audio=False, sync=False, target=None):
     """Start one publisher. h264 and hevc alternate so a codec bug cannot hide."""
     name = "kj-pub%d" % idx
     rm(name)
@@ -120,7 +137,17 @@ def publish(image, idx, size, fps, open_gop=False, gop=0, audio=False, sync=Fals
         enc = ["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", x265]
     else:
         enc = ["-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-g", str(keyint)]
-    if sync:
+    if target:
+        # One real moving target per pass, no audio: event acceptance needs
+        # timing that comes from the detector, not from another fixture track.
+        extra = ["-filter_complex", target_overlay(
+            size, fps, target.get("period", TARGET_PERIOD),
+            target.get("on", TARGET_ON), target.get("speed", TARGET_SPEED)),
+            "-map", "[out]"]
+        vin = ["-f", "lavfi", "-i", target_filter(size, fps)]
+        ain = []
+        aout = []
+    elif sync:
         # One clock for both tracks: the flash and the click are driven by the
         # same t, so any offset measured downstream was added by the pipeline.
         # A 440 Hz tone cannot measure sync: it has no beginning and no end.
@@ -139,10 +166,25 @@ def publish(image, idx, size, fps, open_gop=False, gop=0, audio=False, sync=Fals
     docker("run", "-d", "--name", name, "--network", NET, "--entrypoint", "ffmpeg",
            *QUOTA["pub"], *LOGROTATE, image,
            "-hide_banner", "-loglevel", "warning", "-re", "-threads", "2",
-           *vin, *ain, *enc, "-pix_fmt", "yuv420p", *aout,
+           *vin, *ain, *extra, *enc, "-pix_fmt", "yuv420p", *aout,
            "-f", "rtsp", "rtsp://%s:8554/%s" % (RTSP, path))
     return {"name": name, "path": path, "codec": "hevc" if hevc else "h264", "size": size,
             "fps": fps, "audio": audio or sync, "sync": sync}
+
+
+def target_filter(size, fps):
+    """Background input for the motion-target fixture at the published size."""
+    return TARGET_BG % {"size": size, "fps": fps}
+
+
+def target_overlay(size, fps, period, on, speed):
+    """filter_complex graph: a white box crossing the background per period."""
+    w, h = [int(x) for x in size.split("x")]
+    bw, bh = max(16, w // 6), max(16, h // 3)
+    return TARGET_OVERLAY % {"box": TARGET_BOX % {"bw": bw, "bh": bh, "fps": fps},
+                             "speed": int(speed), "xrange": max(2, w - bw - 1),
+                             "y": (h - bh) // 2, "period": float(period),
+                             "on": float(on)}
 
 
 def publish_file(image, idx, rel, codec, size, fps):
@@ -254,7 +296,11 @@ def cmd_up(a):
             pubs.append(publish_file(a.image, i + 1, rel, "hevc" if hevc else "h264",
                                      a.size, a.fps))
     else:
-        pubs = [publish(a.image, i + 1, a.size, a.fps, a.open_gop, a.gop, a.audio, a.sync) for i in range(a.streams)]
+        fixture = None
+        if a.target_fixture:
+            fixture = {"period": a.target_period, "on": a.target_on, "speed": a.target_speed}
+        pubs = [publish(a.image, i + 1, a.size, a.fps, a.open_gop, a.gop, a.audio, a.sync, fixture)
+                for i in range(a.streams)]
     rm(NVR)
     os.makedirs(data, exist_ok=True)
     password = getattr(a, "password", "") or ("Lab-" + secrets.token_urlsafe(9))
@@ -291,6 +337,8 @@ def cmd_up(a):
 
     out = {"port": a.port, "image": a.image, "data": data, "password": password,
            "cameras": cams, "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    if not a.sync_file:
+        out["fixture"] = fixture
     print(json.dumps(out, indent=2, ensure_ascii=False))
     if a.state:
         with open(a.state, "w", encoding="utf-8") as f:
@@ -503,6 +551,15 @@ def main():
     up.add_argument("--sync", action="store_true",
                     help="publish the A/V sync fixture instead: white corner flash and a 2 kHz "
                          "click every %g s, both from one clock (implies audio)" % SYNC_PERIOD)
+    up.add_argument("--target-fixture", action="store_true",
+                    help="publish the motion-target fixture: a static charcoal scene with a white "
+                         "box crossing it for the first --target-on seconds of every --target-period")
+    up.add_argument("--target-period", type=float, default=TARGET_PERIOD,
+                    help="seconds between target passes (default %g)" % TARGET_PERIOD)
+    up.add_argument("--target-on", type=float, default=TARGET_ON,
+                    help="seconds the target box is visible per pass (default %g)" % TARGET_ON)
+    up.add_argument("--target-speed", type=int, default=TARGET_SPEED,
+                    help="target speed in pixels per second at the published size (default %d)" % TARGET_SPEED)
     up.add_argument("--sync-file", default="",
                     help="publish pre-encoded sync files from this repo-relative directory "
                          "(sync-src.mkv for cam1, sync-src-hevc.mkv for cam2) instead of "

@@ -144,3 +144,90 @@ jobs:
       - name: tear down
         if: always()
         run: python3 scripts/testing/medialab.py down || true
+
+  # Round 65 (A4 + B3): real-source continuity and real-detector event evidence.
+  # Two synthetic RTSP publishers (cam1 h264, cam2 hevc) run with the target
+  # fixture. continuity_accept.py stops one publisher, requires the gap contract
+  # to report lens_no_frames (never camera_offline_overlap), restarts it and
+  # proves a new codec session is recorded, decodable and playable in the real
+  # UI; it then restarts the app container and proves state, events and
+  # recording survive SQLite and resume. events_lab_accept.py watches the real
+  # detector for --minutes 20: one motion event per target pass, none in the
+  # empty scene, and a fresh event after a stop/reconnect. Nothing is injected
+  # into the event DB and no detector threshold is changed.
+  continuity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: install ffmpeg
+        run: |
+          # packages.microsoft.com answered 403 to the hosted runner on
+          # 2026-12-14 (KJ-R27-005), which fails `apt-get update` before ffmpeg
+          # is even fetched. Drop that third-party list; ffmpeg comes from the
+          # Ubuntu archive.
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: build lab image
+        run: |
+          docker build \
+            --build-arg VERSION="ci-lab" \
+            --build-arg COMMIT="${GITHUB_SHA::7}" \
+            -t kanjia:lab .
+          docker run --rm kanjia:lab -version
+
+      - name: start media lab with target fixture
+        run: |
+          python3 scripts/testing/medialab.py up \
+            --streams 2 --image kanjia:lab --port 18780 --size 640x360 --target-fixture
+
+      - name: add logical lenses
+        run: |
+          pw="$(python3 -c "import json;print(json.load(open('runs/lab/state.json'))['password'])")"
+          python3 scripts/testing/lab_lenses.py \
+            --base http://127.0.0.1:18780 --password "$pw" \
+            --count 6 --view-only 2 --out lab-lenses.json
+          echo "KANJIA_ADMIN_PASS=$pw" >> "$GITHUB_ENV"
+
+      - name: install playwright
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+
+      # The scripts read the runtime-generated lab password from the state file,
+      # so no credential is passed on a command line here.
+      - name: source continuity acceptance (A4)
+        run: |
+          python3 scripts/testing/continuity_accept.py \
+            --base http://127.0.0.1:18780 --state runs/lab/state.json \
+            --out continuity.json
+
+      - name: real detector event acceptance (B3)
+        run: |
+          python3 scripts/testing/events_lab_accept.py \
+            --base http://127.0.0.1:18780 --state runs/lab/state.json \
+            --minutes 20 --out events-lab.json
+
+      - name: upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-continuity
+          path: |
+            continuity.json
+            events-lab.json
+            lab-lenses.json
+          retention-days: 7
+
+      - name: tear down
+        if: always()
+        run: python3 scripts/testing/medialab.py down || true
