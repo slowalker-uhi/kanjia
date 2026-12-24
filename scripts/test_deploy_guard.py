@@ -913,6 +913,94 @@ class DeployGuardHousekeepingBackup(unittest.TestCase):
         self.assertNotIn("VACUUM INTO", src)
         self.assertNotIn("backups/kanjia-", src)
 
+    # --- Round 65: fresh pre-deploy snapshot gate ---
+    def test_default_pre_deploy_backup_window_is_30_minutes(self):
+        import deploy_guard as dg
+        self.assertEqual(dg.PRE_DEPLOY_BACKUP_MAX_AGE_MS, 30 * 60 * 1000)
+        self.assertEqual(dg.pre_deploy_backup_max_age_ms(), 30 * 60 * 1000)
+        self.assertEqual(dg.pre_deploy_backup_max_age_ms(5), 5 * 60 * 1000)
+        old = os.environ.pop(dg.PRE_DEPLOY_BACKUP_MAX_AGE_ENV, None)
+        try:
+            os.environ[dg.PRE_DEPLOY_BACKUP_MAX_AGE_ENV] = "900000"
+            self.assertEqual(dg.pre_deploy_backup_max_age_ms(), 900000)
+            os.environ[dg.PRE_DEPLOY_BACKUP_MAX_AGE_ENV] = "nope"
+            with self.assertRaises(ValueError):
+                dg.pre_deploy_backup_max_age_ms()
+            os.environ.pop(dg.PRE_DEPLOY_BACKUP_MAX_AGE_ENV, None)
+            with self.assertRaises(ValueError):
+                dg.pre_deploy_backup_max_age_ms(0)
+        finally:
+            os.environ.pop(dg.PRE_DEPLOY_BACKUP_MAX_AGE_ENV, None)
+            if old is not None:
+                os.environ[dg.PRE_DEPLOY_BACKUP_MAX_AGE_ENV] = old
+
+    def test_stale_same_image_backup_is_rejected_by_pre_gate(self):
+        import deploy_guard as dg
+        payload = {"ok": False, "code": "PRE_BACKUP_STALE", "fresh": False,
+                   "reason": "newest restorable backup is older than the pre-deploy window",
+                   "set": "bk-old", "age_ms": 31 * 60 * 1000, "max_age_ms": 30 * 60 * 1000}
+        g = _FakeGuard([(12, json.dumps(payload)), (0, "")])
+        res = dg.pre_backup_freshness_check(g, "/vol5/1000/kanjia")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["code"], "PRE_BACKUP_STALE")
+        self.assertEqual(len(g.commands), 2)
+        cmd = g.commands[0][0]
+        self.assertIn("production_housekeeping.py backup-check", cmd)
+        self.assertIn("--max-age-ms 1800000", cmd)
+        self.assertNotIn("VACUUM INTO", cmd)
+        self.assertIn("rm -rf /tmp/kj_hk_", g.commands[1][0])
+        self.assertFalse(g.checks[0][1])
+        self.assertIn("PRE_BACKUP_STALE", g.checks[0][2])
+
+    def test_restorable_fresh_backup_passes_the_readonly_gate(self):
+        import deploy_guard as dg
+        payload = {"ok": True, "fresh": True, "code": "OK", "set": "bk-fresh",
+                   "age_ms": 120000, "max_age_ms": 1800000, "restore_ready": True,
+                   "image_compatible": True, "schema_match": True, "config_match": True}
+        g = _FakeGuard([(0, json.dumps(payload)), (0, "")])
+        res = dg.pre_backup_freshness_check(g, "/vol5/1000/kanjia", max_age_ms=1800000)
+        self.assertTrue(res["ok"])
+        self.assertTrue(g.checks[0][1])
+        self.assertIn("bk-fresh", g.checks[0][2])
+        self.assertIn("120000", g.checks[0][2])
+
+    def test_ok_but_stale_or_not_restorable_backup_fails_the_gate(self):
+        import deploy_guard as dg
+        g = _FakeGuard([(0, json.dumps({"ok": True, "backup_id": "bk-new",
+                                        "age_ms": 10, "max_age_ms": 1800000,
+                                        "restore_ready": False})), (0, "")])
+        res = dg.pre_backup_check(g, "/vol5/1000/kanjia", max_age_ms=1800000)
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["code"], "PRE_BACKUP_NOT_RESTORABLE")
+        self.assertFalse(g.checks[0][1])
+        g = _FakeGuard([(0, json.dumps({"ok": True, "skipped": True, "set": "bk-old",
+                                        "age_ms": 31 * 60 * 1000, "max_age_ms": 1800000,
+                                        "restore_ready": True})), (0, "")])
+        res = dg.pre_backup_check(g, "/vol5/1000/kanjia", max_age_ms=1800000)
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["code"], "PRE_BACKUP_STALE")
+        self.assertFalse(g.checks[0][1])
+        self.assertIn("PRE_BACKUP_STALE", g.checks[0][2])
+
+    def test_backup_check_unverified_or_missing_codes_fail(self):
+        import deploy_guard as dg
+        for code, rc in (("PRE_BACKUP_MISSING", 12), ("PRE_BACKUP_UNVERIFIED", 12),
+                         ("PRE_BACKUP_SCHEMA_MISMATCH", 12), ("PRE_BACKUP_CONFIG_CHANGED", 12)):
+            g = _FakeGuard([(rc, json.dumps({"ok": False, "code": code,
+                                            "reason": "why", "fresh": False})), (0, "")])
+            res = dg.pre_backup_freshness_check(g, "/vol5/1000/kanjia", max_age_ms=1800000)
+            self.assertFalse(res["ok"], code)
+            self.assertEqual(res["code"], code)
+            self.assertFalse(g.checks[0][1])
+            self.assertIn(code, g.checks[0][2])
+
+    def test_pre_main_wires_the_fresh_backup_gate(self):
+        import deploy_guard as dg
+        src = inspect.getsource(dg.main)
+        self.assertIn("pre_backup_freshness_check", src)
+        self.assertIn("require_fresh_backup", src)
+        self.assertIn("pre_deploy_backup_max_age_ms", src)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

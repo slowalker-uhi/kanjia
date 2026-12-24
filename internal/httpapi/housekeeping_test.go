@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -247,6 +248,95 @@ func TestHousekeepingSummaryRejectsBadNewFieldTypes(t *testing.T) {
 		fmt.Sprintf(`{"schema_version":1,"generated_at_ms":%d,"status":"ok","freshness":{"age_ms":"soon"}}`, now),
 		fmt.Sprintf(`{"schema_version":1,"generated_at_ms":%d,"status":"ok","project_usage":{"parts":[{"key":"","bytes":1}]}}`, now),
 		fmt.Sprintf(`{"schema_version":1,"generated_at_ms":%d,"status":"ok","backups":{"latest_valid_at_ms":-5}}`, now),
+	}
+	for i, body := range cases {
+		writeHousekeepingSummary(t, dir, body)
+		_, out := h.do(t, http.MethodGet, "/api/maintenance/housekeeping", token, nil)
+		if out["available"] != false {
+			t.Fatalf("case %d accepted: %v", i, out)
+		}
+	}
+}
+
+// KJ-R65-006/007: the new space-accounting, scheduler-honesty and
+// restore-readiness fields reach the API unchanged; a logical size is never
+// passed off as physical reclaim, and a valid set without a matching image is
+// not a restore point.
+func TestHousekeepingSummaryRestoreReadinessAndSchedulerHonesty(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now().UnixMilli()
+	body := fmt.Sprintf(`{
+	 "schema_version": 1,
+	 "generated_at_ms": %d,
+	 "status": "ok",
+	 "minimum_restore_points": false,
+	 "removed_item_logical_bytes": 4096,
+	 "actual_physical_reclaim_bytes": null,
+	 "actual_freed_bytes": null,
+	 "space_accounting_basis": "removed_item_logical_bytes; physical reclaim not measured",
+	 "schedule": {"interval_hours": 24, "scheduler_installed": false, "scheduler_kind": null, "scheduler_evidence": null, "last_scheduled_trigger_ms": null, "last_attempt_ms": %d, "last_attempt_result": "ok", "last_success_ms": %d, "next_run_ms": null, "next_run_estimated_ms": %d},
+	 "backups": {"auto_sets": 2, "restorable_sets": 1, "minimum_restore_points": false, "restore_points": [
+	   {"id": "bk-a", "valid": true, "restore_ready": true, "image_compatible": true, "image_id": "%s", "created_at_ms": %d, "age_ms": 60000, "schema_match": true, "config_match": true, "reasons": [], "warnings": [], "pinned": false, "bytes": 1024},
+	   {"id": "bk-b", "valid": true, "restore_ready": false, "image_compatible": false, "image_id": "%s", "created_at_ms": %d, "age_ms": 120000, "schema_match": true, "config_match": true, "reasons": ["image_missing"], "warnings": [], "pinned": false, "bytes": 1024}
+	 ]},
+	 "last_cleanup": {"at_ms": %d, "result": "ok", "freed_bytes": null, "removed_item_logical_bytes": 4096, "actual_physical_reclaim_bytes": null, "actual_freed_bytes": null, "planned_bytes": 4096, "estimate_freed_bytes": 4096, "removed_images": 1, "removed_backups": 0, "removed_tars": 0}
+	}`, now, now-60000, now-60000, now+86400000, strings.Repeat("a", 64), now-60000, strings.Repeat("b", 64), now-120000, now-30000)
+	writeHousekeepingSummary(t, dir, body)
+	h := newHarnessCfg(t, nil, func(c *config.Config) { c.DataDir = dir })
+	token := h.login(t)
+	res, out := h.do(t, http.MethodGet, "/api/maintenance/housekeeping", token, nil)
+	if res.StatusCode != http.StatusOK || out["available"] != true {
+		t.Fatalf("summary unavailable: %d %v", res.StatusCode, out)
+	}
+	sum, _ := out["summary"].(map[string]any)
+	if sum["removed_item_logical_bytes"] != float64(4096) || sum["actual_physical_reclaim_bytes"] != nil || sum["actual_freed_bytes"] != nil {
+		t.Fatalf("space accounting fields: %v", sum)
+	}
+	if sum["space_accounting_basis"] != "removed_item_logical_bytes; physical reclaim not measured" {
+		t.Fatalf("space_accounting_basis: %v", sum["space_accounting_basis"])
+	}
+	sch, _ := sum["schedule"].(map[string]any)
+	if sch["scheduler_installed"] != false || sch["next_run_ms"] != nil || sch["next_run_estimated_ms"] != float64(now+86400000) {
+		t.Fatalf("scheduler honesty: %v", sch)
+	}
+	bk, _ := sum["backups"].(map[string]any)
+	if bk["auto_sets"] != float64(2) || bk["restorable_sets"] != float64(1) || bk["minimum_restore_points"] != false {
+		t.Fatalf("backup counts: %v", bk)
+	}
+	pts, _ := bk["restore_points"].([]any)
+	if len(pts) != 2 {
+		t.Fatalf("restore_points: %v", bk["restore_points"])
+	}
+	p2, _ := pts[1].(map[string]any)
+	if p2["restore_ready"] != false || p2["image_compatible"] != false {
+		t.Fatalf("restore point 2: %v", p2)
+	}
+	reasons, _ := p2["reasons"].([]any)
+	if len(reasons) != 1 || reasons[0] != "image_missing" {
+		t.Fatalf("restore point 2 reasons: %v", p2["reasons"])
+	}
+	lc, _ := sum["last_cleanup"].(map[string]any)
+	if lc["removed_item_logical_bytes"] != float64(4096) || lc["actual_physical_reclaim_bytes"] != nil || lc["freed_bytes"] != nil {
+		t.Fatalf("last_cleanup fields: %v", lc)
+	}
+}
+
+// New fields with impossible values (negative sizes, oversized reason lists,
+// future scheduler triggers, missing restore point ids) are rejected.
+func TestHousekeepingSummaryRejectsBadRestoreAndSchedulerFields(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now().UnixMilli()
+	h := newHarnessCfg(t, nil, func(c *config.Config) { c.DataDir = dir })
+	token := h.login(t)
+	cases := []string{
+		fmt.Sprintf(`{"schema_version":1,"generated_at_ms":%d,"status":"ok","removed_item_logical_bytes":-1}`, now),
+		fmt.Sprintf(`{"schema_version":1,"generated_at_ms":%d,"status":"ok","actual_physical_reclaim_bytes":-1}`, now),
+		fmt.Sprintf(`{"schema_version":1,"generated_at_ms":%d,"status":"ok","schedule":{"next_run_estimated_ms":%d}}`, now, now+40*24*3600*1000),
+		fmt.Sprintf(`{"schema_version":1,"generated_at_ms":%d,"status":"ok","schedule":{"last_scheduled_trigger_ms":%d}}`, now, now+2*3600*1000),
+		fmt.Sprintf(`{"schema_version":1,"generated_at_ms":%d,"status":"ok","backups":{"restorable_sets":-2}}`, now),
+		fmt.Sprintf(`{"schema_version":1,"generated_at_ms":%d,"status":"ok","backups":{"restore_points":[{"valid":true}]}}`, now),
+		fmt.Sprintf(`{"schema_version":1,"generated_at_ms":%d,"status":"ok","backups":{"restore_points":[{"id":"bk","reasons":["a","b","c","d","e","f","g","h","i"]}]}}`, now),
+		fmt.Sprintf(`{"schema_version":1,"generated_at_ms":%d,"status":"ok","space_accounting_basis":"x\ny"}`, now),
 	}
 	for i, body := range cases {
 		writeHousekeepingSummary(t, dir, body)

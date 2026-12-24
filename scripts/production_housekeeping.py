@@ -81,6 +81,15 @@ SUMMARY_STALE_MS = 3600 * 1000
 TAR_MIN_AGE_S = 24 * 3600
 SCHEMA_VERSION = 1
 MANIFEST_MAX_BYTES = 1 << 20
+# Space accounting: this tool only knows the logical/apparent size of the
+# items it removes. Same-volume exclusive physical reclaim is not measured.
+SPACE_ACCOUNTING_BASIS = 'removed_item_logical_bytes; physical reclaim not measured'
+SCHEDULER_TIMER_UNIT = 'kanjia-housekeeping.timer'
+SCHEDULER_CRON_MARKER = b'production_housekeeping.py'
+SCHEDULER_CRON_DIRS = ('/etc/cron.d', '/etc/cron.daily', '/etc/cron.hourly')
+SCHEDULER_WANTS_DIRS = ('/etc/systemd/system/timers.target.wants',
+                        '/lib/systemd/system/timers.target.wants',
+                        '/usr/lib/systemd/system/timers.target.wants')
 TAB = chr(9)
 
 USAGE_PARTS = [
@@ -497,7 +506,121 @@ def _verify_backup_set(d, name):
     return True, '', m
 
 
-def backup_sets():
+def _db_schema_version(db_path, immutable=False):
+    '''Read schema_version.v from a Kanjia SQLite database. None = unknown.'''
+    query = 'mode=ro&immutable=1' if immutable else 'mode=ro'
+    try:
+        con = sqlite3.connect(_sqlite_uri(db_path, query), uri=True, timeout=10)
+        try:
+            row = con.execute('SELECT v FROM schema_version LIMIT 1').fetchone()
+        finally:
+            con.close()
+    except Exception:  # noqa: BLE001
+        return None
+    if row and isinstance(row[0], int) and not isinstance(row[0], bool):
+        return row[0]
+    return None
+
+
+def _live_schema_version():
+    return _db_schema_version(DB)
+
+
+def _current_config_sha():
+    try:
+        return sha256_file(CONFIG)
+    except OSError:
+        return None
+
+
+def annotate_restore_readiness(sets, image_ids, now, live_schema=None, live_config_sha=None):
+    '''Annotate backup set rows with restore-readiness fields.
+
+    restore_ready is true only when the set verifies (manifest/hash/sqlite)
+    and an image with the same full id is present (image_ids is the list of
+    locally available full image ids; None = inventory unknown).
+    schema_match/config_match are reported separately; a mismatch is a
+    warning, not a hidden failure, because the set carries its own config.
+    '''
+    for s in sets:
+        valid = bool(s.get('valid'))
+        reasons = []
+        warnings = []
+        if not valid:
+            reasons.append('set_invalid')
+        created = _int_or_none(s.get('created_at_ms'))
+        age_ms = (now - created) if (created is not None and created > 0) else None
+        if valid and age_ms is None:
+            reasons.append('created_at_unknown')
+        image_id = s.get('image_id') or ''
+        if image_ids is None:
+            image_compatible = None
+            if valid:
+                reasons.append('image_inventory_unknown')
+        else:
+            image_compatible = bool(image_id) and any(same_image(image_id, i) for i in image_ids)
+            if valid and not image_compatible:
+                reasons.append('image_missing')
+        schema_v = s.get('schema_version')
+        schema_match = None
+        if valid:
+            if schema_v is None or live_schema is None:
+                warnings.append('schema_unknown')
+            elif schema_v == live_schema:
+                schema_match = True
+            else:
+                schema_match = False
+                warnings.append('schema_mismatch')
+        cfg = s.get('config_sha256') or ''
+        config_match = None
+        if valid:
+            if not cfg or not live_config_sha:
+                warnings.append('config_unknown')
+            elif cfg == live_config_sha:
+                config_match = True
+            else:
+                config_match = False
+                warnings.append('config_changed')
+        s['restore_ready'] = valid and not reasons
+        s['image_compatible'] = image_compatible
+        s['age_ms'] = age_ms
+        s['schema_match'] = schema_match
+        s['config_match'] = config_match
+        s['reasons'] = reasons
+        s['warnings'] = warnings
+    return sets
+
+
+def probe_scheduler(cron_dirs=None, wants_dirs=None):
+    '''Read-only probe for a real host scheduler entry.
+
+    Returns (installed, kind, evidence). No entry found -> (False, None, None);
+    callers must then report scheduler_installed=false and only an estimate.
+    '''
+    for d in (wants_dirs if wants_dirs is not None else SCHEDULER_WANTS_DIRS):
+        p = os.path.join(d, SCHEDULER_TIMER_UNIT)
+        if os.path.islink(p) or os.path.isfile(p):
+            return True, 'systemd-timer', p
+    for d in (cron_dirs if cron_dirs is not None else SCHEDULER_CRON_DIRS):
+        try:
+            names = sorted(os.listdir(d))
+        except OSError:
+            continue
+        for name in names:
+            p = os.path.join(d, name)
+            try:
+                if not os.path.isfile(p):
+                    continue
+                with open(p, 'rb') as f:
+                    data = f.read(64 * 1024)
+            except OSError:
+                continue
+            if SCHEDULER_CRON_MARKER in data and b'backup' in data:
+                return True, 'cron', p
+    return False, None, None
+
+
+def backup_sets(ctx=None):
     rows = []
     if not os.path.isdir(AUTOBACK):
         return rows
@@ -524,7 +647,14 @@ def backup_sets():
             'auto': bool(m.get('auto')),
             'db_sha256': m.get('db_sha256') or '',
             'image_id': _manifest_image_id(m.get('image_id')) or (m.get('image_id') or ''),
+            'config_sha256': m.get('config_sha256') or '',
+            'schema_version': _db_schema_version(os.path.join(d, 'kanjia.db'), immutable=True) if valid else None,
         })
+    # Always annotate: without an image inventory a valid set is NOT a
+    # known-restorable point (restore_ready stays false, reason recorded).
+    ctx = ctx if isinstance(ctx, dict) else {}
+    annotate_restore_readiness(rows, ctx.get('image_ids'), now_ms(),
+                               ctx.get('live_schema'), ctx.get('live_config_sha'))
     return rows
 
 
@@ -683,7 +813,9 @@ def inventory():
         'env_tag': current_env_tag(),
         'log_config': log_out.strip() if rc2 == 0 else '',
         'backups': {
-            'sets': backup_sets(),
+            'sets': backup_sets({'image_ids': [i['id'] for i in imgs],
+                                 'live_schema': _live_schema_version(),
+                                 'live_config_sha': _current_config_sha()}),
             'legacy': legacy_backups(),
             'auto_max': AUTO_BACKUP_MAX,
             'max_age_days': AUTO_BACKUP_MAX_AGE_DAYS,
@@ -892,7 +1024,9 @@ def write_summary(inv, last_cleanup=None, plan=None, backup_state=None):
     auto_sets = len(valid_sets) if complete else None
     invalid_count = len(invalid_sets) if complete else None
     valid_count = len(valid_sets) if complete else None
-    minimum_restore_points = (valid_count >= 2) if complete else None
+    restorable_sets = [s for s in sets if s.get('restore_ready') is True]
+    restorable_count = len(restorable_sets) if complete else None
+    minimum_restore_points = (restorable_count >= 2) if complete else None
     valid_bytes = sum(int(s.get('bytes') or 0) for s in valid_sets) if complete else None
     latest_valid_at = None
     if complete:
@@ -910,6 +1044,26 @@ def write_summary(inv, last_cleanup=None, plan=None, backup_state=None):
     legacy_bytes = sum(int(s.get('bytes') or 0) for s in legacy) if complete else None
     total_bytes = (valid_bytes + legacy_bytes) if complete else None
     pinned = sum(1 for s in valid_sets if s.get('pinned')) if complete else None
+    restore_points = None
+    if complete:
+        ordered = sorted(sets, key=lambda s: (-(int(s.get('created_at_ms') or 0)), str(s.get('id') or '')))
+        restore_points = []
+        for s in ordered[:32]:
+            restore_points.append({
+                'id': str(s.get('id') or ''),
+                'valid': bool(s.get('valid')),
+                'restore_ready': bool(s.get('restore_ready')),
+                'image_compatible': s.get('image_compatible'),
+                'image_id': s.get('image_id') or None,
+                'created_at_ms': _int_or_none(s.get('created_at_ms')),
+                'age_ms': _int_or_none(s.get('age_ms')),
+                'schema_match': s.get('schema_match'),
+                'config_match': s.get('config_match'),
+                'reasons': [str(r) for r in (s.get('reasons') or [])][:8],
+                'warnings': [str(r) for r in (s.get('warnings') or [])][:8],
+                'pinned': bool(s.get('pinned')),
+                'bytes': _int_or_none(s.get('bytes')),
+            })
     protected_sets = None
     protected_bytes = None
     over_budget = None
@@ -932,21 +1086,37 @@ def write_summary(inv, last_cleanup=None, plan=None, backup_state=None):
         if 'protected_backup_bytes' in plan:
             protected_bytes = plan.get('protected_backup_bytes')
     lc = dict(last_cleanup or {})
-    actual = _int_or_none(lc.get('freed_bytes'))
+    # Space accounting: logical bytes of removed items are known; physical
+    # reclaim is only known when the caller measured it. A legacy freed_bytes
+    # from an old plan file was a logical sum, never physical.
+    logical = _int_or_none(lc.get('removed_item_logical_bytes'))
+    physical = _int_or_none(lc.get('actual_physical_reclaim_bytes'))
+    if physical is None and 'actual_physical_reclaim_bytes' not in lc:
+        physical = _int_or_none(lc.get('actual_freed_bytes'))
+    if logical is None and physical is None:
+        old = _int_or_none(lc.get('freed_bytes'))
+        if old is not None:
+            logical = old
     estimate = _int_or_none(lc.get('planned_bytes'))
-    delta = (actual - estimate) if (actual is not None and estimate is not None) else None
+    delta = (physical - estimate) if (physical is not None and estimate is not None) else None
     bs = backup_state if isinstance(backup_state, dict) else load_backup_state()
     last_attempt = _int_or_none(bs.get('last_attempt_ms'))
     last_success = _int_or_none(bs.get('last_success_ms'))
-    next_run = (last_attempt + BACKUP_INTERVAL_HOURS * 3600 * 1000) if last_attempt else None
+    next_run_estimate = (last_attempt + BACKUP_INTERVAL_HOURS * 3600 * 1000) if last_attempt else None
+    installed, sched_kind, sched_evidence = probe_scheduler()
     schedule = {
         'interval_hours': BACKUP_INTERVAL_HOURS,
+        'scheduler_installed': bool(installed),
+        'scheduler_kind': sched_kind,
+        'scheduler_evidence': sched_evidence,
+        'last_scheduled_trigger_ms': _int_or_none(bs.get('last_scheduled_trigger_ms')),
         'last_attempt_ms': last_attempt,
         'last_attempt_result': bs.get('last_result') if isinstance(bs.get('last_result'), str) else None,
         'last_success_ms': last_success,
         'last_backup_id': bs.get('last_backup_id') if isinstance(bs.get('last_backup_id'), str) else None,
         'last_error': bs.get('last_error') if isinstance(bs.get('last_error'), str) else None,
-        'next_run_ms': next_run,
+        'next_run_estimated_ms': next_run_estimate,
+        'next_run_ms': None,
     }
     gen = inv.get('generated_at_ms')
     age_ms = (now - gen) if isinstance(gen, int) and gen > 0 else None
@@ -971,7 +1141,10 @@ def write_summary(inv, last_cleanup=None, plan=None, backup_state=None):
     lc_out = {
         'at_ms': _int_or_none(lc.get('at_ms')),
         'result': lc.get('result') if isinstance(lc.get('result'), str) else None,
-        'freed_bytes': actual,
+        'freed_bytes': physical,
+        'removed_item_logical_bytes': logical,
+        'actual_physical_reclaim_bytes': physical,
+        'actual_freed_bytes': physical,
         'planned_bytes': estimate,
         'estimate_freed_bytes': estimate,
         'removed_images': _int_or_none(lc.get('removed_images')),
@@ -993,7 +1166,10 @@ def write_summary(inv, last_cleanup=None, plan=None, backup_state=None):
         'over_budget': over_budget,
         'over_budget_reason': over_reason,
         'estimate_freed_bytes': estimate,
-        'actual_freed_bytes': actual,
+        'actual_freed_bytes': physical,
+        'removed_item_logical_bytes': logical,
+        'actual_physical_reclaim_bytes': physical,
+        'space_accounting_basis': SPACE_ACCOUNTING_BASIS,
         'freed_delta_bytes': delta,
         'freshness': freshness,
         'schedule': schedule,
@@ -1011,6 +1187,7 @@ def write_summary(inv, last_cleanup=None, plan=None, backup_state=None):
         },
         'backups': {
             'auto_sets': auto_sets,
+            'restorable_sets': restorable_count,
             'minimum_restore_points': minimum_restore_points,
             'auto_max': AUTO_BACKUP_MAX,
             'max_age_days': AUTO_BACKUP_MAX_AGE_DAYS,
@@ -1027,6 +1204,7 @@ def write_summary(inv, last_cleanup=None, plan=None, backup_state=None):
             'protected_bytes': protected_bytes,
             'over_budget': over_budget,
             'over_budget_reason': over_reason,
+            'restore_points': restore_points,
         },
         'last_cleanup': lc_out,
     }
@@ -1292,7 +1470,7 @@ def cmd_apply(args):
                              ensure_ascii=False, indent=2, sort_keys=True))
             return 6
         results = []
-        freed = 0
+        removed_logical = 0
         counts = {'images': 0, 'backups': 0, 'tars': 0}
         refused = False
         for item in plan.get('items') or []:
@@ -1326,7 +1504,7 @@ def cmd_apply(args):
                     rc, out, err = run(['docker', 'rmi', item['id']], 120)
                     if rc != 0:
                         raise HkError('docker rmi failed: %s' % (err or out).strip()[:200])
-                    freed += int(item.get('bytes') or 0)
+                    removed_logical += int(item.get('bytes') or 0)
                     counts['images'] += 1
                 elif item['kind'] == 'backup_set':
                     d = os.path.join(AUTOBACK, item['id'])
@@ -1343,7 +1521,7 @@ def cmd_apply(args):
                     if not okb:
                         raise HkError('backup set size is unknown')
                     shutil.rmtree(d)
-                    freed += b
+                    removed_logical += b
                     counts['backups'] += 1
                 elif item['kind'] == 'temp_tar':
                     p = item['id']
@@ -1353,7 +1531,7 @@ def cmd_apply(args):
                     if st.st_size != item.get('bytes') or int(st.st_mtime * 1000) != item.get('mtime_ms'):
                         raise HkError('temp tar identity changed')
                     os.unlink(p)
-                    freed += st.st_size
+                    removed_logical += st.st_size
                     counts['tars'] += 1
                 else:
                     raise HkError('unknown item kind')
@@ -1369,7 +1547,12 @@ def cmd_apply(args):
         last_cleanup = {
             'at_ms': now_ms(),
             'result': 'ok' if all_ok else 'partial',
-            'freed_bytes': freed,
+            # Logical size of the removed items only. Physical reclaim needs a
+            # same-volume exclusive measurement this tool does not perform.
+            'freed_bytes': None,
+            'removed_item_logical_bytes': removed_logical,
+            'actual_physical_reclaim_bytes': None,
+            'actual_freed_bytes': None,
             'planned_bytes': int((plan.get('totals') or {}).get('bytes') or 0),
             'removed_images': counts['images'],
             'removed_backups': counts['backups'],
@@ -1395,7 +1578,12 @@ def cmd_apply(args):
         all_ok = all_ok and summary_error is None and record_saved
         out = {'ok': all_ok, 'schema_version': SCHEMA_VERSION, 'plan_id': plan['plan_id'],
                'applied_at_ms': applied_at, 'before': inv0.get('generated_at_ms'),
-               'freed_bytes': freed, 'planned_bytes': last_cleanup['planned_bytes'],
+               'freed_bytes': None,
+               'removed_item_logical_bytes': removed_logical,
+               'actual_physical_reclaim_bytes': None,
+               'actual_freed_bytes': None,
+               'space_accounting_basis': SPACE_ACCOUNTING_BASIS,
+               'planned_bytes': last_cleanup['planned_bytes'],
                'results': results, 'last_cleanup': last_cleanup,
                'summary_status': summary.get('status') if isinstance(summary, dict) else None}
         print(json.dumps(out, ensure_ascii=False, indent=2, sort_keys=True))
@@ -1572,6 +1760,32 @@ def _create_auto_set(cur, img):
         raise HkError('backup set creation failed: %s' % e)
 
 
+def _backup_max_age_ms(args):
+    v = getattr(args, 'max_age_ms', None)
+    if v is None:
+        return AUTO_BACKUP_MAX_AGE_MS
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        raise HkError('max_age_ms must be an integer')
+    if v < 0:
+        raise HkError('max_age_ms must be >= 0')
+    return v
+
+
+def _backup_readiness_ctx(img):
+    # The running image is present by definition; extra local ids are a bonus.
+    ids = [img] if img else []
+    try:
+        for i in docker_images():
+            if not any(same_image(i['id'], x) for x in ids):
+                ids.append(i['id'])
+    except HkError:
+        pass
+    return {'image_ids': ids, 'live_schema': _live_schema_version(),
+            'live_config_sha': _current_config_sha()}
+
+
 def cmd_backup(args):
     fd = take_lock()
     if fd is None:
@@ -1592,17 +1806,27 @@ def cmd_backup(args):
                              ensure_ascii=False, indent=2, sort_keys=True))
             return 4
         now = now_ms()
-        for s in backup_sets():
-            if not s.get('valid'):
+        try:
+            max_age_ms = _backup_max_age_ms(args)
+        except HkError as e:
+            print(json.dumps({'ok': False, 'error': str(e)}, ensure_ascii=False, indent=2, sort_keys=True))
+            return 2
+        for s in backup_sets(_backup_readiness_ctx(img)):
+            if not s.get('valid') or not s.get('restore_ready'):
                 continue
             if not same_image(s.get('image_id', ''), img):
                 continue
+            if s.get('schema_match') is not True or s.get('config_match') is not True:
+                continue
             age_ms = now - int(s.get('created_at_ms') or 0)
-            if age_ms <= AUTO_BACKUP_MAX_AGE_MS:
+            if age_ms <= max_age_ms:
                 _record_backup_attempt('skipped')
-                print(json.dumps({'ok': True, 'skipped': True,
+                print(json.dumps({'ok': True, 'skipped': True, 'code': 'BACKUP_FRESH',
                                   'reason': 'a verified backup set within max age already exists for this image',
-                                  'set': s['id'], 'age_ms': age_ms}, ensure_ascii=False, indent=2, sort_keys=True))
+                                  'set': s['id'], 'age_ms': age_ms, 'max_age_ms': max_age_ms,
+                                  'fresh': True, 'restore_ready': True, 'verified': True,
+                                  'image_compatible': True, 'schema_match': True,
+                                  'config_match': True}, ensure_ascii=False, indent=2, sort_keys=True))
                 return 0
         if not _is_regular_file(DB) or os.path.getsize(DB) <= 0:
             _record_backup_attempt('error', error='database missing or empty')
@@ -1616,13 +1840,85 @@ def cmd_backup(args):
             print(json.dumps({'ok': False, 'error': str(e)[:300]}, ensure_ascii=False, indent=2, sort_keys=True))
             return 6
         _record_backup_attempt('ok', backup_id=bid)
+        schema_v = _db_schema_version(os.path.join(AUTOBACK, bid, 'kanjia.db'), immutable=True)
+        live_schema = _live_schema_version()
+        live_cfg = _current_config_sha()
         print(json.dumps({'ok': True, 'backup_id': bid, 'image_id': img, 'tag': cur.get('tag'),
                           'db_sha256': manifest['db_sha256'], 'db_bytes': manifest['db_bytes'],
-                          'config_sha256': manifest['config_sha256']},
+                          'config_sha256': manifest['config_sha256'],
+                          'created_at_ms': manifest.get('created_at_ms'),
+                          'age_ms': max(0, now_ms() - int(manifest.get('created_at_ms') or 0)),
+                          'max_age_ms': max_age_ms, 'code': 'BACKUP_CREATED',
+                          'fresh': True, 'restore_ready': True, 'verified': True,
+                          'image_compatible': True, 'schema_version': schema_v,
+                          'schema_match': ((schema_v == live_schema)
+                                           if (schema_v is not None and live_schema is not None) else None),
+                          'config_match': ((manifest['config_sha256'] == live_cfg) if live_cfg else None)},
                          ensure_ascii=False, indent=2, sort_keys=True))
         return 0
     finally:
         release_lock(fd)
+
+
+def cmd_backup_check(args):
+    '''Read-only pre-deploy check: is a fresh, restorable backup available?'''
+    try:
+        max_age_ms = _backup_max_age_ms(args)
+    except HkError as e:
+        print(json.dumps({'ok': False, 'code': 'BAD_ARGUMENT', 'error': str(e)},
+                         ensure_ascii=False, indent=2, sort_keys=True))
+        return 2
+    inv = inventory()
+    complete = bool(inv.get('complete'))
+    images = inv.get('images') or {}
+    cur_id = images.get('current_id') or ''
+    sets = (inv.get('backups') or {}).get('sets') or []
+    candidates = []
+    rejected = []
+    for s in sets:
+        if not s.get('valid'):
+            continue
+        if not same_image(s.get('image_id', ''), cur_id):
+            continue
+        if not s.get('restore_ready'):
+            rejected.append({'id': s.get('id'), 'reasons': s.get('reasons') or []})
+            continue
+        age_ms = _int_or_none(s.get('age_ms'))
+        if age_ms is None:
+            age_ms = now_ms() - int(s.get('created_at_ms') or 0)
+        candidates.append({'id': s.get('id'), 'age_ms': age_ms, 'image_id': s.get('image_id'),
+                           'schema_match': s.get('schema_match'), 'config_match': s.get('config_match'),
+                           'restore_ready': True})
+    candidates.sort(key=lambda c: (c['age_ms'], str(c['id'] or '')))
+    best = candidates[0] if candidates else None
+    code = 'OK'
+    reason = None
+    if not complete or not cur_id:
+        code = 'PRE_BACKUP_UNVERIFIED'
+        reason = 'inventory incomplete or current image unknown'
+    elif best is None:
+        code = 'PRE_BACKUP_MISSING'
+        reason = 'no verified, restorable backup set for the running image'
+    elif best['schema_match'] is not True:
+        code = 'PRE_BACKUP_SCHEMA_UNKNOWN' if best['schema_match'] is None else 'PRE_BACKUP_SCHEMA_MISMATCH'
+        reason = 'backup schema revision does not match the live database'
+    elif best['config_match'] is not True:
+        code = 'PRE_BACKUP_CONFIG_UNKNOWN' if best['config_match'] is None else 'PRE_BACKUP_CONFIG_CHANGED'
+        reason = 'backup config does not match the live config'
+    elif best['age_ms'] > max_age_ms:
+        code = 'PRE_BACKUP_STALE'
+        reason = 'newest restorable backup is older than the pre-deploy window'
+    ok = code == 'OK'
+    print(json.dumps({'ok': ok, 'fresh': ok, 'code': code, 'reason': reason,
+                      'set': best['id'] if best else None,
+                      'age_ms': best['age_ms'] if best else None, 'max_age_ms': max_age_ms,
+                      'restore_ready': bool(best), 'image_compatible': True if best else None,
+                      'schema_match': best['schema_match'] if best else None,
+                      'config_match': best['config_match'] if best else None,
+                      'inventory_complete': complete, 'current_id': cur_id or None,
+                      'candidates': candidates[:8], 'rejected': rejected[:8]},
+                     ensure_ascii=False, indent=2, sort_keys=True))
+    return 0 if ok else 12
 
 
 def cmd_record_deploy(args):
@@ -1682,14 +1978,16 @@ def cmd_verify(args):
     sets = (inv.get('backups') or {}).get('sets') or []
     valid = [s for s in sets if s.get('valid')]
     invalid = [s for s in sets if not s.get('valid')]
+    restorable = [s for s in sets if s.get('restore_ready') is True]
     verdicts = {
         'inventory_complete': bool(inv.get('complete')),
         'current_image': bool((inv.get('images') or {}).get('current_id')),
         'rollback_known': bool((inv.get('images') or {}).get('rollback_known')),
         'auto_sets_valid': len(valid),
         'auto_sets_invalid': len(invalid),
+        'restorable_sets': len(restorable),
         'legacy_files': len((inv.get('backups') or {}).get('legacy') or []),
-        'minimum_restore_points': len(valid) >= 2,
+        'minimum_restore_points': len(restorable) >= 2,
         'over_budget': (plan or {}).get('over_budget') if isinstance(plan, dict) else None,
         'protected_backup_bytes': (plan or {}).get('protected_backup_bytes') if isinstance(plan, dict) else None,
         'plan_buildable': plan is not None,
@@ -1730,7 +2028,10 @@ def main(argv=None):
     a = sub.add_parser('apply')
     a.add_argument('plan_id')
     sub.add_parser('verify')
-    sub.add_parser('backup')
+    b = sub.add_parser('backup')
+    b.add_argument('--max-age-ms', type=int, default=None)
+    bc = sub.add_parser('backup-check')
+    bc.add_argument('--max-age-ms', type=int, default=None)
     r = sub.add_parser('record-deploy')
     r.add_argument('--current-id', required=True)
     r.add_argument('--rollback-id', required=True)
@@ -1738,7 +2039,8 @@ def main(argv=None):
     sub.add_parser('status')
     args = p.parse_args(argv)
     fn = {'inventory': cmd_inventory, 'plan': cmd_plan, 'apply': cmd_apply, 'verify': cmd_verify,
-          'backup': cmd_backup, 'record-deploy': cmd_record_deploy, 'status': cmd_status}[args.cmd]
+          'backup': cmd_backup, 'backup-check': cmd_backup_check,
+          'record-deploy': cmd_record_deploy, 'status': cmd_status}[args.cmd]
     return fn(args)
 
 

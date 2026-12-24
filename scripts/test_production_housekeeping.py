@@ -53,6 +53,9 @@ def make_db(path, wal=False, keep_open=False):
         con.execute("PRAGMA journal_mode=WAL")
     con.execute("CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, v TEXT)")
     con.execute("INSERT INTO t (v) VALUES ('x')")
+    con.execute("CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)")
+    con.execute("DELETE FROM schema_version")
+    con.execute("INSERT INTO schema_version (v) VALUES (1)")
     con.commit()
     if keep_open:
         return con
@@ -106,10 +109,16 @@ class HousekeepingTests(unittest.TestCase):
             json.dump(manifest, f)
         return d
 
-    def set_row(self, name, created_ms, valid=True, pinned=False, image_id=FULL_A, size=1000):
+    def set_row(self, name, created_ms, valid=True, pinned=False, image_id=FULL_A, size=1000,
+                restore_ready=None, schema_match=True, config_match=True):
         return {"id": name, "valid": valid, "reason": "", "bytes": size,
                 "created_at_ms": created_ms, "tag": "kanjia:v0.36.86",
-                "pinned": pinned, "auto": True, "db_sha256": "x", "image_id": image_id}
+                "pinned": pinned, "auto": True, "db_sha256": "x", "image_id": image_id,
+                "config_sha256": "c" * 64, "schema_version": 1,
+                "restore_ready": bool(valid) if restore_ready is None else restore_ready,
+                "image_compatible": True, "age_ms": 0,
+                "schema_match": schema_match, "config_match": config_match,
+                "reasons": [] if valid else ["set_invalid"], "warnings": []}
 
     def image_rows(self, cur, rb, old, rb_known=True):
         rows = [
@@ -149,6 +158,12 @@ class HousekeepingTests(unittest.TestCase):
 
     def save_plan(self, plan):
         self.hk.save_json_atomic(os.path.join(self.hk.STATE, plan["plan_id"] + ".json"), plan, 0o600)
+
+    def ready_sets(self):
+        """Backup sets annotated against an image inventory holding all test ids."""
+        return self.hk.backup_sets({"image_ids": [FULL_CUR, FULL_RB, FULL_OLD],
+                                    "live_schema": 1,
+                                    "live_config_sha": self.hk._current_config_sha()})
 
     def backup_ready(self, wal=False, keep_open=False):
         con = make_db(self.hk.DB, wal=wal, keep_open=keep_open)
@@ -473,7 +488,9 @@ class HousekeepingTests(unittest.TestCase):
         self.assertEqual(rc, 7)
         self.assertFalse(out["ok"])
         self.assertIn("docker rmi failed", out["results"][0]["reason"])
-        self.assertEqual(out["freed_bytes"], 0)
+        self.assertIsNone(out["freed_bytes"])
+        self.assertIsNone(out["actual_physical_reclaim_bytes"])
+        self.assertEqual(out["removed_item_logical_bytes"], 0)
 
     def test_apply_removes_candidate_and_repeat_is_refused(self):
         now = int(time.time() * 1000)
@@ -498,7 +515,11 @@ class HousekeepingTests(unittest.TestCase):
         with open(self.hk.SUMMARY, encoding="utf-8") as f:
             saved_summary = json.load(f)
         self.assertEqual(saved_summary["last_cleanup"]["freed_bytes"], out["freed_bytes"])
-        self.assertGreater(out["freed_bytes"], 0)
+        self.assertIsNone(out["freed_bytes"])
+        self.assertIsNone(out["actual_physical_reclaim_bytes"])
+        self.assertEqual(saved_summary["last_cleanup"]["removed_item_logical_bytes"],
+                         out["removed_item_logical_bytes"])
+        self.assertGreater(out["removed_item_logical_bytes"], 0)
         record_path = os.path.join(self.hk.STATE, "last-apply.json")
         self.assertTrue(os.path.exists(record_path))
         with open(record_path, encoding="utf-8") as f:
@@ -506,6 +527,8 @@ class HousekeepingTests(unittest.TestCase):
         self.assertEqual(record["plan_id"], plan["plan_id"])
         self.assertGreaterEqual(record["before"], inv["generated_at_ms"])
         self.assertEqual(record["last_cleanup"]["freed_bytes"], out["freed_bytes"])
+        self.assertEqual(record["last_cleanup"]["removed_item_logical_bytes"],
+                         out["removed_item_logical_bytes"])
         with mock.patch.object(self.hk, "inventory", side_effect=fresh_inv):
             rc2, out2 = self.call(self.hk.cmd_apply, types.SimpleNamespace(plan_id=plan["plan_id"]))
         self.assertEqual(rc2, 7)
@@ -762,12 +785,12 @@ class HousekeepingTests(unittest.TestCase):
     def test_verify_full_inventory_is_readonly(self):
         now = int(time.time() * 1000)
         for i, name in enumerate(("s1", "s2", "s3"), 1):
-            self.make_set(name, now - i * DAY_MS)
+            self.make_set(name, now - i * DAY_MS, image_id=FULL_CUR)
         bad = self.make_set("bad", now - 4 * DAY_MS)
         with open(os.path.join(bad, "kanjia.db"), "ab") as f:
             f.write(b"tamper")
         before = sorted(os.listdir(self.hk.AUTOBACK))
-        rows = self.hk.backup_sets()
+        rows = self.ready_sets()
         inv = self.inv(rows)
         with mock.patch.object(self.hk, "inventory", return_value=inv):
             rc, out = self.call(self.hk.cmd_verify, types.SimpleNamespace())
@@ -783,8 +806,8 @@ class HousekeepingTests(unittest.TestCase):
         self.assertEqual([n for n in before if n.startswith(".tmp-")], [])
 
     def test_verify_single_restore_point_is_not_ok(self):
-        self.make_set("only", int(time.time() * 1000))
-        inv = self.inv(self.hk.backup_sets())
+        self.make_set("only", int(time.time() * 1000), image_id=FULL_CUR)
+        inv = self.inv(self.ready_sets())
         with mock.patch.object(self.hk, "inventory", return_value=inv):
             rc, out = self.call(self.hk.cmd_verify, types.SimpleNamespace())
         self.assertEqual(rc, 8)
@@ -794,9 +817,9 @@ class HousekeepingTests(unittest.TestCase):
 
     def test_verify_two_restore_points_is_ok(self):
         now = int(time.time() * 1000)
-        self.make_set("s1", now - 1 * DAY_MS)
-        self.make_set("s2", now - 2 * DAY_MS)
-        inv = self.inv(self.hk.backup_sets())
+        self.make_set("s1", now - 1 * DAY_MS, image_id=FULL_CUR)
+        self.make_set("s2", now - 2 * DAY_MS, image_id=FULL_CUR)
+        inv = self.inv(self.ready_sets())
         with mock.patch.object(self.hk, "inventory", return_value=inv):
             rc, out = self.call(self.hk.cmd_verify, types.SimpleNamespace())
         self.assertEqual(rc, 0, out)
@@ -837,25 +860,32 @@ class HousekeepingTests(unittest.TestCase):
             "rollback_known", "minimum_restore_points", "invalid_sets", "valid_bytes",
             "max_age_days", "safe_cleanable_bytes", "over_budget", "over_budget_reason",
             "estimate_freed_bytes", "actual_freed_bytes", "freed_delta_bytes",
+            "removed_item_logical_bytes", "actual_physical_reclaim_bytes",
+            "space_accounting_basis",
             "freshness", "schedule", "volume", "project_usage", "temp_tars", "images",
             "backups", "last_cleanup"})
         self.assertEqual(set(summary["freshness"]), {"generated_at_ms", "age_ms", "stale"})
         self.assertEqual(set(summary["schedule"]), {
             "interval_hours", "last_attempt_ms", "last_attempt_result", "last_success_ms",
-            "last_backup_id", "last_error", "next_run_ms"})
+            "last_backup_id", "last_error", "next_run_ms", "scheduler_installed",
+            "scheduler_kind", "scheduler_evidence", "last_scheduled_trigger_ms",
+            "next_run_estimated_ms"})
         self.assertEqual(set(summary["volume"]), {
             "total_bytes", "used_bytes", "free_bytes", "known", "alias"})
         self.assertEqual(set(summary["images"]), {
             "kanjia_count", "total_bytes", "current_tag", "current_id", "rollback_tag",
             "rollback_id", "rollback_known"})
         self.assertEqual(set(summary["backups"]), {
-            "auto_sets", "minimum_restore_points", "auto_max", "max_age_days", "max_bytes",
+            "auto_sets", "restorable_sets", "minimum_restore_points", "auto_max",
+            "max_age_days", "max_bytes",
             "total_bytes", "legacy_files", "legacy_bytes", "pinned", "valid_bytes",
             "invalid_sets", "latest_valid_at_ms", "latest_valid_age_ms", "protected_sets",
-            "protected_bytes", "over_budget", "over_budget_reason"})
+            "protected_bytes", "over_budget", "over_budget_reason", "restore_points"})
         self.assertEqual(set(summary["last_cleanup"]), {
             "at_ms", "result", "freed_bytes", "planned_bytes", "estimate_freed_bytes",
-            "removed_images", "removed_backups", "removed_tars"})
+            "removed_images", "removed_backups", "removed_tars",
+            "removed_item_logical_bytes", "actual_physical_reclaim_bytes",
+            "actual_freed_bytes"})
         self.assertEqual(summary["status"], "ok")
         self.assertEqual(summary["max_age_days"], self.hk.AUTO_BACKUP_MAX_AGE_DAYS)
         self.assertEqual(summary["backups"]["max_bytes"], self.hk.AUTO_BACKUP_MAX_BYTES)
@@ -897,11 +927,23 @@ class HousekeepingTests(unittest.TestCase):
                                                "planned_bytes": 150, "removed_images": 0,
                                                "removed_backups": 1, "removed_tars": 0}, plan, bs)
         self.assertEqual(summary["estimate_freed_bytes"], 150)
-        self.assertEqual(summary["actual_freed_bytes"], 100)
-        self.assertEqual(summary["freed_delta_bytes"], -50)
+        # Legacy freed_bytes is a logical sum, never physical reclaim.
+        self.assertEqual(summary["removed_item_logical_bytes"], 100)
+        self.assertIsNone(summary["actual_physical_reclaim_bytes"])
+        self.assertIsNone(summary["actual_freed_bytes"])
+        self.assertIsNone(summary["freed_delta_bytes"])
         self.assertEqual(summary["safe_cleanable_bytes"], plan["totals"]["bytes"])
-        self.assertEqual(summary["schedule"]["next_run_ms"],
+        self.assertIsNone(summary["schedule"]["next_run_ms"])
+        self.assertEqual(summary["schedule"]["next_run_estimated_ms"],
                          now + self.hk.BACKUP_INTERVAL_HOURS * 3600 * 1000)
+        measured = self.hk.write_summary(
+            inv, {"at_ms": now, "result": "ok", "removed_item_logical_bytes": 120,
+                  "actual_physical_reclaim_bytes": 100, "planned_bytes": 150},
+            plan, bs)
+        self.assertEqual(measured["removed_item_logical_bytes"], 120)
+        self.assertEqual(measured["actual_physical_reclaim_bytes"], 100)
+        self.assertEqual(measured["actual_freed_bytes"], 100)
+        self.assertEqual(measured["freed_delta_bytes"], -50)
         self.assertFalse(summary["freshness"]["stale"])
         self.assertEqual(summary["images"]["current_tag"], "v0.36.86")
         self.assertEqual(summary["images"]["rollback_tag"], "v0.36.85")
@@ -909,7 +951,201 @@ class HousekeepingTests(unittest.TestCase):
         with open(self.hk.SUMMARY, encoding="utf-8") as f:
             persisted = json.load(f)
         self.assertEqual(persisted["schema_version"], 1)
-        self.assertEqual(persisted["generated_at_ms"], summary["generated_at_ms"])
+        self.assertEqual(persisted["generated_at_ms"], measured["generated_at_ms"])
+        self.assertEqual(persisted["freed_delta_bytes"], -50)
+
+    # --- Round 65: honest space accounting / scheduler / restore readiness ---
+    def test_logical_bytes_are_never_reported_as_physical(self):
+        now = int(time.time() * 1000)
+        for i, name in enumerate(("s1", "s2", "s3", "s4"), 1):
+            self.make_set(name, now - i * DAY_MS)
+        imgs = self.image_rows(FULL_CUR, FULL_RB, None)
+        plan = self.hk.build_plan(self.inv(self.hk.backup_sets(), images=imgs))
+        self.save_plan(plan)
+        fresh = lambda: self.inv(self.hk.backup_sets(), images=imgs)
+        with mock.patch.object(self.hk, "inventory", side_effect=fresh):
+            rc, out = self.call(self.hk.cmd_apply, types.SimpleNamespace(plan_id=plan["plan_id"]))
+        self.assertEqual(rc, 0, out)
+        self.assertIsNone(out["actual_freed_bytes"])
+        self.assertIsNone(out["actual_physical_reclaim_bytes"])
+        self.assertGreater(out["removed_item_logical_bytes"], 0)
+        self.assertIn("logical", out["space_accounting_basis"])
+        with open(self.hk.SUMMARY, encoding="utf-8") as f:
+            saved = json.load(f)
+        lc = saved["last_cleanup"]
+        self.assertIsNone(lc["freed_bytes"])
+        self.assertIsNone(lc["actual_freed_bytes"])
+        self.assertEqual(lc["removed_item_logical_bytes"], out["removed_item_logical_bytes"])
+        self.assertEqual(saved["removed_item_logical_bytes"], out["removed_item_logical_bytes"])
+        self.assertIsNone(saved["actual_physical_reclaim_bytes"])
+
+    def test_legacy_cleanup_summary_is_read_as_logical_not_physical(self):
+        inv = self.inv(self.ready_sets())
+        legacy_lc = {"at_ms": 1, "result": "ok", "freed_bytes": 4096, "planned_bytes": 8192}
+        summary = self.hk.write_summary(inv, legacy_lc, None, {})
+        self.assertEqual(summary["removed_item_logical_bytes"], 4096)
+        self.assertIsNone(summary["actual_physical_reclaim_bytes"])
+        self.assertIsNone(summary["actual_freed_bytes"])
+        self.assertIsNone(summary["freed_delta_bytes"])
+        self.assertEqual(summary["estimate_freed_bytes"], 8192)
+
+    def test_stale_same_image_backup_is_rejected_for_pre_deploy(self):
+        self.backup_ready()
+        now = int(time.time() * 1000)
+        self.make_set("bk-old", now - 31 * 60 * 1000, image_id=FULL_CUR)
+        inv = self.inv(self.ready_sets())
+        with mock.patch.object(self.hk, "inventory", return_value=inv):
+            rc, out = self.call(self.hk.cmd_backup_check,
+                                types.SimpleNamespace(max_age_ms=30 * 60 * 1000))
+        self.assertEqual(rc, 12, out)
+        self.assertEqual(out["code"], "PRE_BACKUP_STALE")
+        self.assertFalse(out["ok"])
+        with mock.patch.object(self.hk, "inventory", return_value=inv):
+            rc2, out2 = self.call(self.hk.cmd_backup_check, types.SimpleNamespace(max_age_ms=None))
+        self.assertEqual(rc2, 0, out2)
+        self.assertEqual(out2["code"], "OK")
+        self.assertEqual(out2["set"], "bk-old")
+
+    def test_restorable_point_requires_matching_image(self):
+        self.backup_ready()
+        now = int(time.time() * 1000)
+        self.make_set("bk-other", now - 10 * 60 * 1000, image_id=FULL_A)
+        self.make_set("bk-other2", now - 20 * 60 * 1000, image_id=FULL_A)
+        sets = self.hk.backup_sets({"image_ids": [FULL_CUR], "live_schema": 1,
+                                    "live_config_sha": self.hk._current_config_sha()})
+        self.assertEqual(len(sets), 2)
+        for s in sets:
+            self.assertTrue(s["valid"], s["reason"])
+            self.assertFalse(s["restore_ready"])
+            self.assertFalse(s["image_compatible"])
+            self.assertIn("image_missing", s["reasons"])
+        inv = self.inv(sets)
+        summary = self.hk.write_summary(inv)
+        self.assertEqual(summary["backups"]["auto_sets"], 2)
+        self.assertEqual(summary["backups"]["restorable_sets"], 0)
+        self.assertFalse(summary["minimum_restore_points"])
+        self.assertFalse(summary["backups"]["minimum_restore_points"])
+        with mock.patch.object(self.hk, "inventory", return_value=inv):
+            rc, out = self.call(self.hk.cmd_backup_check, types.SimpleNamespace(max_age_ms=None))
+        self.assertEqual(rc, 12, out)
+        self.assertEqual(out["code"], "PRE_BACKUP_MISSING")
+
+    def test_backup_check_codes_for_schema_config_and_missing(self):
+        self.backup_ready()
+        now = int(time.time() * 1000)
+        with mock.patch.object(self.hk, "inventory", return_value=self.inv([])):
+            rc, out = self.call(self.hk.cmd_backup_check, types.SimpleNamespace(max_age_ms=None))
+        self.assertEqual(rc, 12)
+        self.assertEqual(out["code"], "PRE_BACKUP_MISSING")
+        self.make_set("bk-fresh", now - 60 * 1000, image_id=FULL_CUR)
+        with mock.patch.object(self.hk, "inventory", return_value=self.inv(self.ready_sets())):
+            rc, out = self.call(self.hk.cmd_backup_check, types.SimpleNamespace(max_age_ms=None))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(out["code"], "OK")
+        self.assertTrue(out["fresh"])
+        self.assertTrue(out["restore_ready"])
+        con = sqlite3.connect(self.hk.DB)
+        con.execute("UPDATE schema_version SET v=2")
+        con.commit()
+        con.close()
+        sets = self.hk.backup_sets({"image_ids": [FULL_CUR, FULL_RB, FULL_OLD],
+                                    "live_schema": self.hk._live_schema_version(),
+                                    "live_config_sha": self.hk._current_config_sha()})
+        inv = self.inv(sets)
+        with mock.patch.object(self.hk, "inventory", return_value=inv):
+            rc, out = self.call(self.hk.cmd_backup_check, types.SimpleNamespace(max_age_ms=None))
+        self.assertEqual(rc, 12, out)
+        self.assertEqual(out["code"], "PRE_BACKUP_SCHEMA_MISMATCH")
+        con = sqlite3.connect(self.hk.DB)
+        con.execute("UPDATE schema_version SET v=1")
+        con.commit()
+        con.close()
+        with open(self.hk.CONFIG, "w", encoding="utf-8") as f:
+            f.write("storage: {changed: true}\n")
+        sets = self.hk.backup_sets({"image_ids": [FULL_CUR, FULL_RB, FULL_OLD],
+                                    "live_schema": self.hk._live_schema_version(),
+                                    "live_config_sha": self.hk._current_config_sha()})
+        inv = self.inv(sets)
+        with mock.patch.object(self.hk, "inventory", return_value=inv):
+            rc, out = self.call(self.hk.cmd_backup_check, types.SimpleNamespace(max_age_ms=None))
+        self.assertEqual(rc, 12, out)
+        self.assertEqual(out["code"], "PRE_BACKUP_CONFIG_CHANGED")
+        incomplete = self.inv([])
+        incomplete["complete"] = False
+        with mock.patch.object(self.hk, "inventory", return_value=incomplete):
+            rc, out = self.call(self.hk.cmd_backup_check, types.SimpleNamespace(max_age_ms=None))
+        self.assertEqual(rc, 12, out)
+        self.assertEqual(out["code"], "PRE_BACKUP_UNVERIFIED")
+
+    def test_backup_max_age_argument_overrides_default(self):
+        self.backup_ready()
+        now = int(time.time() * 1000)
+        self.make_set("bk-recent", now - 31 * 60 * 1000, image_id=FULL_CUR)
+        cur = {"tag": "kanjia:v0.36.86", "image": FULL_CUR}
+        with mock.patch.object(self.hk, "container_image", return_value=cur):
+            rc, out = self.call(self.hk.cmd_backup, types.SimpleNamespace(max_age_ms=30 * 60 * 1000))
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(out.get("skipped"), out)
+        self.assertEqual(out["code"], "BACKUP_CREATED")
+        self.assertEqual(len(self.hk.backup_sets()), 2)
+        with mock.patch.object(self.hk, "container_image", return_value=cur):
+            rc2, out2 = self.call(self.hk.cmd_backup, types.SimpleNamespace(max_age_ms=30 * 60 * 1000))
+        self.assertEqual(rc2, 0, out2)
+        self.assertTrue(out2["skipped"])
+        self.assertEqual(out2["code"], "BACKUP_FRESH")
+
+    def test_unknown_scheduler_is_not_installed(self):
+        self.assertEqual(self.hk.probe_scheduler(cron_dirs=[], wants_dirs=[]), (False, None, None))
+        wants = os.path.join(self.root, "wants")
+        os.makedirs(wants)
+        self.assertEqual(self.hk.probe_scheduler(cron_dirs=[], wants_dirs=[wants]), (False, None, None))
+        open(os.path.join(wants, self.hk.SCHEDULER_TIMER_UNIT), "w").close()
+        installed, kind, evidence = self.hk.probe_scheduler(cron_dirs=[], wants_dirs=[wants])
+        self.assertTrue(installed)
+        self.assertEqual(kind, "systemd-timer")
+        cron = os.path.join(self.root, "cron")
+        os.makedirs(cron)
+        with open(os.path.join(cron, "kanjia"), "w", encoding="utf-8") as f:
+            f.write("17 3 * * * root python3 /opt/kanjia/production_housekeeping.py backup\n")
+        installed, kind, evidence = self.hk.probe_scheduler(cron_dirs=[cron], wants_dirs=[])
+        self.assertTrue(installed)
+        self.assertEqual(kind, "cron")
+        other = os.path.join(self.root, "cron2")
+        os.makedirs(other)
+        with open(os.path.join(other, "unrelated"), "w", encoding="utf-8") as f:
+            f.write("0 1 * * * root /bin/true\n")
+        self.assertEqual(self.hk.probe_scheduler(cron_dirs=[other], wants_dirs=[]), (False, None, None))
+
+    def test_summary_scheduler_never_presents_estimate_as_installed(self):
+        inv = self.inv(self.ready_sets())
+        now = int(time.time() * 1000)
+        bs = {"last_attempt_ms": now, "last_attempt_result": "ok",
+              "last_success_ms": now - 1000, "last_backup_id": "bk"}
+        with mock.patch.object(self.hk, "probe_scheduler", return_value=(False, None, None)):
+            summary = self.hk.write_summary(inv, None, None, bs)
+        sch = summary["schedule"]
+        self.assertFalse(sch["scheduler_installed"])
+        self.assertIsNone(sch["scheduler_kind"])
+        self.assertIsNone(sch["last_scheduled_trigger_ms"])
+        self.assertIsNone(sch["next_run_ms"])
+        self.assertEqual(sch["next_run_estimated_ms"],
+                         now + self.hk.BACKUP_INTERVAL_HOURS * 3600 * 1000)
+        with mock.patch.object(self.hk, "probe_scheduler",
+                               return_value=(True, "systemd-timer", "/etc/systemd/system/timers.target.wants/x")):
+            summary2 = self.hk.write_summary(inv, None, None, bs)
+        self.assertTrue(summary2["schedule"]["scheduler_installed"])
+        self.assertEqual(summary2["schedule"]["scheduler_kind"], "systemd-timer")
+        self.assertEqual(summary2["schedule"]["scheduler_evidence"],
+                         "/etc/systemd/system/timers.target.wants/x")
+
+    def test_ready_sets_helper_uses_live_config(self):
+        self.backup_ready()
+        self.make_set("bk-1", int(time.time() * 1000) - 60 * 1000, image_id=FULL_CUR)
+        rows = self.ready_sets()
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["restore_ready"], rows[0])
+        self.assertTrue(rows[0]["schema_match"])
+        self.assertTrue(rows[0]["config_match"])
 
 
 if __name__ == "__main__":

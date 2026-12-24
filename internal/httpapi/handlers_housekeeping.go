@@ -51,24 +51,47 @@ type hkImages struct {
 	RollbackKnown *bool   `json:"rollback_known"`
 }
 
+// hkRestorePoint is one backup set's restore-readiness verdict, written by
+// production_housekeeping.py annotate_restore_readiness. A set counts as a
+// restore point only when restore_ready is true; valid sets that lack a
+// matching image (or a verified schema/config) stay visible but do not count
+// (KJ-R65-007).
+type hkRestorePoint struct {
+	ID              *string  `json:"id"`
+	Valid           *bool    `json:"valid"`
+	RestoreReady    *bool    `json:"restore_ready"`
+	ImageCompatible *bool    `json:"image_compatible"`
+	ImageID         *string  `json:"image_id"`
+	CreatedAtMS     *int64   `json:"created_at_ms"`
+	AgeMS           *int64   `json:"age_ms"`
+	SchemaMatch     *bool    `json:"schema_match"`
+	ConfigMatch     *bool    `json:"config_match"`
+	Reasons         []string `json:"reasons"`
+	Warnings        []string `json:"warnings"`
+	Pinned          *bool    `json:"pinned"`
+	Bytes           *int64   `json:"bytes"`
+}
+
 type hkBackups struct {
-	AutoSets             *int64  `json:"auto_sets"`
-	MinimumRestorePoints *bool   `json:"minimum_restore_points"`
-	AutoMax              *int64  `json:"auto_max"`
-	MaxAgeDays           *int64  `json:"max_age_days"`
-	MaxBytes             *int64  `json:"max_bytes"`
-	TotalBytes           *int64  `json:"total_bytes"`
-	LegacyFiles          *int64  `json:"legacy_files"`
-	LegacyBytes          *int64  `json:"legacy_bytes"`
-	Pinned               *int64  `json:"pinned"`
-	ValidBytes           *int64  `json:"valid_bytes"`
-	InvalidSets          *int64  `json:"invalid_sets"`
-	ProtectedSets        *int64  `json:"protected_sets"`
-	ProtectedBytes       *int64  `json:"protected_bytes"`
-	OverBudget           *bool   `json:"over_budget"`
-	OverBudgetReason     *string `json:"over_budget_reason"`
-	LatestValidAtMS      *int64  `json:"latest_valid_at_ms"`
-	LatestValidAgeMS     *int64  `json:"latest_valid_age_ms"`
+	AutoSets             *int64           `json:"auto_sets"`
+	RestorableSets       *int64           `json:"restorable_sets"`
+	RestorePoints        []hkRestorePoint `json:"restore_points"`
+	MinimumRestorePoints *bool            `json:"minimum_restore_points"`
+	AutoMax              *int64           `json:"auto_max"`
+	MaxAgeDays           *int64           `json:"max_age_days"`
+	MaxBytes             *int64           `json:"max_bytes"`
+	TotalBytes           *int64           `json:"total_bytes"`
+	LegacyFiles          *int64           `json:"legacy_files"`
+	LegacyBytes          *int64           `json:"legacy_bytes"`
+	Pinned               *int64           `json:"pinned"`
+	ValidBytes           *int64           `json:"valid_bytes"`
+	InvalidSets          *int64           `json:"invalid_sets"`
+	ProtectedSets        *int64           `json:"protected_sets"`
+	ProtectedBytes       *int64           `json:"protected_bytes"`
+	OverBudget           *bool            `json:"over_budget"`
+	OverBudgetReason     *string          `json:"over_budget_reason"`
+	LatestValidAtMS      *int64           `json:"latest_valid_at_ms"`
+	LatestValidAgeMS     *int64           `json:"latest_valid_age_ms"`
 }
 
 type hkTempTars struct {
@@ -77,14 +100,21 @@ type hkTempTars struct {
 }
 
 type hkLastCleanup struct {
-	AtMS               *int64  `json:"at_ms"`
-	Result             *string `json:"result"`
-	FreedBytes         *int64  `json:"freed_bytes"`
-	PlannedBytes       *int64  `json:"planned_bytes"`
-	EstimateFreedBytes *int64  `json:"estimate_freed_bytes"`
-	RemovedImages      *int64  `json:"removed_images"`
-	RemovedBackups     *int64  `json:"removed_backups"`
-	RemovedTars        *int64  `json:"removed_tars"`
+	AtMS       *int64  `json:"at_ms"`
+	Result     *string `json:"result"`
+	FreedBytes *int64  `json:"freed_bytes"`
+	// RemovedItemLogicalBytes is the sum of the removed items' logical/apparent
+	// size; ActualPhysicalReclaimBytes stays null unless a same-volume
+	// exclusive measurement exists. FreedBytes/ActualFreedBytes are the legacy
+	// aliases and are null unless physically measured (KJ-R65-006).
+	RemovedItemLogicalBytes    *int64 `json:"removed_item_logical_bytes"`
+	ActualPhysicalReclaimBytes *int64 `json:"actual_physical_reclaim_bytes"`
+	ActualFreedBytes           *int64 `json:"actual_freed_bytes"`
+	PlannedBytes               *int64 `json:"planned_bytes"`
+	EstimateFreedBytes         *int64 `json:"estimate_freed_bytes"`
+	RemovedImages              *int64 `json:"removed_images"`
+	RemovedBackups             *int64 `json:"removed_backups"`
+	RemovedTars                *int64 `json:"removed_tars"`
 }
 
 type hkFreshness struct {
@@ -100,34 +130,46 @@ type hkSchedule struct {
 	LastSuccessMS     *int64  `json:"last_success_ms"`
 	LastBackupID      *string `json:"last_backup_id"`
 	LastError         *string `json:"last_error"`
-	NextRunMS         *int64  `json:"next_run_ms"`
+	// NextRunMS is the legacy inferred field; the writer now leaves it null and
+	// exposes the estimate separately. SchedulerInstalled is true only when a
+	// real host scheduler entry was probed (KJ-R65-006).
+	NextRunMS              *int64  `json:"next_run_ms"`
+	SchedulerInstalled     *bool   `json:"scheduler_installed"`
+	SchedulerKind          *string `json:"scheduler_kind"`
+	SchedulerEvidence      *string `json:"scheduler_evidence"`
+	LastScheduledTriggerMS *int64  `json:"last_scheduled_trigger_ms"`
+	NextRunEstimatedMS     *int64  `json:"next_run_estimated_ms"`
 }
 
 type housekeepingSummary struct {
-	SchemaVersion        int            `json:"schema_version"`
-	GeneratedAtMS        int64          `json:"generated_at_ms"`
-	Status               string         `json:"status"`
-	Error                *string        `json:"error"`
-	Errors               []string       `json:"errors"`
-	RollbackKnown        *bool          `json:"rollback_known"`
-	MinimumRestorePoints *bool          `json:"minimum_restore_points"`
-	InvalidSets          *int64         `json:"invalid_sets"`
-	ValidBytes           *int64         `json:"valid_bytes"`
-	MaxAgeDays           *int64         `json:"max_age_days"`
-	SafeCleanableBytes   *int64         `json:"safe_cleanable_bytes"`
-	OverBudget           *bool          `json:"over_budget"`
-	OverBudgetReason     *string        `json:"over_budget_reason"`
-	EstimateFreedBytes   *int64         `json:"estimate_freed_bytes"`
-	ActualFreedBytes     *int64         `json:"actual_freed_bytes"`
-	FreedDeltaBytes      *int64         `json:"freed_delta_bytes"`
-	Freshness            hkFreshness    `json:"freshness"`
-	Schedule             hkSchedule     `json:"schedule"`
-	Volume               hkVolume       `json:"volume"`
-	ProjectUsage         hkProjectUsage `json:"project_usage"`
-	Images               hkImages       `json:"images"`
-	Backups              hkBackups      `json:"backups"`
-	LastCleanup          hkLastCleanup  `json:"last_cleanup"`
-	TempTars             hkTempTars     `json:"temp_tars"`
+	SchemaVersion        int      `json:"schema_version"`
+	GeneratedAtMS        int64    `json:"generated_at_ms"`
+	Status               string   `json:"status"`
+	Error                *string  `json:"error"`
+	Errors               []string `json:"errors"`
+	RollbackKnown        *bool    `json:"rollback_known"`
+	MinimumRestorePoints *bool    `json:"minimum_restore_points"`
+	InvalidSets          *int64   `json:"invalid_sets"`
+	ValidBytes           *int64   `json:"valid_bytes"`
+	MaxAgeDays           *int64   `json:"max_age_days"`
+	SafeCleanableBytes   *int64   `json:"safe_cleanable_bytes"`
+	OverBudget           *bool    `json:"over_budget"`
+	OverBudgetReason     *string  `json:"over_budget_reason"`
+	EstimateFreedBytes   *int64   `json:"estimate_freed_bytes"`
+	ActualFreedBytes     *int64   `json:"actual_freed_bytes"`
+	FreedDeltaBytes      *int64   `json:"freed_delta_bytes"`
+	// KJ-R65-006: logical size and physical reclaim are separate fields.
+	RemovedItemLogicalBytes    *int64         `json:"removed_item_logical_bytes"`
+	ActualPhysicalReclaimBytes *int64         `json:"actual_physical_reclaim_bytes"`
+	SpaceAccountingBasis       *string        `json:"space_accounting_basis"`
+	Freshness                  hkFreshness    `json:"freshness"`
+	Schedule                   hkSchedule     `json:"schedule"`
+	Volume                     hkVolume       `json:"volume"`
+	ProjectUsage               hkProjectUsage `json:"project_usage"`
+	Images                     hkImages       `json:"images"`
+	Backups                    hkBackups      `json:"backups"`
+	LastCleanup                hkLastCleanup  `json:"last_cleanup"`
+	TempTars                   hkTempTars     `json:"temp_tars"`
 }
 
 const hkMaxBytes = int64(1) << 62
@@ -144,6 +186,19 @@ func hkShort(p *string, max int) bool {
 		return true
 	}
 	return len(*p) <= max && !strings.ContainsAny(*p, "\x00\r\n")
+}
+
+// hkShortList bounds a short reason/warning list from the host-written summary.
+func hkShortList(items []string, maxItems, maxLen int) bool {
+	if len(items) > maxItems {
+		return false
+	}
+	for _, it := range items {
+		if len(it) > maxLen || strings.ContainsAny(it, "\x00\r\n") {
+			return false
+		}
+	}
+	return true
 }
 
 // validateHousekeepingSummary enforces ranges and short-string limits. A
@@ -174,6 +229,9 @@ func validateHousekeepingSummary(s *housekeepingSummary, now time.Time) error {
 	ints := []*int64{
 		s.InvalidSets, s.ValidBytes, s.MaxAgeDays, s.SafeCleanableBytes,
 		s.EstimateFreedBytes, s.ActualFreedBytes,
+		s.RemovedItemLogicalBytes, s.ActualPhysicalReclaimBytes,
+		s.Schedule.LastScheduledTriggerMS, s.Schedule.NextRunEstimatedMS,
+		s.Backups.RestorableSets,
 		s.Freshness.GeneratedAtMS, s.Freshness.AgeMS,
 		s.Schedule.IntervalHours, s.Schedule.LastAttemptMS, s.Schedule.LastSuccessMS, s.Schedule.NextRunMS,
 		s.Volume.TotalBytes, s.Volume.UsedBytes, s.Volume.FreeBytes,
@@ -184,6 +242,7 @@ func validateHousekeepingSummary(s *housekeepingSummary, now time.Time) error {
 		s.Backups.ValidBytes, s.Backups.InvalidSets, s.Backups.ProtectedSets, s.Backups.ProtectedBytes,
 		s.Backups.LatestValidAtMS, s.Backups.LatestValidAgeMS,
 		s.LastCleanup.AtMS, s.LastCleanup.FreedBytes, s.LastCleanup.PlannedBytes,
+		s.LastCleanup.RemovedItemLogicalBytes, s.LastCleanup.ActualPhysicalReclaimBytes, s.LastCleanup.ActualFreedBytes,
 		s.LastCleanup.EstimateFreedBytes, s.LastCleanup.RemovedImages, s.LastCleanup.RemovedBackups, s.LastCleanup.RemovedTars,
 		s.TempTars.Count, s.TempTars.Bytes,
 	}
@@ -198,21 +257,39 @@ func validateHousekeepingSummary(s *housekeepingSummary, now time.Time) error {
 	}
 	// Timestamps other than next_run must not be in the future.
 	future := []*int64{s.Freshness.GeneratedAtMS, s.Schedule.LastAttemptMS, s.Schedule.LastSuccessMS,
-		s.LastCleanup.AtMS}
+		s.Schedule.LastScheduledTriggerMS, s.LastCleanup.AtMS}
 	for _, p := range future {
 		if p != nil && *p > nowMS+int64(time.Hour/time.Millisecond) {
 			return errors.New("宿主统计时间异常")
 		}
 	}
-	if s.Schedule.NextRunMS != nil && *s.Schedule.NextRunMS > nowMS+int64(31*24*time.Hour/time.Millisecond) {
+	maxNextRun := nowMS + int64(31*24*time.Hour/time.Millisecond)
+	if s.Schedule.NextRunMS != nil && *s.Schedule.NextRunMS > maxNextRun {
+		return errors.New("宿主统计计划时间异常")
+	}
+	if s.Schedule.NextRunEstimatedMS != nil && *s.Schedule.NextRunEstimatedMS > maxNextRun {
 		return errors.New("宿主统计计划时间异常")
 	}
 	if !hkShort(s.Schedule.LastAttemptResult, 32) || !hkShort(s.Schedule.LastBackupID, 120) ||
 		!hkShort(s.Schedule.LastError, 600) || !hkShort(s.Volume.Alias, 32) ||
 		!hkShort(s.Images.CurrentTag, 64) || !hkShort(s.Images.CurrentID, 120) ||
 		!hkShort(s.Images.RollbackTag, 64) || !hkShort(s.Images.RollbackID, 120) ||
-		!hkShort(s.Backups.OverBudgetReason, 120) || !hkShort(s.LastCleanup.Result, 32) {
+		!hkShort(s.Backups.OverBudgetReason, 120) || !hkShort(s.LastCleanup.Result, 32) ||
+		!hkShort(s.SpaceAccountingBasis, 120) || !hkShort(s.Schedule.SchedulerKind, 32) ||
+		!hkShort(s.Schedule.SchedulerEvidence, 240) {
 		return errors.New("宿主统计文本无效")
+	}
+	if len(s.Backups.RestorePoints) > 64 {
+		return errors.New("宿主统计恢复点过多")
+	}
+	for _, rp := range s.Backups.RestorePoints {
+		if rp.ID == nil || *rp.ID == "" || !hkShort(rp.ID, 120) || !hkShort(rp.ImageID, 120) ||
+			!hkNonNeg(rp.CreatedAtMS) || !hkNonNeg(rp.AgeMS) || !hkNonNeg(rp.Bytes) {
+			return errors.New("宿主统计恢复点无效")
+		}
+		if !hkShortList(rp.Reasons, 8, 64) || !hkShortList(rp.Warnings, 8, 64) {
+			return errors.New("宿主统计恢复点无效")
+		}
 	}
 	if len(s.ProjectUsage.Parts) > 16 {
 		return errors.New("宿主统计占用项过多")

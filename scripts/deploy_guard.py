@@ -46,6 +46,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _ssh import connect, exec_sudo  # noqa: E402
 
 CONTAINER = "kanjia"
+# A pre-deploy snapshot older than this is not a snapshot of the deployment
+# being attempted: a destructive/migration deploy needs a fresh, verified,
+# restorable point (Round 65). Override per run with
+# --pre-backup-max-age-min or KANJIA_PRE_DEPLOY_BACKUP_MAX_AGE_MS.
+PRE_DEPLOY_BACKUP_MAX_AGE_MS = 30 * 60 * 1000
+PRE_DEPLOY_BACKUP_MAX_AGE_ENV = "KANJIA_PRE_DEPLOY_BACKUP_MAX_AGE_MS"
 
 # Read-only database probe. It is shipped to the host base64-encoded so quoting
 # never has to survive two shells.
@@ -274,13 +280,32 @@ def _housekeeping_script() -> str:
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "production_housekeeping.py")
 
 
-def run_housekeeping_backup(guard: Guard, data_dir: str, timeout: int = 300) -> dict:
-    """Run one verified auto backup set through production_housekeeping.
+def pre_deploy_backup_max_age_ms(cli_minutes=None) -> int:
+    """Freshness window: --pre-backup-max-age-min > env ms > 30 min default."""
+    if cli_minutes is not None:
+        if cli_minutes <= 0:
+            raise ValueError("--pre-backup-max-age-min must be positive")
+        return int(cli_minutes) * 60 * 1000
+    raw = os.environ.get(PRE_DEPLOY_BACKUP_MAX_AGE_ENV, "").strip()
+    if raw:
+        try:
+            value = int(raw)
+        except ValueError:
+            raise ValueError("%s must be an integer number of milliseconds" % PRE_DEPLOY_BACKUP_MAX_AGE_ENV)
+        if value <= 0:
+            raise ValueError("%s must be positive" % PRE_DEPLOY_BACKUP_MAX_AGE_ENV)
+        return value
+    return PRE_DEPLOY_BACKUP_MAX_AGE_MS
+
+
+def _run_housekeeping_cli(guard: Guard, data_dir: str, subcommand: str,
+                          timeout: int = 300) -> dict:
+    """Upload production_housekeeping.py and run one subcommand on the host.
 
     The helper is uploaded to a 0700 temp dir (0600 file) and executed as root
     with KANJIA_HK_ROOT=data_dir. That shares the unit lock, image identity,
     WAL-safe SQLite backup, fsync/atomic rename and verification with the
-    housekeeping CLI; deploy_guard no longer writes a second legacy .db file.
+    housekeeping CLI; deploy_guard never writes a second legacy .db file.
     """
     tmpdir = "/tmp/kj_hk_" + secrets.token_hex(12)
     remote = tmpdir + "/production_housekeeping.py"
@@ -306,11 +331,12 @@ def run_housekeeping_backup(guard: Guard, data_dir: str, timeout: int = 300) -> 
             pass
         return {"ok": False, "error": "housekeeping helper upload failed: %s" % type(exc).__name__}
     try:
-        cmd = ("KANJIA_HK_ROOT=%s timeout %d python3 %s backup"
-               % (shlex.quote(data_dir), int(timeout), shlex.quote(remote)))
+        cmd = ("KANJIA_HK_ROOT=%s timeout %d python3 %s %s"
+               % (shlex.quote(data_dir), int(timeout), shlex.quote(remote), subcommand))
         rc, out = guard.sh(cmd, timeout=int(timeout) + 30)
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": "housekeeping backup failed to start: %s" % type(exc).__name__}
+        return {"ok": False, "error": "housekeeping %s failed to start: %s"
+                % (subcommand.split()[0], type(exc).__name__)}
     finally:
         try:
             guard.sh("rm -rf " + shlex.quote(tmpdir), timeout=10)
@@ -323,24 +349,89 @@ def run_housekeeping_backup(guard: Guard, data_dir: str, timeout: int = 300) -> 
         data = None
     if not isinstance(data, dict):
         return {"ok": False, "rc": rc,
-                "error": "housekeeping backup returned non-JSON (rc=%d): %s" % (rc, (out or "")[-160:])}
+                "error": "housekeeping %s returned non-JSON (rc=%d): %s"
+                % (subcommand.split()[0], rc, (out or "")[-160:])}
     if rc != 0 or not data.get("ok"):
-        return {"ok": False, "rc": rc, "error": str(data.get("error") or "backup failed")[:300],
-                "data": data}
+        err = data.get("error") or data.get("reason") or (subcommand.split()[0] + " failed")
+        return {"ok": False, "rc": rc, "code": data.get("code"),
+                "error": str(err)[:300], "data": data}
     return data
 
 
-def pre_backup_check(guard: Guard, data_dir: str, timeout: int = 300) -> dict:
-    result = run_housekeeping_backup(guard, data_dir, timeout)
-    if result.get("ok") and result.get("skipped"):
-        value = "skipped: verified set %s within max age" % result.get("set", "")
-    elif result.get("ok"):
-        value = "set %s (%s, %s B)" % (result.get("backup_id", ""),
-                                         str(result.get("db_sha256", ""))[:16],
-                                         result.get("db_bytes", 0))
+def run_housekeeping_backup(guard: Guard, data_dir: str, timeout: int = 300,
+                            max_age_ms=None) -> dict:
+    """Take (or reuse) one verified auto backup set via production_housekeeping."""
+    sub = "backup"
+    if max_age_ms is not None:
+        sub += " --max-age-ms %d" % int(max_age_ms)
+    return _run_housekeeping_cli(guard, data_dir, sub, timeout)
+
+
+def run_housekeeping_check(guard: Guard, data_dir: str, timeout: int = 300,
+                           max_age_ms=None) -> dict:
+    """Read-only check: is there a fresh, restorable backup for the running image?"""
+    sub = "backup-check"
+    if max_age_ms is not None:
+        sub += " --max-age-ms %d" % int(max_age_ms)
+    return _run_housekeeping_cli(guard, data_dir, sub, timeout)
+
+
+def pre_backup_check(guard: Guard, data_dir: str, timeout: int = 300,
+                     max_age_ms=None) -> dict:
+    """pre gate: require a fresh, verified, restorable snapshot (take one if needed)."""
+    if max_age_ms is None:
+        max_age_ms = PRE_DEPLOY_BACKUP_MAX_AGE_MS
+    result = run_housekeeping_backup(guard, data_dir, timeout, max_age_ms=max_age_ms)
+    fresh = False
+    not_restorable = False
+    code = result.get("code") or ""
+    if result.get("ok"):
+        not_restorable = result.get("restore_ready") is False
+        fresh = result.get("fresh") is not False and not not_restorable
+        age = result.get("age_ms")
+        if isinstance(age, int) and age > max_age_ms:
+            fresh = False
+            code = code or "PRE_BACKUP_STALE"
+        code = code or ("BACKUP_FRESH" if result.get("skipped") else "BACKUP_CREATED")
+    if result.get("ok") and fresh:
+        if result.get("skipped"):
+            value = "%s: skipped: verified set %s within %d ms (age %s ms)" % (
+                code, result.get("set", ""), max_age_ms, result.get("age_ms"))
+        else:
+            value = "%s: set %s (%s, %s B)" % (
+                code, result.get("backup_id", ""),
+                str(result.get("db_sha256", ""))[:16], result.get("db_bytes", 0))
+    elif result.get("ok") and not fresh:
+        result = dict(result)
+        result["ok"] = False
+        if not_restorable:
+            result["code"] = "PRE_BACKUP_NOT_RESTORABLE"
+            result["error"] = "backup set is not restorable (missing image or unverified)"
+        else:
+            result["code"] = code or "PRE_BACKUP_STALE"
+            result["error"] = "backup set is older than the pre-deploy window (%d ms)" % max_age_ms
+        value = "%s: %s" % (result["code"], result["error"])
     else:
-        value = str(result.get("error") or "backup failed")[:200]
-    guard.check("backup", bool(result.get("ok")), value)
+        code = code or "PRE_BACKUP_FAILED"
+        value = "%s: %s" % (code, str(result.get("error") or "backup failed")[:200])
+        result = dict(result)
+        result["code"] = code
+    guard.check("backup", bool(result.get("ok")) and fresh, value)
+    return result
+
+
+def pre_backup_freshness_check(guard: Guard, data_dir: str, timeout: int = 300,
+                               max_age_ms=None) -> dict:
+    """Read-only pre gate: fail when only a stale/unverified backup exists."""
+    if max_age_ms is None:
+        max_age_ms = PRE_DEPLOY_BACKUP_MAX_AGE_MS
+    result = run_housekeeping_check(guard, data_dir, timeout, max_age_ms=max_age_ms)
+    ok = bool(result.get("ok")) and result.get("fresh") is True
+    code = result.get("code") or ("OK" if ok else "PRE_BACKUP_UNVERIFIED")
+    reason = result.get("error") or result.get("reason") or ""
+    value = "%s: set=%s age_ms=%s window_ms=%s %s" % (
+        code, result.get("set"), result.get("age_ms"), max_age_ms, reason)
+    guard.check("backup freshness", ok, value[:300])
     return result
 
 
@@ -1665,6 +1756,10 @@ def main() -> int:
     ap.add_argument("--baseline", default="/tmp/kanjia-deploy-baseline.json")
     ap.add_argument("--backup", action="store_true",
                     help="pre: take one verified auto backup set through production_housekeeping")
+    ap.add_argument("--require-fresh-backup", action="store_true",
+                    help="pre: fail unless a fresh (<= window), verified, restorable backup exists")
+    ap.add_argument("--pre-backup-max-age-min", type=int, default=None,
+                    help="pre: freshness window in minutes (default 30, env KANJIA_PRE_DEPLOY_BACKUP_MAX_AGE_MS)")
     args = ap.parse_args()
 
     if not args.host or not args.password:
@@ -1716,8 +1811,18 @@ def main() -> int:
         g.check("disk free", free_gb >= 20, "%d GB" % free_gb)
 
         backup_result = None
-        if args.backup:
-            backup_result = pre_backup_check(g, data_dir)
+        max_age_ms = None
+        if args.backup or args.require_fresh_backup:
+            try:
+                max_age_ms = pre_deploy_backup_max_age_ms(args.pre_backup_max_age_min)
+            except ValueError as exc:
+                g.check("backup freshness window", False, str(exc)[:160])
+        if args.backup and max_age_ms is not None:
+            backup_result = pre_backup_check(g, data_dir, max_age_ms=max_age_ms)
+        if args.require_fresh_backup and max_age_ms is not None:
+            checked = pre_backup_freshness_check(g, data_dir, max_age_ms=max_age_ms)
+            if backup_result is None:
+                backup_result = checked
 
         # The image id cannot serve as the identity of a deployment (a save/load
         # round trip can produce a different config digest for identical layers),
@@ -1728,7 +1833,13 @@ def main() -> int:
         baseline = {
             "at": int(time.time()), "data_dir": data_dir, "db": db,
             "prev_tag": prev_tag, "prev_image": img, "prev_binary_sha": prev_sha,
-            "backup": ({"id": backup_result.get("backup_id"), "skipped": bool(backup_result.get("skipped"))}
+            "backup": ({"id": backup_result.get("backup_id") or backup_result.get("set"),
+                        "skipped": bool(backup_result.get("skipped")),
+                        "code": backup_result.get("code"),
+                        "fresh": bool(backup_result.get("fresh")),
+                        "restore_ready": backup_result.get("restore_ready"),
+                        "age_ms": backup_result.get("age_ms"),
+                        "max_age_ms": max_age_ms}
                        if isinstance(backup_result, dict) and backup_result.get("ok") else None),
             "counts": {k: probe.get(k) for k in
                        ("cameras", "lenses", "segments", "events", "persons", "faces", "labels")},
