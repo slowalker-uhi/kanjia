@@ -46,8 +46,8 @@ def fixture_ok(now):
         "invalid_sets": 0, "valid_bytes": 3200000000, "max_age_days": 30,
         "safe_cleanable_bytes": 5000000000,
         "over_budget": False, "over_budget_reason": None,
-        "estimate_freed_bytes": 5000000000, "actual_freed_bytes": 4500000000,
-        "freed_delta_bytes": -500000000,
+        "estimate_freed_bytes": 5000000000, 
+        
         "freshness": {"generated_at_ms": now, "age_ms": 5000, "stale": False},
         "schedule": {"interval_hours": 24, "last_attempt_ms": now - 3600000,
                      "last_attempt_result": "ok", "last_success_ms": now - 3600000,
@@ -64,14 +64,14 @@ def fixture_ok(now):
                    "current_tag": "v0.36.87", "current_id": "sha256:" + "a" * 64,
                    "rollback_tag": "v0.36.86", "rollback_id": "sha256:" + "b" * 64,
                    "rollback_known": True},
-        "backups": {"auto_sets": 2, "minimum_restore_points": True, "auto_max": 3,
+        "backups": {"auto_sets": 2, "restorable_sets": 2, "minimum_restore_points": True, "auto_max": 3,
                     "max_age_days": 30, "max_bytes": 6442450944, "total_bytes": 20000000000,
                     "legacy_files": 1, "legacy_bytes": 1000000, "pinned": 0,
                     "valid_bytes": 3200000000, "invalid_sets": 0, "protected_sets": 1,
                     "protected_bytes": 1600000000, "over_budget": False,
                     "over_budget_reason": None, "latest_valid_at_ms": now - 3600000,
                     "latest_valid_age_ms": 3600000},
-        "last_cleanup": {"at_ms": now - 7200000, "result": "ok", "freed_bytes": 4500000000,
+        "last_cleanup": {"at_ms": now - 7200000, "result": "ok", "freed_bytes": 4500000000, "removed_item_logical_bytes": 4500000000, "actual_physical_reclaim_bytes": None,
                          "planned_bytes": 5000000000, "estimate_freed_bytes": 5000000000,
                          "removed_images": 0, "removed_backups": 0, "removed_tars": 1},
     }
@@ -88,7 +88,7 @@ def fixture_degraded(now):
         "actual_freed_bytes": None, "freed_delta_bytes": None,
     })
     f["backups"].update({
-        "auto_sets": 1, "minimum_restore_points": False, "invalid_sets": 2,
+        "auto_sets": 1, "restorable_sets": 0, "minimum_restore_points": False, "invalid_sets": 2,
         "over_budget": True, "over_budget_reason": "protected backups exceed AUTO_BACKUP_MAX_BYTES",
         "total_bytes": None, "latest_valid_at_ms": None, "latest_valid_age_ms": None,
     })
@@ -155,7 +155,7 @@ def main():
     cases = [
         ("missing", None, ["尚无宿主统计"], ["已用 0"]),
         ("ok", fixture_ok(now),
-         ["回滚状态：已确认", "2 / 3 个恢复点", "计划估算可清理：", "最近已移除项目逻辑大小："],
+         ["回滚状态：已确认", "2 / 3 个恢复点", "计划估算可清理：", "最近已移除项目逻辑大小：", "物理回收：未知（未做同卷独占测量）"],
          ["回滚镜像未知", "保护集超出预算", "可恢复自动备份不足", "摘要错误"]),
         ("degraded", fixture_degraded(now),
          ["回滚镜像未知", "可恢复自动备份不足 2 个恢复点", "保护集超出预算",
