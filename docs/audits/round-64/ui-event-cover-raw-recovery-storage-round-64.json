@@ -1684,6 +1684,6 @@
    "release87 manifest+sha"
   ]
  },
- "docs_commit": "__DOCS_COMMIT__",
- "docs_ci": "__DOCS_CI__"
+ "docs_commit": "7350f5bf743615d16c3123f414cc68fed4375f24",
+ "docs_ci": "51512399126"
 }

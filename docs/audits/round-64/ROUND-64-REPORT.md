@@ -6,7 +6,7 @@
 - 回滚：v0.36.86（`sha256:570506d14a6133f0574013d03f1f9e9a26ae3553e80272df0c946bd420f6fb78`，主机保留）
 - 备份：部署前 `deploy_guard pre --backup` 通过；已验证自动备份集 `bk-20261224-093851-v0.36.86` 在 30 天内，按规则跳过新备份（不是失败）
 - CI：`51507725745` success（764c5a1）；Release：`51508843813` success（7 资产）；Integration：`51508884780` success（764c5a1）
-- 文档提交：`__DOCS_COMMIT__`（CI `__DOCS_CI__`）
+- 文档提交：`7350f5bf743615d16c3123f414cc68fed4375f24`（CI `51512399126`）
 
 ## 一、用户成果表
 
@@ -85,7 +85,7 @@
 ### 仓库与版本
 
 - repo `https://github.com/slowalker-uhi/kanjia`，分支 `main`。
-- 产品提交 `764c5a1cc01212e471157f4a1a1e94b4af197683`（tag `v0.36.87`）；写报告时 main == 该提交；文档提交 `__DOCS_COMMIT__`（CI `__DOCS_CI__`）。
+- 产品提交 `764c5a1cc01212e471157f4a1a1e94b4af197683`（tag `v0.36.87`）；写报告时 main == 该提交；文档提交 `7350f5bf743615d16c3123f414cc68fed4375f24`（CI `51512399126`）。
 - 上一轮 `docs/audits/round-63/` 已从本地删除（git 历史可查）；本轮 `docs/audits/round-64/` 7 文件。
 - 运行目录 `runs/r64/`（脚本、probe-after.json、audit-after.json、hk-*.json、deploy-baseline.json、shots-before/after、release87 的 manifest 与 sha）。
 
@@ -102,7 +102,7 @@
 ### CI / Release / 集成
 
 - v0.36.87：CI `51507725745` success；release `51508843813` success（7 资产：tar 215,000,064 B sha256 `1471f752…0691`、manifest、kanjiad、helper 及 sha）；integration `51508884780` success（764c5a1）；`51507340514`（8294406）success；`51506071638`（ae7fd64）早期失败。
-- 文档提交 CI：`__DOCS_CI__`。
+- 文档提交 CI：`51512399126`。
 
 ### 架构与数据流（本轮相关）
 

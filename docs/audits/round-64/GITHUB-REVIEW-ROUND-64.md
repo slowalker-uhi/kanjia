@@ -3,7 +3,7 @@
 - 实时查询时间（UTC）：2026-12-24T04:44Z（`gh` CLI 实时查询；下方 run 结论来自 `gh run view`）
 - 仓库：https://github.com/slowalker-uhi/kanjia ，分支 `main`
 - main HEAD（产品提交）：`764c5a1cc01212e471157f4a1a1e94b4af197683`（tag `v0.36.87`）
-- 文档提交：`__DOCS_COMMIT__`（CI `__DOCS_CI__`）
+- 文档提交：`7350f5bf743615d16c3123f414cc68fed4375f24`（CI `51512399126`）
 - 对比：https://github.com/slowalker-uhi/kanjia/compare/v0.36.86...v0.36.87
 - Release：https://github.com/slowalker-uhi/kanjia/releases/tag/v0.36.87 （published 2026-12-24T04:28:24Z，7 资产）
 
@@ -31,7 +31,7 @@
 
 ## 三、实际 diff
 
-- `v0.36.86 → v0.36.87`（产品，`CODE-REVIEW-PACK-ROUND-64.zip` 的 `diffs/` 与 `meta.json`）：39 个产品文件，+6571 / −1277。
+- `v0.36.86 → v0.36.87`（产品，`CODE-REVIEW-PACK-ROUND-64.zip` 的 `diffs/` 与 `meta.json`）：39 个产品文件，+6571 / −1277。代码包快照对齐产品提交 `764c5a1`（`docs/audits` 不入快照；文档提交见文末）。
 - 自 `v0.36.86` 起的全量（含文档/审计）：49 文件，+7594 / −2282。
 - 主要路径：`internal/store/segment_delete.go`（新）、`internal/runtime/runtime.go`、`volume_identity.go`、`recorder.go`、`thumbs.go`、`motion.go`、`auto_cover.go`、`cover_candidates.go`、`internal/store/events.go`、`cameras.go`、`schema.sql`、`internal/httpapi/event_coverage.go`、`handlers_housekeeping.go`、`handlers_system.go`、`crates/kanjia-media-core/src/cover_score.rs`、`internal/web/dist/assets/js/views/events.js`、`settings.js`、`scripts/production_housekeeping.py`、`deploy_guard.py`、`scripts/testing/event_cover_accept.py`、`storage_card_accept.py`、`.github/workflows/integration.yml`。
 
@@ -57,4 +57,4 @@
 - Rust 基准（加速比）NOT_MEASURED。
 - 生产自然 `motion_confirmed` 同帧封面样本在观察窗口内为 0（NOT_PROD_VERIFIED）。
 
-文档提交 CI：`__DOCS_CI__`（commit `__DOCS_COMMIT__`）。
+文档提交 CI：`51512399126`（commit `7350f5bf743615d16c3123f414cc68fed4375f24`）。
