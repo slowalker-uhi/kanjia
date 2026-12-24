@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS events (
     evidence_from_ms INTEGER NOT NULL DEFAULT 0,  -- armed raw-evidence window start (KJ-R59-002)
     evidence_to_ms INTEGER NOT NULL DEFAULT 0,    -- armed raw-evidence window end
     thumb_quality TEXT NOT NULL DEFAULT '',       -- cover content class: trigger_visible | motion_nearby | representative | unverified ...
+    thumb_evidence TEXT NOT NULL DEFAULT '',      -- compact JSON provenance of the cover (KJ-R64-005): motion class, grid metrics, frame hash
     handled     INTEGER NOT NULL DEFAULT 0,
     handled_at  INTEGER NOT NULL DEFAULT 0,
     created_at  INTEGER NOT NULL
@@ -360,5 +361,9 @@ CREATE TABLE IF NOT EXISTS segment_deletes (
     start_ms   INTEGER NOT NULL DEFAULT 0,
     end_ms     INTEGER NOT NULL DEFAULT 0,
     dev        INTEGER NOT NULL DEFAULT 0,
-    reason     TEXT NOT NULL DEFAULT ''
+    reason     TEXT NOT NULL DEFAULT '',
+    ino        INTEGER NOT NULL DEFAULT 0,
+    state      TEXT NOT NULL DEFAULT '',
+    quarantine TEXT NOT NULL DEFAULT '',
+    updated_ms INTEGER NOT NULL DEFAULT 0
 );

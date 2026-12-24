@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"kanjia/internal/config"
+	"kanjia/internal/covinput"
+	"kanjia/internal/runtime"
 	"kanjia/internal/store"
 )
 
@@ -432,5 +434,76 @@ func TestEventListCoverageRangeUnionsAllEvents(t *testing.T) {
 	}
 	if got[oldID] != "full" || got[newID] != "full" {
 		t.Fatalf("raw_status = %v, want both full (old=%d new=%d)", got, oldID, newID)
+	}
+}
+
+// KJ-R64-007: raw_media_state/raw_reason_code are a typed decision written by
+// rawMediaContract to both the coverage block and the event top level, so a
+// reader that only sees the list row still gets a real answer.
+func TestRawMediaContractMirrorsTopLevel(t *testing.T) {
+	now := time.Now().UnixMilli()
+	cases := []struct {
+		name       string
+		ev         store.Event
+		em         covinput.EventMedia
+		wantState  string
+		wantReason string
+	}{
+		{"full", store.Event{RawStatus: "full", RecordIntent: "target", EndMS: now}, covinput.EventMedia{}, "available", "ok"},
+		{"partial", store.Event{RawStatus: "partial", RecordIntent: "target", EndMS: now}, covinput.EventMedia{}, "partial", "partial"},
+		{"pending", store.Event{RawStatus: "pending", RecordIntent: "target", EndMS: now}, covinput.EventMedia{}, "writing", "writing"},
+		{"blocked", store.Event{RawStatus: "none", RecordIntent: "none", EndMS: now}, covinput.EventMedia{}, "blocked", "record_disabled"},
+		{"legacy unknown", store.Event{RawStatus: "none", EndMS: now}, covinput.EventMedia{}, "unknown", "unknown"},
+		{"file missing", store.Event{RawStatus: "none", RecordIntent: "target", EndMS: now}, covinput.EventMedia{Eligibility: covinput.Eligibility{Total: 2, Readable: 0}}, "missing", "file_missing"},
+		{"no overlap", store.Event{RawStatus: "none", RecordIntent: "target", EndMS: now}, covinput.EventMedia{Eligibility: covinput.Eligibility{Total: 2, Readable: 1}}, "missing", "no_overlap"},
+		{"not recorded", store.Event{RawStatus: "none", RecordIntent: "target", EndMS: now}, covinput.EventMedia{}, "missing", "not_recorded"},
+		{"query failed", store.Event{RawStatus: "unknown", RecordIntent: "target", EndMS: now}, covinput.EventMedia{LensErr: true}, "unknown", "query_failed"},
+	}
+	for _, tc := range cases {
+		e := tc.ev
+		rawMediaContract(&e, tc.em, now, 30)
+		if e.RawMediaState != tc.wantState || e.RawReasonCode != tc.wantReason {
+			t.Fatalf("%s: top level state=%q reason=%q, want %q/%q", tc.name, e.RawMediaState, e.RawReasonCode, tc.wantState, tc.wantReason)
+		}
+		if e.Coverage == nil || e.Coverage.RawMediaState != tc.wantState || e.Coverage.RawReasonCode != tc.wantReason {
+			t.Fatalf("%s: coverage state=%+v, want %q/%q", tc.name, e.Coverage, tc.wantState, tc.wantReason)
+		}
+	}
+}
+
+// A coverage gap that overlaps a recorded camera_offline alert window is
+// explained as an outage instead of an unexplained pre-roll loss. Gaps outside
+// the window and other cameras' gaps keep their original reason.
+func TestOutageGapExplainsCameraOffline(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	now := time.Now().UnixMilli()
+	first := now - 3600_000
+	last := now - 60_000
+	if _, _, err := h.st.RaiseAlert(ctx, store.Alert{Kind: runtime.AlertCameraOffline, Subject: "cam1", Detail: "offline", FirstMS: first, LastMS: last, Count: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.st.ResolveAlert(ctx, runtime.AlertCameraOffline, "cam1", last+3000); err != nil {
+		t.Fatal(err)
+	}
+	events := []store.Event{
+		{LensID: "cam1#1", Coverage: &store.EventCoverage{Gaps: []store.CoverageGap{
+			{From: first + 1000, To: first + 5000, Kind: "unrecoverable", Reason: "pre_roll_missing"},
+			{From: last + 600_000, To: last + 605_000, Kind: "unrecoverable", Reason: "pre_roll_missing"},
+		}}},
+		{LensID: "cam2#1", Coverage: &store.EventCoverage{Gaps: []store.CoverageGap{
+			{From: first + 1000, To: first + 5000, Kind: "unrecoverable", Reason: "pre_roll_missing"},
+		}}},
+	}
+	s := &Server{d: Deps{Store: h.st}}
+	s.annotateOutageGaps(ctx, events)
+	if g := events[0].Coverage.Gaps[0]; g.Reason != "camera_offline" {
+		t.Fatalf("gap inside outage = %q, want camera_offline", g.Reason)
+	}
+	if g := events[0].Coverage.Gaps[1]; g.Reason != "pre_roll_missing" {
+		t.Fatalf("gap after outage = %q, want pre_roll_missing", g.Reason)
+	}
+	if g := events[1].Coverage.Gaps[0]; g.Reason != "pre_roll_missing" {
+		t.Fatalf("other camera gap = %q, want pre_roll_missing", g.Reason)
 	}
 }

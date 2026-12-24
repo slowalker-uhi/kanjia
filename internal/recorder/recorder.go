@@ -235,6 +235,11 @@ type Manager struct {
 	// recording settings are never changed, and writes resume after the volume
 	// recovers.
 	paused atomic.Bool
+	// writeMu is the pause barrier (KJ-R64-004): Write holds it shared for the
+	// whole recorder call, SetPaused takes it exclusively before resetting the
+	// recorders. A writer that already passed the paused check therefore cannot
+	// open a new segment after the pause ran.
+	writeMu sync.RWMutex
 }
 
 // SetPaused stops or resumes recording writes. Pausing closes open segments
@@ -247,6 +252,8 @@ func (m *Manager) SetPaused(paused bool, reason string) {
 	if !paused {
 		return
 	}
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
 	m.mu.Lock()
 	recs := make([]*Recorder, 0, len(m.recs))
 	for _, r := range m.recs {
@@ -448,6 +455,11 @@ func (m *Manager) LensEnabled(lens string) bool {
 
 // Write feeds one frame. Frames of disabled lenses are dropped here.
 func (m *Manager) Write(f media.Frame) {
+	// KJ-R64-004: the paused check and the recorder call are one critical
+	// section against SetPaused, so a frame that passed the check can never open
+	// a segment after the pause barrier ran.
+	m.writeMu.RLock()
+	defer m.writeMu.RUnlock()
 	m.mu.Lock()
 	if m.closed || m.paused.Load() || m.enabled[f.Lens] {
 		m.mu.Unlock()

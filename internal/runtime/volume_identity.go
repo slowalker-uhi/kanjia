@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 )
@@ -16,30 +17,106 @@ type recordingVolume struct {
 	Mount string `json:"mount"`
 }
 
+// volumeState separates "no baseline yet" from "baseline exists but cannot be
+// trusted". Only a genuinely missing file may adopt the current volume: a
+// corrupt or unreadable state file used to fall into the same branch and bless
+// whatever disk happened to be mounted (KJ-R64-004).
+type volumeState int
+
+const (
+	volumeMissing volumeState = iota
+	volumeOK
+	volumeCorrupt
+	volumeUnreadable
+)
+
+func (s volumeState) String() string {
+	switch s {
+	case volumeMissing:
+		return "missing"
+	case volumeOK:
+		return "ok"
+	case volumeCorrupt:
+		return "corrupt"
+	default:
+		return "unreadable"
+	}
+}
+
 func (r *Runtime) volumeStatePath() string {
 	return filepath.Join(r.cfg.DataDir, "data", "recording_volume.json")
 }
 
-func (r *Runtime) loadExpectedVolume() (recordingVolume, bool) {
+// loadExpectedVolume returns the persisted volume identity and how trustworthy
+// the state is. An unreadable or corrupt state must fail closed: the caller
+// pauses recording instead of adopting the current mount.
+func (r *Runtime) loadExpectedVolume() (recordingVolume, volumeState) {
 	var v recordingVolume
 	raw, err := os.ReadFile(r.volumeStatePath())
 	if err != nil {
-		return v, false
+		if errors.Is(err, os.ErrNotExist) {
+			return v, volumeMissing
+		}
+		return v, volumeUnreadable
 	}
 	if json.Unmarshal(raw, &v) != nil || v.Dev == 0 || v.Mount == "" {
-		return recordingVolume{}, false
+		return recordingVolume{}, volumeCorrupt
 	}
-	return v, true
+	return v, volumeOK
 }
 
-func (r *Runtime) saveExpectedVolume(v recordingVolume) {
+// saveExpectedVolume writes the identity atomically (temp file + fsync +
+// rename + directory fsync) and reports failure. A silent failure used to leave
+// the guard without a baseline while the process carried on (KJ-R64-004).
+func (r *Runtime) saveExpectedVolume(v recordingVolume) error {
 	raw, err := json.Marshal(v)
 	if err != nil {
-		return
+		return err
 	}
-	tmp := r.volumeStatePath() + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return
+	path := r.volumeStatePath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
 	}
-	_ = os.Rename(tmp, r.volumeStatePath())
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(raw); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if d, derr := os.Open(filepath.Dir(path)); derr == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+	return nil
+}
+
+// volumeStateReason turns a non-OK state into a user-facing explanation.
+func volumeStateReason(s volumeState) string {
+	switch s {
+	case volumeCorrupt:
+		return "录像卷身份状态文件已损坏，无法确认当前磁盘是不是原来的录像卷"
+	case volumeUnreadable:
+		return "录像卷身份状态文件无法读取，无法确认当前磁盘是不是原来的录像卷"
+	case volumeMissing:
+		return "尚未记录录像卷身份"
+	default:
+		return ""
+	}
 }

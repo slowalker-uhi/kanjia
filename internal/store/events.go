@@ -41,6 +41,12 @@ type Event struct {
 	// clip pointer alone (KJ-R35-007). They are not columns.
 	RawStatus     string `json:"raw_status,omitempty"`
 	RawCoverageMS int64  `json:"raw_coverage_ms,omitempty"`
+	// RawMediaState / RawReasonCode mirror coverage.raw_media_state and
+	// coverage.raw_reason_code at the top level of the event (KJ-R64-007).
+	// rawMediaContract fills both from one decision, so list, detail and SSE
+	// carry the typed answer even when a reader cannot see the coverage object.
+	RawMediaState string `json:"raw_media_state,omitempty"`
+	RawReasonCode string `json:"raw_reason_code,omitempty"`
 	ClipState     string `json:"clip_state,omitempty"`
 	// MediaCheck is a transient in-memory original-recording verification
 	// result attached by the HTTP layer (KJ-R57-001). It is never persisted.
@@ -116,6 +122,11 @@ type Event struct {
 	// trigger_visible | target_present | motion_nearby | representative |
 	// unverified | no_target | suspect_environment. Empty on old rows.
 	ThumbQuality string `json:"thumb_quality,omitempty"`
+	// ThumbEvidence is the bounded provenance of the cover stored at insert
+	// time (KJ-R64-005): the motion classification metrics of the very frame
+	// that became the cover, its SHA-256 and the verifier outcome. Compact
+	// JSON; empty on rows recorded before the column existed.
+	ThumbEvidence string `json:"thumb_evidence,omitempty"`
 	// Snapshot (thumbnail) lifecycle (KJ-R51), independent of the clip: the
 	// picture of the trigger frame can be pending while the clip is ready and
 	// the other way round. ThumbState is '' (legacy), pending, ready,
@@ -341,8 +352,9 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 		                    motion_quality, motion_reason, record_intent, evidence_from_ms, evidence_to_ms,
 		                    thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt,
 		                    thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms,
-		                    thumb_verify_engine, thumb_verify_ms, thumb_quality, thumb_manual)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		                    thumb_verify_engine, thumb_verify_ms, thumb_quality, thumb_manual,
+		                    thumb_evidence)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.LensID, e.Type, e.Level, e.StartMS, e.EndMS, e.Score, boolInt(e.HasPerson),
 		e.Zones, e.ClipPath, e.ThumbPath, e.Detections, boolInt(e.Handled), e.HandledAt, e.CreatedAt, e.FaceStatus,
 		e.FaceScanMS, e.FirstSeenMS, e.ConfirmMS, e.LastConfirmMS, e.PolicyPreMS, e.PolicyPostMS,
@@ -350,7 +362,7 @@ func (s *Store) InsertEvent(ctx context.Context, e Event) (int64, error) {
 		e.MotionQuality, e.MotionReason, e.RecordIntent, e.EvidenceFromMS, e.EvidenceToMS,
 		e.ThumbState, e.ThumbError, e.ThumbUpdatedMS, e.ThumbFrameMS, e.ThumbSource, e.ThumbAttempt,
 		e.ThumbRequestedMS, e.ThumbRequestedMode, e.ThumbSourceOffsetMS, e.ThumbVerifyEngine, e.ThumbVerifyMS,
-		e.ThumbQuality, boolInt(e.ThumbManual))
+		e.ThumbQuality, boolInt(e.ThumbManual), e.ThumbEvidence)
 	if err != nil {
 		return 0, fmt.Errorf("store: insert event: %w", err)
 	}
@@ -383,12 +395,19 @@ func (s *Store) UpdateEventThumb(ctx context.Context, id int64, attempt int, pat
 		return false, nil
 	}
 	now := time.Now().UnixMilli()
-	res, err := s.exec(ctx, `UPDATE events SET thumb_path = ?, thumb_state = ?, thumb_error = ?,
+	// A writer without verification evidence must not erase the verification
+	// identity of the stored image (KJ-R64-005).
+	q := `UPDATE events SET thumb_path = ?, thumb_state = ?, thumb_error = ?,
 		thumb_updated_ms = ?, thumb_frame_ms = ?, thumb_source = ?, thumb_source_offset_ms = ?,
-		thumb_verify_engine = ?, thumb_verify_ms = ?, thumb_quality = ?
-		WHERE id = ? AND thumb_attempt = ? AND thumb_state = 'pending'`,
-		path, meta.State, meta.Error, now, meta.FrameMS, meta.Source, meta.SourceOffsetMS,
-		meta.VerifyEngine, meta.VerifyMS, meta.Quality, id, attempt)
+		thumb_quality = ?`
+	args := []any{path, meta.State, meta.Error, now, meta.FrameMS, meta.Source, meta.SourceOffsetMS, meta.Quality}
+	if meta.VerifyEngine != "" {
+		q += `, thumb_verify_engine = ?, thumb_verify_ms = ?`
+		args = append(args, meta.VerifyEngine, meta.VerifyMS)
+	}
+	q += ` WHERE id = ? AND thumb_attempt = ? AND thumb_state = 'pending'`
+	args = append(args, id, attempt)
+	res, err := s.exec(ctx, q, args...)
 	if err != nil {
 		return false, fmt.Errorf("store: update event thumb: %w", err)
 	}
@@ -410,12 +429,19 @@ func (s *Store) PublishEventThumbCandidate(ctx context.Context, id int64, expect
 	if !meta.Manual {
 		guard = " AND thumb_manual = 0"
 	}
-	res, err := s.exec(ctx, `UPDATE events SET thumb_path = ?, thumb_state = 'ready', thumb_error = '',
+	// Publish the candidate without erasing a verification identity the caller
+	// did not supply: the previous image's engine/ms stay attached (KJ-R64-005).
+	q := `UPDATE events SET thumb_path = ?, thumb_state = 'ready', thumb_error = '',
 		thumb_updated_ms = ?, thumb_frame_ms = ?, thumb_source = ?, thumb_source_offset_ms = ?,
-		thumb_verify_engine = ?, thumb_verify_ms = ?, thumb_quality = ?, thumb_manual = ?
-		WHERE id = ? AND thumb_state = 'ready' AND thumb_updated_ms = ?`+guard,
-		path, now, meta.FrameMS, meta.Source, meta.SourceOffsetMS,
-		meta.VerifyEngine, meta.VerifyMS, meta.Quality, manual, id, expectUpdatedMS)
+		thumb_quality = ?, thumb_manual = ?`
+	args := []any{path, now, meta.FrameMS, meta.Source, meta.SourceOffsetMS, meta.Quality, manual}
+	if meta.VerifyEngine != "" {
+		q += `, thumb_verify_engine = ?, thumb_verify_ms = ?`
+		args = append(args, meta.VerifyEngine, meta.VerifyMS)
+	}
+	q += ` WHERE id = ? AND thumb_state = 'ready' AND thumb_updated_ms = ?` + guard
+	args = append(args, id, expectUpdatedMS)
+	res, err := s.exec(ctx, q, args...)
 	if err != nil {
 		return false, fmt.Errorf("store: publish event thumb candidate: %w", err)
 	}
@@ -1379,7 +1405,7 @@ const eventColumns = `SELECT id, lens_id, type, level, start_ms, end_ms, score, 
 	clip_task_gen, motion_quality, motion_reason, record_intent, evidence_from_ms, evidence_to_ms,
 	thumb_state, thumb_error, thumb_updated_ms, thumb_frame_ms, thumb_source, thumb_attempt,
 	thumb_requested_ms, thumb_requested_mode, thumb_source_offset_ms, thumb_verify_engine, thumb_verify_ms,
-	thumb_quality, thumb_manual FROM events`
+	thumb_quality, thumb_manual, thumb_evidence FROM events`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -1398,7 +1424,7 @@ func scanEvent(row rowScanner) (Event, error) {
 		&e.MotionQuality, &e.MotionReason, &e.RecordIntent, &e.EvidenceFromMS, &e.EvidenceToMS,
 		&e.ThumbState, &e.ThumbError, &e.ThumbUpdatedMS, &e.ThumbFrameMS, &e.ThumbSource, &e.ThumbAttempt,
 		&e.ThumbRequestedMS, &e.ThumbRequestedMode, &e.ThumbSourceOffsetMS, &e.ThumbVerifyEngine, &e.ThumbVerifyMS,
-		&e.ThumbQuality, &thumbManual)
+		&e.ThumbQuality, &thumbManual, &e.ThumbEvidence)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Event{}, ErrNotFound
 	}

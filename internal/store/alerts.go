@@ -151,7 +151,6 @@ func (s *Store) ResolveAlertsForSubject(ctx context.Context, kind, subject strin
 	return res.RowsAffected()
 }
 
-
 func (s *Store) ListAlerts(ctx context.Context, f AlertFilter) ([]Alert, error) {
 	q := `SELECT ` + alertColumns + ` FROM alerts`
 	var where []string
@@ -174,6 +173,35 @@ func (s *Store) ListAlerts(ctx context.Context, f AlertFilter) ([]Alert, error) 
 	args = append(args, limit, f.Offset)
 
 	rows, err := s.query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Alert
+	for rows.Next() {
+		a, err := scanAlert(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// AlertWindowsBetween returns the alerts of one kind whose [first_ms, end]
+// window overlaps [fromMS, toMS). end is resolved_ms for a closed alert and
+// last_ms while it is still open. The event media annotator uses it, in one
+// batched call, to explain a coverage gap that falls inside a camera outage
+// (KJ-R64-007): the gap is real, but the recorder did not lose a file.
+func (s *Store) AlertWindowsBetween(ctx context.Context, kind string, fromMS, toMS int64) ([]Alert, error) {
+	if kind == "" || toMS <= fromMS {
+		return nil, nil
+	}
+	q := `SELECT ` + alertColumns + ` FROM alerts
+		WHERE kind = ? AND first_ms <= ?
+		AND (CASE WHEN resolved_ms > 0 THEN resolved_ms ELSE last_ms END) >= ?
+		ORDER BY first_ms LIMIT 500`
+	rows, err := s.query(ctx, q, kind, toMS, fromMS)
 	if err != nil {
 		return nil, err
 	}

@@ -1,82 +1,105 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Bounded, allowlisted production housekeeping for Kanjia.
+'''Bounded, allowlisted production housekeeping for Kanjia.
 
 Runs on the production host (root), not inside the app container. Subcommands:
 
   inventory                 read-only facts (JSON to stdout)
   plan                      build an immutable, allowlisted cleanup plan (dry run)
   apply <plan_id>           re-validate the plan, then delete only listed items
-  verify                    re-inventory and write the redacted UI summary
-  backup                    create one consistent backup set (DB + config + manifest)
+  verify                    re-inventory, verify every recovery point, write the summary
+  backup                    create one consistent, verified backup set
   status                    write the redacted summary from a fresh inventory
   record-deploy ...         record the verified current/rollback image pair
 
-Safety rules (Round 63 hardening):
+Safety rules (Round 64 hardening):
+  * Image identity is the canonical full sha256:<64hex> id everywhere; short
+    ids are display only. Tags are never used for identity (a tag can be
+    re-pointed at another image).
   * Every query (docker / statvfs / dir walk / DB) fails closed: an incomplete
-    inventory never produces a cleanup plan and never reports status "ok".
+    inventory never produces a cleanup plan and never reports status ok.
   * A backup set is valid only after its real files are verified: exact file
     set, regular non-symlink files, byte sizes, SHA-256 of DB and config,
-    SQLite integrity_check and a readable manifest. A manifest alone is not
-    proof of a recovery point.
-  * Images: only `kanjia:<tag>` images, never the running image, never the
-    recorded rollback image, never images referenced by any container (running
-    or stopped); when the rollback image is unknown no image is deleted.
-    `docker rmi` by exact image ID without -f.
-  * Backups: only manifest-backed automatic sets beyond the retention count
-    (default 3), older than 30 days, or beyond the byte cap; never pinned,
-    never the newest valid set, never a set matching current/rollback image,
-    never legacy single-file DB backups.
-  * Temp tars: only /tmp/kanjia-image-v*.tar regular files older than 24h that
-    are not the running tag; symlinks and other paths are ignored.
-  * apply re-validates every item against a fresh plan under an exclusive lock
-    before deleting; a plan that is no longer reproducible is rejected whole.
-"""
+    SQLite integrity_check, readable schema and a consistent manifest.
+  * Images: only kanjia:<tag> images, never the running image, never the
+    recorded rollback image, never images referenced by any container; when
+    the rollback image is unknown no image is deleted. docker rmi by full id.
+  * Backups: protect pinned sets, the newest two complete valid sets, and
+    every valid set matching the current or rollback image. Also keep the
+    newest AUTO_BACKUP_MAX sets while they are within the age limit. When
+    the protected bytes exceed AUTO_BACKUP_MAX_BYTES the plan and summary
+    report over_budget and the protected sets are kept; protected sets are
+    never deleted to satisfy a byte target.
+  * apply takes a real OS lock (flock) held for the whole command, re-reads
+    the inventory and rebuilds the plan for every item, and refuses expired
+    plans.
+  * backup writes one auto set atomically: SQLite online backup, config,
+    compose/deployment info, manifest, verification, fsync, atomic rename.
+'''
 import argparse
 import datetime as dt
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import sqlite3
 import stat
 import subprocess
 import sys
+import tempfile
 import time
+from urllib.parse import quote
 
-ROOT = os.environ.get("KANJIA_HK_ROOT", "/vol5/1000/kanjia")
-DATA = os.path.join(ROOT, "data")
-DB = os.path.join(DATA, "kanjia.db")
-CONFIG = os.path.join(ROOT, "config.yaml")
-BACKUPS = os.path.join(ROOT, "backups")
-AUTOBACK = os.path.join(BACKUPS, "auto")
-STATE = os.path.join(ROOT, "maintenance", "housekeeping")
-SUMMARY = os.path.join(ROOT, "maintenance", "housekeeping-summary.json")
-LOCK = os.path.join(STATE, "lock")
-DEPLOY_STATE = os.path.join(STATE, "rollback.json")
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows test hosts
+    fcntl = None
+try:
+    import msvcrt
+except ImportError:  # pragma: no cover - POSIX hosts
+    msvcrt = None
+
+ROOT = os.environ.get('KANJIA_HK_ROOT', '/vol5/1000/kanjia')
+DATA = os.path.join(ROOT, 'data')
+DB = os.path.join(DATA, 'kanjia.db')
+CONFIG = os.path.join(ROOT, 'config.yaml')
+BACKUPS = os.path.join(ROOT, 'backups')
+AUTOBACK = os.path.join(BACKUPS, 'auto')
+STATE = os.path.join(ROOT, 'maintenance', 'housekeeping')
+SUMMARY = os.path.join(ROOT, 'maintenance', 'housekeeping-summary.json')
+LOCK = os.path.join(STATE, 'lock')
+DEPLOY_STATE = os.path.join(STATE, 'rollback.json')
+BACKUP_STATE = os.path.join(STATE, 'backup-state.json')
 PLAN_TTL_MS = 10 * 60 * 1000
 AUTO_BACKUP_MAX = 3
 AUTO_BACKUP_MAX_AGE_DAYS = 30
+AUTO_BACKUP_MAX_AGE_MS = AUTO_BACKUP_MAX_AGE_DAYS * 24 * 3600 * 1000
 AUTO_BACKUP_MAX_BYTES = 6 << 30
+BACKUP_INTERVAL_HOURS = 24
+SUMMARY_STALE_MS = 3600 * 1000
 TAR_MIN_AGE_S = 24 * 3600
 SCHEMA_VERSION = 1
 MANIFEST_MAX_BYTES = 1 << 20
+TAB = chr(9)
 
 USAGE_PARTS = [
-    ("recordings", os.path.join(DATA, "recordings")),
-    ("clips", os.path.join(DATA, "clips")),
-    ("thumbs", os.path.join(DATA, "thumbs")),
-    ("database", os.path.join(DATA, "kanjia.db")),
-    ("cache", os.path.join(DATA, "cache")),
-    ("backups", BACKUPS),
-    ("models", os.path.join(ROOT, "models")),
-    ("logs", os.path.join(ROOT, "logs")),
-    ("docker", os.path.join(ROOT, "docker")),
+    ('recordings', os.path.join(DATA, 'recordings')),
+    ('clips', os.path.join(DATA, 'clips')),
+    ('thumbs', os.path.join(DATA, 'thumbs')),
+    ('database', os.path.join(DATA, 'kanjia.db')),
+    ('cache', os.path.join(DATA, 'cache')),
+    ('backups', BACKUPS),
+    ('models', os.path.join(ROOT, 'models')),
+    ('logs', os.path.join(ROOT, 'logs')),
+    ('docker', os.path.join(ROOT, 'docker')),
 ]
+
+HEX = '0123456789abcdef'
 
 
 class HkError(Exception):
-    """A read/validation step failed; callers must fail closed."""
+    '''A read/validation step failed; callers must fail closed.'''
 
 
 def now_ms():
@@ -86,22 +109,57 @@ def now_ms():
 def run(cmd, timeout=60):
     try:
         p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
-        return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
+        return p.returncode, p.stdout.decode('utf-8', 'replace'), p.stderr.decode('utf-8', 'replace')
     except Exception as e:  # noqa: BLE001
-        return 127, "", str(e)
+        return 127, '', str(e)
 
 
-def run_ok(cmd, timeout=60, what=""):
+def run_ok(cmd, timeout=60, what=''):
     rc, out, err = run(cmd, timeout)
     if rc != 0:
-        raise HkError("%s failed (rc=%d): %s" % (what or cmd[0], rc, (err or out).strip()[:200]))
+        raise HkError('%s failed (rc=%d): %s' % (what or cmd[0], rc, (err or out).strip()[:200]))
     return out
 
 
+def image_hex(ref):
+    '''Return the hex part of an image id (12..64 chars) or an empty string.
+    Tags and names are rejected: a tag can be re-pointed at another image.'''
+    if not isinstance(ref, str):
+        return ''
+    s = ref.strip().lower()
+    if s.startswith('sha256:'):
+        s = s[7:]
+    if 12 <= len(s) <= 64 and all(c in HEX for c in s):
+        return s
+    return ''
+
+
+def canonical_image_id(ref):
+    h = image_hex(ref)
+    return 'sha256:' + h if len(h) == 64 else ''
+
+
+def display_image_id(ref):
+    h = image_hex(ref)
+    return h[:12] if h else ''
+
+
+def same_image(a, b):
+    '''Identity comparison for image ids. A 12+ char short id matches its full
+    id by prefix; tags never match anything.'''
+    ha, hb = image_hex(a), image_hex(b)
+    if not ha or not hb:
+        return False
+    if len(ha) == len(hb):
+        return ha == hb
+    short, long_ = (ha, hb) if len(ha) < len(hb) else (hb, ha)
+    return long_.startswith(short)
+
+
 def dir_size(path):
-    """Returns (bytes, ok). A regular file is its size; a missing path is
+    '''Returns (bytes, ok). A regular file is its size; a missing path is
     (0, True) only when the caller treats absence as normal. Any walk/stat
-    error makes ok False so the caller can mark usage incomplete."""
+    error makes ok False so the caller can mark usage incomplete.'''
     total = 0
     try:
         st = os.lstat(path)
@@ -128,7 +186,7 @@ def dir_size(path):
 def sha256_file(path, limit=None):
     h = hashlib.sha256()
     n = 0
-    with open(path, "rb") as f:
+    with open(path, 'rb') as f:
         while True:
             b = f.read(1 << 20)
             if not b:
@@ -140,54 +198,158 @@ def sha256_file(path, limit=None):
     return h.hexdigest()
 
 
+def sha256_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _is_regular_file(path, max_bytes=None):
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        return False
+    if max_bytes is not None and st.st_size > max_bytes:
+        return False
+    return True
+
+
+def _sqlite_uri(path, query):
+    p = os.path.abspath(path).replace(os.sep, '/')
+    if not p.startswith('/'):
+        p = '/' + p
+    return 'file:' + quote(p, safe='/:') + '?' + query
+
+
+def _fsync_file(path):
+    # Windows rejects FlushFileBuffers on a read-only handle; open read/write
+    # there so the fsync actually flushes the new bytes.
+    flags = os.O_RDONLY if os.name != 'nt' else os.O_RDWR
+    fd = os.open(path, flags)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _fsync_dir(path):
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _config_looks_valid(data):
+    '''Minimal stdlib YAML sanity check: UTF-8, non-empty, no NUL, at least one
+    top-level key, and no tab-indented lines.'''
+    try:
+        text = data.decode('utf-8')
+    except UnicodeDecodeError:
+        return False
+    if not text.strip() or chr(0) in text:
+        return False
+    keys = 0
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        if line.startswith(chr(9)):
+            return False
+        first = line[:1]
+        if first not in (' ', '-') and ':' not in line:
+            return False
+        if first not in (' ', '-') and ':' in line:
+            keys += 1
+    return keys > 0
+
+
 def docker_images():
-    out = run_ok(["docker", "images", "--format", "{{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.Size}}\t{{.CreatedAt}}"], 30, "docker images")
+    fmt = TAB.join(['{{.Repository}}', '{{.Tag}}', '{{.ID}}', '{{.Size}}', '{{.CreatedAt}}'])
+    out = run_ok(['docker', 'images', '--no-trunc', '--format', fmt], 30, 'docker images')
     rows = []
     for line in out.splitlines():
-        parts = line.split("\t")
-        if len(parts) < 5 or parts[0] != "kanjia":
+        parts = line.split(TAB)
+        if len(parts) < 5 or parts[0] != 'kanjia':
             continue
-        rows.append({"tag": parts[1], "id": parts[2], "size": parts[3], "created": parts[4]})
+        full = canonical_image_id(parts[2])
+        if not full:
+            raise HkError('docker image id is not a canonical full sha256 id')
+        rows.append({'tag': parts[1], 'id': full, 'size': parts[3], 'created': parts[4]})
     return rows
 
 
 def docker_containers():
-    out = run_ok(["docker", "ps", "-a", "--format", "{{.Names}}\t{{.Image}}\t{{.Status}}"], 30, "docker ps")
+    fmt = TAB.join(['{{.Names}}', '{{.Image}}', '{{.Status}}'])
+    out = run_ok(['docker', 'ps', '-a', '--format', fmt], 30, 'docker ps')
     rows = []
     for line in out.splitlines():
-        parts = line.split("\t")
+        parts = line.split(TAB)
         if len(parts) >= 3:
-            rows.append({"name": parts[0], "image": parts[1], "status": parts[2]})
+            rows.append({'name': parts[0], 'image': parts[1], 'status': parts[2]})
     return rows
 
 
 def container_image():
-    out = run_ok(["docker", "inspect", "kanjia", "--format", "{{.Config.Image}}\t{{.Image}}"], 30, "docker inspect kanjia")
-    parts = out.strip().split("\t")
-    if len(parts) < 2 or not parts[1]:
-        raise HkError("kanjia container image unknown")
-    return {"tag": parts[0], "image": parts[1]}
+    fmt = TAB.join(['{{.Config.Image}}', '{{.Image}}'])
+    out = run_ok(['docker', 'inspect', 'kanjia', '--format', fmt], 30, 'docker inspect kanjia')
+    parts = out.strip().split(TAB)
+    if len(parts) < 2:
+        raise HkError('kanjia container image unknown')
+    full = canonical_image_id(parts[1])
+    if not full:
+        raise HkError('kanjia container image id is not canonical')
+    return {'tag': parts[0], 'image': full}
 
 
 def image_identity(ref):
-    rc, out, _ = run(["docker", "image", "inspect", ref, "--format", "{{.Id}}"], 30)
+    '''Verify a full image id by inspecting the id itself (never a tag).'''
+    full = canonical_image_id(ref)
+    if not full:
+        return ''
+    rc, out, _ = run(['docker', 'image', 'inspect', full, '--format', '{{.Id}}'], 30)
     if rc != 0:
-        return ""
-    return out.strip()
+        return ''
+    got = canonical_image_id(out.strip())
+    return got if got == full else ''
+
+
+def resolve_image_id(ref):
+    '''Resolve a full sha256 id or a unique 12+ hex prefix to a full image id.
+    Tags are never accepted as identity.'''
+    h = image_hex(ref)
+    if not h:
+        return ''
+    if len(h) == 64:
+        return image_identity('sha256:' + h)
+    imgs = docker_images()
+    matches = [i for i in imgs if image_hex(i['id']).startswith(h)]
+    if len(matches) != 1:
+        return ''
+    full = canonical_image_id(matches[0]['id'])
+    return image_identity(full) if full else ''
 
 
 def container_refs():
-    """Every image ID currently referenced by any container (running or not)."""
-    out = run_ok(["docker", "ps", "-aq"], 30, "docker ps -aq")
+    '''Every canonical image id referenced by any container (running or not).'''
+    out = run_ok(['docker', 'ps', '-aq'], 30, 'docker ps -aq')
     ids = [x for x in out.split() if x]
     if not ids:
         return set()
-    out = run_ok(["docker", "inspect", "--format", "{{.Image}}", *ids], 30, "docker inspect containers")
+    out = run_ok(['docker', 'inspect', '--format', '{{.Image}}', *ids], 30, 'docker inspect containers')
     refs = set()
     for line in out.splitlines():
         line = line.strip()
-        if line:
-            refs.add(line)
+        if not line:
+            continue
+        full = canonical_image_id(line)
+        if not full:
+            raise HkError('container references a non-canonical image id')
+        refs.add(full)
     return refs
 
 
@@ -196,15 +358,16 @@ def read_deploy_state():
         st = os.lstat(DEPLOY_STATE)
     except OSError:
         return None
-    if st.st_mode & stat.S_IFMT(st.st_mode) != stat.S_IFREG or st.st_size > 64 << 10:
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or st.st_size > 64 << 10:
         return None
     try:
-        m = json.load(open(DEPLOY_STATE, encoding="utf-8"))
+        with open(DEPLOY_STATE, encoding='utf-8') as f:
+            m = json.load(f)
     except Exception:  # noqa: BLE001
         return None
-    cur = m.get("current") or {}
-    rb = m.get("rollback") or {}
-    if not (isinstance(cur.get("id"), str) and cur.get("id") and isinstance(rb.get("id"), str) and rb.get("id")):
+    cur = m.get('current') or {}
+    rb = m.get('rollback') or {}
+    if not (isinstance(cur.get('id'), str) and image_hex(cur.get('id')) and isinstance(rb.get('id'), str) and image_hex(rb.get('id'))):
         return None
     return m
 
@@ -216,106 +379,151 @@ def legacy_backups():
             p = os.path.join(BACKUPS, name)
             if not os.path.isfile(p) or os.path.islink(p):
                 continue
-            if not (name.startswith("kanjia-") and name.endswith(".db")):
+            if not (name.startswith('kanjia-') and name.endswith('.db')):
                 continue
             st = os.lstat(p)
-            rows.append({"name": name, "bytes": st.st_size, "mtime_ms": int(st.st_mtime * 1000)})
+            rows.append({'name': name, 'bytes': st.st_size, 'mtime_ms': int(st.st_mtime * 1000)})
     except OSError:
         pass
     return rows
 
+def _manifest_image_id(value):
+    h = image_hex(value)
+    return 'sha256:' + h if len(h) == 64 else ''
+
 
 def _verify_backup_set(d, name):
-    """Full verification of one automatic backup set. Returns (valid, reason, manifest)."""
-    mp = os.path.join(d, "manifest.json")
+    '''Full verification of one automatic backup set. Returns (valid, reason, manifest).'''
+    mp = os.path.join(d, 'manifest.json')
+    if not _is_regular_file(mp, MANIFEST_MAX_BYTES):
+        return False, 'manifest missing', None
     try:
-        st = os.lstat(mp)
-    except OSError:
-        return False, "manifest missing", None
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or st.st_size > MANIFEST_MAX_BYTES:
-        return False, "manifest not a bounded regular file", None
-    try:
-        m = json.load(open(mp, encoding="utf-8"))
+        with open(mp, encoding='utf-8') as f:
+            m = json.load(f)
     except Exception:  # noqa: BLE001
-        return False, "manifest invalid", None
+        return False, 'manifest invalid', None
     if not isinstance(m, dict):
-        return False, "manifest invalid", None
-    if m.get("schema_version") != 1:
-        return False, "manifest schema", m
-    if m.get("backup_id") != name:
-        return False, "manifest id mismatch", m
-    if not isinstance(m.get("created_at_ms"), int) or m["created_at_ms"] <= 0:
-        return False, "manifest created_at", m
-    if not isinstance(m.get("tag"), str) or not (m["tag"].startswith("v") or m["tag"].startswith("kanjia:v")):
-        return False, "manifest tag", m
-    if not isinstance(m.get("image_id"), str) or len(m["image_id"]) < 12:
-        return False, "manifest image", m
-    if not isinstance(m.get("pinned"), bool) or not isinstance(m.get("auto"), bool):
-        return False, "manifest flags", m
-    if m.get("auto") is not True:
-        return False, "not an automatic set", m
-    dbp = os.path.join(d, "kanjia.db")
-    cfgp = os.path.join(d, "config.yaml")
+        return False, 'manifest invalid', None
+    if m.get('schema_version') != 1:
+        return False, 'manifest schema', m
+    if m.get('backup_id') != name:
+        return False, 'manifest id mismatch', m
+    if not isinstance(m.get('created_at_ms'), int) or m['created_at_ms'] <= 0:
+        return False, 'manifest created_at', m
+    if not isinstance(m.get('tag'), str) or not (m['tag'].startswith('v') or m['tag'].startswith('kanjia:')):
+        return False, 'manifest tag', m
+    image_id = _manifest_image_id(m.get('image_id'))
+    if not image_id:
+        return False, 'manifest image', m
+    if not isinstance(m.get('pinned'), bool) or not isinstance(m.get('auto'), bool):
+        return False, 'manifest flags', m
+    if m.get('auto') is not True:
+        return False, 'not an automatic set', m
+    dbp = os.path.join(d, 'kanjia.db')
+    cfgp = os.path.join(d, 'config.yaml')
     for p in (dbp, cfgp):
-        try:
-            s = os.lstat(p)
-        except OSError:
-            return False, "missing %s" % os.path.basename(p), m
-        if stat.S_ISLNK(s.st_mode) or not stat.S_ISREG(s.st_mode) or s.st_size <= 0:
-            return False, "bad file %s" % os.path.basename(p), m
-    if not isinstance(m.get("db_bytes"), int) or m["db_bytes"] != os.path.getsize(dbp):
-        return False, "db size mismatch", m
-    if not isinstance(m.get("db_sha256"), str) or sha256_file(dbp) != m["db_sha256"]:
-        return False, "db sha256 mismatch", m
-    if not isinstance(m.get("config_sha256"), str) or len(m["config_sha256"]) != 64:
-        return False, "config sha256 missing", m
-    if sha256_file(cfgp) != m["config_sha256"]:
-        return False, "config sha256 mismatch", m
+        if not _is_regular_file(p):
+            return False, 'missing %s' % os.path.basename(p), m
+        if os.path.getsize(p) <= 0:
+            return False, 'empty %s' % os.path.basename(p), m
+    if not isinstance(m.get('db_bytes'), int) or m['db_bytes'] != os.path.getsize(dbp):
+        return False, 'db size mismatch', m
+    if not isinstance(m.get('db_sha256'), str) or sha256_file(dbp) != m['db_sha256']:
+        return False, 'db sha256 mismatch', m
+    if not isinstance(m.get('config_sha256'), str) or len(m['config_sha256']) != 64:
+        return False, 'config sha256 missing', m
+    if sha256_file(cfgp) != m['config_sha256']:
+        return False, 'config sha256 mismatch', m
+    try:
+        with open(cfgp, 'rb') as f:
+            if not _config_looks_valid(f.read()):
+                return False, 'config does not parse', m
+    except OSError:
+        return False, 'config unreadable', m
     try:
         # immutable=1: verifying a backup set must never create -wal/-shm
-        # sidecars inside the set (KJ-R63-001 follow-up).
-        con = sqlite3.connect("file:%s?mode=ro&immutable=1" % dbp, uri=True, timeout=20)
+        # sidecars inside the set.
+        con = sqlite3.connect(_sqlite_uri(dbp, 'mode=ro&immutable=1'), uri=True, timeout=20)
         try:
-            row = con.execute("PRAGMA integrity_check").fetchone()
-            if not row or row[0] != "ok":
-                return False, "db integrity_check failed", m
+            row = con.execute('PRAGMA integrity_check').fetchone()
+            if not row or row[0] != 'ok':
+                return False, 'db integrity_check failed', m
+            con.execute('SELECT count(*) FROM sqlite_master').fetchone()
         finally:
             con.close()
     except Exception:  # noqa: BLE001
-        return False, "db unreadable", m
+        return False, 'db unreadable', m
+    dep = os.path.join(d, 'deployment.json')
+    if os.path.lexists(dep):
+        if not _is_regular_file(dep, MANIFEST_MAX_BYTES):
+            return False, 'bad deployment info', m
+        want = m.get('deployment_sha256')
+        if not isinstance(want, str) or len(want) != 64 or sha256_file(dep) != want:
+            return False, 'deployment sha256 mismatch', m
+        try:
+            with open(dep, encoding='utf-8') as f:
+                dj = json.load(f)
+        except Exception:  # noqa: BLE001
+            return False, 'deployment invalid', m
+        if not isinstance(dj, dict) or _manifest_image_id(dj.get('image_id')) != image_id:
+            return False, 'deployment image mismatch', m
+    elif m.get('deployment_sha256'):
+        return False, 'deployment missing', m
+    comp = os.path.join(d, 'docker-compose.yml')
+    if os.path.lexists(comp):
+        if not _is_regular_file(comp, 4 << 20):
+            return False, 'bad compose file', m
+        want = m.get('compose_sha256')
+        if not isinstance(want, str) or len(want) != 64 or sha256_file(comp) != want:
+            return False, 'compose sha256 mismatch', m
+    elif m.get('compose_sha256'):
+        return False, 'compose missing', m
+    allowed = ('manifest.json', 'kanjia.db', 'config.yaml', 'deployment.json', 'docker-compose.yml')
     try:
         for f in os.listdir(d):
-            if f in ("manifest.json", "kanjia.db", "config.yaml"):
+            p = os.path.join(d, f)
+            if f in ('kanjia.db-wal', 'kanjia.db-shm'):
+                if not _is_regular_file(p):
+                    return False, 'bad sidecar %s' % f, m
+                if f == 'kanjia.db-wal' and os.path.getsize(p) > 0:
+                    return False, 'unexpected non-empty wal in set', m
                 continue
-            if f in ("kanjia.db-wal", "kanjia.db-shm"):
-                # Empty WAL + shm are harmless SQLite sidecars; a non-empty WAL
-                # means the snapshot is not self-contained.
-                if f.endswith("-wal") and os.path.getsize(os.path.join(d, f)) > 0:
-                    return False, "unexpected non-empty wal in set", m
-                continue
-            return False, "unexpected file in set", m
+            if f not in allowed:
+                return False, 'unexpected file in set', m
+            if not _is_regular_file(p):
+                return False, 'bad file %s' % f, m
     except OSError:
-        return False, "set unreadable", m
-    return True, "", m
+        return False, 'set unreadable', m
+    return True, '', m
 
 
 def backup_sets():
     rows = []
     if not os.path.isdir(AUTOBACK):
         return rows
-    for name in sorted(os.listdir(AUTOBACK)):
+    try:
+        names = sorted(os.listdir(AUTOBACK))
+    except OSError:
+        return rows
+    for name in names:
+        if name.startswith('.'):
+            continue
         d = os.path.join(AUTOBACK, name)
         if os.path.islink(d) or not os.path.isdir(d):
             continue
-        valid, reason, m = _verify_backup_set(d, name)
+        try:
+            valid, reason, m = _verify_backup_set(d, name)
+        except Exception:  # noqa: BLE001
+            valid, reason, m = False, 'verification error', None
         m = m or {}
         b, _ = dir_size(d)
         rows.append({
-            "id": name, "valid": valid, "reason": reason, "bytes": b,
-            "created_at_ms": m.get("created_at_ms") or 0,
-            "tag": m.get("tag") or "", "pinned": bool(m.get("pinned")),
-            "auto": bool(m.get("auto")),
-            "db_sha256": m.get("db_sha256") or "", "image_id": m.get("image_id") or "",
+            'id': name, 'valid': valid, 'reason': reason, 'bytes': b,
+            'created_at_ms': m.get('created_at_ms') or 0,
+            'tag': m.get('tag') or '', 'pinned': bool(m.get('pinned')),
+            'auto': bool(m.get('auto')),
+            'db_sha256': m.get('db_sha256') or '',
+            'image_id': _manifest_image_id(m.get('image_id')) or (m.get('image_id') or ''),
         })
     return rows
 
@@ -323,30 +531,45 @@ def backup_sets():
 def temp_tars():
     rows = []
     try:
-        for name in sorted(os.listdir("/tmp")):
-            if not (name.startswith("kanjia-image-") and name.endswith(".tar")):
+        for name in sorted(os.listdir('/tmp')):
+            if not (name.startswith('kanjia-image-') and name.endswith('.tar')):
                 continue
-            p = os.path.join("/tmp", name)
+            p = os.path.join('/tmp', name)
             st = os.lstat(p)
             if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
                 continue
             if st.st_uid not in (0, os.getuid()):
                 continue
-            rows.append({"name": name, "path": p, "bytes": st.st_size, "mtime_ms": int(st.st_mtime * 1000)})
-    except OSError:
+            rows.append({'name': name, 'path': p, 'bytes': st.st_size, 'mtime_ms': int(st.st_mtime * 1000)})
+    except (OSError, AttributeError):
         pass
     return rows
 
 
 def current_env_tag():
-    envp = os.path.join(ROOT, "docker", ".env")
+    envp = os.path.join(ROOT, 'docker', '.env')
     try:
-        for line in open(envp, encoding="utf-8"):
-            if line.strip().startswith("KANJIA_TAG="):
-                return line.strip().split("=", 1)[1].strip()
+        for line in open(envp, encoding='utf-8'):
+            if line.strip().startswith('KANJIA_TAG='):
+                return line.strip().split('=', 1)[1].strip()
     except OSError:
         pass
-    return ""
+    return ''
+
+
+def _empty_inventory(errors, parts, known):
+    return {
+        'schema_version': SCHEMA_VERSION, 'generated_at_ms': now_ms(), 'root': ROOT,
+        'complete': False, 'errors': errors,
+        'volume': {'total_bytes': 0, 'used_bytes': 0, 'free_bytes': 0, 'mount': 'unknown', 'known': False},
+        'project_usage': {'total_bytes': known, 'complete': False, 'parts': parts},
+        'images': {'kanjia_count': 0, 'total_bytes': 0, 'current_tag': '', 'current_id': '',
+                   'rollback_tag': '', 'rollback_id': '', 'rollback_known': False, 'list': []},
+        'containers': [], 'env_tag': '', 'log_config': '',
+        'backups': {'sets': [], 'legacy': [], 'auto_max': AUTO_BACKUP_MAX,
+                    'max_age_days': AUTO_BACKUP_MAX_AGE_DAYS, 'max_bytes': AUTO_BACKUP_MAX_BYTES},
+        'temp_tars': [], 'lock_present': os.path.exists(LOCK), 'lock_held': lock_is_held(),
+    }
 
 
 def inventory():
@@ -357,10 +580,10 @@ def inventory():
         free = st.f_bavail * st.f_frsize
         used = total - st.f_bfree * st.f_frsize
         vol_ok = True
-    except OSError as e:
+    except (OSError, AttributeError) as e:
         total = free = used = 0
         vol_ok = False
-        errors.append("statvfs: %s" % e)
+        errors.append('statvfs: %s' % e)
     parts = []
     known = 0
     complete = vol_ok
@@ -368,34 +591,33 @@ def inventory():
         b, ok = dir_size(path)
         if not ok:
             complete = False
-            errors.append("dir_size %s" % key)
+            errors.append('dir_size %s' % key)
         known += b
-        parts.append({"key": key, "bytes": b, "ok": ok})
-    # DB WAL/SHM are separate files next to the DB and must be counted.
-    for extra in ("kanjia.db-wal", "kanjia.db-shm"):
+        parts.append({'key': key, 'bytes': b, 'ok': ok})
+    for extra in ('kanjia.db-wal', 'kanjia.db-shm'):
         try:
             st = os.lstat(os.path.join(DATA, extra))
             if stat.S_ISREG(st.st_mode):
                 known += st.st_size
                 for p in parts:
-                    if p["key"] == "database":
-                        p["bytes"] += st.st_size
+                    if p['key'] == 'database':
+                        p['bytes'] += st.st_size
         except OSError:
             pass
     other = 0
     try:
         for name in os.listdir(DATA):
-            if name in ("recordings", "clips", "thumbs", "cache", "kanjia.db", "kanjia.db-wal", "kanjia.db-shm"):
+            if name in ('recordings', 'clips', 'thumbs', 'cache', 'kanjia.db', 'kanjia.db-wal', 'kanjia.db-shm'):
                 continue
             b, ok = dir_size(os.path.join(DATA, name))
             if not ok:
                 complete = False
-                errors.append("dir_size other")
+                errors.append('dir_size other')
             other += b
     except OSError as e:
         complete = False
-        errors.append("list data: %s" % e)
-    parts.append({"key": "other", "bytes": other, "ok": True})
+        errors.append('list data: %s' % e)
+    parts.append({'key': 'other', 'bytes': other, 'ok': True})
     known += other
 
     try:
@@ -405,78 +627,71 @@ def inventory():
         refs = container_refs()
     except HkError as e:
         errors.append(str(e))
-        return {"schema_version": SCHEMA_VERSION, "generated_at_ms": now_ms(), "root": ROOT,
-                "complete": False, "errors": errors,
-                "volume": {"total_bytes": 0, "used_bytes": 0, "free_bytes": 0, "mount": "unknown"},
-                "project_usage": {"total_bytes": known, "complete": False, "parts": parts},
-                "images": {"kanjia_count": 0, "total_bytes": 0, "current_tag": "", "current_id": "",
-                           "rollback_tag": "", "rollback_id": "", "rollback_known": False, "list": []},
-                "containers": [], "env_tag": "", "log_config": "",
-                "backups": {"sets": [], "legacy": [], "auto_max": AUTO_BACKUP_MAX,
-                            "max_age_days": AUTO_BACKUP_MAX_AGE_DAYS, "max_bytes": AUTO_BACKUP_MAX_BYTES},
-                "temp_tars": [], "lock_present": os.path.exists(LOCK)}
-    cur_id = cur["image"]
-    cur_short = cur_id.split(":", 1)[-1][:12]
-    refs_short = set(x.split(":", 1)[-1][:12] for x in refs)
-    others = [i for i in imgs if i["id"][:12] != cur_short and i["id"][:12] not in refs_short]
+        return _empty_inventory(errors, parts, known)
+    cur_id = canonical_image_id(cur['image'])
+    if not cur_id:
+        errors.append('current image id is not canonical')
+        return _empty_inventory(errors, parts, known)
     state = read_deploy_state()
-    rb_id = ""
-    rb_tag = ""
+    rb_id = ''
+    rb_tag = ''
     rollback_known = False
     if state:
-        sc = (state.get("current") or {}).get("id", "")
-        sr = (state.get("rollback") or {}).get("id", "")
-        if sc.split(":", 1)[-1][:12] == cur_short:
-            for i in imgs:
-                if i["id"][:12] == sr.split(":", 1)[-1][:12]:
-                    rb_id = i["id"]
-                    rb_tag = i["tag"]
-                    rollback_known = True
-                    break
-    rollback = {"id": rb_id, "tag": rb_tag} if rollback_known else None
+        sc = (state.get('current') or {}).get('id', '')
+        sr = (state.get('rollback') or {}).get('id', '')
+        if same_image(sc, cur_id):
+            matches = [i for i in imgs if same_image(i['id'], sr)]
+            if len(matches) == 1 and not same_image(matches[0]['id'], cur_id):
+                rb_id = matches[0]['id']
+                rb_tag = matches[0]['tag']
+                rollback_known = True
+    rollback = {'id': rb_id, 'tag': rb_tag} if rollback_known else None
 
-    rc, mount_out, _ = run(["findmnt", "-n", "-o", "SOURCE,FSTYPE", "-T", ROOT], 15)
-    rc2, log_out, _ = run(["docker", "inspect", "kanjia", "--format", "{{.HostConfig.LogConfig.Type}} {{json .HostConfig.LogConfig.Config}}"], 15)
+    rc, mount_out, _ = run(['findmnt', '-n', '-o', 'SOURCE,FSTYPE', '-T', ROOT], 15)
+    rc2, log_out, _ = run(['docker', 'inspect', 'kanjia', '--format', '{{.HostConfig.LogConfig.Type}} {{json .HostConfig.LogConfig.Config}}'], 15)
     if rc != 0:
-        errors.append("findmnt")
+        errors.append('findmnt')
     if rc2 != 0:
-        errors.append("docker inspect log config")
+        errors.append('docker inspect log config')
     if errors:
         complete = False
 
     return {
-        "schema_version": SCHEMA_VERSION,
-        "generated_at_ms": now_ms(),
-        "root": ROOT,
-        "complete": complete,
-        "errors": errors,
-        "volume": {"total_bytes": total, "used_bytes": used, "free_bytes": free,
-                   "mount": mount_out.strip() if rc == 0 else "unknown"},
-        "project_usage": {"total_bytes": known, "complete": complete, "parts": parts},
-        "images": {
-            "kanjia_count": len(imgs),
-            "total_bytes": sum(parse_size(i["size"]) for i in imgs),
-            "current_tag": cur["tag"],
-            "current_id": cur_id,
-            "rollback_tag": (rollback or {}).get("tag", ""),
-            "rollback_id": (rollback or {}).get("id", ""),
-            "rollback_known": rollback_known,
-            "list": [{"tag": i["tag"], "id": i["id"], "size": i["size"], "created": i["created"],
-                      "current": i["id"][:12] == cur_short, "rollback": bool(rollback and i["id"][:12] == rollback["id"][:12]),
-                      "container_ref": i["id"][:12] in refs_short} for i in imgs],
+        'schema_version': SCHEMA_VERSION,
+        'generated_at_ms': now_ms(),
+        'root': ROOT,
+        'complete': complete,
+        'errors': errors,
+        'volume': {'total_bytes': total, 'used_bytes': used, 'free_bytes': free, 'known': vol_ok,
+                   'mount': mount_out.strip() if rc == 0 else 'unknown'},
+        'project_usage': {'total_bytes': known, 'complete': complete, 'parts': parts},
+        'images': {
+            'kanjia_count': len(imgs),
+            'total_bytes': sum(parse_size(i['size']) for i in imgs),
+            'current_tag': cur['tag'],
+            'current_id': cur_id,
+            'rollback_tag': (rollback or {}).get('tag', ''),
+            'rollback_id': (rollback or {}).get('id', ''),
+            'rollback_known': rollback_known,
+            'list': [{'tag': i['tag'], 'id': i['id'], 'short_id': display_image_id(i['id']),
+                      'size': i['size'], 'created': i['created'],
+                      'current': same_image(i['id'], cur_id),
+                      'rollback': bool(rb_id) and same_image(i['id'], rb_id),
+                      'container_ref': any(same_image(i['id'], r) for r in refs)} for i in imgs],
         },
-        "containers": containers,
-        "env_tag": current_env_tag(),
-        "log_config": log_out.strip() if rc2 == 0 else "",
-        "backups": {
-            "sets": backup_sets(),
-            "legacy": legacy_backups(),
-            "auto_max": AUTO_BACKUP_MAX,
-            "max_age_days": AUTO_BACKUP_MAX_AGE_DAYS,
-            "max_bytes": AUTO_BACKUP_MAX_BYTES,
+        'containers': containers,
+        'env_tag': current_env_tag(),
+        'log_config': log_out.strip() if rc2 == 0 else '',
+        'backups': {
+            'sets': backup_sets(),
+            'legacy': legacy_backups(),
+            'auto_max': AUTO_BACKUP_MAX,
+            'max_age_days': AUTO_BACKUP_MAX_AGE_DAYS,
+            'max_bytes': AUTO_BACKUP_MAX_BYTES,
         },
-        "temp_tars": temp_tars(),
-        "lock_present": os.path.exists(LOCK),
+        'temp_tars': temp_tars(),
+        'lock_present': os.path.exists(LOCK),
+        'lock_held': lock_is_held(),
     }
 
 
@@ -484,468 +699,1048 @@ def parse_size(s):
     try:
         s = s.strip()
         mult = 1
-        if s.endswith("GB"):
+        if s.endswith('GB'):
             mult, s = 1 << 30, s[:-2]
-        elif s.endswith("MB"):
+        elif s.endswith('MB'):
             mult, s = 1 << 20, s[:-2]
-        elif s.endswith("kB"):
+        elif s.endswith('kB'):
             mult, s = 1 << 10, s[:-2]
-        elif s.endswith("B"):
+        elif s.endswith('B'):
             s = s[:-1]
         return int(float(s) * mult)
     except Exception:  # noqa: BLE001
         return 0
 
 
+def backup_protection(inv):
+    '''Return (protected, candidates, protected_bytes, over_budget, reason).
+    protected maps set id -> why it must be kept. candidates is a list of
+    (set, why) for valid sets that may be deleted.'''
+    sets = ((inv.get('backups') or {}).get('sets') or [])
+    images = inv.get('images') or {}
+    cur_id = canonical_image_id(images.get('current_id', ''))
+    rb_id = canonical_image_id(images.get('rollback_id', ''))
+    rb_known = bool(images.get('rollback_known'))
+    valid = [s for s in sets if s.get('valid')]
+    valid.sort(key=lambda s: (s.get('created_at_ms') or 0, s.get('id') or ''), reverse=True)
+    now = inv.get('generated_at_ms') or now_ms()
+    protected = {}
+    for s in valid:
+        if s.get('pinned'):
+            protected[s['id']] = 'pinned'
+    for s in valid[:2]:
+        protected.setdefault(s['id'], 'minimum restore point (newest two)')
+    if cur_id:
+        for s in valid:
+            if same_image(s.get('image_id', ''), cur_id):
+                protected.setdefault(s['id'], 'matches current image')
+    if rb_known and rb_id:
+        for s in valid:
+            if same_image(s.get('image_id', ''), rb_id):
+                protected.setdefault(s['id'], 'matches rollback image')
+    if not rb_known:
+        for s in valid:
+            protected.setdefault(s['id'], 'rollback image unknown')
+    candidates = []
+    for i, s in enumerate(valid):
+        if s['id'] in protected:
+            continue
+        age_ms = now - (s.get('created_at_ms') or 0)
+        age_days = age_ms / 86400000.0
+        if i < AUTO_BACKUP_MAX and age_days <= AUTO_BACKUP_MAX_AGE_DAYS:
+            protected[s['id']] = 'within retention (count/age)'
+        else:
+            why = []
+            if i >= AUTO_BACKUP_MAX:
+                why.append('beyond count %d' % AUTO_BACKUP_MAX)
+            if age_days > AUTO_BACKUP_MAX_AGE_DAYS:
+                why.append('older than %d days' % AUTO_BACKUP_MAX_AGE_DAYS)
+            candidates.append((s, ', '.join(why) or 'not protected'))
+    kept = sum(int(s.get('bytes') or 0) for s in valid if s['id'] in protected)
+    over = kept > AUTO_BACKUP_MAX_BYTES
+    reason = ''
+    if over:
+        reason = ('protected backups exceed AUTO_BACKUP_MAX_BYTES: protected_bytes=%d > max_bytes=%d '
+                  '(protected_sets=%d); protected sets are kept and are never deleted to meet the cap'
+                  % (kept, AUTO_BACKUP_MAX_BYTES, len(protected)))
+    return protected, candidates, kept, over, reason
+
+
 def build_plan(inv):
-    if not inv.get("complete"):
-        raise HkError("inventory incomplete: " + "; ".join(inv.get("errors") or []))
+    if not inv.get('complete'):
+        raise HkError('inventory incomplete: ' + '; '.join(inv.get('errors') or []))
+    images = inv.get('images') or {}
+    cur_id = canonical_image_id(images.get('current_id', ''))
+    if not cur_id:
+        raise HkError('current image id is not canonical')
+    rb_known = bool(images.get('rollback_known'))
+    rb_id = canonical_image_id(images.get('rollback_id', ''))
+    if rb_known and not rb_id:
+        raise HkError('rollback image id is not canonical')
+    if rb_known and same_image(rb_id, cur_id):
+        raise HkError('rollback image equals current image')
+    now = inv.get('generated_at_ms') or now_ms()
+    protected_images = set()
     items = []
-    now = inv["generated_at_ms"]
-    cur_id = inv["images"]["current_id"]
-    rb_id = inv["images"]["rollback_id"]
-    rb_known = inv["images"]["rollback_known"]
-    protected = set()
-    for img in inv["images"]["list"]:
-        sid = img["id"][:12]
-        if img["current"] or img["rollback"] or img["container_ref"]:
-            protected.add(sid)
+    for img in images.get('list') or []:
+        iid = canonical_image_id(img.get('id', ''))
+        if not iid:
+            raise HkError('image id is not canonical: %r' % (img.get('id'),))
+        is_cur = same_image(iid, cur_id)
+        is_rb = rb_known and same_image(iid, rb_id)
+        is_ref = bool(img.get('container_ref'))
+        if is_cur or is_rb or is_ref or not rb_known:
+            protected_images.add(iid)
             continue
-        if not rb_known:
-            # Without a verified rollback record no image is provably safe.
-            protected.add(sid)
+        items.append({'kind': 'image', 'id': iid, 'short_id': display_image_id(iid),
+                      'tag': img.get('tag') or '', 'bytes': parse_size(img.get('size', '')),
+                      'reason': 'kanjia image not current, not rollback, not referenced'})
+    protected, candidates, kept, over, over_reason = backup_protection(inv)
+    for s, why in candidates:
+        items.append({'kind': 'backup_set', 'id': s['id'], 'bytes': s.get('bytes') or 0,
+                      'created_at_ms': s.get('created_at_ms') or 0,
+                      'image_id': s.get('image_id') or '',
+                      'db_sha256': s.get('db_sha256') or '',
+                      'reason': 'auto backup set ' + why})
+    cur_tag = images.get('current_tag') or ''
+    short_tag = cur_tag.split(':')[-1] if ':' in cur_tag else cur_tag
+    for t in inv.get('temp_tars') or []:
+        p = t.get('path') or ''
+        name = os.path.basename(p)
+        if name == 'kanjia-image-%s.tar' % short_tag:
             continue
-        items.append({"kind": "image", "id": img["id"], "tag": img["tag"], "bytes": parse_size(img["size"]),
-                      "reason": "kanjia image not current/rollback and not referenced by any container"})
-
-    sets = [s for s in inv["backups"]["sets"] if s.get("valid") and not s.get("pinned")]
-    sets.sort(key=lambda s: s.get("created_at_ms") or 0, reverse=True)
-    protected_backup = set()
-    for i, s in enumerate(sets):
-        age_days = (now - (s.get("created_at_ms") or 0)) / 86400000.0
-        img_match = s.get("image_id", "")[:12] in (cur_id[:12], rb_id[:12]) if rb_id else False
-        if i == 0 or img_match or age_days <= AUTO_BACKUP_MAX_AGE_DAYS and i < AUTO_BACKUP_MAX:
-            protected_backup.add(s["id"])
-    kept_bytes = sum(s["bytes"] for s in sets if s["id"] in protected_backup)
-    for i, s in enumerate(sets):
-        if s["id"] in protected_backup:
+        if now - (t.get('mtime_ms') or 0) < TAR_MIN_AGE_S * 1000:
             continue
-        age_days = (now - (s.get("created_at_ms") or 0)) / 86400000.0
-        over_count = i >= AUTO_BACKUP_MAX
-        over_age = age_days > AUTO_BACKUP_MAX_AGE_DAYS
-        over_bytes = kept_bytes + s["bytes"] > AUTO_BACKUP_MAX_BYTES
-        if not (over_count or over_age or over_bytes):
-            protected_backup.add(s["id"])
-            kept_bytes += s["bytes"]
-            continue
-        items.append({"kind": "backup_set", "id": s["id"], "bytes": s["bytes"], "created_at_ms": s.get("created_at_ms") or 0,
-                      "reason": "auto backup beyond retention (count=%d age=%.1fd bytes=%d)" % (AUTO_BACKUP_MAX, age_days, AUTO_BACKUP_MAX_BYTES)})
-
-    cur_tag = inv["images"]["current_tag"].split(":", 1)[-1]
-    for t in inv["temp_tars"]:
-        if t["name"] == "kanjia-image-%s.tar" % cur_tag:
-            continue
-        if now - t["mtime_ms"] < TAR_MIN_AGE_S * 1000:
-            continue
-        items.append({"kind": "temp_tar", "id": t["path"], "bytes": t["bytes"], "mtime_ms": t["mtime_ms"],
-                      "reason": "stale deployment tar in /tmp (>24h, not current tag)"})
+        items.append({'kind': 'temp_tar', 'id': p, 'bytes': t.get('bytes') or 0,
+                      'mtime_ms': t.get('mtime_ms') or 0,
+                      'reason': 'temporary image tar older than minimum age'})
+    img_items = [i for i in items if i['kind'] == 'image']
+    bk_items = [i for i in items if i['kind'] == 'backup_set']
+    tar_items = [i for i in items if i['kind'] == 'temp_tar']
     return {
-        "schema_version": SCHEMA_VERSION,
-        "plan_id": "hk-%d" % now,
-        "created_at_ms": now,
-        "expires_at_ms": now + PLAN_TTL_MS,
-        "root": ROOT,
-        "current_image": cur_id,
-        "rollback_image": rb_id,
-        "rollback_known": rb_known,
-        "protected_images": sorted(protected),
-        "protected_backups": sorted(protected_backup),
-        "items": items,
-        "totals": {"count": len(items), "bytes": sum(i["bytes"] for i in items)},
+        'schema_version': SCHEMA_VERSION,
+        'plan_id': 'plan-%d-%s' % (now, secrets.token_hex(4)),
+        'created_at_ms': now,
+        'expires_at_ms': now + PLAN_TTL_MS,
+        'root': ROOT,
+        'current_image': cur_id,
+        'rollback_image': rb_id or '',
+        'rollback_known': rb_known,
+        'protected_images': sorted(protected_images),
+        'protected_backups': sorted(protected),
+        'protected_backup_bytes': kept,
+        'protected_backup_detail': [
+            {'id': sid, 'bytes': next((int(s.get('bytes') or 0) for s in ((inv.get('backups') or {}).get('sets') or []) if s.get('id') == sid), 0),
+             'reason': protected[sid]} for sid in sorted(protected)],
+        'over_budget': over,
+        'over_budget_reason': over_reason,
+        'items': items,
+        'totals': {'count': len(items), 'bytes': sum(int(i.get('bytes') or 0) for i in items),
+                   'images': len(img_items), 'backups': len(bk_items), 'tars': len(tar_items)},
     }
 
 
-def load_json(path, default=None):
+def load_json(path, default):
     try:
-        return json.load(open(path, encoding="utf-8"))
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)
     except Exception:  # noqa: BLE001
         return default
 
 
-def save_json_atomic(path, obj, mode=0o644):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp.%d" % os.getpid()
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=1, sort_keys=True)
-        f.flush()
-        os.fsync(f.fileno())
-    os.chmod(tmp, mode)
-    os.replace(tmp, path)
+def save_json_atomic(path, data, mode=0o600):
+    d = os.path.dirname(path)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    tmp = path + '.tmp-%d-%s' % (os.getpid(), secrets.token_hex(4))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
     try:
-        dfd = os.open(os.path.dirname(path), os.O_RDONLY)
-        os.fsync(dfd)
-        os.close(dfd)
-    except OSError:
-        pass
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2, sort_keys=True)
+            f.write(chr(10))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        _fsync_dir(d or '.')
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
-def write_summary(inv, last_cleanup=None, plan=None):
-    sets = inv["backups"]["sets"]
-    valid_sets = [s for s in sets if s.get("valid")]
-    legacy = inv["backups"]["legacy"]
-    status = "ok" if inv.get("complete") and inv["images"].get("rollback_known") and inv["images"].get("current_id") else "partial"
+def load_backup_state():
+    m = load_json(BACKUP_STATE, {})
+    return m if isinstance(m, dict) else {}
+
+
+def _int_or_none(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def write_summary(inv, last_cleanup=None, plan=None, backup_state=None):
+    now = now_ms()
+    complete = bool(inv.get('complete'))
+    images = inv.get('images') or {}
+    bk = inv.get('backups') or {}
+    sets = bk.get('sets') or []
+    legacy = bk.get('legacy') or []
+    valid_sets = [s for s in sets if s.get('valid')]
+    invalid_sets = [s for s in sets if not s.get('valid')]
+    rollback_known = bool(images.get('rollback_known')) if complete else None
+    auto_sets = len(valid_sets) if complete else None
+    invalid_count = len(invalid_sets) if complete else None
+    valid_count = len(valid_sets) if complete else None
+    minimum_restore_points = (valid_count >= 2) if complete else None
+    valid_bytes = sum(int(s.get('bytes') or 0) for s in valid_sets) if complete else None
+    latest_valid_at = None
+    if complete:
+        stamps = [_int_or_none(s.get('created_at_ms')) for s in valid_sets]
+        stamps = [v for v in stamps if v is not None]
+        if stamps:
+            latest_valid_at = max(stamps)
+    latest_valid_age = (now - latest_valid_at) if latest_valid_at is not None else None
+    temps = inv.get('temp_tars') if isinstance(inv.get('temp_tars'), list) else []
+    temp_tar_summary = {
+        'count': len(temps),
+        'bytes': sum(max(0, _int_or_none(t.get('bytes')) or 0) for t in temps if isinstance(t, dict)),
+    }
+    legacy_files = len(legacy) if complete else None
+    legacy_bytes = sum(int(s.get('bytes') or 0) for s in legacy) if complete else None
+    total_bytes = (valid_bytes + legacy_bytes) if complete else None
+    pinned = sum(1 for s in valid_sets if s.get('pinned')) if complete else None
+    protected_sets = None
+    protected_bytes = None
+    over_budget = None
+    over_reason = None
+    if complete:
+        try:
+            pmap, _cands, kept, over, reason = backup_protection(inv)
+            protected_sets = len(pmap)
+            protected_bytes = kept
+            over_budget = over
+            over_reason = reason or None
+        except Exception:  # noqa: BLE001
+            over_budget = None
+    if isinstance(plan, dict):
+        if 'over_budget' in plan:
+            over_budget = bool(plan.get('over_budget'))
+            over_reason = plan.get('over_budget_reason') or None
+        if 'protected_backups' in plan:
+            protected_sets = len(plan.get('protected_backups') or [])
+        if 'protected_backup_bytes' in plan:
+            protected_bytes = plan.get('protected_backup_bytes')
+    lc = dict(last_cleanup or {})
+    actual = _int_or_none(lc.get('freed_bytes'))
+    estimate = _int_or_none(lc.get('planned_bytes'))
+    delta = (actual - estimate) if (actual is not None and estimate is not None) else None
+    bs = backup_state if isinstance(backup_state, dict) else load_backup_state()
+    last_attempt = _int_or_none(bs.get('last_attempt_ms'))
+    last_success = _int_or_none(bs.get('last_success_ms'))
+    next_run = (last_attempt + BACKUP_INTERVAL_HOURS * 3600 * 1000) if last_attempt else None
+    schedule = {
+        'interval_hours': BACKUP_INTERVAL_HOURS,
+        'last_attempt_ms': last_attempt,
+        'last_attempt_result': bs.get('last_result') if isinstance(bs.get('last_result'), str) else None,
+        'last_success_ms': last_success,
+        'last_backup_id': bs.get('last_backup_id') if isinstance(bs.get('last_backup_id'), str) else None,
+        'last_error': bs.get('last_error') if isinstance(bs.get('last_error'), str) else None,
+        'next_run_ms': next_run,
+    }
+    gen = inv.get('generated_at_ms')
+    age_ms = (now - gen) if isinstance(gen, int) and gen > 0 else None
+    freshness = {
+        'generated_at_ms': gen if isinstance(gen, int) and gen > 0 else None,
+        'age_ms': age_ms,
+        'stale': (age_ms > SUMMARY_STALE_MS) if age_ms is not None else None,
+    }
+    status = 'partial'
+    if (complete and images.get('current_id') and rollback_known and not invalid_count
+            and minimum_restore_points and not over_budget):
+        status = 'ok'
+    safe_cleanable = None
+    if isinstance(plan, dict):
+        totals = plan.get('totals') or {}
+        safe_cleanable = _int_or_none(totals.get('bytes'))
+    vol = inv.get('volume') or {}
+    vol_known = bool(vol.get('known'))
+    volume = {k: (_int_or_none(vol.get(k)) if vol_known else None) for k in ('total_bytes', 'used_bytes', 'free_bytes')}
+    volume['known'] = vol_known
+    volume['alias'] = 'data-volume'
+    lc_out = {
+        'at_ms': _int_or_none(lc.get('at_ms')),
+        'result': lc.get('result') if isinstance(lc.get('result'), str) else None,
+        'freed_bytes': actual,
+        'planned_bytes': estimate,
+        'estimate_freed_bytes': estimate,
+        'removed_images': _int_or_none(lc.get('removed_images')),
+        'removed_backups': _int_or_none(lc.get('removed_backups')),
+        'removed_tars': _int_or_none(lc.get('removed_tars')),
+    }
     summary = {
-        "schema_version": SCHEMA_VERSION,
-        "generated_at_ms": now_ms(),
-        "status": status,
-        "errors": inv.get("errors") or [],
-        "volume": {k: inv["volume"][k] for k in ("total_bytes", "used_bytes", "free_bytes")},
-        "project_usage": {"total_bytes": inv["project_usage"]["total_bytes"],
-                          "complete": inv["project_usage"]["complete"],
-                          "parts": inv["project_usage"]["parts"]},
-        "images": {"kanjia_count": inv["images"]["kanjia_count"],
-                   "total_bytes": inv["images"]["total_bytes"],
-                   "current_tag": inv["images"]["current_tag"].split(":", 1)[-1],
-                   "rollback_tag": inv["images"]["rollback_tag"].split(":", 1)[-1],
-                   "rollback_known": inv["images"]["rollback_known"]},
-        "backups": {"auto_sets": len(valid_sets), "auto_max": AUTO_BACKUP_MAX,
-                    "max_age_days": AUTO_BACKUP_MAX_AGE_DAYS,
-                    "total_bytes": sum(s["bytes"] for s in valid_sets) + sum(l["bytes"] for l in legacy),
-                    "legacy_files": len(legacy), "legacy_bytes": sum(l["bytes"] for l in legacy),
-                    "pinned": sum(1 for s in sets if s.get("pinned")),
-                    "valid_bytes": sum(s["bytes"] for s in valid_sets),
-                    "invalid_sets": sum(1 for s in sets if not s.get("valid"))},
-        "last_cleanup": last_cleanup or {},
-        "safe_cleanable_bytes": (plan or {}).get("totals", {}).get("bytes", 0) if plan else None,
+        'schema_version': SCHEMA_VERSION,
+        'generated_at_ms': now,
+        'status': status,
+        'error': ('; '.join(inv.get('errors') or []) or None),
+        'errors': inv.get('errors') or [],
+        'rollback_known': rollback_known,
+        'minimum_restore_points': minimum_restore_points,
+        'invalid_sets': invalid_count,
+        'valid_bytes': valid_bytes,
+        'max_age_days': AUTO_BACKUP_MAX_AGE_DAYS,
+        'safe_cleanable_bytes': safe_cleanable,
+        'over_budget': over_budget,
+        'over_budget_reason': over_reason,
+        'estimate_freed_bytes': estimate,
+        'actual_freed_bytes': actual,
+        'freed_delta_bytes': delta,
+        'freshness': freshness,
+        'schedule': schedule,
+        'volume': volume,
+        'project_usage': inv.get('project_usage') or {'total_bytes': None, 'complete': False, 'parts': []},
+        'temp_tars': temp_tar_summary,
+        'images': {
+            'kanjia_count': images.get('kanjia_count') if complete else None,
+            'total_bytes': images.get('total_bytes') if complete else None,
+            'current_tag': ((images.get('current_tag') or '').split(':', 1)[-1] or None),
+            'current_id': images.get('current_id') or None,
+            'rollback_tag': ((images.get('rollback_tag') or '').split(':', 1)[-1] or None),
+            'rollback_id': images.get('rollback_id') or None,
+            'rollback_known': rollback_known,
+        },
+        'backups': {
+            'auto_sets': auto_sets,
+            'minimum_restore_points': minimum_restore_points,
+            'auto_max': AUTO_BACKUP_MAX,
+            'max_age_days': AUTO_BACKUP_MAX_AGE_DAYS,
+            'max_bytes': AUTO_BACKUP_MAX_BYTES,
+            'total_bytes': total_bytes,
+            'legacy_files': legacy_files,
+            'legacy_bytes': legacy_bytes,
+            'pinned': pinned,
+            'valid_bytes': valid_bytes,
+            'invalid_sets': invalid_count,
+            'latest_valid_at_ms': latest_valid_at,
+            'latest_valid_age_ms': latest_valid_age,
+            'protected_sets': protected_sets,
+            'protected_bytes': protected_bytes,
+            'over_budget': over_budget,
+            'over_budget_reason': over_reason,
+        },
+        'last_cleanup': lc_out,
     }
     save_json_atomic(SUMMARY, summary)
     return summary
 
 
-def lock_owner_alive(path):
+def _try_lock_fd(fd):
     try:
-        m = json.load(open(path, encoding="utf-8"))
-        pid = int(m.get("pid") or 0)
-        if pid <= 0:
-            return False
-        os.kill(pid, 0)
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        if msvcrt is not None:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return True
+    except OSError:
+        return False
+    return False
+
+
+def _unlock_fd(fd):
+    try:
+        if fcntl is not None:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        elif msvcrt is not None:
+            try:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def lock_is_held():
+    try:
+        fd = os.open(LOCK, os.O_RDWR)
+    except FileNotFoundError:
+        return False
+    except OSError:
         return True
-    except ProcessLookupError:
-        return False
+    try:
+        if _try_lock_fd(fd):
+            _unlock_fd(fd)
+            return False
+        return True
     except Exception:  # noqa: BLE001
-        return False
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        return True
+
+
+def lock_owner_info():
+    try:
+        with open(LOCK, encoding='utf-8') as f:
+            m = json.load(f)
+        return m if isinstance(m, dict) else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def take_lock():
+    '''Acquire the housekeeping lock. Returns an open fd, or None when busy.
+    The lock is a real OS lock on the open file descriptor, held for the
+    whole command and released by close(). The lock file is never unlinked.'''
     os.makedirs(STATE, exist_ok=True)
-    for _ in range(2):
+    fd = os.open(LOCK, os.O_CREAT | os.O_RDWR, 0o600)
+    if os.fstat(fd).st_size == 0:
         try:
-            fd = os.open(LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError:
-            if lock_owner_alive(LOCK):
-                return None
-            try:
-                os.unlink(LOCK)
-            except OSError:
-                return None
-            continue
-        os.write(fd, json.dumps({"pid": os.getpid(), "at_ms": now_ms()}).encode())
+            os.write(fd, chr(10).encode())
+        except OSError:
+            pass
+    if not _try_lock_fd(fd):
+        os.close(fd)
+        return None
+    try:
+        node = os.uname().nodename if hasattr(os, 'uname') else 'unknown'
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.ftruncate(fd, 0)
+        os.write(fd, (json.dumps({'pid': os.getpid(), 'host': node, 'acquired_at_ms': now_ms()}) + chr(10)).encode('utf-8'))
         os.fsync(fd)
-        return fd
-    return None
+    except OSError:
+        pass
+    return fd
 
 
 def release_lock(fd):
-    try:
-        os.close(fd)
-    except OSError:
-        pass
-    try:
-        os.unlink(LOCK)
-    except OSError:
-        pass
+    if fd is not None:
+        _unlock_fd(fd)
 
 
 def cmd_inventory(args):
     inv = inventory()
-    print(json.dumps(inv, ensure_ascii=False, indent=1, sort_keys=True))
-    return 0 if inv.get("complete") else 10
+    print(json.dumps(inv, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0 if inv.get('complete') else 10
 
 
 def cmd_plan(args):
+    inv = inventory()
+    if not inv.get('complete'):
+        print(json.dumps({'ok': False, 'error': 'inventory incomplete', 'errors': inv.get('errors')},
+                         ensure_ascii=False, indent=2, sort_keys=True))
+        return 10
     try:
-        inv = inventory()
         plan = build_plan(inv)
     except HkError as e:
-        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
-        return 9
-    os.makedirs(STATE, exist_ok=True)
-    save_json_atomic(os.path.join(STATE, "plan-%s.json" % plan["plan_id"]), plan, 0o600)
-    save_json_atomic(os.path.join(STATE, "last-plan.json"), plan, 0o600)
-    print(json.dumps({"ok": True, "plan": plan}, ensure_ascii=False, indent=1, sort_keys=True))
+        print(json.dumps({'ok': False, 'error': str(e)}, ensure_ascii=False, indent=2, sort_keys=True))
+        return 10
+    save_json_atomic(os.path.join(STATE, plan['plan_id'] + '.json'), plan, 0o600)
+    save_json_atomic(os.path.join(STATE, 'last-plan.json'), plan, 0o600)
+    out = {'ok': True, 'plan': plan, 'plan_id': plan['plan_id'], 'expires_at_ms': plan['expires_at_ms'],
+           'totals': plan['totals'], 'over_budget': plan['over_budget'],
+           'over_budget_reason': plan['over_budget_reason'],
+           'protected_backups': plan['protected_backups'],
+           'protected_backup_bytes': plan['protected_backup_bytes'],
+           'protected_backup_detail': plan['protected_backup_detail'],
+           'items': plan['items']}
+    print(json.dumps(out, ensure_ascii=False, indent=2, sort_keys=True))
     return 0
 
 
+def _plan_has(plan, kind, pred):
+    for p in plan.get('items') or []:
+        if p.get('kind') == kind and pred(p):
+            return True
+    return False
+
+
 def validate_item(item, inv, plan):
-    kind = item.get("kind")
-    if kind == "image":
-        for img in inv["images"]["list"]:
-            if img["id"] == item["id"]:
-                if img["current"] or img["rollback"] or img["container_ref"]:
-                    return False, "image became protected"
-                if not inv["images"]["rollback_known"]:
-                    return False, "rollback image unknown"
-                for p in plan["items"]:
-                    if p["kind"] == "image" and p["id"] == item["id"]:
-                        return True, ""
-                return False, "image no longer eligible"
-        return False, "image no longer present"
-    if kind == "backup_set":
-        for s in inv["backups"]["sets"]:
-            if s["id"] == item["id"]:
-                if not s.get("valid") or s.get("pinned"):
-                    return False, "backup set protected/invalid"
-                if s["id"] in plan.get("protected_backups", []):
-                    return False, "backup set now protected"
-                for p in plan["items"]:
-                    if p["kind"] == "backup_set" and p["id"] == item["id"]:
-                        return True, ""
-                return False, "backup set no longer eligible"
-        return False, "backup set no longer present"
-    if kind == "temp_tar":
-        p = item.get("id", "")
-        if not p.startswith("/tmp/kanjia-image-") or not p.endswith(".tar"):
-            return False, "path outside allowlist"
+    '''Re-validate one plan item against a fresh inventory and fresh plan.'''
+    kind = item.get('kind')
+    if kind == 'image':
+        iid = canonical_image_id(item.get('id', ''))
+        if not iid:
+            return False, 'image id is not canonical'
+        images = inv.get('images') or {}
+        if not images.get('current_id') or not images.get('rollback_known'):
+            return False, 'image protection set is not known'
+        cur_id = canonical_image_id(images.get('current_id', ''))
+        rb_id = canonical_image_id(images.get('rollback_id', ''))
+        if same_image(iid, cur_id) or (rb_id and same_image(iid, rb_id)):
+            return False, 'image is current or rollback'
+        rows = [i for i in (images.get('list') or []) if same_image(i.get('id', ''), iid)]
+        if len(rows) != 1:
+            return False, 'image is not present exactly once'
+        img = rows[0]
+        if img.get('container_ref') or img.get('current') or img.get('rollback'):
+            return False, 'image is referenced or protected'
+        if not _plan_has(plan, 'image', lambda p: same_image(p.get('id', ''), iid)):
+            return False, 'image is not eligible in the fresh plan'
+        return True, ''
+    if kind == 'backup_set':
+        sid = item.get('id')
+        if (not isinstance(sid, str) or not sid or sid in ('.', '..') or sid.startswith('.')
+                or os.path.basename(sid) != sid):
+            return False, 'invalid backup set id'
+        rows = [s for s in ((inv.get('backups') or {}).get('sets') or []) if s.get('id') == sid]
+        if len(rows) != 1:
+            return False, 'backup set is not present'
+        s = rows[0]
+        if not s.get('valid'):
+            return False, 'backup set is invalid'
+        if s.get('pinned'):
+            return False, 'backup set is pinned'
+        if item.get('created_at_ms') != s.get('created_at_ms'):
+            return False, 'backup set identity changed (created_at)'
+        if item.get('bytes') != s.get('bytes'):
+            return False, 'backup set identity changed (bytes)'
+        if item.get('db_sha256') and item.get('db_sha256') != s.get('db_sha256'):
+            return False, 'backup set identity changed (db_sha256)'
+        if item.get('image_id') and not same_image(item.get('image_id'), s.get('image_id', '')):
+            return False, 'backup set identity changed (image)'
+        protected, _cands, _kept, _over, _reason = backup_protection(inv)
+        if sid in protected:
+            return False, 'backup set became protected'
+        if not _plan_has(plan, 'backup_set', lambda p: p.get('id') == sid):
+            return False, 'backup set is not eligible in the fresh plan'
+        return True, ''
+    if kind == 'temp_tar':
+        p = item.get('id')
+        if not isinstance(p, str) or os.path.dirname(p) != '/tmp' or os.path.basename(p) != p:
+            return False, 'path is outside the temp tar allowlist'
+        name = os.path.basename(p)
+        if not (name.startswith('kanjia-image-') and name.endswith('.tar')):
+            return False, 'path is outside the temp tar allowlist'
         try:
             st = os.lstat(p)
         except OSError:
-            return False, "missing"
-        if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
-            return False, "not a regular file"
-        cur_tag = inv["images"]["current_tag"].split(":", 1)[-1]
-        if cur_tag and p.endswith("kanjia-image-%s.tar" % cur_tag):
-            return False, "current deployment tar"
-        for q in plan["items"]:
-            if q["kind"] == "temp_tar" and q["id"] == p:
-                return True, ""
-        return False, "tar no longer eligible"
-    return False, "unknown kind"
+            return False, 'temp tar is gone'
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+            return False, 'temp tar is not a regular file'
+        if st.st_size != item.get('bytes'):
+            return False, 'temp tar identity changed (size)'
+        if int(st.st_mtime * 1000) != item.get('mtime_ms'):
+            return False, 'temp tar identity changed (mtime)'
+        if now_ms() - int(st.st_mtime * 1000) < TAR_MIN_AGE_S * 1000:
+            return False, 'temp tar is younger than the minimum age'
+        cur_tag = ((inv.get('images') or {}).get('current_tag') or '').split(':')[-1]
+        if name == 'kanjia-image-%s.tar' % cur_tag:
+            return False, 'temp tar belongs to the current image'
+        if not _plan_has(plan, 'temp_tar', lambda x: x.get('id') == p):
+            return False, 'temp tar is not eligible in the fresh plan'
+        return True, ''
+    return False, 'unknown item kind'
+
+
+def _load_plan(plan_id):
+    if not isinstance(plan_id, str) or not plan_id or os.path.basename(plan_id) != plan_id:
+        raise HkError('invalid plan id')
+    plan = load_json(os.path.join(STATE, plan_id + '.json'), None)
+    if not isinstance(plan, dict):
+        raise HkError('plan not found')
+    if plan.get('schema_version') != SCHEMA_VERSION or plan.get('root') != ROOT:
+        raise HkError('plan schema or root mismatch')
+    created = plan.get('created_at_ms')
+    expires = plan.get('expires_at_ms')
+    if not isinstance(created, int) or not isinstance(expires, int):
+        raise HkError('plan timestamps missing')
+    if expires - created != PLAN_TTL_MS:
+        raise HkError('plan ttl is not the expected value')
+    if plan.get('plan_id') != plan_id:
+        raise HkError('plan id mismatch')
+    return plan
 
 
 def cmd_apply(args):
     fd = take_lock()
     if fd is None:
-        print(json.dumps({"ok": False, "error": "lock busy"}))
+        print(json.dumps({'ok': False, 'error': 'housekeeping lock is held by another process',
+                          'lock_owner': lock_owner_info()}, ensure_ascii=False, indent=2, sort_keys=True))
         return 3
     try:
-        plan = load_json(os.path.join(STATE, "plan-%s.json" % args.plan_id))
-        if not plan or plan.get("schema_version") != SCHEMA_VERSION or plan.get("root") != ROOT:
-            print(json.dumps({"ok": False, "error": "plan not found or invalid"}))
+        try:
+            plan = _load_plan(args.plan_id)
+        except HkError as e:
+            print(json.dumps({'ok': False, 'error': str(e)}, ensure_ascii=False, indent=2, sort_keys=True))
             return 4
         now = now_ms()
-        if now > plan.get("expires_at_ms", 0):
-            print(json.dumps({"ok": False, "error": "plan expired"}))
+        if now > plan['expires_at_ms'] or now - plan['created_at_ms'] > PLAN_TTL_MS:
+            print(json.dumps({'ok': False, 'error': 'plan expired', 'plan_id': plan['plan_id']},
+                             ensure_ascii=False, indent=2, sort_keys=True))
             return 5
         try:
-            inv = inventory()
-            fresh = build_plan(inv)
+            inv0 = inventory()
+            fresh0 = build_plan(inv0)
         except HkError as e:
-            print(json.dumps({"ok": False, "error": str(e)}))
+            print(json.dumps({'ok': False, 'error': 'fresh inventory failed: %s' % e},
+                             ensure_ascii=False, indent=2, sort_keys=True))
             return 9
-        if inv["images"]["current_id"] != plan.get("current_image") or inv["images"]["rollback_id"] != plan.get("rollback_image"):
-            print(json.dumps({"ok": False, "error": "current/rollback image changed since plan"}))
+        if (fresh0['current_image'] != plan.get('current_image')
+                or fresh0['rollback_image'] != plan.get('rollback_image')
+                or fresh0['rollback_known'] != plan.get('rollback_known')):
+            print(json.dumps({'ok': False, 'error': 'current/rollback image changed since the plan was built'},
+                             ensure_ascii=False, indent=2, sort_keys=True))
             return 6
         results = []
         freed = 0
-        counts = {"image": 0, "backup_set": 0, "temp_tar": 0}
-        for item in plan.get("items", []):
+        counts = {'images': 0, 'backups': 0, 'tars': 0}
+        refused = False
+        for item in plan.get('items') or []:
+            now = now_ms()
+            if now > plan['expires_at_ms'] or now - plan['created_at_ms'] > PLAN_TTL_MS:
+                results.append({'kind': item.get('kind'), 'id': item.get('id'), 'ok': False,
+                                'reason': 'plan expired during apply'})
+                refused = True
+                break
+            try:
+                inv = inventory()
+                fresh = build_plan(inv)
+            except HkError as e:
+                results.append({'kind': item.get('kind'), 'id': item.get('id'), 'ok': False,
+                                'reason': 'fresh inventory failed: %s' % e})
+                refused = True
+                break
+            if (fresh['current_image'] != plan.get('current_image')
+                    or fresh['rollback_image'] != plan.get('rollback_image')
+                    or fresh['rollback_known'] != plan.get('rollback_known')):
+                results.append({'kind': item.get('kind'), 'id': item.get('id'), 'ok': False,
+                                'reason': 'current/rollback image changed during apply'})
+                refused = True
+                break
             ok, why = validate_item(item, inv, fresh)
             if not ok:
-                results.append({"kind": item.get("kind"), "id": item.get("id"), "ok": False, "reason": why})
+                results.append({'kind': item.get('kind'), 'id': item.get('id'), 'ok': False, 'reason': why})
                 continue
             try:
-                if item["kind"] == "image":
-                    rc, out, err = run(["docker", "rmi", item["id"]], 120)
-                    ok = rc == 0
-                    why = "" if ok else (err.strip()[:200] or "docker rmi failed")
-                elif item["kind"] == "backup_set":
-                    d = os.path.join(AUTOBACK, item["id"])
-                    if os.path.islink(d) or not os.path.isdir(d) or os.path.dirname(os.path.realpath(d)) != os.path.realpath(AUTOBACK):
-                        ok, why = False, "path check failed"
-                    else:
-                        shutil.rmtree(d)
-                        ok, why = True, ""
-                elif item["kind"] == "temp_tar":
-                    os.unlink(item["id"])
-                    ok, why = True, ""
+                if item['kind'] == 'image':
+                    rc, out, err = run(['docker', 'rmi', item['id']], 120)
+                    if rc != 0:
+                        raise HkError('docker rmi failed: %s' % (err or out).strip()[:200])
+                    freed += int(item.get('bytes') or 0)
+                    counts['images'] += 1
+                elif item['kind'] == 'backup_set':
+                    d = os.path.join(AUTOBACK, item['id'])
+                    if os.path.islink(d) or not os.path.isdir(d):
+                        raise HkError('backup set path is not a real directory')
+                    if os.path.dirname(os.path.realpath(d)) != os.path.realpath(AUTOBACK):
+                        raise HkError('backup set path escapes the auto backup directory')
+                    valid, reason, m = _verify_backup_set(d, item['id'])
+                    if not valid:
+                        raise HkError('backup set verification failed: %s' % reason)
+                    if m.get('created_at_ms') != item.get('created_at_ms') or m.get('db_sha256') != item.get('db_sha256'):
+                        raise HkError('backup set identity changed')
+                    b, okb = dir_size(d)
+                    if not okb:
+                        raise HkError('backup set size is unknown')
+                    shutil.rmtree(d)
+                    freed += b
+                    counts['backups'] += 1
+                elif item['kind'] == 'temp_tar':
+                    p = item['id']
+                    st = os.lstat(p)
+                    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+                        raise HkError('temp tar is not a regular file')
+                    if st.st_size != item.get('bytes') or int(st.st_mtime * 1000) != item.get('mtime_ms'):
+                        raise HkError('temp tar identity changed')
+                    os.unlink(p)
+                    freed += st.st_size
+                    counts['tars'] += 1
                 else:
-                    ok, why = False, "unknown kind"
-            except Exception as e:  # noqa: BLE001
-                ok, why = False, str(e)[:200]
-            results.append({"kind": item["kind"], "id": item["id"], "ok": ok, "reason": why,
-                            "bytes": item.get("bytes", 0)})
-            if ok:
-                freed += item.get("bytes", 0)
-                counts[item["kind"]] = counts.get(item["kind"], 0) + 1
-        after = inventory()
-        last_cleanup = {"at_ms": now_ms(), "result": "ok" if all(r["ok"] for r in results) else "partial",
-                        "freed_bytes": freed, "removed_images": counts["image"],
-                        "removed_backups": counts["backup_set"], "removed_tars": counts["temp_tar"]}
-        write_summary(after, last_cleanup)
-        record = {"schema_version": SCHEMA_VERSION, "plan_id": plan["plan_id"], "applied_at_ms": now_ms(),
-                  "results": results, "last_cleanup": last_cleanup, "before": inv["generated_at_ms"]}
-        save_json_atomic(os.path.join(STATE, "last-apply.json"), record, 0o600)
-        print(json.dumps(record, ensure_ascii=False, indent=1, sort_keys=True))
-        return 0 if all(r["ok"] for r in results) else 7
+                    raise HkError('unknown item kind')
+                results.append({'kind': item['kind'], 'id': item['id'], 'ok': True,
+                                'bytes': item.get('bytes') or 0})
+            except (HkError, OSError) as e:
+                results.append({'kind': item['kind'], 'id': item['id'], 'ok': False, 'reason': str(e)[:300]})
+        all_ok = all(r.get('ok') for r in results) and not refused
+        try:
+            after = inventory()
+        except Exception as e:  # noqa: BLE001
+            after = {'complete': False, 'errors': ['post-apply inventory: %s' % e]}
+        last_cleanup = {
+            'at_ms': now_ms(),
+            'result': 'ok' if all_ok else 'partial',
+            'freed_bytes': freed,
+            'planned_bytes': int((plan.get('totals') or {}).get('bytes') or 0),
+            'removed_images': counts['images'],
+            'removed_backups': counts['backups'],
+            'removed_tars': counts['tars'],
+        }
+        summary = None
+        summary_error = None
+        try:
+            summary = write_summary(after, last_cleanup, plan)
+        except Exception as e:  # noqa: BLE001
+            summary_error = str(e)[:200]
+            results.append({'kind': 'summary', 'id': '', 'ok': False, 'reason': summary_error})
+        applied_at = now_ms()
+        record = {'schema_version': SCHEMA_VERSION, 'plan_id': plan['plan_id'],
+                  'applied_at_ms': applied_at, 'results': results,
+                  'last_cleanup': last_cleanup, 'before': inv0.get('generated_at_ms')}
+        record_saved = True
+        try:
+            save_json_atomic(os.path.join(STATE, 'last-apply.json'), record, 0o600)
+        except OSError as e:
+            record_saved = False
+            results.append({'kind': 'apply-record', 'id': '', 'ok': False, 'reason': str(e)[:200]})
+        all_ok = all_ok and summary_error is None and record_saved
+        out = {'ok': all_ok, 'schema_version': SCHEMA_VERSION, 'plan_id': plan['plan_id'],
+               'applied_at_ms': applied_at, 'before': inv0.get('generated_at_ms'),
+               'freed_bytes': freed, 'planned_bytes': last_cleanup['planned_bytes'],
+               'results': results, 'last_cleanup': last_cleanup,
+               'summary_status': summary.get('status') if isinstance(summary, dict) else None}
+        print(json.dumps(out, ensure_ascii=False, indent=2, sort_keys=True))
+        return 0 if all_ok else 7
+    finally:
+        release_lock(fd)
+
+
+def _read_text_file(path, limit=4096):
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return ''
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode) or st.st_size > limit:
+        return ''
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            return f.read().strip()
+    except OSError:
+        return ''
+
+
+def _deploy_version(tag):
+    v = os.environ.get('KANJIA_VERSION', '').strip()
+    if v:
+        return v
+    v = _read_text_file(os.path.join(ROOT, 'VERSION'))
+    if v:
+        return v
+    return tag.split(':')[-1] if ':' in tag else tag
+
+
+def _deploy_commit():
+    for name in ('COMMIT', '.commit', 'commit.txt'):
+        c = _read_text_file(os.path.join(ROOT, name))
+        if c:
+            return c
+    return ''
+
+
+def _record_backup_attempt(result, backup_id=None, error=None):
+    st = load_backup_state()
+    now = now_ms()
+    st.update({'schema_version': 1, 'last_attempt_ms': now, 'last_result': result,
+               'interval_hours': BACKUP_INTERVAL_HOURS})
+    if result == 'ok':
+        st['last_success_ms'] = now
+        st['last_backup_id'] = backup_id
+        st['last_error'] = None
+    elif result == 'skipped':
+        st['last_error'] = None
+    else:
+        st['last_error'] = (error or 'backup failed')[:300]
+    try:
+        save_json_atomic(BACKUP_STATE, st, 0o600)
+    except OSError:
+        pass
+
+
+def _create_auto_set(cur, img):
+    now = now_ms()
+    tag = cur.get('tag') or ''
+    ts = dt.datetime.now().strftime('%Y%m%d-%H%M%S')
+    safe_tag = ''.join(c if (c.isalnum() or c in '._-') else '_' for c in (tag.split(':')[-1] or 'unknown'))
+    base = 'bk-%s-%s' % (ts, safe_tag[:40])
+    bid = base
+    n = 1
+    while os.path.lexists(os.path.join(AUTOBACK, bid)):
+        n += 1
+        bid = '%s-%d' % (base, n)
+    d = os.path.join(AUTOBACK, bid)
+    os.makedirs(AUTOBACK, exist_ok=True)
+    tmpd = tempfile.mkdtemp(prefix='.tmp-', dir=AUTOBACK)
+    os.chmod(tmpd, 0o700)
+    try:
+        dbcopy = os.path.join(tmpd, 'kanjia.db')
+        # SQLite online backup API: reads a consistent snapshot even when the
+        # live database is in WAL mode. Never copy a live database file.
+        src = sqlite3.connect(_sqlite_uri(DB, 'mode=ro'), uri=True, timeout=30)
+        try:
+            dst = sqlite3.connect(dbcopy)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+        finally:
+            src.close()
+        for ext in ('-wal', '-shm'):
+            p = dbcopy + ext
+            if os.path.lexists(p):
+                st = os.lstat(p)
+                if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+                    raise HkError('bad sqlite sidecar after backup')
+                if st.st_size > 0:
+                    raise HkError('non-empty sqlite sidecar after backup')
+                os.unlink(p)
+        os.chmod(dbcopy, 0o600)
+        chk = sqlite3.connect(_sqlite_uri(dbcopy, 'mode=ro&immutable=1'), uri=True, timeout=20)
+        try:
+            row = chk.execute('PRAGMA integrity_check').fetchone()
+            if not row or row[0] != 'ok':
+                raise HkError('backup integrity_check failed')
+            chk.execute('SELECT count(*) FROM sqlite_master').fetchone()
+        finally:
+            chk.close()
+        if not _is_regular_file(CONFIG) or os.path.getsize(CONFIG) <= 0:
+            raise HkError('config missing or empty')
+        with open(CONFIG, 'rb') as f:
+            cfg_bytes = f.read()
+        if not _config_looks_valid(cfg_bytes):
+            raise HkError('config does not parse')
+        cfgcopy = os.path.join(tmpd, 'config.yaml')
+        with open(cfgcopy, 'wb') as f:
+            f.write(cfg_bytes)
+        os.chmod(cfgcopy, 0o600)
+        compose_sha = None
+        for cand in (os.path.join(ROOT, 'docker-compose.yml'), os.path.join(ROOT, 'compose', 'docker-compose.yml')):
+            if _is_regular_file(cand, 4 << 20):
+                with open(cand, 'rb') as f:
+                    comp_bytes = f.read()
+                comp_path = os.path.join(tmpd, 'docker-compose.yml')
+                with open(comp_path, 'wb') as f:
+                    f.write(comp_bytes)
+                os.chmod(comp_path, 0o600)
+                compose_sha = sha256_bytes(comp_bytes)
+                break
+        version = _deploy_version(tag)
+        commit = _deploy_commit()
+        state = read_deploy_state()
+        dep = {
+            'schema_version': 1, 'backup_id': bid, 'created_at_ms': now, 'tag': tag,
+            'image_id': img, 'version': version, 'commit': commit,
+            'compose_sha256': compose_sha,
+            'deploy_state': ({'current': state.get('current'), 'rollback': state.get('rollback')} if state else None),
+        }
+        dep_path = os.path.join(tmpd, 'deployment.json')
+        with open(dep_path, 'w', encoding='utf-8') as f:
+            json.dump(dep, f, ensure_ascii=False, indent=2, sort_keys=True)
+            f.write(chr(10))
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(dep_path, 0o600)
+        for name in os.listdir(tmpd):
+            p = os.path.join(tmpd, name)
+            if not _is_regular_file(p):
+                raise HkError('temporary backup set contains a non-regular entry')
+            _fsync_file(p)
+        _fsync_dir(tmpd)
+        manifest = {
+            'schema_version': 1, 'backup_id': bid, 'created_at_ms': now, 'tag': tag,
+            'image_id': img, 'version': version, 'commit': commit,
+            'db_sha256': sha256_file(dbcopy), 'db_bytes': os.path.getsize(dbcopy),
+            'config_sha256': sha256_file(cfgcopy),
+            'deployment_sha256': sha256_file(dep_path),
+            'compose_sha256': compose_sha,
+            'integrity_check': 'ok', 'auto': True, 'pinned': False,
+            'restore': ('stop kanjia; copy kanjia.db over data/kanjia.db and remove kanjia.db-wal/shm; '
+                        'restore config.yaml; docker compose up -d --no-build with the matching image tag'),
+        }
+        save_json_atomic(os.path.join(tmpd, 'manifest.json'), manifest, 0o600)
+        _fsync_dir(tmpd)
+        os.chmod(tmpd, 0o700)
+        os.rename(tmpd, d)
+        _fsync_dir(AUTOBACK)
+        valid, reason, _m = _verify_backup_set(d, bid)
+        if not valid:
+            shutil.rmtree(d, ignore_errors=True)
+            raise HkError('backup verification failed: ' + reason)
+        return bid, manifest
+    except Exception as e:  # noqa: BLE001
+        shutil.rmtree(tmpd, ignore_errors=True)
+        if isinstance(e, HkError):
+            raise
+        raise HkError('backup set creation failed: %s' % e)
+
+
+def cmd_backup(args):
+    fd = take_lock()
+    if fd is None:
+        print(json.dumps({'ok': False, 'error': 'housekeeping lock is held by another process',
+                          'lock_owner': lock_owner_info()}, ensure_ascii=False, indent=2, sort_keys=True))
+        return 3
+    try:
+        try:
+            cur = container_image()
+        except HkError as e:
+            _record_backup_attempt('error', error=str(e))
+            print(json.dumps({'ok': False, 'error': str(e)}, ensure_ascii=False, indent=2, sort_keys=True))
+            return 4
+        img = canonical_image_id(cur.get('image', ''))
+        if not img:
+            _record_backup_attempt('error', error='running image id is not canonical')
+            print(json.dumps({'ok': False, 'error': 'running image id is not canonical'},
+                             ensure_ascii=False, indent=2, sort_keys=True))
+            return 4
+        now = now_ms()
+        for s in backup_sets():
+            if not s.get('valid'):
+                continue
+            if not same_image(s.get('image_id', ''), img):
+                continue
+            age_ms = now - int(s.get('created_at_ms') or 0)
+            if age_ms <= AUTO_BACKUP_MAX_AGE_MS:
+                _record_backup_attempt('skipped')
+                print(json.dumps({'ok': True, 'skipped': True,
+                                  'reason': 'a verified backup set within max age already exists for this image',
+                                  'set': s['id'], 'age_ms': age_ms}, ensure_ascii=False, indent=2, sort_keys=True))
+                return 0
+        if not _is_regular_file(DB) or os.path.getsize(DB) <= 0:
+            _record_backup_attempt('error', error='database missing or empty')
+            print(json.dumps({'ok': False, 'error': 'database missing or empty'},
+                             ensure_ascii=False, indent=2, sort_keys=True))
+            return 5
+        try:
+            bid, manifest = _create_auto_set(cur, img)
+        except (HkError, OSError) as e:
+            _record_backup_attempt('error', error=str(e))
+            print(json.dumps({'ok': False, 'error': str(e)[:300]}, ensure_ascii=False, indent=2, sort_keys=True))
+            return 6
+        _record_backup_attempt('ok', backup_id=bid)
+        print(json.dumps({'ok': True, 'backup_id': bid, 'image_id': img, 'tag': cur.get('tag'),
+                          'db_sha256': manifest['db_sha256'], 'db_bytes': manifest['db_bytes'],
+                          'config_sha256': manifest['config_sha256']},
+                         ensure_ascii=False, indent=2, sort_keys=True))
+        return 0
+    finally:
+        release_lock(fd)
+
+
+def cmd_record_deploy(args):
+    fd = take_lock()
+    if fd is None:
+        print(json.dumps({'ok': False, 'error': 'housekeeping lock is held by another process',
+                          'lock_owner': lock_owner_info()}, ensure_ascii=False, indent=2, sort_keys=True))
+        return 3
+    try:
+        try:
+            cur = container_image()
+            cur_id = canonical_image_id(cur.get('image', ''))
+            if not cur_id:
+                raise HkError('running container image id is not canonical')
+            want = resolve_image_id(args.current_id)
+            if not want:
+                raise HkError('current image id is not a full or unique short image id')
+            if not same_image(want, cur_id):
+                raise HkError('current image id does not match the running container')
+            rb = resolve_image_id(args.rollback_id)
+            if not rb:
+                raise HkError('rollback image id is not a full or unique short image id')
+            if same_image(rb, cur_id):
+                raise HkError('rollback image equals the running image')
+            state = {
+                'schema_version': 1,
+                'recorded_at_ms': now_ms(),
+                'current': {'id': cur_id, 'tag': cur.get('tag') or ''},
+                'rollback': {'id': rb, 'tag': args.rollback_tag or ''},
+            }
+            save_json_atomic(DEPLOY_STATE, state, 0o600)
+        except HkError as e:
+            print(json.dumps({'ok': False, 'error': str(e)}, ensure_ascii=False, indent=2, sort_keys=True))
+            return 11
+        print(json.dumps({'ok': True, 'current': cur_id, 'rollback': rb,
+                          'rollback_tag': args.rollback_tag or ''},
+                         ensure_ascii=False, indent=2, sort_keys=True))
+        return 0
     finally:
         release_lock(fd)
 
 
 def cmd_verify(args):
     inv = inventory()
-    last = load_json(os.path.join(STATE, "last-apply.json"), {})
-    summary = write_summary(inv, last.get("last_cleanup") or {})
-    ok = bool(inv["images"]["current_id"]) and bool(inv["images"]["rollback_known"])
-    print(json.dumps({"ok": ok, "summary": summary}, ensure_ascii=False, indent=1, sort_keys=True))
-    return 0 if ok else 8
-
-
-def cmd_backup(args):
-    fd = take_lock()
-    if fd is None:
-        print(json.dumps({"ok": False, "error": "lock busy"}))
-        return 3
+    plan = None
+    plan_error = None
     try:
-        os.makedirs(AUTOBACK, exist_ok=True)
-        cur = container_image()
-        img = image_identity(cur["tag"]) or cur["image"]
-        if not img:
-            print(json.dumps({"ok": False, "error": "no running image"}))
-            return 4
-        for s in backup_sets():
-            if s.get("valid") and s.get("image_id") == img:
-                print(json.dumps({"ok": True, "skipped": True, "reason": "verified backup set already exists for this image", "set": s["id"]}))
-                return 0
-        if not os.path.isfile(DB):
-            print(json.dumps({"ok": False, "error": "database missing"}))
-            return 5
-        ts = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-        bid = "bk-%s-%s" % (ts, (cur["tag"] or "unknown").split(":")[-1].replace("/", "_"))
-        d = os.path.join(AUTOBACK, bid)
-        tmpd = d + ".tmp-%d" % os.getpid()
-        os.makedirs(tmpd, mode=0o700)
-        try:
-            dbcopy = os.path.join(tmpd, "kanjia.db")
-            src = sqlite3.connect("file:%s?mode=ro" % DB, uri=True, timeout=20)
-            dst = sqlite3.connect(dbcopy)
-            src.backup(dst)
-            dst.close()
-            src.close()
-            chk = sqlite3.connect("file:%s?mode=ro&immutable=1" % dbcopy, uri=True)
-            row = chk.execute("PRAGMA integrity_check").fetchone()
-            chk.close()
-            for ext in ("-wal", "-shm"):
-                try:
-                    os.remove(dbcopy + ext)
-                except OSError:
-                    pass
-            if not row or row[0] != "ok":
-                raise RuntimeError("integrity_check failed: %r" % (row,))
-            os.chmod(dbcopy, 0o600)
-            cfgcopy = os.path.join(tmpd, "config.yaml")
-            if os.path.isfile(CONFIG):
-                shutil.copyfile(CONFIG, cfgcopy)
-                os.chmod(cfgcopy, 0o600)
-            for f in (dbcopy, cfgcopy):
-                if os.path.isfile(f):
-                    fh = os.open(f, os.O_RDONLY)
-                    os.fsync(fh)
-                    os.close(fh)
-            manifest = {
-                "schema_version": 1,
-                "backup_id": bid,
-                "created_at_ms": now_ms(),
-                "tag": cur["tag"],
-                "image_id": img,
-                "db_sha256": sha256_file(dbcopy),
-                "db_bytes": os.path.getsize(dbcopy),
-                "config_sha256": sha256_file(cfgcopy) if os.path.isfile(cfgcopy) else "",
-                "integrity_check": "ok",
-                "auto": True,
-                "pinned": False,
-                "restore": "stop kanjia; copy kanjia.db over data/kanjia.db (remove -wal/-shm); restore config.yaml; docker compose up -d --no-build with the matching image tag",
-            }
-            save_json_atomic(os.path.join(tmpd, "manifest.json"), manifest, 0o600)
-            os.chmod(tmpd, 0o700)
-            os.rename(tmpd, d)
-            try:
-                dfd = os.open(AUTOBACK, os.O_RDONLY)
-                os.fsync(dfd)
-                os.close(dfd)
-            except OSError:
-                pass
-            valid, reason, _ = _verify_backup_set(d, bid)
-            if not valid:
-                print(json.dumps({"ok": False, "error": "backup verification failed: " + reason}))
-                return 6
-            print(json.dumps({"ok": True, "backup_id": bid, "manifest": manifest}, ensure_ascii=False, indent=1))
-            return 0
-        except Exception as e:  # noqa: BLE001
-            try:
-                shutil.rmtree(tmpd)
-            except OSError:
-                pass
-            print(json.dumps({"ok": False, "error": str(e)[:300]}))
-            return 6
-    finally:
-        release_lock(fd)
-
-
-def cmd_record_deploy(args):
-    cur = container_image()
-    cur_id = cur["image"]
-    if cur_id.split(":", 1)[-1][:12] != args.current_id.split(":", 1)[-1][:12]:
-        print(json.dumps({"ok": False, "error": "current image does not match running container"}))
-        return 11
-    rb = image_identity(args.rollback_id)
-    if not rb:
-        print(json.dumps({"ok": False, "error": "rollback image not found"}))
-        return 12
-    if rb.split(":", 1)[-1][:12] == cur_id.split(":", 1)[-1][:12]:
-        print(json.dumps({"ok": False, "error": "rollback equals current"}))
-        return 13
-    save_json_atomic(DEPLOY_STATE, {
-        "schema_version": 1, "updated_at_ms": now_ms(),
-        "current": {"id": cur_id, "tag": cur["tag"]},
-        "rollback": {"id": rb, "tag": args.rollback_tag or ""},
-    }, 0o600)
-    print(json.dumps({"ok": True, "current": cur_id, "rollback": rb}))
-    return 0
+        plan = build_plan(inv)
+    except HkError as e:
+        plan_error = str(e)
+    prev = load_json(SUMMARY, {})
+    lc = prev.get('last_cleanup') if isinstance(prev, dict) else {}
+    last = load_json(os.path.join(STATE, 'last-apply.json'), {})
+    if not lc and isinstance(last, dict):
+        lc = last.get('last_cleanup') or {}
+    summary = write_summary(inv, lc if isinstance(lc, dict) else {}, plan)
+    sets = (inv.get('backups') or {}).get('sets') or []
+    valid = [s for s in sets if s.get('valid')]
+    invalid = [s for s in sets if not s.get('valid')]
+    verdicts = {
+        'inventory_complete': bool(inv.get('complete')),
+        'current_image': bool((inv.get('images') or {}).get('current_id')),
+        'rollback_known': bool((inv.get('images') or {}).get('rollback_known')),
+        'auto_sets_valid': len(valid),
+        'auto_sets_invalid': len(invalid),
+        'legacy_files': len((inv.get('backups') or {}).get('legacy') or []),
+        'minimum_restore_points': len(valid) >= 2,
+        'over_budget': (plan or {}).get('over_budget') if isinstance(plan, dict) else None,
+        'protected_backup_bytes': (plan or {}).get('protected_backup_bytes') if isinstance(plan, dict) else None,
+        'plan_buildable': plan is not None,
+        'plan_error': plan_error,
+        'errors': inv.get('errors') or [],
+    }
+    ok = (verdicts['inventory_complete'] and verdicts['current_image'] and verdicts['rollback_known']
+          and verdicts['auto_sets_invalid'] == 0 and verdicts['minimum_restore_points']
+          and plan is not None and not verdicts['over_budget'])
+    print(json.dumps({'ok': bool(ok), 'verdicts': verdicts, 'summary': summary},
+                     ensure_ascii=False, indent=2, sort_keys=True))
+    return 0 if ok else 8
 
 
 def cmd_status(args):
     inv = inventory()
-    last = load_json(os.path.join(STATE, "last-apply.json"), {})
-    summary = write_summary(inv, last.get("last_cleanup") or {})
-    print(json.dumps({"ok": summary["status"] == "ok", "summary": summary}, ensure_ascii=False, indent=1))
+    plan = None
+    try:
+        plan = build_plan(inv)
+    except HkError:
+        plan = None
+    prev = load_json(SUMMARY, {})
+    lc = prev.get('last_cleanup') if isinstance(prev, dict) else {}
+    last = load_json(os.path.join(STATE, 'last-apply.json'), {})
+    if not lc and isinstance(last, dict):
+        lc = last.get('last_cleanup') or {}
+    summary = write_summary(inv, lc if isinstance(lc, dict) else {}, plan)
+    print(json.dumps({'ok': summary.get('status') == 'ok', 'summary': summary},
+                     ensure_ascii=False, indent=2, sort_keys=True))
     return 0
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("inventory", "plan", "verify", "backup", "status"):
-        sub.add_parser(name)
-    a = sub.add_parser("apply")
-    a.add_argument("plan_id")
-    rd = sub.add_parser("record-deploy")
-    rd.add_argument("--current-id", required=True)
-    rd.add_argument("--rollback-id", required=True)
-    rd.add_argument("--rollback-tag", default="")
-    args = ap.parse_args()
-    return {"inventory": cmd_inventory, "plan": cmd_plan, "apply": cmd_apply, "verify": cmd_verify,
-            "backup": cmd_backup, "status": cmd_status, "record-deploy": cmd_record_deploy}[args.cmd](args)
+def main(argv=None):
+    p = argparse.ArgumentParser(description='Kanjia bounded production housekeeping')
+    sub = p.add_subparsers(dest='cmd', required=True)
+    sub.add_parser('inventory')
+    sub.add_parser('plan')
+    a = sub.add_parser('apply')
+    a.add_argument('plan_id')
+    sub.add_parser('verify')
+    sub.add_parser('backup')
+    r = sub.add_parser('record-deploy')
+    r.add_argument('--current-id', required=True)
+    r.add_argument('--rollback-id', required=True)
+    r.add_argument('--rollback-tag', default='')
+    sub.add_parser('status')
+    args = p.parse_args(argv)
+    fn = {'inventory': cmd_inventory, 'plan': cmd_plan, 'apply': cmd_apply, 'verify': cmd_verify,
+          'backup': cmd_backup, 'record-deploy': cmd_record_deploy, 'status': cmd_status}[args.cmd]
+    return fn(args)
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     sys.exit(main())

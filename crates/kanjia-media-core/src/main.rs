@@ -222,6 +222,8 @@ fn media_verify() -> ExitCode {
 const MAX_COVER_CANDIDATES: usize = 8;
 const MAX_COVER_INPUT_BYTES: usize = 1 << 20;
 const MAX_COVER_OUTPUT_BYTES: usize = 64 << 10;
+/// Envelope protocol stays 1; `cover_score_protocol=3` (Round 64, KJ-R64-006)
+/// carries the quantized discrete decision fields.
 const COVER_ENVELOPE_PROTOCOL: u32 = 1;
 
 #[derive(Debug, Deserialize)]
@@ -264,8 +266,10 @@ fn cover_score_batch() -> ExitCode {
     }
     let mut seen: std::collections::HashSet<i64> = std::collections::HashSet::new();
     let mut results = Vec::with_capacity(batch.candidates.len());
+    // The single recommendation rule (shared with Go's `coverBestCandidate`):
+    // the eligible row with the highest quantized score, first one wins a tie.
     let mut recommended = 0i64;
-    let mut best_score = 0.0f64;
+    let mut best_score = 0u32;
     for c in &batch.candidates {
         if let Err(reason) = cover_score::validate(c) {
             eprintln!("cover-score: candidate {}: {}", c.id, reason);
@@ -276,8 +280,8 @@ fn cover_score_batch() -> ExitCode {
             return ExitCode::from(2);
         }
         let row = cover_score::compute(c);
-        if row.ok && row.present != "previous" && row.score > best_score {
-            best_score = row.score;
+        if row.eligible && row.score_hundredths > best_score {
+            best_score = row.score_hundredths;
             recommended = row.id;
         }
         results.push(row);

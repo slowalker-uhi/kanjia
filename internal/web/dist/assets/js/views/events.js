@@ -656,31 +656,44 @@ export function render(root, query = {}, opts = {}) {
     expired: "已过期或被容量回收",
     query_failed: "录像索引查询失败",
     clip_only: "仅保留事件短片",
+    no_overlap: "事件窗口与可读录像区间没有重叠",
+    camera_offline: "摄像头离线期间没有画面",
     unknown: "原因未知",
   };
   // raw_status 只是覆盖分类；raw_media_state/raw_reason_code 说明实际发生了什么（KJ-R58-003）。
+  // 顶层字段由同一个 rawMediaContract 写入（KJ-R64-007），coverage 缺失时
+  // 仍然给出有类型的答案；未知就是未知，不推断成「没录」。
   function rawStateOf(e) {
+    if (e.raw_media_state) return e.raw_media_state;
     const c = e.coverage || {};
     if (c.raw_media_state) return c.raw_media_state;
     if (e.raw_status === "full") return "available";
     if (e.raw_status === "partial") return "partial";
     if (e.raw_status === "pending") return "writing";
-    return "";
+    return "unknown";
   }
   function rawReasonOf(e) {
+    if (e.raw_reason_code) return e.raw_reason_code;
     const c = e.coverage || {};
     return c.raw_reason_code || "";
   }
+  // 跳转原始录像只对确实有可读原始素材的状态成立。
+  function rawKeptOf(e) {
+    const st = rawStateOf(e);
+    if (st === "available" || st === "partial" || st === "writing") return true;
+    if (st === "unknown") return e.raw_status !== "none";
+    return false;
+  }
   function rawLabel(e) {
     const st = rawStateOf(e);
+    const r = rawReasonOf(e);
     if (st === "blocked") {
-      const r = rawReasonOf(e);
       if (r === "record_disabled") return "录像已关闭";
       if (r === "policy_not_triggered") return "当时计划未允许";
-      return "原始录像未保留";
+      return "原始录像未保留（原因未知）";
     }
+    if (st === "unknown") return e.raw_status === "none" ? "当前无对应录像" : "原始录像状态未知";
     if (RAW_STATE_LABEL[st]) return RAW_STATE_LABEL[st];
-    if (e.raw_status === "none") return "当前无对应录像";
     return "原始录像状态未知";
   }
 
@@ -821,6 +834,7 @@ export function render(root, query = {}, opts = {}) {
     post_roll_missing: "收尾缺失",
     recording_gap: "录像中断",
     writing_tail: "收尾写入中",
+    camera_offline: "摄像头离线期间没有画面",
   };
 
   function coverageGapText(g) {
@@ -924,10 +938,12 @@ export function render(root, query = {}, opts = {}) {
     if (st === "partial") return `原始录像部分保存${part}${rtext ? "；" + rtext : ""}`;
     if (st === "writing") return "原始录像写入中";
     if (st === "missing") return `原始录像缺失${rtext ? "（" + rtext + "）" : ""}`;
-    if (st === "blocked") return `原始录像未保留（${rtext || "录像已关闭"}）`;
+    if (st === "blocked") return `原始录像未保留（${rtext || "原因未知"}）`;
     if (st === "expired") return `原始录像已过期${rtext ? "（" + rtext + "）" : ""}`;
-    if (st === "unknown") return `原始录像状态未知${rtext ? "（" + rtext + "）" : ""}`;
-    if (e.raw_status === "none") return `索引中没有对应录像${rtext ? "（" + rtext + "）" : ""}`;
+    if (st === "unknown") {
+      if (e.raw_status === "none") return `索引中没有对应录像${rtext ? "（" + rtext + "）" : ""}`;
+      return `原始录像状态未知${rtext ? "（" + rtext + "）" : ""}`;
+    }
     if (cov && cov.status === "unknown" && cov.reason) return `索引状态未知（${cov.reason}）`;
     return "索引状态未知";
   }
@@ -1636,7 +1652,8 @@ export function render(root, query = {}, opts = {}) {
         if (e.thumb_quality === "motion_confirmed") text += " 当前封面为触发时刻的已确认运动画面。";
         else if (e.thumb_quality === "motion_nearby") text += " 当前封面为附近较有内容的画面（非目标验证）。";
         else if (e.thumb_quality === "unverified") text += " 封面内容未验证。";
-        const canRe = (e.raw_status === "full" || e.raw_status === "partial" ||
+        const rst = rawStateOf(e);
+        const canRe = (rst === "available" || rst === "partial" ||
           e.clip_state === "ready" || e.clip_state === "partial");
         return `<div class="ev-snap-act" data-thumb-act><span class="hint">${esc(text)}</span>${canRe
           ? `<button class="btn sm" id="evThumbReselect" data-act="cover-wb" ${ctl.covBusy ? "disabled" : ""}>${ctl.covBusy ? "正在寻找…" : "寻找运动画面"}</button>`
@@ -1691,7 +1708,7 @@ export function render(root, query = {}, opts = {}) {
       }
       // The raw-recording jump entry depends on raw_status, which can change
       // while the detail stays open (KJ-R57-002): add/remove it in place.
-      const rawKept = e.raw_status !== "none";
+      const rawKept = rawKeptOf(e);
       let jb = m.foot.querySelector('[data-act="jump"]');
       if (rawKept && !jb) {
         jb = document.createElement("button");
@@ -1778,7 +1795,7 @@ export function render(root, query = {}, opts = {}) {
       if (who.length) m.setTitle(`${who.join("、")} 出现在 ${lensName(e.lens_id)}`);
       const clipReady = clipPlayable(e);
       const clipPending = e.clip_state === "pending";
-      const rawKept = e.raw_status !== "none";
+      const rawKept = rawKeptOf(e);
       const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
       const preStart = preStartOf(e);
       const hasPre = preStart > 0;

@@ -100,6 +100,26 @@ jobs:
             --token "$(python3 -c "import json,urllib.request;b=json.dumps({'username':'admin','password':'$KANJIA_ADMIN_PASS'}).encode();r=urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18780/api/auth/login',data=b,headers={'Content-Type':'application/json'}));print(json.load(r)['token'])")" \
             --out page-smoke.json
 
+      # Round 64 (KJ-R64-005/007/009): a real motion event from the detector on a
+      # decoded synthetic frame must get a same-frame confirmed cover, a playable
+      # clip and a readable raw state; the event detail must show it and the cover
+      # workbench must apply and undo a manual candidate. Nothing is injected into
+      # the event DB — the event comes from the running detector.
+      - name: event cover acceptance (A2 + B1 + apply/undo)
+        run: |
+          python3 scripts/testing/event_cover_accept.py \
+            --base http://127.0.0.1:18780 \
+            --timeout 180 --out event-cover.json
+
+      # Round 64 (KJ-R64-008/009): the settings storage card renders the real
+      # /api/maintenance/housekeeping contract. The summary fixtures are written
+      # into the LAB data dir and labeled as fixtures in the artifact.
+      - name: storage card acceptance (C2)
+        run: |
+          python3 scripts/testing/storage_card_accept.py \
+            --base http://127.0.0.1:18780 --data-dir runs/lab/data \
+            --out storage-card.json
+
       - name: layout sweep
         run: |
           for cap in 1 2 4 9 16; do
@@ -117,6 +137,8 @@ jobs:
             wall-*.json
             lab-lenses.json
             page-smoke.json
+            event-cover.json
+            storage-card.json
           retention-days: 7
 
       - name: tear down

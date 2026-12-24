@@ -497,7 +497,8 @@ func (r *Runtime) motionLoop(m *lensMotion) {
 				m.lastChanged.Store(int64(moved.Count()))
 				if fired {
 					m.events.Add(1)
-					quality, reason := motion.Classify(m.det.Metrics(), m.det.Config())
+					mm := m.det.Metrics()
+					quality, reason := motion.Classify(mm, m.det.Config())
 					// A scene whose 8x8 hash repeats within ten minutes is
 					// likely a static object / light flicker at the same spot.
 					h := motion.Hash(gray, 160, 90)
@@ -523,7 +524,7 @@ func (r *Runtime) motionLoop(m *lensMotion) {
 					// Motion mode records around movement, so the recorder has
 					// to hear about it before the segment decision is made.
 					r.NoteMotion(m.lens, f.At)
-					r.recordMotionEvent(m, f, score, quality, reason)
+					r.recordMotionEvent(m, f, score, quality, reason, mm)
 				}
 			} else if n := m.frames.Load(); n%120 == 0 {
 				r.log.Warn("motion: gray is empty", "lens", m.lens, "rgb", len(f.RGB), "w", f.W, "h", f.H)
@@ -536,7 +537,7 @@ func (r *Runtime) motionLoop(m *lensMotion) {
 	}
 }
 
-func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64, quality, reason string) {
+func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64, quality, reason string, mm motion.Metrics) {
 	now := time.Now().UnixMilli()
 	// A valid visible motion event is a raw evidence obligation in AI target
 	// mode too (KJ-R58-001): arm the bounded evidence window before the event
@@ -561,6 +562,13 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 	}
 
 	tr := r.writeThumbResult(m.lens, f, nil)
+	// The trigger frame itself is the cover. When the motion classifier
+	// confirmed real motion on this very frame and no AI target was detected,
+	// say so at insert time instead of leaving the cover 'unverified' until a
+	// background worker guesses (KJ-R64-005). The quality only claims what the
+	// same-frame detector measured; the JPEG is already verified by
+	// writeThumbResult (state ready).
+	tr.Quality = triggerThumbQuality(tr, quality)
 	ev := store.Event{
 		LensID:            m.lens,
 		Type:              "motion",
@@ -576,6 +584,7 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 		ThumbVerifyEngine: tr.VerifyEngine,
 		ThumbVerifyMS:     tr.VerifyMS,
 		ThumbQuality:      tr.Quality,
+		ThumbEvidence:     motionThumbEvidence(tr, quality, reason, mm, m.frames.Load()),
 		RecordIntent:      r.eventRecordIntent(m.lens, false),
 		MotionQuality:     quality,
 		MotionReason:      reason,

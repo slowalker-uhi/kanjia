@@ -2,10 +2,12 @@ package httpapi
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"kanjia/internal/covcontract"
 	"kanjia/internal/covinput"
+	"kanjia/internal/runtime"
 	"kanjia/internal/store"
 )
 
@@ -191,7 +193,70 @@ func (s *Server) annotateEventMedia(ctx context.Context, events []store.Event) [
 		annotateThumbSource(e, em.AnchorReadable, clipPlayable, clipTimeVerified)
 		annotateThumbRepair(e, em.AnchorReadable, nowMS)
 	}
+	s.annotateOutageGaps(ctx, events)
 	return ems
+}
+
+// annotateOutageGaps rewrites the reason of coverage gaps that fall inside a
+// recorded camera_offline alert window (KJ-R64-007). The gap itself is real —
+// no frames were produced while the camera was offline — but the operator must
+// be able to tell a camera outage from a recorder that lost an existing file.
+// One batched alert query per annotate call; never a query per event card.
+func (s *Server) annotateOutageGaps(ctx context.Context, events []store.Event) {
+	var minFrom, maxTo int64
+	for i := range events {
+		cov := events[i].Coverage
+		if cov == nil {
+			continue
+		}
+		for _, g := range cov.Gaps {
+			if g.Kind != "unrecoverable" || g.To <= g.From {
+				continue
+			}
+			if minFrom == 0 || g.From < minFrom {
+				minFrom = g.From
+			}
+			if g.To > maxTo {
+				maxTo = g.To
+			}
+		}
+	}
+	if minFrom == 0 || maxTo <= minFrom {
+		return
+	}
+	windows, err := s.d.Store.AlertWindowsBetween(ctx, runtime.AlertCameraOffline, minFrom, maxTo)
+	if err != nil || len(windows) == 0 {
+		return
+	}
+	for i := range events {
+		e := &events[i]
+		if e.Coverage == nil || len(e.Coverage.Gaps) == 0 || e.LensID == "" {
+			continue
+		}
+		cam, _, _ := strings.Cut(e.LensID, "#")
+		if cam == "" {
+			continue
+		}
+		for gi := range e.Coverage.Gaps {
+			g := &e.Coverage.Gaps[gi]
+			if g.Kind != "unrecoverable" {
+				continue
+			}
+			for _, w := range windows {
+				if w.Subject != cam {
+					continue
+				}
+				end := w.ResolvedMS
+				if end == 0 {
+					end = w.LastMS
+				}
+				if g.From < end && g.To > w.FirstMS {
+					g.Reason = "camera_offline"
+					break
+				}
+			}
+		}
+	}
 }
 
 // rawMediaContract fills the explainable raw-media fields (KJ-R58-003).
@@ -206,31 +271,31 @@ func rawMediaContract(e *store.Event, em covinput.EventMedia, nowMS int64, retai
 	cov := e.Coverage
 	cov.RecordingIntent = e.RecordIntent
 	cov.EventAnchorMS = em.AnchorMS
-	level := "index_only"
+	// apply is the single place that writes the typed raw decision: the
+	// coverage block and the event's top-level raw_media_state/raw_reason_code
+	// can never disagree (KJ-R64-007).
+	apply := func(level, state, reason string) {
+		cov.RawEvidenceLevel = level
+		cov.RawMediaState = state
+		cov.RawReasonCode = reason
+		e.RawMediaState = state
+		e.RawReasonCode = reason
+	}
 	if em.LensErr || e.RawStatus == "unknown" {
-		cov.RawEvidenceLevel = "unknown"
-		cov.RawMediaState = "unknown"
-		cov.RawReasonCode = "query_failed"
+		apply("unknown", "unknown", "query_failed")
 		return
 	}
 	switch e.RawStatus {
 	case "full":
-		cov.RawEvidenceLevel = level
-		cov.RawMediaState = "available"
-		cov.RawReasonCode = "ok"
+		apply("index_only", "available", "ok")
 		return
 	case "partial":
-		cov.RawEvidenceLevel = level
-		cov.RawMediaState = "partial"
-		cov.RawReasonCode = "partial"
+		apply("index_only", "partial", "partial")
 		return
 	case "pending":
-		cov.RawEvidenceLevel = level
-		cov.RawMediaState = "writing"
-		cov.RawReasonCode = "writing"
+		apply("index_only", "writing", "writing")
 		return
 	}
-	cov.RawEvidenceLevel = "none"
 	expired := func() bool {
 		if retainDays <= 0 || e.EndMS <= 0 {
 			return false
@@ -243,43 +308,35 @@ func rawMediaContract(e *store.Event, em covinput.EventMedia, nowMS int64, retai
 	uncovered := func(hasWindow bool) {
 		switch e.RecordIntent {
 		case "none":
-			cov.RawMediaState = "blocked"
-			cov.RawReasonCode = "record_disabled"
+			apply("none", "blocked", "record_disabled")
 			return
 		case "":
-			cov.RawMediaState = "unknown"
-			cov.RawReasonCode = "unknown"
+			apply("none", "unknown", "unknown")
 			return
 		}
 		if hasWindow {
 			if em.HasPolicy && em.PolicyResult != nil && em.PolicyResult.PendingTailMS > 0 {
-				cov.RawMediaState = "writing"
-				cov.RawReasonCode = "writing"
+				apply("none", "writing", "writing")
 				return
 			}
 			if em.HasEvidence && em.EvidenceResult != nil && em.EvidenceResult.PendingTailMS > 0 {
-				cov.RawMediaState = "writing"
-				cov.RawReasonCode = "writing"
+				apply("none", "writing", "writing")
 				return
 			}
 		}
 		if expired() {
-			cov.RawMediaState = "expired"
-			cov.RawReasonCode = "expired"
+			apply("none", "expired", "expired")
 			return
 		}
 		if em.Eligibility.Total > 0 && em.Eligibility.Readable == 0 {
-			cov.RawMediaState = "missing"
-			cov.RawReasonCode = "file_missing"
+			apply("none", "missing", "file_missing")
 			return
 		}
 		if em.Eligibility.Readable > 0 {
-			cov.RawMediaState = "missing"
-			cov.RawReasonCode = "no_overlap"
+			apply("none", "missing", "no_overlap")
 			return
 		}
-		cov.RawMediaState = "missing"
-		cov.RawReasonCode = "not_recorded"
+		apply("none", "missing", "not_recorded")
 	}
 	if em.HasPolicy || em.HasEvidence {
 		uncovered(true)
@@ -294,6 +351,21 @@ func rawMediaContract(e *store.Event, em covinput.EventMedia, nowMS int64, retai
 func annotateEventLight(e *store.Event) {
 	if e == nil {
 		return
+	}
+	// A light event has no recording-index lookup, so it must still carry a
+	// typed raw state instead of an empty one: a missing answer is unknown,
+	// never "not recorded" (KJ-R64-007).
+	if e.RawMediaState == "" {
+		switch e.RawStatus {
+		case "full":
+			e.RawMediaState, e.RawReasonCode = "available", "ok"
+		case "partial":
+			e.RawMediaState, e.RawReasonCode = "partial", "partial"
+		case "pending":
+			e.RawMediaState, e.RawReasonCode = "writing", "writing"
+		default:
+			e.RawMediaState, e.RawReasonCode = "unknown", "unknown"
+		}
 	}
 	e.ClipState = clipStateOf(*e)
 	annotateThumb(e)

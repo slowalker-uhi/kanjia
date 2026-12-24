@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"sync"
 	"time"
 
 	"kanjia/internal/covinput"
@@ -58,11 +59,17 @@ type CoverCandidate struct {
 	Quality          string  `json:"quality"`
 	ReasonCode       string  `json:"reason_code"`
 	Score            float64 `json:"score"`
-	Present          string  `json:"present"`
-	Recommended      bool    `json:"recommended"`
-	Width            int     `json:"width"`
-	Height           int     `json:"height"`
-	Engine           string  `json:"engine"`
+	// ScoreHundredths is the quantized decision value (score*100); the manual
+	// recommendation and the automatic cover both use the same discrete
+	// eligibility fields below (Round 64, KJ-R64-006).
+	ScoreHundredths int    `json:"score_hundredths"`
+	Eligible        bool   `json:"eligible"`
+	Abstain         string `json:"abstain,omitempty"`
+	Present         string `json:"present"`
+	Recommended     bool   `json:"recommended"`
+	Width           int    `json:"width"`
+	Height          int    `json:"height"`
+	Engine          string `json:"engine"`
 }
 
 // CoverJob is the externally visible state of one bounded candidate task.
@@ -211,22 +218,15 @@ func (r *Runtime) runCoverJob(entry *coverJobEntry, eventID int64, lensID string
 	if state == "ready" && len(cands) == 0 {
 		state = "no_source"
 	}
-	recommended := -1
+	// The recommendation is the same discrete rule the Rust helper returns as
+	// "recommended": the first eligible candidate with the highest score
+	// (Round 64, KJ-R64-006).
 	if state == "ready" {
-		best := -1.0
-		for i := range cands {
-			if cands[i].ReasonCode == "localized_current" && cands[i].Present == "current" &&
-				cands[i].Score >= 3.0 && cands[i].Score > best {
-				best = cands[i].Score
-				recommended = i
-			}
-		}
-		if recommended >= 0 {
+		if recommended := coverBestCandidate(cands); recommended >= 0 {
 			cands[recommended].Recommended = true
 		}
 	}
 	r.coverFinish(entry, cands, files, state, reason, engine, shadow)
-	_ = recommended
 }
 
 func (r *Runtime) coverFinish(entry *coverJobEntry, cands []CoverCandidate, files []string, state, reason, engine, shadow string) {
@@ -347,18 +347,12 @@ func (r *Runtime) buildCoverCandidates(ctx context.Context, ev store.Event, dir,
 				prev = p
 			}
 		}
-		q := "unverified"
-		if prev != nil {
-			cr, rr, present, ok := coverEvidenceGrid(rgb, prev, w, h)
-			if ok && present == "current" && cr >= 0.01 && rr >= 0.005 {
-				q = "motion_nearby"
-			}
-			_ = present
-		}
+		// The quality is decided once, by coverDecisionForGrid below, from the
+		// quantized decision contract shared with Rust (KJ-R64-006).
 		frames = append(frames, coverFrame{
 			ms: ms, rgb: rgb, w: w, h: h, prevRGB: prev,
 			sourceKind: "raw_anchor", rootAlias: coverRootAlias(sg.Path, roots),
-			quality: q, timeQual: "estimated", eventTime: ms, relOffMS: int64(off*1000 + 0.5),
+			quality: "", timeQual: "estimated", eventTime: ms, relOffMS: int64(off*1000 + 0.5),
 		})
 	}
 	for si, sg := range raw {
@@ -413,67 +407,50 @@ func (r *Runtime) buildCoverCandidates(ctx context.Context, ev store.Event, dir,
 	if len(frames) == 0 {
 		return nil, nil, "no_source", "no_readable_segment", "", ""
 	}
-	// Go reference evidence for every frame.
+	// Go reference decision for every frame (KJ-R64-006): one discrete
+	// contract, integer thresholds, shared with the Rust cover-score helper.
 	rows := make([]coverEvidenceRow, len(frames))
 	for i := range frames {
 		cols, rowsN, curGrid, prevGrid := coverLumaGrid(frames[i].rgb, frames[i].prevRGB, frames[i].w, frames[i].h)
 		rows[i].cols, rows[i].rows = cols, rowsN
 		rows[i].curGrid, rows[i].prevGrid = curGrid, prevGrid
-		if frames[i].prevRGB == nil {
-			rows[i].present = "uncertain"
-			rows[i].reason = "no_reference"
-			continue
-		}
-		cr, rr, present, ok := coverEvidenceGrid(frames[i].rgb, frames[i].prevRGB, frames[i].w, frames[i].h)
-		rows[i].ok, rows[i].changed, rows[i].region, rows[i].present = ok, cr, rr, present
-		rows[i].score = coverScoreOf(cr, rr, present)
-		rows[i].reason = coverReasonCode(cr, rr, present)
+		rows[i].decision = coverDecisionForGrid(curGrid, prevGrid, cols, rowsN)
 	}
-	// Optional Rust cover-score on the same coarse grids.
-	engine, shadow := "go", "unavailable"
+	// Optional Rust cover-score on the same coarse grids. The helper returns
+	// the whole decision for the batch; Go adopts it only when every row is
+	// valid and equals its own reference decision. Otherwise the Go reference
+	// stands for the whole batch and the fallback is counted.
+	engine, shadow, fallbackReason := "go", "unavailable", ""
 	if batch, ok := coverScoreBatchOf(rows); ok {
-		if out, rok := r.rustCoverScore(ctx, batch); rok && len(out.Results) == len(rows) {
-			matched := true
-			for i := range rows {
-				rr := out.Results[i]
-				if rr.ID != int64(i+1) || !finiteFloat(rr.ChangedRatio) || !finiteFloat(rr.RegionRatio) ||
-					!finiteFloat(rr.Score) || rr.ChangedRatio < 0 || rr.ChangedRatio > 1 ||
-					rr.RegionRatio < 0 || rr.RegionRatio > 1 || rr.Score < 0 || rr.Score > 200 ||
-					(rr.Present != "current" && rr.Present != "previous" && rr.Present != "uncertain") ||
-					rr.Reason == "" {
-					matched = false
-					break
-				}
-				if rr.OK != rows[i].ok || rr.Present != rows[i].present || rr.Reason != rows[i].reason ||
-					absFloat(rr.ChangedRatio-rows[i].changed) > 0.01 ||
-					absFloat(rr.RegionRatio-rows[i].region) > 0.01 ||
-					absFloat(rr.Score-rows[i].score) > 0.01 {
-					matched = false
-					break
-				}
-			}
-			if matched {
-				// KJ-R62-003: the Rust result is the real scoring engine for
-				// this batch. Every row takes the Rust values as one unit;
-				// any invalid ID/value or divergence above fell back to the Go
-				// reference for the whole batch instead.
+		started := time.Now()
+		out, why := r.rustCoverScore(ctx, batch)
+		latency := time.Since(started)
+		diverged := false
+		if why == "" {
+			if mismatch := coverAdoptBatch(rows, out); mismatch == "" {
 				for i := range rows {
-					rr := out.Results[i]
-					rows[i].ok = rr.OK
-					rows[i].changed = rr.ChangedRatio
-					rows[i].region = rr.RegionRatio
-					rows[i].present = rr.Present
-					rows[i].score = rr.Score
-					rows[i].reason = rr.Reason
+					rows[i].decision = coverDecisionFromRow(out.Results[i])
 				}
 				engine, shadow = "rust", "matched"
 			} else {
-				// Divergence: keep the Go reference result for every row.
-				shadow = "diverged"
+				diverged = true
+				why = "mismatch_" + mismatch
 			}
-		} else {
-			shadow = "fallback"
 		}
+		if engine != "rust" {
+			fallbackReason = why
+			switch {
+			case diverged:
+				shadow = "diverged"
+			case why == "helper_absent":
+				shadow = "unavailable"
+			default:
+				shadow = "fallback"
+			}
+		}
+		coverScoreCounters.record(rows, engine, shadow, fallbackReason, latency)
+	} else {
+		coverScoreCounters.record(rows, engine, shadow, "invalid_input", 0)
 	}
 	var cands []CoverCandidate
 	var files []string
@@ -493,15 +470,21 @@ func (r *Runtime) buildCoverCandidates(ctx context.Context, ev store.Event, dir,
 			continue
 		}
 		files = append(files, path)
-		reason := rows[i].reason
+		d := rows[i].decision
+		quality := f.quality
+		if quality == "" {
+			quality = d.Quality
+		}
+		reason := d.Reason
 		if reason == "" {
 			reason = "uncertain"
 		}
 		cands = append(cands, CoverCandidate{
 			Index: idx, SourceKind: f.sourceKind, RootAlias: f.rootAlias,
 			RelativeOffsetMS: f.relOffMS, EventTimeMS: f.eventTime, TimeQuality: f.timeQual,
-			Quality: f.quality, ReasonCode: reason, Score: rows[i].score, Present: rows[i].present,
-			Width: f.w, Height: f.h, Engine: engine,
+			Quality: quality, ReasonCode: reason, Score: float64(d.ScoreHundredths) / 100,
+			ScoreHundredths: d.ScoreHundredths, Eligible: d.Eligible, Abstain: d.Abstain,
+			Present: d.Present, Width: f.w, Height: f.h, Engine: engine,
 		})
 	}
 	if len(cands) == 0 {
@@ -562,26 +545,191 @@ func coverLumaGrid(cur, prev []byte, w, h int) (int, int, []int, []int) {
 	return cols, rows, curG, lmat(prev)
 }
 
-// coverEvidenceGrid mirrors the Rust cover_score algorithm: largest connected
-// changed region on the luma grid plus a contrast asymmetry between the two
-// frames to tell appearance from departure.
-func coverEvidenceGrid(cur, prev []byte, w, h int) (changedRatio, regionRatio float64, present string, ok bool) {
-	cols, rows, a, b := coverLumaGrid(cur, prev, w, h)
-	if cols == 0 || rows == 0 || b == nil {
-		return 0, 0, "uncertain", false
+// coverDecision is the single discrete cover decision contract shared by the
+// Go reference implementation and the Rust cover-score helper
+// (cover_score_protocol=3, Round 64 KJ-R64-006). Every threshold is an
+// integer comparison on quantized values, so the two engines cannot disagree
+// because of float rounding:
+//
+//	changed_thousandths = floor(changedN * 1000 / cells)
+//	region_thousandths  = floor(regionN  * 1000 / cells)
+//	score_hundredths    = floor((10000*regionN + 4000*changedN) / cells)
+//	                      +1000 when present == "current",
+//	                      -1500 when present == "previous", clamped at 0
+//	thresholds: changed >= 10 thousandths (0.01), region >= 5 thousandths
+//	(0.005), score > 1000 hundredths (> 10.00)
+//	eligible = present == "current" && changed >= 10 && region >= 5 && score > 1000
+//	quality  = "motion_nearby" when eligible, "unverified" otherwise
+//	abstain  = why the candidate is not eligible: no_reference, no_change,
+//	           environment_change, previous_frame, uncertain_present,
+//	           low_change, low_region, low_score, invalid_grid
+//
+// A frame without a reference frame never gets a fabricated one: the
+// decision is no_reference with every quantized value 0. The manual
+// recommendation (coverBestCandidate) and the automatic cover both use
+// Eligible/ScoreHundredths; there is no second rule.
+type coverDecision struct {
+	OK                 bool
+	ChangedThousandths int
+	RegionThousandths  int
+	ScoreHundredths    int
+	Present            string
+	Reason             string
+	Quality            string
+	Eligible           bool
+	Abstain            string
+}
+
+const (
+	coverChangeLumaDelta       = 12
+	coverChangedMinThousandths = 10
+	coverRegionMinThousandths  = 5
+	coverScoreMinHundredths    = 1000
+)
+
+// coverDecisionOf mirrors Rust cover_score::decide exactly: same order, same
+// branches, same integer arithmetic. cells/changedN/regionN are cell counts;
+// present is "current" / "previous" / "uncertain"; haveReference=false
+// means the frame has no previous frame to compare with.
+func coverDecisionOf(changedN, regionN, cells int, present string, haveReference bool) coverDecision {
+	d := coverDecision{Present: "uncertain", Quality: "unverified"}
+	if cells <= 0 || changedN < 0 || changedN > cells || regionN < 0 || regionN > changedN {
+		d.Reason, d.Abstain = "invalid_grid", "invalid_grid"
+		return d
+	}
+	if !haveReference {
+		d.Reason, d.Abstain = "no_reference", "no_reference"
+		return d
+	}
+	d.ChangedThousandths = changedN * 1000 / cells
+	d.RegionThousandths = regionN * 1000 / cells
+	if changedN == 0 {
+		d.Reason, d.Abstain = "no_change", "no_change"
+		return d
+	}
+	if changedN*2 > cells {
+		// Most of the frame changed: exposure/night-vision/global shift, not
+		// a subject. The caller labels this environment_change.
+		d.Reason, d.Abstain = "global_change", "environment_change"
+		return d
+	}
+	switch present {
+	case "current", "previous":
+		d.Present = present
+	default:
+		d.Present = "uncertain"
+	}
+	d.OK = d.RegionThousandths >= coverRegionMinThousandths
+	d.ScoreHundredths = coverScoreHundredths(changedN, regionN, cells, d.Present)
+	switch d.Present {
+	case "current":
+		d.Reason = "localized_current"
+	case "previous":
+		d.Reason = "localized_previous"
+	default:
+		d.Reason = "uncertain"
+	}
+	d.Eligible = d.Present == "current" &&
+		d.ChangedThousandths >= coverChangedMinThousandths &&
+		d.RegionThousandths >= coverRegionMinThousandths &&
+		d.ScoreHundredths > coverScoreMinHundredths
+	if d.Eligible {
+		d.Quality = "motion_nearby"
+		return d
+	}
+	switch {
+	case d.Present == "previous":
+		d.Abstain = "previous_frame"
+	case d.Present == "uncertain":
+		d.Abstain = "uncertain_present"
+	case d.ChangedThousandths < coverChangedMinThousandths:
+		d.Abstain = "low_change"
+	case d.RegionThousandths < coverRegionMinThousandths:
+		d.Abstain = "low_region"
+	default:
+		d.Abstain = "low_score"
+	}
+	return d
+}
+
+// coverScoreHundredths mirrors Rust cover_score::score_hundredths.
+func coverScoreHundredths(changedN, regionN, cells int, present string) int {
+	if cells <= 0 || changedN <= 0 || changedN*2 > cells {
+		return 0
+	}
+	s := (10000*regionN + 4000*changedN) / cells
+	switch present {
+	case "current":
+		s += 1000
+	case "previous":
+		s -= 1500
+	}
+	if s < 0 {
+		return 0
+	}
+	return s
+}
+
+// coverPresentOf mirrors Rust cover_score::present_of: compare the inside
+// mean against the outside mean per frame with a margin of 2 luma levels,
+// multiplied through by nIn*nOut so no rounding is involved.
+func coverPresentOf(inCur, inPrev, outCur, outPrev int64, nIn, nOut int) string {
+	if nIn <= 0 || nOut <= 0 {
+		return "uncertain"
+	}
+	ni, no := int64(nIn), int64(nOut)
+	den := ni * no
+	a := coverAbs64(inCur*no - outCur*ni)
+	b := coverAbs64(inPrev*no - outPrev*ni)
+	switch {
+	case a > b+2*den:
+		return "current"
+	case b > a+2*den:
+		return "previous"
+	}
+	return "uncertain"
+}
+
+func coverAbs64(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func coverAbsInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// coverDecisionForGrid computes the Go reference decision for one candidate
+// grid pair. prev == nil (or a grid of the wrong length) means the frame has
+// no reference frame.
+func coverDecisionForGrid(cur, prev []int, cols, rows int) coverDecision {
+	if cols < 2 || rows < 2 || cols > 64 || rows > 64 {
+		return coverDecisionOf(0, 0, 0, "uncertain", true)
 	}
 	n := cols * rows
+	if len(cur) != n {
+		return coverDecisionOf(0, 0, 0, "uncertain", true)
+	}
+	if len(prev) != n {
+		return coverDecisionOf(0, 0, n, "uncertain", false)
+	}
 	changed := make([]bool, n)
 	changedN := 0
 	for i := 0; i < n; i++ {
-		if absInt(a[i]-b[i]) >= 12 {
+		if coverAbsInt(cur[i]-prev[i]) >= coverChangeLumaDelta {
 			changed[i] = true
 			changedN++
 		}
 	}
 	if changedN == 0 {
-		return 0, 0, "uncertain", false
+		return coverDecisionOf(0, 0, n, "uncertain", true)
 	}
+	// Largest 4-connected changed component.
 	seen := make([]bool, n)
 	var best []int
 	stack := make([]int, 0, 64)
@@ -614,95 +762,125 @@ func coverEvidenceGrid(cur, prev []byte, w, h int) (changedRatio, regionRatio fl
 		}
 	}
 	if len(best) == 0 {
-		return 0, 0, "uncertain", false
+		return coverDecisionOf(0, 0, n, "uncertain", true)
 	}
-	total := float64(n)
-	changedRatio = float64(changedN) / total
-	regionRatio = float64(len(best)) / total
-	if changedRatio > 0.5 {
-		return changedRatio, regionRatio, "uncertain", false
+	regionN := len(best)
+	if changedN*2 > n {
+		return coverDecisionOf(changedN, regionN, n, "uncertain", true)
 	}
 	inSet := make([]bool, n)
 	for _, j := range best {
 		inSet[j] = true
 	}
-	var inCur, inPrev, outCur, outPrev float64
+	var inCur, inPrev, outCur, outPrev int64
 	var nIn, nOut int
 	for i := 0; i < n; i++ {
 		if inSet[i] {
-			inCur += float64(a[i])
-			inPrev += float64(b[i])
+			inCur += int64(cur[i])
+			inPrev += int64(prev[i])
 			nIn++
 		} else {
-			outCur += float64(a[i])
-			outPrev += float64(b[i])
+			outCur += int64(cur[i])
+			outPrev += int64(prev[i])
 			nOut++
 		}
 	}
-	dc, dp := 0.0, 0.0
-	if nIn > 0 && nOut > 0 {
-		dc = absFloat(inCur/float64(nIn) - outCur/float64(nOut))
-		dp = absFloat(inPrev/float64(nIn) - outPrev/float64(nOut))
-	}
-	switch {
-	case dc > dp+2.0:
-		present = "current"
-	case dp > dc+2.0:
-		present = "previous"
-	default:
-		present = "uncertain"
-	}
-	return changedRatio, regionRatio, present, regionRatio >= 0.005
+	present := coverPresentOf(inCur, inPrev, outCur, outPrev, nIn, nOut)
+	return coverDecisionOf(changedN, regionN, n, present, true)
 }
 
-func coverScoreOf(changedRatio, regionRatio float64, present string) float64 {
-	if changedRatio > 0.5 || changedRatio <= 0 {
-		return 0
+// coverDecisionFromRow turns one validated helper row into a decision. The
+// caller has already checked the row equals the Go reference decision.
+func coverDecisionFromRow(rr coverScoreResult) coverDecision {
+	return coverDecision{
+		OK:                 rr.OK,
+		ChangedThousandths: rr.ChangedThousandths,
+		RegionThousandths:  rr.RegionThousandths,
+		ScoreHundredths:    rr.ScoreHundredths,
+		Present:            rr.Present,
+		Reason:             rr.Reason,
+		Quality:            rr.Quality,
+		Eligible:           rr.Eligible,
+		Abstain:            rr.Abstain,
 	}
-	s := 100*regionRatio + 40*changedRatio
-	switch present {
-	case "current":
-		s += 10
-	case "previous":
-		s -= 15
-	}
-	if s < 0 {
-		s = 0
-	}
-	return s
 }
 
-// coverReasonCode mirrors the Rust cover-score reason codes exactly: the
-// rejected states no_change/global_change are distinct from uncertain, and a
-// present result keeps its localized_* reason even when ok is false.
-func coverReasonCode(changedRatio, regionRatio float64, present string) string {
-	if changedRatio == 0 && regionRatio == 0 {
-		return "no_change"
+// coverAdoptBatch checks the helper's whole batch against the Go reference
+// decision. It returns "" when the batch can be adopted as one unit, or the
+// first mismatch kind: protocol, row_count, id, duplicate_id, decision,
+// float, recommended. Any mismatch makes Go keep its own reference decision
+// for the whole batch (all-or-nothing).
+func coverAdoptBatch(rows []coverEvidenceRow, out coverScoreOut) string {
+	if out.Protocol != 1 || out.CoverScoreProtocol != coverScoreProtocol {
+		return "protocol"
 	}
-	if changedRatio > 0.5 {
-		return "global_change"
+	if len(out.Results) != len(rows) {
+		return "row_count"
 	}
-	switch present {
-	case "current":
-		return "localized_current"
-	case "previous":
-		return "localized_previous"
+	// Duplicate IDs are rejected before the ordering check so a repeated row
+	// is reported as such instead of as a plain id mismatch.
+	seen := make(map[int64]bool, len(rows))
+	for i := range out.Results {
+		if seen[out.Results[i].ID] {
+			return "duplicate_id"
+		}
+		seen[out.Results[i].ID] = true
 	}
-	return "uncertain"
+	for i := range rows {
+		rr := out.Results[i]
+		if rr.ID != int64(i+1) {
+			return "id"
+		}
+		ref := rows[i].decision
+		if rr.OK != ref.OK || rr.Present != ref.Present || rr.Reason != ref.Reason ||
+			rr.Quality != ref.Quality || rr.Eligible != ref.Eligible || rr.Abstain != ref.Abstain ||
+			rr.ChangedThousandths != ref.ChangedThousandths ||
+			rr.RegionThousandths != ref.RegionThousandths ||
+			rr.ScoreHundredths != ref.ScoreHundredths {
+			return "decision"
+		}
+		if !finiteFloat(rr.ChangedRatio) || !finiteFloat(rr.RegionRatio) || !finiteFloat(rr.Score) ||
+			absFloat(rr.ChangedRatio-float64(ref.ChangedThousandths)/1000) > 1e-9 ||
+			absFloat(rr.RegionRatio-float64(ref.RegionThousandths)/1000) > 1e-9 ||
+			absFloat(rr.Score-float64(ref.ScoreHundredths)/100) > 1e-9 {
+			return "float"
+		}
+	}
+	want := int64(0)
+	if idx := coverBestRow(rows); idx >= 0 {
+		want = int64(idx + 1)
+	}
+	if out.Recommended != want {
+		return "recommended"
+	}
+	return ""
 }
 
-func coverReasonOf(present string, ok bool) string {
-	if !ok {
-		return "uncertain"
+// coverBestRow returns the index of the recommended row: the first eligible
+// row with the highest ScoreHundredths, or -1 when nothing is eligible.
+func coverBestRow(rows []coverEvidenceRow) int {
+	best, bestScore := -1, 0
+	for i := range rows {
+		d := rows[i].decision
+		if !d.Eligible || d.ScoreHundredths <= bestScore {
+			continue
+		}
+		best, bestScore = i, d.ScoreHundredths
 	}
-	switch present {
-	case "current":
-		return "localized_current"
-	case "previous":
-		return "localized_previous"
-	default:
-		return "uncertain"
+	return best
+}
+
+// coverBestCandidate is the same rule over the candidate list, so the manual
+// recommendation and the automatic cover share one eligibility contract.
+func coverBestCandidate(cands []CoverCandidate) int {
+	best, bestScore := -1, 0
+	for i := range cands {
+		if !cands[i].Eligible || cands[i].ScoreHundredths <= bestScore {
+			continue
+		}
+		best, bestScore = i, cands[i].ScoreHundredths
 	}
+	return best
 }
 
 type coverScoreCandidate struct {
@@ -718,14 +896,26 @@ type coverScoreBatch struct {
 	Candidates []coverScoreCandidate `json:"candidates"`
 }
 
+// coverScoreProtocol is the cover-score decision protocol this Go side
+// speaks (v3: quantized integer decision fields). The envelope protocol stays
+// 1; an older helper answering with v2 is rejected and the whole batch falls
+// back to the Go reference decision.
+const coverScoreProtocol = 3
+
 type coverScoreResult struct {
-	ID           int64   `json:"id"`
-	OK           bool    `json:"ok"`
-	ChangedRatio float64 `json:"changed_ratio"`
-	RegionRatio  float64 `json:"region_ratio"`
-	Present      string  `json:"present"`
-	Score        float64 `json:"score"`
-	Reason       string  `json:"reason"`
+	ID                 int64   `json:"id"`
+	OK                 bool    `json:"ok"`
+	ChangedRatio       float64 `json:"changed_ratio"`
+	RegionRatio        float64 `json:"region_ratio"`
+	Present            string  `json:"present"`
+	Score              float64 `json:"score"`
+	Reason             string  `json:"reason"`
+	ChangedThousandths int     `json:"changed_thousandths"`
+	RegionThousandths  int     `json:"region_thousandths"`
+	ScoreHundredths    int     `json:"score_hundredths"`
+	Quality            string  `json:"quality"`
+	Eligible           bool    `json:"eligible"`
+	Abstain            string  `json:"abstain"`
 }
 
 type coverScoreOut struct {
@@ -736,12 +926,7 @@ type coverScoreOut struct {
 }
 
 type coverEvidenceRow struct {
-	ok       bool
-	changed  float64
-	region   float64
-	present  string
-	score    float64
-	reason   string
+	decision coverDecision
 	cols     int
 	rows     int
 	curGrid  []int
@@ -806,16 +991,31 @@ func trustedCoverHelper(bin string) string {
 	return real
 }
 
-// rustCoverScore runs the trusted Rust helper for one bounded batch.
-func (r *Runtime) rustCoverScore(ctx context.Context, batch coverScoreBatch) (coverScoreOut, bool) {
+// rustCoverScore runs the trusted Rust helper for one bounded batch. The
+// second result is "" on a usable answer, otherwise a classified reason why
+// the whole batch must fall back to the Go reference decision: helper_absent,
+// input_too_large, encode_failed, timeout, canceled, helper_rejected (exit 2),
+// helper_panic (exit 101), helper_failed, output_too_large, invalid_output,
+// protocol_mismatch, row_count.
+func (r *Runtime) rustCoverScore(ctx context.Context, batch coverScoreBatch) (coverScoreOut, string) {
 	bin := trustedCoverHelper(r.cfg.Storage.MediaCoreBin)
 	if bin == "" {
-		return coverScoreOut{}, false
+		return coverScoreOut{}, "helper_absent"
 	}
 	payload, err := json.Marshal(batch)
-	if err != nil || len(payload) > 1<<20 {
-		return coverScoreOut{}, false
+	if err != nil {
+		return coverScoreOut{}, "encode_failed"
 	}
+	if len(payload) > 1<<20 {
+		return coverScoreOut{}, "input_too_large"
+	}
+	return runCoverScoreHelper(ctx, bin, payload, len(batch.Candidates))
+}
+
+// runCoverScoreHelper executes an already-trusted helper binary and classifies
+// every failure mode as a whole-batch fallback reason instead of a partial
+// result.
+func runCoverScoreHelper(ctx context.Context, bin string, payload []byte, want int) (coverScoreOut, string) {
 	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, bin, "cover-score")
@@ -824,20 +1024,39 @@ func (r *Runtime) rustCoverScore(ctx context.Context, batch coverScoreBatch) (co
 	out.limit = 64 << 10
 	cmd.Stdout = &out
 	cmd.Stderr = io.Discard
-	if err := cmd.Run(); err != nil {
-		return coverScoreOut{}, false
+	err := cmd.Run()
+	if err != nil {
+		if cctx.Err() == context.DeadlineExceeded {
+			return coverScoreOut{}, "timeout"
+		}
+		if ctx.Err() != nil {
+			return coverScoreOut{}, "canceled"
+		}
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			switch ee.ExitCode() {
+			case 2:
+				return coverScoreOut{}, "helper_rejected"
+			case 101:
+				return coverScoreOut{}, "helper_panic"
+			}
+		}
+		return coverScoreOut{}, "helper_failed"
 	}
 	if out.overflow {
-		return coverScoreOut{}, false
+		return coverScoreOut{}, "output_too_large"
 	}
 	var res coverScoreOut
 	if err := json.Unmarshal(out.buf.Bytes(), &res); err != nil {
-		return coverScoreOut{}, false
+		return coverScoreOut{}, "invalid_output"
 	}
-	if res.Protocol != 1 || res.CoverScoreProtocol != 2 || len(res.Results) != len(batch.Candidates) {
-		return coverScoreOut{}, false
+	if res.Protocol != 1 || res.CoverScoreProtocol != coverScoreProtocol {
+		return coverScoreOut{}, "protocol_mismatch"
 	}
-	return res, true
+	if len(res.Results) != want {
+		return coverScoreOut{}, "row_count"
+	}
+	return res, ""
 }
 
 type limitedCoverBuffer struct {
@@ -852,6 +1071,121 @@ func (b *limitedCoverBuffer) Write(p []byte) (int, error) {
 		return len(p), nil
 	}
 	return b.buf.Write(p)
+}
+
+// coverScoreCounters records how the Rust cover-score decision was adopted
+// (Round 64, KJ-R64-006): batches, rows, adopted / fallback / diverged,
+// per-reason and per-abstain counts, helper latency and the last outcome.
+// Process-wide like the verifier stats; CoverScoreStats exposes a snapshot.
+type coverScoreStats struct {
+	mu              sync.Mutex
+	batches         int64
+	rows            int64
+	adopted         int64
+	fallback        int64
+	diverged        int64
+	eligible        int64
+	reasons         map[string]int64
+	abstains        map[string]int64
+	fallbackReasons map[string]int64
+	latencyUS       int64
+	latencyMaxUS    int64
+	latencySamples  int64
+	lastEngine      string
+	lastShadow      string
+	lastFallback    string
+}
+
+var coverScoreCounters = &coverScoreStats{}
+
+// record books one finished batch. shadow is matched (Rust adopted),
+// diverged (Rust answered but disagreed with the Go reference) or the
+// fallback label; fallbackReason is empty only when the batch was adopted.
+func (s *coverScoreStats) record(rows []coverEvidenceRow, engine, shadow, fallbackReason string, latency time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reasons == nil {
+		s.reasons = map[string]int64{}
+		s.abstains = map[string]int64{}
+		s.fallbackReasons = map[string]int64{}
+	}
+	s.batches++
+	s.rows += int64(len(rows))
+	for i := range rows {
+		d := rows[i].decision
+		s.reasons[d.Reason]++
+		if d.Abstain != "" {
+			s.abstains[d.Abstain]++
+		}
+		if d.Eligible {
+			s.eligible++
+		}
+	}
+	switch shadow {
+	case "matched":
+		s.adopted++
+	case "diverged":
+		s.diverged++
+		s.fallback++
+	default:
+		s.fallback++
+	}
+	if fallbackReason != "" {
+		s.fallbackReasons[fallbackReason]++
+		s.lastFallback = fallbackReason
+	}
+	if latency > 0 {
+		us := latency.Microseconds()
+		s.latencyUS += us
+		s.latencySamples++
+		if us > s.latencyMaxUS {
+			s.latencyMaxUS = us
+		}
+	}
+	s.lastEngine = engine
+	s.lastShadow = shadow
+}
+
+func copyCoverCounts(src map[string]int64) map[string]int64 {
+	out := make(map[string]int64, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
+}
+
+func (s *coverScoreStats) snapshot() map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	avg := int64(0)
+	if s.latencySamples > 0 {
+		avg = s.latencyUS / s.latencySamples
+	}
+	return map[string]any{
+		"protocol":         coverScoreProtocol,
+		"batches":          s.batches,
+		"rows":             s.rows,
+		"adopted":          s.adopted,
+		"fallback":         s.fallback,
+		"diverged":         s.diverged,
+		"eligible":         s.eligible,
+		"reasons":          copyCoverCounts(s.reasons),
+		"abstains":         copyCoverCounts(s.abstains),
+		"fallback_reasons": copyCoverCounts(s.fallbackReasons),
+		"latency_samples":  s.latencySamples,
+		"latency_total_us": s.latencyUS,
+		"latency_max_us":   s.latencyMaxUS,
+		"latency_avg_us":   avg,
+		"last_engine":      s.lastEngine,
+		"last_shadow":      s.lastShadow,
+		"last_fallback":    s.lastFallback,
+	}
+}
+
+// CoverScoreStats exposes the cover-score decision counters for the system
+// info endpoint (adopted, fallback, diverged, decision reasons, latency).
+func (r *Runtime) CoverScoreStats() map[string]any {
+	return coverScoreCounters.snapshot()
 }
 
 // ApplyCoverCandidate publishes candidate idx of jobID as the event's cover.

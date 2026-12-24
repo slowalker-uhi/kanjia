@@ -26,7 +26,8 @@ PASS / FAIL / WARN with the value it saw; the exit code is 1 if anything FAILed,
 so a deploy script can stop instead of discovering the problem a day later.
 
 Nothing here writes to the recording files or the database. The only write is
-the optional `VACUUM INTO` backup taken by `pre`, which is a new file by design.
+the optional verified auto backup set taken by `pre` through the shared
+production_housekeeping lifecycle (one atomic set under backups/auto).
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ import hashlib
 import json
 import re
 import secrets
+import shlex
 import os
 import sys
 import time
@@ -266,6 +268,80 @@ def config_data_dir(guard: Guard) -> str:
     if code != 0 or ":" not in out:
         return ""
     return out.split(":", 1)[1].strip()
+
+
+def _housekeeping_script() -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "production_housekeeping.py")
+
+
+def run_housekeeping_backup(guard: Guard, data_dir: str, timeout: int = 300) -> dict:
+    """Run one verified auto backup set through production_housekeeping.
+
+    The helper is uploaded to a 0700 temp dir (0600 file) and executed as root
+    with KANJIA_HK_ROOT=data_dir. That shares the unit lock, image identity,
+    WAL-safe SQLite backup, fsync/atomic rename and verification with the
+    housekeeping CLI; deploy_guard no longer writes a second legacy .db file.
+    """
+    tmpdir = "/tmp/kj_hk_" + secrets.token_hex(12)
+    remote = tmpdir + "/production_housekeeping.py"
+    try:
+        with open(_housekeeping_script(), "rb") as fh:
+            raw = fh.read()
+    except OSError as exc:
+        return {"ok": False, "error": "cannot read housekeeping helper: %s" % exc}
+    try:
+        sftp = guard.ssh.open_sftp()
+        try:
+            sftp.mkdir(tmpdir)
+            sftp.chmod(tmpdir, 0o700)
+            with sftp.open(remote, "wb") as fh:
+                fh.write(raw)
+            sftp.chmod(remote, 0o600)
+        finally:
+            sftp.close()
+    except Exception as exc:  # noqa: BLE001 - report, do not fake a result
+        try:
+            guard.sh("rm -rf " + shlex.quote(tmpdir), timeout=10)
+        except Exception:  # noqa: BLE001
+            pass
+        return {"ok": False, "error": "housekeeping helper upload failed: %s" % type(exc).__name__}
+    try:
+        cmd = ("KANJIA_HK_ROOT=%s timeout %d python3 %s backup"
+               % (shlex.quote(data_dir), int(timeout), shlex.quote(remote)))
+        rc, out = guard.sh(cmd, timeout=int(timeout) + 30)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": "housekeeping backup failed to start: %s" % type(exc).__name__}
+    finally:
+        try:
+            guard.sh("rm -rf " + shlex.quote(tmpdir), timeout=10)
+        except Exception:  # noqa: BLE001
+            pass
+    data = None
+    try:
+        data = json.loads(out) if out else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return {"ok": False, "rc": rc,
+                "error": "housekeeping backup returned non-JSON (rc=%d): %s" % (rc, (out or "")[-160:])}
+    if rc != 0 or not data.get("ok"):
+        return {"ok": False, "rc": rc, "error": str(data.get("error") or "backup failed")[:300],
+                "data": data}
+    return data
+
+
+def pre_backup_check(guard: Guard, data_dir: str, timeout: int = 300) -> dict:
+    result = run_housekeeping_backup(guard, data_dir, timeout)
+    if result.get("ok") and result.get("skipped"):
+        value = "skipped: verified set %s within max age" % result.get("set", "")
+    elif result.get("ok"):
+        value = "set %s (%s, %s B)" % (result.get("backup_id", ""),
+                                         str(result.get("db_sha256", ""))[:16],
+                                         result.get("db_bytes", 0))
+    else:
+        value = str(result.get("error") or "backup failed")[:200]
+    guard.check("backup", bool(result.get("ok")), value)
+    return result
 
 
 def check_stray_instances(guard: Guard, managed: str) -> None:
@@ -1587,7 +1663,8 @@ def main() -> int:
     ap.add_argument("--expect-binary-sha", default="",
                     help="post: sha256 of the binary that must be running (the release asset)")
     ap.add_argument("--baseline", default="/tmp/kanjia-deploy-baseline.json")
-    ap.add_argument("--backup", action="store_true", help="pre: take a VACUUM INTO backup")
+    ap.add_argument("--backup", action="store_true",
+                    help="pre: take one verified auto backup set through production_housekeeping")
     args = ap.parse_args()
 
     if not args.host or not args.password:
@@ -1638,15 +1715,9 @@ def main() -> int:
         free_gb = int((free.strip() or "0").rstrip("G").split()[0] or 0) if free.strip() else 0
         g.check("disk free", free_gb >= 20, "%d GB" % free_gb)
 
+        backup_result = None
         if args.backup:
-            stamp = time.strftime("%Y%m%d-%H%M%S")
-            path = "%s/backups/kanjia-%s.db" % (data_dir, stamp)
-            g.sh("mkdir -p %s/backups" % data_dir)
-            code, out = g.sh(
-                "python3 -c \"import sqlite3;c=sqlite3.connect('file:%s?mode=ro',uri=True);"
-                "c.execute('VACUUM INTO \\\"%s\\\"');c.close()\" && sha256sum %s" % (db, path, path), timeout=300)
-            digest = out.split()[0] if out else ""
-            g.check("backup", code == 0 and len(digest) == 64, "%s %s" % (digest[:16], path))
+            backup_result = pre_backup_check(g, data_dir)
 
         # The image id cannot serve as the identity of a deployment (a save/load
         # round trip can produce a different config digest for identical layers),
@@ -1657,6 +1728,8 @@ def main() -> int:
         baseline = {
             "at": int(time.time()), "data_dir": data_dir, "db": db,
             "prev_tag": prev_tag, "prev_image": img, "prev_binary_sha": prev_sha,
+            "backup": ({"id": backup_result.get("backup_id"), "skipped": bool(backup_result.get("skipped"))}
+                       if isinstance(backup_result, dict) and backup_result.get("ok") else None),
             "counts": {k: probe.get(k) for k in
                        ("cameras", "lenses", "segments", "events", "persons", "faces", "labels")},
             "storage_identity": ident,

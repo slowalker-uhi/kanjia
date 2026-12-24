@@ -638,3 +638,15 @@
 | Round 61 热修复 | v0.36.84 | 封面候选 Rust 评分原因码与 Go 参考对齐 | 候选任务 engine=rust / shadow=matched | 候选工作台、自动封面 | 生产探针/guard | 可用 |
 | Round 62 | v0.36.85 | 事件自动封面真实改善（就绪触发/重试/Rust 采纳/手动优先）、删除保护并集与两阶段删除、生产空间有界治理与设置页“本项目占用与维护”只读卡片 | 设置→录像与存储；事件详情→封面候选；GET /api/maintenance/housekeeping | 自动封面、封面候选、设置存储 | 生产探针/guard/清理验证 | 可用 |
 | Round 63 | v0.36.86 | 触发帧自动封面（同帧运动证据 motion_confirmed）、手动封面优先；录像删除事务化与日志闭环、卷身份持久化；housekeeping 备份/回滚/计划真实校验 | 事件列表/详情封面标签；设置→录像与存储 | GET /api/maintenance/housekeeping、/api/events | 生产探测/guard/清理验证 | 可用 |
+
+## Round 64（v0.36.87）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 同帧触发封面证据 | events.thumb_evidence、runtime/thumbs.go triggerThumbQuality/motionThumbEvidence | 事件卡片「确认移动」、详情「触发时刻的已确认运动画面」 | 可用 | Go 单测 + integration A2 |
+| 原始录像状态/原因 | 事件顶层 raw_media_state/raw_reason_code，event_coverage.go 统一状态机；camera_offline 缺口归因 | 事件卡片/详情原始录像标签与原因 | 可用 | Go 单测 + integration B1 |
+| 设置存储卡完整性 | GET /api/maintenance/housekeeping（完整 schema，null=未知）、hkCardHTML | 设置→录像与存储「本项目占用与维护」 | 可用 | Go 测试 + integration C2 夹具 |
+| 封面统一决策 | Rust cover_score 协议 3、auto_cover.go 统一选择、/api/system cover_score | 事件详情封面工作台/自动封面 | 可用 | Rust/Go 单测 + LAB |
+| 删除状态机与启动恢复 | store/segment_delete.go、runtime.Start 恢复、RecoverSegmentDeletes | 回放页删除（保护/写入中 409） | 可用 | Go 单测 |
+| 卷身份 fail-closed 与暂停屏障 | volume_identity.go 状态机、recorder.writeMu | 设置→录像与存储容量提示 | 可用 | Go 单测 |
+| 真实媒体自动封面 E2E | integration.yml + scripts/testing/event_cover_accept.py、storage_card_accept.py | 事件列表/详情、回放页、设置存储卡 | 可用 | GitHub-hosted integration（见 round-64 报告 run id） |

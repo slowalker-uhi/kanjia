@@ -82,6 +82,9 @@ type systemInfo struct {
 	// ThumbVerify reports the snapshot JPEG verifier engine counters
 	// (engine, helper version, calls, fallbacks, divergences).
 	ThumbVerify map[string]any `json:"thumb_verify,omitempty"`
+	// CoverScore reports the unified cover-score decision counters: adopted,
+	// fallback, diverged, eligible, abstain and fallback reason counts.
+	CoverScore map[string]any `json:"cover_score,omitempty"`
 	// LastRestart explains the previous stop when the application planned it;
 	// absent means unexplained (crash, upgrade or host restart). KJ-R20-001.
 	LastRestart map[string]any `json:"last_restart,omitempty"`
@@ -150,6 +153,9 @@ func (s *Server) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 		info.Recorders = s.d.Live.RecorderStats()
 		info.Pipeline = s.d.Live.PipelineStats()
 		info.ThumbVerify = s.d.Live.ThumbVerifyStats()
+		if cs, ok := s.d.Live.(interface{ CoverScoreStats() map[string]any }); ok {
+			info.CoverScore = cs.CoverScoreStats()
+		}
 	}
 	writeJSON(w, http.StatusOK, info)
 }

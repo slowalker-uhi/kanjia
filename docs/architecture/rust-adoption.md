@@ -130,3 +130,13 @@
 
 - 本轮未修改 Rust 代码；Rust cover-score 仍由 Go 在候选构建后整批调用并校验，通过后采纳其分数/原因/主体位置。
 - 自动封面的「触发帧同帧运动证据」判定（motion_confirmed）在 Go 侧完成，不依赖 Rust；Rust 缺席或失败时 Go 参考结果继续工作。
+
+## Round 64 / v0.36.87 — cover-score 统一离散决策契约
+
+- **协议**：cover-score 语义协议升至 3（`cover_score_protocol=3`），信封 `protocol=1` 与 coverage=2、media_verify=1 不变。Rust 每行除浮点比值外还返回量化整数与离散分类：`changed_thousandths` / `region_thousandths` / `score_hundredths`、`quality`（motion_nearby | unverified）、`eligible`、`abstain`；Go 不再用浮点容差（旧 0.01）比较，而是逐字段比对离散决策。
+- **量化阈值（Go 与 Rust 注释里同一套）**：亮度变化阈值 12；`changed >= 0.01` ⇔ `changed_thousandths >= 10`；`region >= 0.005` ⇔ `region_thousandths >= 5`；`score > 10` ⇔ `score_hundredths > 1000`；`changed * 2 > cells` 判 global_change（abstain=environment_change）；无参考帧 no_reference；无变化 no_change；`present` 仅 current | previous，其余按 uncertain。
+- **单一规则函数**：`coverDecisionOf(changedN, regionN, cells, present, haveReference)`（Rust `decide`）同时决定 `quality / reason / eligible / abstain / present / score_hundredths`；候选推荐与自动选择都只按 `eligible && score_hundredths 最大（并列取先）`，手动候选列表推荐与 `autoSelectCover` 同一条件。
+- **整批采纳（all-or-nothing）**：`coverAdoptBatch` 先校验协议 / 行数 / ID 序列与重复 ID，再逐行比对全部离散字段与浮点一致性（|float − 量化值| ≤ 1e-9，拒绝 NaN/Inf），最后校验 `recommended`；任一项不符即整批回退 Go 参考决策（engine=go，shadow=diverged）。
+- **安全回退原因**（计入 `fallback_reasons`）：helper_absent、input_too_large、encode_failed、timeout、canceled、helper_rejected(exit 2)、helper_panic(exit 101)、helper_failed、output_too_large、invalid_output、protocol_mismatch、row_count、mismatch_*（id / duplicate_id / decision / float / recommended / protocol / row_count）。
+- **计数**：`Runtime.CoverScoreStats()`（`coverScoreCounters`）暴露 batches / rows / adopted / fallback / diverged / eligible、reasons、abstains、fallback_reasons、latency_samples / total_us / max_us / avg_us、last_engine / last_shadow / last_fallback。
+- **测试**：Rust `cargo test -p kanjia-media-core` 全绿；Go `go test ./internal/runtime -run Cover` 覆盖阈值边界（10‰/9‰、5‰/4‰、score 1000/1001）、previous/uncertain 不可选、no_reference、global_change、非法输入、重复 ID、版本不符、超时/取消、helper 缺席、计数。

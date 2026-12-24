@@ -18,7 +18,6 @@ import (
 
 	"kanjia/internal/ai"
 	"kanjia/internal/config"
-	"kanjia/internal/covinput"
 	"kanjia/internal/face"
 	"kanjia/internal/hub"
 	"kanjia/internal/livetx"
@@ -376,6 +375,16 @@ func (r *Runtime) Start(ctx context.Context) error {
 	// whatever is mounted now: after a reboot with the wrong disk attached, a
 	// fresh baseline would adopt it and record onto it.
 	r.initStorageGuard(r.ctx)
+	// Round 64 (KJ-R64-004): finish or roll back any segment delete a previous
+	// process left half done BEFORE the recorder, retention or reconcile can see
+	// a segment whose file moved. Only a verified recordings volume is touched.
+	if r.storageReadyForCleanup() {
+		rctx, rcancel := context.WithTimeout(r.ctx, 30*time.Second)
+		r.recoverPendingSegmentDeletes(rctx)
+		rcancel()
+	} else {
+		r.log.Warn("segment delete recovery skipped: recordings volume not verified")
+	}
 	confirmExtra := time.Duration(r.cfg.AI.SupplementSec)*time.Second + time.Second
 	if fps := r.cfg.AI.FPS; fps > 0 {
 		confirmExtra += time.Duration(2000.0/fps) * time.Millisecond
@@ -1764,18 +1773,45 @@ func (r *Runtime) capacitySafetyTick(ctx context.Context) {
 		return
 	}
 	curVol := recordingVolume{Dev: dev, Mount: mount}
-	if exp, ok := r.loadExpectedVolume(); !ok {
-		r.saveExpectedVolume(curVol)
-	} else if exp.Dev != dev || exp.Mount != mount {
+	exp, vstate := r.loadExpectedVolume()
+	switch vstate {
+	case volumeMissing:
+		if err := r.saveExpectedVolume(curVol); err != nil {
+			if r.capPaused.CompareAndSwap(false, true) {
+				if r.rec != nil {
+					r.rec.SetPaused(true, "capacity")
+				}
+				r.log.Warn("capacity safety: cannot record recordings volume identity, recording paused", "err", err)
+			}
+			r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
+				Detail: "无法记录录像卷身份（磁盘可能只读或权限异常），录制已暂停以确保安全", LastMS: nowMS})
+			return
+		}
+	case volumeOK:
+		if exp.Dev != dev || exp.Mount != mount {
+			if r.capPaused.CompareAndSwap(false, true) {
+				if r.rec != nil {
+					r.rec.SetPaused(true, "capacity")
+				}
+				r.log.Warn("capacity safety: recordings volume identity changed, recording paused",
+					"old_dev", exp.Dev, "new_dev", dev, "old_mount", exp.Mount, "new_mount", mount)
+			}
+			r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
+				Detail: "录像卷设备或挂载点发生变化（可能重新挂载或更换磁盘），录制已暂停以确保安全；恢复原卷后自动继续", LastMS: nowMS})
+			return
+		}
+	default:
+		// KJ-R64-004: a corrupt or unreadable identity is not a fresh install.
+		// Fail closed instead of adopting whatever disk is mounted right now.
 		if r.capPaused.CompareAndSwap(false, true) {
 			if r.rec != nil {
 				r.rec.SetPaused(true, "capacity")
 			}
-			r.log.Warn("capacity safety: recordings volume identity changed, recording paused",
-				"old_dev", exp.Dev, "new_dev", dev, "old_mount", exp.Mount, "new_mount", mount)
+			r.log.Warn("capacity safety: recordings volume identity state is unusable, recording paused",
+				"state", vstate.String())
 		}
 		r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
-			Detail: "录像卷设备或挂载点发生变化（可能重新挂载或更换磁盘），录制已暂停以确保安全；恢复原卷后自动继续", LastMS: nowMS})
+			Detail: volumeStateReason(vstate) + "，录制已暂停以确保安全", LastMS: nowMS})
 		return
 	}
 	usedPct := 100 - int(free*100/maxUint64(total, 1))
@@ -1818,76 +1854,36 @@ func (r *Runtime) removeSegment(ctx context.Context, seg store.Segment) bool {
 	return true
 }
 
-// recoverPendingSegmentDeletes finishes deletions interrupted between the
-// journal write and the index DELETE commit (KJ-R62-005, KJ-R63-004). Only
-// paths inside the configured recordings/archive roots are touched, only when
-// no segment row still references the path, only when no live event still
-// protects the journal's lens/time window, and only when the file still sits
-// on the journal's filesystem device.
+// recoverPendingSegmentDeletes replays the Round 64 delete state machine for
+// every journal entry left by an interrupted delete (KJ-R64-001, KJ-R64-004).
+// It runs at startup before the recorder and retention, and again on the hourly
+// housekeeping tick. Recovery itself decides whether an entry is safe to touch:
+// legacy entries without a device/inode identity, paths outside the configured
+// roots and entries whose window is protected again are left alone and reported.
 func (r *Runtime) recoverPendingSegmentDeletes(ctx context.Context) {
-	entries, err := r.st.PendingSegmentDeletes(ctx)
-	if err != nil {
-		r.log.Warn("pending segment delete query failed", "err", err)
-		return
-	}
-	if len(entries) == 0 {
-		return
-	}
 	roots := []string{r.cfg.Storage.RecordingsDir}
 	if r.cfg.Storage.ArchiveDir != "" {
 		roots = append(roots, r.cfg.Storage.ArchiveDir)
 	}
-	for _, e := range entries {
-		p := e.Path
-		if !covinput.PathWithinRoots(p, roots) {
-			if err := r.st.CompleteSegmentDelete(ctx, p); err != nil {
-				r.log.Warn("pending segment delete journal cleanup failed", "err", err)
-			}
-			continue
-		}
-		if _, gerr := r.st.SegmentByPath(ctx, p); gerr == nil {
-			// A row references the path again; the deletion did not stick.
-			if err := r.st.CompleteSegmentDelete(ctx, p); err != nil {
-				r.log.Warn("pending segment delete journal cleanup failed", "err", err)
-			}
-			continue
-		} else if !errors.Is(gerr, store.ErrNotFound) {
-			// A DB error must never be read as "no row references this path".
-			r.log.Warn("pending segment delete lookup failed; keeping file", "err", gerr)
-			continue
-		}
-		if e.LensID != "" && e.EndMS > e.StartMS {
-			prot, perr := r.st.EventProtection(ctx, e.StartMS, e.EndMS)
-			if perr != nil {
-				r.log.Warn("pending segment delete protection check failed; keeping file", "err", perr)
-				continue
-			}
-			protected := false
-			for _, x := range prot {
-				if x.LensID == e.LensID && x.ToMS > e.StartMS && x.FromMS < e.EndMS {
-					protected = true
-					break
-				}
-			}
-			if protected {
-				r.log.Warn("pending segment delete is now protected by a live event; keeping file", "lens", e.LensID)
-				continue
-			}
-		}
-		if e.Dev != 0 {
-			if dev, ok := diskDevice(filepath.Dir(p)); !ok || dev != e.Dev {
-				r.log.Warn("pending segment delete device mismatch; keeping file")
-				continue
-			}
-		}
-		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-			r.log.Warn("pending segment delete unlink failed", "err", err)
-			continue
-		}
-		if err := r.st.CompleteSegmentDelete(ctx, p); err != nil {
-			r.log.Warn("pending segment delete journal cleanup failed", "err", err)
-		}
+	rep, err := r.st.RecoverSegmentDeletes(ctx, roots)
+	if err != nil {
+		r.log.Warn("segment delete recovery failed", "err", err)
 	}
+	for _, note := range rep.Notes {
+		r.log.Warn("segment delete recovery", "note", note)
+	}
+	if rep.Restored+rep.Finalized+rep.Kept > 0 {
+		r.log.Info("segment delete recovery", "restored", rep.Restored, "finalized", rep.Finalized, "kept", rep.Kept)
+	}
+}
+
+// storageReadyForCleanup reports whether the recordings volume is the one the
+// recordings were written to. Destructive cleanup (segment delete recovery)
+// must not run on an unverified volume (KJ-R64-004).
+func (r *Runtime) storageReadyForCleanup() bool {
+	r.storage.mu.Lock()
+	defer r.storage.mu.Unlock()
+	return r.storage.ready && r.storage.ok
 }
 
 // maxUint64 is a tiny helper so the capacity log can compute a percentage

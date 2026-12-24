@@ -273,45 +273,122 @@ export async function render(root) {
   }
 
   function hkPartsText(parts) {
-    const label = { recordings: "录像", clips: "事件短片", thumbs: "缩略图", database: "数据库", backups: "备份", models: "模型/运行库", logs: "日志", cache: "缓存", docker: "Docker 文件", other: "其他" };
-    return (parts || []).map((p) => `${label[p.key] || p.key} ${fmtB(p.bytes)}`).join(" · ");
+    const label = { recordings: "录像", archive: "归档", clips: "事件短片", thumbs: "缩略图", database: "数据库+WAL/SHM", backups: "备份", models: "模型/运行库", logs: "日志", cache: "缓存", docker: "Docker 文件", temp: "临时包", other: "其他" };
+    return (parts || []).map((p) => {
+      const b = hkNum(p && p.bytes);
+      const ok = p && p.ok === false ? "（未统计）" : "";
+      return `${label[p.key] || p.key} ${b === null ? "未知" : fmtB(b)}${ok}`;
+    }).join(" · ");
+  }
+  // ---- host housekeeping summary: null/missing is unknown, never 0 ----
+  function hkNum(v) { return typeof v === "number" && isFinite(v) ? v : null; }
+  function hkBool(v) { return typeof v === "boolean" ? v : null; }
+  function hkStr(v) { return typeof v === "string" && v ? v : null; }
+  function hkSize(v) { const n = hkNum(v); return n === null ? "未知" : fmtB(n); }
+  function hkInt(v, suffix) { const n = hkNum(v); return n === null ? "未知" : `${n}${suffix || ""}`; }
+  function hkTime(v) { const n = hkNum(v); return n && n > 0 ? new Date(n).toLocaleString() : "未知"; }
+  function hkAge(ms) {
+    const n = hkNum(ms);
+    if (n === null || n < 0) return "未知";
+    const m = Math.floor(n / 60000);
+    if (m < 60) return `${m} 分钟前`;
+    const h = Math.floor(m / 60);
+    if (h < 48) return `${h} 小时前`;
+    return `${Math.floor(h / 24)} 天前`;
   }
   function hkCardHTML(hk) {
     if (!hk || !hk.available) {
       return `<p class="hint">${esc((hk && hk.reason) || "暂无宿主统计")}。这里只显示宿主清理脚本写入的脱敏摘要，不在页面执行宿主命令；未统计时不显示 0。</p>`;
     }
     const s = hk.summary || {};
-    const stale = hk.stale || s.status === "stale";
-    const gen = s.generated_at_ms ? new Date(s.generated_at_ms).toLocaleString() : "—";
+    const stale = hk.stale === true || s.status === "stale";
+    const fresh = s.freshness || {};
+    const gen = hkTime(s.generated_at_ms);
+    const genAge = hkAge(fresh.age_ms != null ? fresh.age_ms : (s.generated_at_ms ? Date.now() - s.generated_at_ms : null));
     const lc = s.last_cleanup || {};
-    const lcText = lc.at_ms ? `${new Date(lc.at_ms).toLocaleString()} · ${esc(lc.result || "—")} · 释放 ${fmtB(lc.freed_bytes || 0)} · 删除镜像 ${lc.removed_images || 0} / 备份 ${lc.removed_backups || 0} / 临时包 ${lc.removed_tars || 0}` : "尚无清理记录";
-    return `<div class="set-grid">
+    const vol = s.volume || {};
+    const pu = s.project_usage || {};
+    const im = s.images || {};
+    const bk = s.backups || {};
+    const sch = s.schedule || {};
+    const errText = hkStr(s.error);
+    const errs = Array.isArray(s.errors) ? s.errors.filter((x) => typeof x === "string" && x) : [];
+    const rollbackKnown = hkBool(s.rollback_known != null ? s.rollback_known : im.rollback_known);
+    const minPoints = hkBool(s.minimum_restore_points != null ? s.minimum_restore_points : bk.minimum_restore_points);
+    const overBudget = hkBool(s.over_budget != null ? s.over_budget : bk.over_budget);
+    const overReason = hkStr(s.over_budget_reason) || hkStr(bk.over_budget_reason);
+    const invalidSets = hkNum(s.invalid_sets != null ? s.invalid_sets : bk.invalid_sets);
+    const validSets = hkNum(bk.auto_sets);
+    const autoMax = hkNum(bk.auto_max);
+    const alerts = [];
+    if (rollbackKnown === false) alerts.push("回滚镜像未知：无法确认可回滚版本");
+    if (rollbackKnown === null) alerts.push("回滚状态未知");
+    if (minPoints === false) alerts.push("可恢复自动备份不足 2 套");
+    if (minPoints === null) alerts.push("恢复点是否达标未知");
+    if (overBudget === true) alerts.push(`保护集超出预算${overReason ? "：" + overReason : ""}`);
+    if (overBudget === null) alerts.push("保护集预算状态未知");
+    if (invalidSets !== null && invalidSets > 0) alerts.push(`无效自动备份 ${invalidSets} 套`);
+    if (errText) alerts.push(`摘要错误：${errText}`);
+    const alertHtml = alerts.length ? `<div class="pill ${stale ? "warn" : (rollbackKnown === false || overBudget === true || minPoints === false || (invalidSets || 0) > 0 ? "err" : "warn")}" style="margin-bottom:6px">${esc(alerts.join("；"))}</div>` : "";
+    const lcResult = hkStr(lc.result);
+    const actual = hkNum(lc.freed_bytes != null ? lc.freed_bytes : s.actual_freed_bytes);
+    const estimate = hkNum(lc.estimate_freed_bytes != null ? lc.estimate_freed_bytes : (s.estimate_freed_bytes != null ? s.estimate_freed_bytes : s.safe_cleanable_bytes));
+    const delta = hkNum(s.freed_delta_bytes);
+    const lcLine = hkNum(lc.at_ms) ? `${hkTime(lc.at_ms)} · ${esc(lcResult || "未知")}` : "尚无清理记录";
+    const lcExtra = hkNum(lc.at_ms) ? ` · 删除镜像 ${hkInt(lc.removed_images)} / 备份 ${hkInt(lc.removed_backups)} / 临时包 ${hkInt(lc.removed_tars)}` : "";
+    const latestValidAt = hkNum(bk.latest_valid_at_ms);
+    const latestValidAge = hkNum(bk.latest_valid_age_ms) != null ? hkAge(bk.latest_valid_age_ms) : (latestValidAt ? hkAge(Date.now() - latestValidAt) : "未知");
+    const tmp = s.temp_tars || {};
+    const volKnown = hkBool(vol.known);
+    const volAlias = hkStr(vol.alias);
+    const volLine = volKnown === false
+      ? "卷容量未知（宿主未能读取）"
+      : `总量 ${hkSize(vol.total_bytes)} · 已用 ${hkSize(vol.used_bytes)} · 可用 ${hkSize(vol.free_bytes)}`;
+    return `${alertHtml}<div class="set-grid">
       <div class="disk-card">
-        <div class="dim fs-12">本项目已知占用${s.project_usage && s.project_usage.complete === false ? "（部分统计）" : ""}</div>
-        <div class="big">${fmtB((s.project_usage && s.project_usage.total_bytes) || 0)}</div>
-        <div class="dim fs-12">${esc(hkPartsText(s.project_usage && s.project_usage.parts))}</div>
-        <div class="faint fs-11" style="margin-top:4px">由宿主脚本按目录实测；不含未列出的文件与卷外数据。</div>
+        <div class="dim fs-12">本项目已知占用${pu.complete === false ? "（部分统计，有目录未统计）" : (hkBool(pu.complete) === null ? "（完整性未知）" : "")}</div>
+        <div class="big">${hkSize(pu.total_bytes)}</div>
+        <div class="dim fs-12">${esc(hkPartsText(pu.parts) || "尚无分类明细")}</div>
+        <div class="faint fs-11" style="margin-top:4px">由宿主脚本按目录实测；不含未列出的文件与卷外数据。临时包 ${hkInt(tmp.count, " 个")} / ${hkSize(tmp.bytes)}。</div>
+      </div>
+      <div class="disk-card">
+        <div class="dim fs-12">卷容量${volAlias ? "（" + esc(volAlias) + "）" : ""}</div>
+        <div class="fs-12">${volLine}</div>
+        <div class="faint fs-11" style="margin-top:4px">卷容量与上面的逻辑目录分开统计，不能相加。</div>
       </div>
       <div class="disk-card">
         <div class="dim fs-12">镜像</div>
-        <div class="big">${s.images ? s.images.kanjia_count : "—"}<span class="dim fs-13"> 个 Kanjia 镜像</span></div>
-        <div class="dim fs-12">当前 ${esc((s.images && s.images.current_tag) || "—")} · 回滚 ${esc((s.images && s.images.rollback_tag) || "—")} · ${fmtB((s.images && s.images.total_bytes) || 0)}</div>
+        <div class="big">${hkInt(im.kanjia_count)}<span class="dim fs-13"> 个 Kanjia 镜像</span></div>
+        <div class="dim fs-12">当前 ${esc(hkStr(im.current_tag) || "未知")} · 回滚 ${esc(hkStr(im.rollback_tag) || (rollbackKnown === false ? "未知" : "未知"))} · ${hkSize(im.total_bytes)}</div>
+        <div class="faint fs-11">回滚状态：${rollbackKnown === true ? "已确认" : (rollbackKnown === false ? "未知（无法确认可回滚版本）" : "未知")}</div>
       </div>
       <div class="disk-card">
-        <div class="dim fs-12">自动备份</div>
-        <div class="big">${s.backups ? s.backups.auto_sets : "—"}<span class="dim fs-13"> / ${s.backups ? s.backups.auto_max : "—"} 组</span></div>
-        <div class="dim fs-12">${fmtB((s.backups && s.backups.total_bytes) || 0)} · 固定保留 ${s.backups ? s.backups.pinned : "—"} 组 · 旧格式 ${s.backups ? s.backups.legacy_files : "—"} 个（${fmtB((s.backups && s.backups.legacy_bytes) || 0)}）</div>
+        <div class="dim fs-12">可恢复自动备份</div>
+        <div class="big">${hkInt(validSets)}<span class="dim fs-13"> / ${autoMax === null ? "未知" : autoMax} 组</span></div>
+        <div class="dim fs-12">有效 ${hkInt(validSets)} 套 · 无效 ${hkInt(invalidSets)} 套 · 旧格式 ${hkInt(bk.legacy_files)} 个（${hkSize(bk.legacy_bytes)}）</div>
+        <div class="dim fs-12">最近有效备份：${latestValidAt ? esc(hkTime(latestValidAt)) + "（" + latestValidAge + "）" : "未知"} · 自动组 ${hkSize(bk.valid_bytes != null ? bk.valid_bytes : s.valid_bytes)} / 总 ${hkSize(bk.total_bytes)}</div>
+        <div class="dim fs-12">固定保留 ${hkInt(bk.pinned)} 组 · 保护 ${hkInt(bk.protected_sets)} 组（${hkSize(bk.protected_bytes)}） · 最长 ${hkInt(bk.max_age_days != null ? bk.max_age_days : s.max_age_days, " 天")} · 上限 ${hkSize(bk.max_bytes)}</div>
         <div class="faint fs-11">旧格式备份没有清单，按未知处理，不自动删除。</div>
       </div>
       <div class="disk-card">
-        <div class="dim fs-12">最近一次安全清理</div>
-        <div class="fs-12">${lcText}</div>
-        <div class="faint fs-11">清理由宿主脚本按白名单执行，页面只读摘要；当前版本与可回滚版本不会被删。</div>
+        <div class="dim fs-12">清理：计划估算 vs 实测释放</div>
+        <div class="fs-12">计划估算可清理：${hkSize(s.safe_cleanable_bytes)}</div>
+        <div class="fs-12">最近实测释放：${actual === null ? "未知（无实测数据）" : fmtB(actual)}${delta === null ? "" : `（与估算差 ${delta >= 0 ? "+" : ""}${fmtB(delta)}）`}</div>
+        <div class="dim fs-12">${lcLine}${lcExtra}</div>
+        <div class="faint fs-11">Docker 显示大小不是实际回收；只把实测值写作已释放，不可测时保留未知。清理由宿主脚本按白名单执行，页面只读摘要。</div>
+      </div>
+      <div class="disk-card">
+        <div class="dim fs-12">维护计划</div>
+        <div class="fs-12">间隔 ${hkInt(sch.interval_hours, " 小时")} · 上次尝试 ${hkTime(sch.last_attempt_ms)}（${esc(hkStr(sch.last_attempt_result) || "未知")}）</div>
+        <div class="fs-12">上次成功 ${hkTime(sch.last_success_ms)}${hkStr(sch.last_backup_id) ? " · " + esc(sch.last_backup_id) : ""}</div>
+        <div class="fs-12">下次计划 ${hkTime(sch.next_run_ms)}</div>
+        ${hkStr(sch.last_error) ? `<div class="fs-12">最近错误：${esc(sch.last_error)}</div>` : ""}
+        <div class="faint fs-11">上次成功与当前状态分开显示；当前失败不会覆盖上次成功时间。</div>
       </div>
     </div>
-    <div class="faint fs-11" style="margin-top:6px">统计生成于 ${esc(gen)}${stale ? "（已过期，显示的是最近一次成功结果）" : ""} · 状态 ${esc(s.status || "—")}</div>`;
+    ${errs.length ? `<div class="faint fs-11" style="margin-top:6px">宿主统计错误项：${esc(errs.join("；"))}</div>` : ""}
+    <div class="faint fs-11" style="margin-top:6px">统计生成于 ${esc(gen)}（${esc(genAge)}）${stale ? " · 已过期，显示的是最近一次成功结果" : ""} · 状态 ${esc(hkStr(s.status) || "未知")}${s.freshness && s.freshness.stale === true ? " · 摘要自报过期" : ""}</div>`;
   }
-
   // ---------------- 1. recordings & storage ----------------
   function renderRec() {
     const rec = (store && store.recordings) || {};

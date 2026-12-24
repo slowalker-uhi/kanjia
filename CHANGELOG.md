@@ -1,5 +1,19 @@
 # 变更记录
 
+## v0.36.87
+
+### 新增
+- 事件创建即带同帧运动证据：confirmed_motion 事件的触发帧直接作为封面，事件记录 `thumb_evidence`（质量、来源帧号/时间、JPEG sha256），卡片显示「确认移动」，详情显示「触发时刻的已确认运动画面」。
+- 原始录像状态提升到事件顶层（`raw_media_state` / `raw_reason_code`）并与 `coverage` 一致；摄像头离线窗口内的不可恢复缺口归因为 `camera_offline`，未知原因不再默认写成「录像已关闭」。
+- 设置→录像与存储「本项目占用与维护」卡片补齐：回滚镜像状态、可恢复自动备份 N/目标、有效/无效/旧格式、最近有效备份、保护与预算、计划估算 vs 实测释放、维护计划与摘要新鲜度；缺失/未知显示「未知」，不显示 0。
+- 封面质量统一决策：Rust cover-score 协议 3（changed/region/score 离散阈值），自动封面与手动候选共用同一判定；`/api/system` 暴露 `cover_score` 统计。
+
+### 修复
+- 录像段删除改为持久化状态机（intent → quarantine → indexed）：先提交意图、再原子改名隔离、事务内删索引、最后删文件；重启恢复未完成删除，旧日志只读保留，身份不明不删。
+- 启动即恢复未完成删除（不再等 tick%12）；录像卷身份（设备号+挂载点）持久化并 fail closed：缺失/损坏/不可读时暂停并告警；录制器写入加暂停屏障（writeMu），暂停后不再落盘。
+- housekeeping：统一完整镜像 ID、至少保护 2 套完整恢复点、超预算显式 `over_budget`、真实 OS flock、逐项重新校验、严格备份校验；计划文件轮转；摘要 schema 补全 rollback_known / invalid_sets / valid_bytes / max_age_days / safe_cleanable_bytes / 计划与实测释放字段。
+- integration 工作流补真实媒体自动封面 E2E（检测→同帧封面→短片/原始录像→UI，手动 apply/undo）与设置存储卡验收。
+
 ## v0.36.83
 
 ### 修复

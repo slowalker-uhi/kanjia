@@ -242,6 +242,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		{"events", "evidence_from_ms", `ALTER TABLE events ADD COLUMN evidence_from_ms INTEGER NOT NULL DEFAULT 0`},
 		{"events", "evidence_to_ms", `ALTER TABLE events ADD COLUMN evidence_to_ms INTEGER NOT NULL DEFAULT 0`},
 		{"events", "thumb_quality", `ALTER TABLE events ADD COLUMN thumb_quality TEXT NOT NULL DEFAULT ''`},
+		{"events", "thumb_evidence", `ALTER TABLE events ADD COLUMN thumb_evidence TEXT NOT NULL DEFAULT ''`},
 		{"events", "motion_reason", `ALTER TABLE events ADD COLUMN motion_reason TEXT NOT NULL DEFAULT ''`},
 		{"events", "thumb_state", `ALTER TABLE events ADD COLUMN thumb_state TEXT NOT NULL DEFAULT ''`},
 		{"events", "thumb_error", `ALTER TABLE events ADD COLUMN thumb_error TEXT NOT NULL DEFAULT ''`},
@@ -268,6 +269,10 @@ func (s *Store) migrate(ctx context.Context) error {
 		{"segment_deletes", "end_ms", `ALTER TABLE segment_deletes ADD COLUMN end_ms INTEGER NOT NULL DEFAULT 0`},
 		{"segment_deletes", "dev", `ALTER TABLE segment_deletes ADD COLUMN dev INTEGER NOT NULL DEFAULT 0`},
 		{"segment_deletes", "reason", `ALTER TABLE segment_deletes ADD COLUMN reason TEXT NOT NULL DEFAULT ''`},
+		{"segment_deletes", "ino", `ALTER TABLE segment_deletes ADD COLUMN ino INTEGER NOT NULL DEFAULT 0`},
+		{"segment_deletes", "state", `ALTER TABLE segment_deletes ADD COLUMN state TEXT NOT NULL DEFAULT ''`},
+		{"segment_deletes", "quarantine", `ALTER TABLE segment_deletes ADD COLUMN quarantine TEXT NOT NULL DEFAULT ''`},
+		{"segment_deletes", "updated_ms", `ALTER TABLE segment_deletes ADD COLUMN updated_ms INTEGER NOT NULL DEFAULT 0`},
 	} {
 		if err := ensureColumn(ctx, s.wdb, c.table, c.column, c.ddl); err != nil {
 			return err

@@ -3,6 +3,8 @@
 
 Run: py -3 scripts/test_deploy_guard.py   (or python3 -m unittest scripts.test_deploy_guard)
 """
+import inspect
+import io
 import os
 import sys
 import unittest
@@ -770,6 +772,146 @@ class GuardRCSuffix(unittest.TestCase):
         rc, body = dg._split_guard_rc('{"a":1}')
         self.assertIsNone(rc)
         self.assertEqual(body, '{"a":1}')
+
+
+class _FakeSFTPFile:
+    def __init__(self, store, path):
+        self.store = store
+        self.path = path
+        self.buf = io.BytesIO()
+
+    def write(self, data):
+        return self.buf.write(data)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.store[self.path] = self.buf.getvalue()
+
+
+class _FakeSFTP:
+    def __init__(self):
+        self.files = {}
+        self.modes = {}
+        self.dirs = []
+
+    def mkdir(self, path):
+        self.dirs.append(path)
+
+    def chmod(self, path, mode):
+        self.modes[path] = mode
+
+    def open(self, path, mode):
+        return _FakeSFTPFile(self.files, path)
+
+    def close(self):
+        pass
+
+
+class _FakeSSH:
+    def __init__(self, sftp, fail=False):
+        self.sftp = sftp
+        self.fail = fail
+
+    def open_sftp(self):
+        if self.fail:
+            raise OSError("sftp unavailable")
+        return self.sftp
+
+
+class _FakeGuard:
+    def __init__(self, responses=(), sftp_fail=False):
+        self.sftp = _FakeSFTP()
+        self.ssh = _FakeSSH(self.sftp, sftp_fail)
+        self.responses = list(responses)
+        self.commands = []
+        self.checks = []
+
+    def sh(self, cmd, timeout=120):
+        self.commands.append((cmd, timeout))
+        if self.responses:
+            return self.responses.pop(0)
+        return 0, ""
+
+    def check(self, name, ok, value, warn=False, tag=None):
+        self.checks.append((name, ok, value, warn, tag))
+
+
+class DeployGuardHousekeepingBackup(unittest.TestCase):
+    def test_uploads_shared_helper_and_runs_backup(self):
+        import deploy_guard as dg
+        payload = {"ok": True, "backup_id": "bk-20261224-120000-v1", "db_sha256": "a" * 64,
+                   "db_bytes": 1234, "image_id": "sha256:" + "c" * 64}
+        g = _FakeGuard([(0, json.dumps(payload)), (0, "")])
+        res = dg.pre_backup_check(g, "/vol5/1000/kanjia")
+        self.assertTrue(res["ok"])
+        self.assertEqual(len(g.commands), 2)
+        cmd = g.commands[0][0]
+        self.assertIn("KANJIA_HK_ROOT=/vol5/1000/kanjia", cmd)
+        self.assertIn("production_housekeeping.py backup", cmd)
+        self.assertIn("timeout 300", cmd)
+        self.assertNotIn("VACUUM INTO", cmd)
+        self.assertIn("rm -rf /tmp/kj_hk_", g.commands[1][0])
+        uploaded = [p for p in g.sftp.files if p.endswith("/production_housekeeping.py")]
+        self.assertEqual(len(uploaded), 1)
+        with open(dg._housekeeping_script(), "rb") as fh:
+            raw = fh.read()
+        self.assertEqual(g.sftp.files[uploaded[0]], raw)
+        self.assertEqual(g.sftp.modes[uploaded[0]], 0o600)
+        self.assertEqual(g.sftp.modes[os.path.dirname(uploaded[0])], 0o700)
+        self.assertEqual([c[0] for c in g.checks], ["backup"])
+        self.assertTrue(g.checks[0][1])
+        self.assertIn("bk-20261224-120000-v1", g.checks[0][2])
+
+    def test_fresh_set_is_reported_as_skipped(self):
+        import deploy_guard as dg
+        g = _FakeGuard([(0, json.dumps({"ok": True, "skipped": True, "set": "bk-fresh"})), (0, "")])
+        res = dg.pre_backup_check(g, "/vol5/1000/kanjia")
+        self.assertTrue(res["skipped"])
+        self.assertTrue(g.checks[0][1])
+        self.assertIn("skipped", g.checks[0][2])
+        self.assertIn("bk-fresh", g.checks[0][2])
+
+    def test_helper_failure_fails_the_check(self):
+        import deploy_guard as dg
+        g = _FakeGuard([(6, json.dumps({"ok": False, "error": "database missing or empty"})), (0, "")])
+        res = dg.pre_backup_check(g, "/vol5/1000/kanjia")
+        self.assertFalse(res["ok"])
+        self.assertIn("database missing", res["error"])
+        self.assertFalse(g.checks[0][1])
+        self.assertIn("database missing", g.checks[0][2])
+
+    def test_non_json_output_fails_the_check(self):
+        import deploy_guard as dg
+        g = _FakeGuard([(1, "Traceback: no module named sqlite3"), (0, "")])
+        res = dg.run_housekeeping_backup(g, "/vol5/1000/kanjia")
+        self.assertFalse(res["ok"])
+        self.assertIn("non-JSON", res["error"])
+        self.assertIn("rm -rf /tmp/kj_hk_", g.commands[1][0])
+
+    def test_upload_failure_is_reported_and_temp_cleaned(self):
+        import deploy_guard as dg
+        g = _FakeGuard([(0, "")], sftp_fail=True)
+        res = dg.run_housekeeping_backup(g, "/vol5/1000/kanjia")
+        self.assertFalse(res["ok"])
+        self.assertIn("upload failed", res["error"])
+        self.assertEqual(len(g.commands), 1)
+        self.assertIn("rm -rf /tmp/kj_hk_", g.commands[0][0])
+
+    def test_cleanup_failure_does_not_mask_success(self):
+        import deploy_guard as dg
+        g = _FakeGuard([(0, json.dumps({"ok": True, "backup_id": "bk-ok"})), (1, "rm failed")])
+        res = dg.run_housekeeping_backup(g, "/vol5/1000/kanjia")
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["backup_id"], "bk-ok")
+
+    def test_pre_uses_shared_path_not_a_legacy_db_copy(self):
+        import deploy_guard as dg
+        src = inspect.getsource(dg.main)
+        self.assertIn("pre_backup_check", src)
+        self.assertNotIn("VACUUM INTO", src)
+        self.assertNotIn("backups/kanjia-", src)
 
 
 if __name__ == "__main__":

@@ -25,7 +25,6 @@ const (
 	autoCoverQueueSize = 16
 	autoCoverDelayMS   = 1500
 	autoCoverTimeout   = 25 * time.Second
-	autoCoverMinScore  = 10.0
 	// autoCoverMaxAttempts bounds how often one event is examined: the first
 	// attempt may run before the trigger segment is closed or the clip is
 	// ready, so one delayed retry is allowed inside the source-ready window.
@@ -214,13 +213,15 @@ func (r *Runtime) autoSelectCover(ctx context.Context, eventID int64) bool {
 		return false
 	}
 	best := -1
-	bestScore := autoCoverMinScore
+	bestScore := 0
 	for i := range cands {
 		c := cands[i]
-		if c.ReasonCode == "localized_current" && c.Present == "current" &&
-			c.Quality == "motion_nearby" && c.Score > bestScore {
+		// The unified cover-score decision (Rust and Go compute the same
+		// discrete fields): eligible already requires current/score above
+		// the threshold. Auto and manual share this single rule.
+		if c.Eligible && c.ScoreHundredths > bestScore {
 			best = i
-			bestScore = c.Score
+			bestScore = c.ScoreHundredths
 		}
 	}
 	if best < 0 || best >= len(files) {

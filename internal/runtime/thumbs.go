@@ -2,6 +2,9 @@ package runtime
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +15,7 @@ import (
 
 	"kanjia/internal/ai"
 	"kanjia/internal/decode"
+	"kanjia/internal/motion"
 	"kanjia/internal/store"
 	"kanjia/internal/thumbverify"
 )
@@ -96,6 +100,9 @@ type thumbOutcome struct {
 	VerifyMS       int64
 	// Quality classifies the content of the cover image (KJ-R58-004).
 	Quality string
+	// Hash is the SHA-256 of the JPEG bytes that were stored (empty when no
+	// image was written). It binds the cover row to the exact file (KJ-R64-005).
+	Hash string
 }
 
 // thumbFileSeq makes trigger-frame file names unique even when several events
@@ -182,10 +189,60 @@ func (r *Runtime) writeThumbResult(lens string, f decode.Frame, dets []ai.Detect
 	if len(dets) > 0 {
 		quality = "target_present"
 	}
+	sum := sha256.Sum256(data)
 	return thumbOutcome{
 		Path: path, State: ThumbReady, Source: ThumbSourceTrigger, FrameMS: f.At.UnixMilli(),
-		VerifyEngine: "go", VerifyMS: v.ElapsedMS, Quality: quality,
+		VerifyEngine: "go", VerifyMS: v.ElapsedMS, Quality: quality, Hash: "sha256:" + hex.EncodeToString(sum[:]),
 	}
+}
+
+// triggerThumbQuality decides the cover quality of a trigger-frame snapshot:
+// a verified JPEG written on the very frame the motion classifier confirmed
+// is motion_confirmed (KJ-R64-005); anything else keeps the writer's label.
+func triggerThumbQuality(tr thumbOutcome, motionQuality string) string {
+	if tr.State == ThumbReady && motionQuality == "confirmed_motion" {
+		return "motion_confirmed"
+	}
+	return tr.Quality
+}
+
+// thumbEvidence is the bounded provenance stored with an automatically written
+// cover (KJ-R64-005): the motion classification of the very frame that became
+// the cover, the detector grid metrics, the frame identity and the hash of the
+// stored JPEG. It never carries pixels.
+type thumbEvidence struct {
+	V             int     `json:"v"`
+	Quality       string  `json:"quality,omitempty"`
+	MotionQuality string  `json:"motion_quality,omitempty"`
+	MotionReason  string  `json:"motion_reason,omitempty"`
+	Changed       int     `json:"changed"`
+	Connected     int     `json:"connected"`
+	Score         float64 `json:"score"`
+	Grid          string  `json:"grid,omitempty"`
+	FrameMS       int64   `json:"frame_ms"`
+	FrameSeq      int64   `json:"frame_seq,omitempty"`
+	Hash          string  `json:"hash,omitempty"`
+	VerifyEngine  string  `json:"verify_engine,omitempty"`
+	VerifyMS      int64   `json:"verify_ms,omitempty"`
+	State         string  `json:"state,omitempty"`
+	Error         string  `json:"error,omitempty"`
+}
+
+// motionThumbEvidence builds the compact JSON provenance for a motion-triggered
+// cover. Unmarshal errors are impossible for this fixed struct; a marshal error
+// yields an empty string rather than failing the event.
+func motionThumbEvidence(tr thumbOutcome, motionQuality, motionReason string, mm motion.Metrics, frameSeq int64) string {
+	b, err := json.Marshal(thumbEvidence{
+		V: 1, Quality: tr.Quality, MotionQuality: motionQuality, MotionReason: motionReason,
+		Changed: mm.Changed, Connected: mm.Connected, Score: mm.Score,
+		Grid:    fmt.Sprintf("%dx%d", motion.GridN, motion.GridN),
+		FrameMS: tr.FrameMS, FrameSeq: frameSeq, Hash: tr.Hash,
+		VerifyEngine: tr.VerifyEngine, VerifyMS: tr.VerifyMS, State: tr.State, Error: tr.Error,
+	})
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 // afterEventThumb records the snapshot outcome on a freshly inserted event and
