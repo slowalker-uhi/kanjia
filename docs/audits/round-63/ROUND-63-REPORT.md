@@ -110,7 +110,7 @@ uns/r63/cleanup-manifest.json。
 
 - repo `https://github.com/slowalker-uhi/kanjia`，分支 `main`。
 - 写报告时 HEAD == origin/main == `5a1abdb`；产品代码最后提交 `6d6b89b`（tag `v0.36.86`）。
-- 文档提交：见文末 `__DOCS_COMMIT__`（CI `__DOCS_CI__`）。
+- 文档提交：见文末 `f40e7561ac1f01fcacd6d996c37cfc96a2bedb1c`（CI `51490957072`）。
 - 上一轮文档（round-62）已从本地删除（git 历史可查）。
 - 运行目录：`runs/r63/`（脚本、probe-after.json、verify86.json、plan86.json、apply86.json、backup86.json、audit-after.json、guard-post86.txt、shots-before/after 等）。
 

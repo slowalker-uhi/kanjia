@@ -34,7 +34,7 @@
 
 - 报告/证据中的 run id、提交、镜像、helper、资产 sha256 均来自上述实时查询与 release manifest；本地 `runs/r63/review/meta.json` 保存了 GitHub API 原始返回。
 - 产品差异统计由 `git diff --numstat` 计算，与 GitHub compare（`97a94a7...5a1abdb` 2 commits / 20 files）一致。
-- 文档提交与 CI 结论：`__DOCS_COMMIT__` / `__DOCS_CI__`。
+- 文档提交与 CI 结论：`f40e7561ac1f01fcacd6d996c37cfc96a2bedb1c` / `51490957072`。
 
 ## 四、未完成项
 
