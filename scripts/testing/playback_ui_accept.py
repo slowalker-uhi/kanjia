@@ -150,7 +150,15 @@ def main():
         page.wait_for_function(
             "() => !!document.querySelector('#wsDays button[data-day]') || "
             "((document.querySelector('#wsDaysStatus')||{}).textContent||'').length > 0", timeout=20000)
-        time.sleep(1.0)
+        # The workspace writes the resolved cursor into the URL once the day is
+        # loaded; wait for it before snapshotting "before". A large production
+        # day loads slower than a fixed sleep, and an empty t would make the
+        # mode-switch comparison meaningless.
+        try:
+            page.wait_for_function("() => /[?&]t=\\d+/.test(location.hash)", timeout=15000)
+        except Exception:
+            pass
+        time.sleep(0.5)
         st = state()
 
         # 1) navigation: one 回放 entry, no 多镜头 item
@@ -199,16 +207,31 @@ def main():
         check("multi -> single keeps the day", back["day"] == before["day"], back["day"])
 
         # 4) previous/next recorded day skips empty days
-        asc = [k for k in api_keys if k <= today]
+        # api_keys is newest-first; sort ascending so asc[-1] is the latest day.
+        asc = sorted(k for k in api_keys if k <= today)
         if len(asc) >= 2:
+            if state()["day"] != asc[-1]:
+                page.goto(base + "/#/playback?lens=" + urllib.request.quote(lens) + "&day=" + asc[-1],
+                          wait_until="domcontentloaded")
+                page.wait_for_function("() => (document.querySelector('#wsHeadDay')||{}).textContent === %s"
+                                       % json.dumps(asc[-1]), timeout=20000)
+                time.sleep(0.8)
             page.click("#wsPrevDay")
-            page.wait_for_function("() => (document.querySelector('#wsHeadDay')||{}).textContent !== %s" % json.dumps(asc[-1]), timeout=15000)
+            try:
+                page.wait_for_function("() => (document.querySelector('#wsHeadDay')||{}).textContent === %s"
+                                       % json.dumps(asc[-2]), timeout=15000)
+            except Exception:
+                pass
             time.sleep(0.6)
             st2 = state()
             check("previous day jumps to the previous recorded day", st2["day"] == asc[-2],
-                  {"got": st2["day"], "want": asc[-2]})
+                  {"got": st2["day"], "want": asc[-2], "days": asc[-4:]})
             page.click("#wsNextDay")
-            page.wait_for_function("() => (document.querySelector('#wsHeadDay')||{}).textContent === %s" % json.dumps(asc[-1]), timeout=15000)
+            try:
+                page.wait_for_function("() => (document.querySelector('#wsHeadDay')||{}).textContent === %s"
+                                       % json.dumps(asc[-1]), timeout=15000)
+            except Exception:
+                pass
             time.sleep(0.5)
             check("next day jumps to the next recorded day", state()["day"] == asc[-1], state()["day"])
         else:

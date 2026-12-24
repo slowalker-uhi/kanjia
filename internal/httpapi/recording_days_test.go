@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"os/exec"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+	_ "time/tzdata"
 
 	"kanjia/internal/store"
 )
@@ -425,10 +428,6 @@ func TestRecordingDaysAPIRangeClippingAndLimitClamp(t *testing.T) {
 // The cap is 366 days: 370 days of data with limit=100000 returns 366 rows and
 // reports no more, because the default 366-day window ends at day-366.
 func TestRecordingDaysAPILimitCap(t *testing.T) {
-	old := time.Local
-	time.Local = time.FixedZone("TST", 8*3600)
-	defer func() { time.Local = old }()
-
 	h := newHarness(t)
 	token := h.login(t)
 	for i := 1; i <= 370; i++ {
@@ -462,11 +461,28 @@ func TestRecordingDaysAPILimitCap(t *testing.T) {
 
 // 7) Local midnight, not UTC midnight, is the bucket boundary. Local 00:30 is
 // 16:30 UTC of the previous day and must be counted on the local date.
+//
+// The zone is set through TZ in a child process: assigning time.Local inside
+// the test races with time.Now() in the HTTP server goroutines (the Round 66 CI
+// race job caught that), and Go caches time.Local after the first use, so the
+// zone has to be in place before the process starts. time/tzdata is imported so
+// the zone name resolves even where the image ships no zoneinfo files.
 func TestRecordingDaysAPILocalTimezone(t *testing.T) {
-	old := time.Local
-	time.Local = time.FixedZone("CST", 8*3600)
-	defer func() { time.Local = old }()
-
+	if os.Getenv("KJ_R66_TZ_CHILD") != "1" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestRecordingDaysAPILocalTimezone$", "-test.v", "-test.count=1")
+		cmd.Env = append(os.Environ(), "KJ_R66_TZ_CHILD=1", "TZ=Asia/Shanghai")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("child TZ test failed: %v\n%s", err, out)
+		}
+		if !strings.Contains(string(out), "--- PASS: TestRecordingDaysAPILocalTimezone") {
+			t.Fatalf("child did not report PASS:\n%s", out)
+		}
+		return
+	}
+	if _, off := time.Now().Zone(); off != 8*3600 {
+		t.Fatalf("child timezone offset = %d, want 28800 (TZ=Asia/Shanghai)", off)
+	}
 	h := newHarness(t)
 	token := h.login(t)
 
