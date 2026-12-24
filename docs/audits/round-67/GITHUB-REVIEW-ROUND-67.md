@@ -74,4 +74,4 @@
 
 - `v0.36.90...v0.36.91`：ahead 9，29 文件（GitHub compare 实际返回）。
 - 自 R66 文档提交 `a194829` 起：19 文件 +3282/−96（产品代码/前端 9 文件，测试/验收脚本 6，workflow 1，文档 3）。
-- 文档提交：__DOCS_COMMIT__（CI __DOCS_CI__）。
+- 文档提交：7edfec52c7f3e47fc9ddeee138ba3bcaf924af8d（CI 51624349379）。

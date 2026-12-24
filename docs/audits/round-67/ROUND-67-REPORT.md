@@ -7,7 +7,7 @@
 - 备份：部署前 `deploy_guard pre --backup --require-fresh-backup --pre-backup-max-age-min 30` 通过，新建 `bk-20261224-222158-v0.36.90`（16,584,704 B，restore_ready=true，age_ms=5941，窗口 1,800,000 ms）
 - CI：`51602844353`（213f244）success 4/4；`51609550238`（5cbfdcc）success；`51611714405`（6526b49）success；Release `51602852485` success（7 资产）
 - Integration：`51603612885`（213f244）failure（wall：Playwright chromium 无 HEVC 解码器）；`51609582250`（5cbfdcc）cancelled；`51611752336`（6526b49）wall success、continuity failure（无 coverage 事件）；`51618493331`（bcf6c96）success（wall=success，continuity=success）
-- 文档提交：__DOCS_COMMIT__（CI __DOCS_CI__）
+- 文档提交：7edfec52c7f3e47fc9ddeee138ba3bcaf924af8d（CI 51624349379）
 
 ## 一、用户成果表
 
@@ -113,7 +113,7 @@
 
 ### 仓库与版本
 
-- 仓库 `https://github.com/slowalker-uhi/kanjia`，约定分支 `main`；产品 SHA `213f2447972c30ab696276d1b3bc12e9b4e7d558`（tag `v0.36.91`），其后 `5cbfdcc`、`6526b49` 只改验收脚本；文档提交 __DOCS_COMMIT__。
+- 仓库 `https://github.com/slowalker-uhi/kanjia`，约定分支 `main`；产品 SHA `213f2447972c30ab696276d1b3bc12e9b4e7d558`（tag `v0.36.91`），其后 `5cbfdcc`、`6526b49` 只改验收脚本；文档提交 7edfec52c7f3e47fc9ddeee138ba3bcaf924af8d。
 - 工作树：`C:/Users/nick/Documents/micamera/kanjia`（无未提交代码；`runs/` 已 gitignore）。
 - 历史：R66 报告在 `git show 497dc9d:docs/audits/round-66/ROUND-66-REPORT.md`；R65 及更早在各自 tag/commit。
 
