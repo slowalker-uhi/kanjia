@@ -272,7 +272,9 @@ def _verify_backup_set(d, name):
     if sha256_file(cfgp) != m["config_sha256"]:
         return False, "config sha256 mismatch", m
     try:
-        con = sqlite3.connect("file:%s?mode=ro" % dbp, uri=True, timeout=20)
+        # immutable=1: verifying a backup set must never create -wal/-shm
+        # sidecars inside the set (KJ-R63-001 follow-up).
+        con = sqlite3.connect("file:%s?mode=ro&immutable=1" % dbp, uri=True, timeout=20)
         try:
             row = con.execute("PRAGMA integrity_check").fetchone()
             if not row or row[0] != "ok":
@@ -283,8 +285,15 @@ def _verify_backup_set(d, name):
         return False, "db unreadable", m
     try:
         for f in os.listdir(d):
-            if f not in ("manifest.json", "kanjia.db", "config.yaml"):
-                return False, "unexpected file in set", m
+            if f in ("manifest.json", "kanjia.db", "config.yaml"):
+                continue
+            if f in ("kanjia.db-wal", "kanjia.db-shm"):
+                # Empty WAL + shm are harmless SQLite sidecars; a non-empty WAL
+                # means the snapshot is not self-contained.
+                if f.endswith("-wal") and os.path.getsize(os.path.join(d, f)) > 0:
+                    return False, "unexpected non-empty wal in set", m
+                continue
+            return False, "unexpected file in set", m
     except OSError:
         return False, "set unreadable", m
     return True, "", m
@@ -832,9 +841,14 @@ def cmd_backup(args):
             src.backup(dst)
             dst.close()
             src.close()
-            chk = sqlite3.connect(dbcopy)
+            chk = sqlite3.connect("file:%s?mode=ro&immutable=1" % dbcopy, uri=True)
             row = chk.execute("PRAGMA integrity_check").fetchone()
             chk.close()
+            for ext in ("-wal", "-shm"):
+                try:
+                    os.remove(dbcopy + ext)
+                except OSError:
+                    pass
             if not row or row[0] != "ok":
                 raise RuntimeError("integrity_check failed: %r" % (row,))
             os.chmod(dbcopy, 0o600)
