@@ -1,7 +1,7 @@
 # 审计登记册 — Round 65
 
 - 生成时间：2026-12-24（Asia/Shanghai）
-- 产品版本：v0.36.88（产品 commit 见 ROUND-65-REPORT.md）；任务书 §3 / §11
+- 产品版本：v0.36.89（产品 commit c62466b；同日先发 v0.36.88，v0.36.89 为 320px 封面图片溢出修复）；任务书 §3 / §11
 - 说明：沿用 R53–R64 历史登记册；本轮只把有代码/测试/运行证据的条目升级为 FIXED；生产上线后证据另标。未验证的写 NOT_RUN / NOT_PROD_VERIFIED / PARTIAL。
 
 ## 一、历史问题状态（沿用并更新）
@@ -51,23 +51,27 @@
 | KJ-R65-005 | trigger 证据与当前封面分离；UI 可能把历史 confirmed 当当前；Undo 元数据未全验证；工作台滚动/键盘 | P1 | 代码 + 测试 | FIXED_CODE + PARTIAL | 新增 events.thumb_hash/thumb_rev/thumb_cur_evidence（ALTER 加列，schema 同步），`EventThumbMeta.Hash/TimeQuality`，`PublishEventThumbCandidate`/`UpdateEventThumb` 记录当前封面来源与哈希，`thumb_evidence` 保持不变；`events.js` coverInfoOf/coverTagHTML 只有 source==trigger_frame && quality==motion_confirmed && hash==thumb_evidence.hash 才写「触发同帧已确认」；`event_cover_accept.py` 校验 apply/undo 全元数据 + 字节 sha256 + 独立 PTS 解码比对 + 390/320 键盘可达；生产自然 confirmed 样本仍 NOT_PROD_VERIFIED |
 | KJ-R65-006 | housekeeping 逻辑删除字节冒充物理释放；next_run_ms 为推算 | P1 | 代码 + 单测 | FIXED_CODE | `scripts/production_housekeeping.py`：`removed_item_logical_bytes` 与 `actual_physical_reclaim_bytes`（无同卷独占测量为 null）/ `actual_freed_bytes` 仅在 physical 存在时；`space_accounting_basis`；`scheduler_installed`/`scheduler_kind`/`scheduler_evidence`/`last_scheduled_trigger_ms`/`last_success_ms`/`next_run_estimated_ms`（旧 next_run_ms 恒 null）；`settings.js` 显示「已移除项目逻辑大小」「物理回收：未知（未做同卷独占测量）」与真实调度器状态；tests 59 OK |
 | KJ-R65-007 | 备份 valid 不等于 restore-ready / 本次发布新鲜 | P0/P1 | 代码 + 单测 | FIXED_CODE | `production_housekeeping.py`：`annotate_restore_readiness`（restore_ready/image_compatible/age_ms/schema_match/config_match/reasons）、`restorable_sets`、`restore_points` ≤32、`minimum_restore_points`；`cmd_backup --max-age-ms` 只在 valid+restore_ready+同镜像+同 schema/config 时 skip；新增只读 `backup-check --max-age-ms`（OK/PRE_BACKUP_UNVERIFIED/MISSING/SCHEMA_UNKNOWN/SCHEMA_MISMATCH/CONFIG_UNKNOWN/CONFIG_CHANGED/STALE，exit 12）；`deploy_guard.py` 默认 30 分钟新鲜度（`PRE_BACKUP_STALE` / `PRE_BACKUP_NOT_RESTORABLE`，`--require-fresh-backup`）；`handlers_housekeeping.go` 暴露 restorable_sets/restore_points；tests 72 OK |
-| KJ-R65-008 | 原始录像状态/cohort/PTS/证据契约；integration 必须保持 | P1/P2 | 代码 + 测试 | FIXED_CODE + LAB 待最终 | 事件详情 raw 顶层与 coverage 一致（A3 实测，见 ROUND-65-REPORT）；`event_cover_accept.py` 增加独立 PTS 解码；integration workflow 新增 continuity/events 作业（LAB）；审计 JSON 分离历史/新鲜 cohort |
-| KJ-R65-009 | 生产 `record_mode=ai_targets` 下 30–100s 段间空隙多数为策略闲置，不是断网 | P2 | 生产确认 | OBSERVED / 待所有者确认 | A1：/api/settings record_mode=ai_targets；per-lens mode configured/effective/applied 均为 ai_targets，ai_healthy=true，motion_ready=true；无 plans；4f83d53103567a43#1 4 小时内 37 个 ≥30s gap 合计 24.05M ms（除 104min 离线），14e50f073c83a0d2#1 66 个（除 96min），最大非离线 gap 60–100s。修复后的 gaps API 会归为 policy_idle（OBSERVED 新状态）；历史数据未补记。 |
-| KJ-R65-010 | LAB 断源后重连到流恢复需 ~86–92s（source_reconnecting 退避） | P2 | LAB 复现 | OBSERVING | continuity 首轮 timings：start_to_first_flowing_state_ms=86291；app restart 后 8815ms。待评估退避是否合理；无固定 SLA 承诺。 |
+| KJ-R65-008 | 原始录像状态/cohort/PTS/证据契约；integration 必须保持 | P1/P2 | 代码 + 测试 | FIXED_CODE + LAB PASS | 事件详情 raw 顶层与 coverage 一致（A3 实测，见 ROUND-65-REPORT）；`event_cover_accept.py` 增加独立 PTS 解码；integration workflow 新增 continuity/events 作业（LAB）；审计 JSON 分离历史/新鲜 cohort |
+| KJ-R65-009 | 生产 `record_mode=ai_targets` 下 30–100s 段间空隙多数为策略闲置，不是断网 | P2 | 生产确认 | OBSERVED / 待所有者确认 | A1：/api/settings record_mode=ai_targets；per-lens mode configured/effective/applied 均为 ai_targets，ai_healthy=true，motion_ready=true；无 plans；4f83d53103567a43#1 4 小时内 37 个 ≥30s gap 合计 24.05M ms（除 104min 离线），14e50f073c83a0d2#1 66 个（除 96min），最大非离线 gap 60–100s。部署后 24h 只读探针（after-probe.json）：gaps 归因 unknown 为主（室内 26/27、院子 59/60、院子#2 27/28），每个镜头 1 段 `camera_offline_overlap`；lens-states 里 `stream_available` reason `idle_by_mode`（ai_targets 空闲）与 `recording` 交替出现——归因正确但不把 idle 说成断流。历史数据未补记；lens_state_events 仅本轮部署后才有行。 |
+| KJ-R65-010 | LAB 断源后重连到流恢复需 ~60s（source_reconnecting 退避；首轮 86s） | P2 | LAB 复现 | OBSERVING | 最终 continuity 轮（27 项全过）：`start_to_first_flowing_state_ms=59555`、`start_to_first_frame_ms=59769`、`start_to_new_segment_indexed_observed_ms=120958`、`stop_to_no_source_frames_state_ms=35948`；app restart 后 `restart_to_new_segment_indexed_observed_ms=70427`。无固定 SLA 承诺；待评估退避是否合理。 |
+| KJ-R65-011 | 客户端中途取消请求时 `/api/persons` 返回 500 并打 ERROR 日志 | P3 | 生产确认 | OPEN（既有行为，非本轮引入） | 部署后 31 分钟观测（runs/r65/observe-20min.json）：`docker logs --since 07:42:01Z` 仅 2 条 ERROR，均为 15:49:24 / 15:50:14 `GET /api/persons status=500 bytes=82 ms=124/114`，来源 IP 为截图机；同窗口大量 `auth: validate failed ... context canceled`（截图脚本切页时中断在途请求）。`handleListPersons` 把 `ListPersons(ctx)` 的 `context canceled` 当作 500 返回（`internal/httpapi/handlers_persons.go:25-31`）。无数据影响；属日志噪声与错误语义不精确。 |
+| KJ-R65-012 | 事件刚创建时（录像段未闭合）raw 快照显示 none/missing/not_recorded，段闭合后同一事件变为 partial | P3 | LAB 复现（events LAB id=22） | OPEN | events_lab_accept 在事件出现当下取快照：event 22（重连后首个事件）`raw_status=none`、`raw_media_state=missing`、`raw_reason_code=not_recorded`、`raw_coverage_ms=null`；同一 DB 事后 `GET /api/events/22` 已是 `raw_status=partial`、`raw_media_state=partial`、`raw_reason_code=partial`、`raw_coverage_ms=9963`（head 缺 3.0s，2 条 no_source_frames/lens_no_frames 行）。原因是 annotate 只按已索引段算覆盖；段在事件后 ~15s 才闭合。属短时快照现象，无数据损坏；前端在段闭合前可能短暂显示「原始录像未保留」类措辞。 |
+| KJ-R65-013 | 事件详情「当前封面」图片在 320px 宽度溢出 2px | P3 | CI 复现（integration wall 51548552837） | FIXED（v0.36.89） | 新增 320px 封面验收检查报 `no horizontal overflow at 320x568` 失败：事件详情「当前封面」img 内联 max-width 140px 超出约 116px 的信息格；改 `max-width:100%` 并加 `.ev-cover-cell img{max-width:100%;height:auto}`（db82006）；生产只读 DOM 复测溢出 2px→0px；v0.36.89 部署后 AFTER 截图 29 张 overflow 全 0。 |
 
 ## 三、本轮验证证据（摘要）
 
 - 单测：`docker golang:1.26-bookworm go test -count=1 ./...` → 36 ok / 0 FAIL（runs/r65/gate-full2.log）；Python tests 59 + 72 OK。
-- LAB：continuity 两源停一路、另一路继续、重启后恢复（见 ROUND-65-REPORT.md）。
+- LAB：continuity 两源停一路、另一路继续、重启后恢复（27/27 checks，见 ROUND-65-REPORT.md）；events LAB 20 分钟 27 事件 8 项检查全过（expected_passes 30、effective 26、observed 27、same_frame_confirmed 3、clip_partial_explained_by_gap 1，NOT_PROD_VERIFIED）。
 - 生产：BEFORE 28 张（v0.36.87），AFTER 见报告；部署后只读探针 runs/r65/after-probe.json。
 
 ## 四、遗留风险
 
 - 删除安全状态机崩溃测试为单测子进程，生产未做故障注入。
 - KJ-R65-004 残余：高码率 `PrerollMax` 截断；重连后 AI tracker 未重置；PTS 偏移。
-- 生产自然 `motion_confirmed` 样本仍不足。
+- 生产自然 `motion_confirmed` 样本仍不足（LAB 27 事件中 same_frame_confirmed 3）；`motion_quality` 24/27 为 `static_suspect`（h264 镜头既有现象，hevc 镜头 confirmed_motion）。
+- KJ-R65-012：段未闭合时 raw 快照为 none，闭合后 partial（短时快照现象）。
 - legacy 57 个备份集（780,820,480 B）未删未增，等待所有者决定。
-- continuity LAB 首轮 86s 重连耗时待观察。
+- continuity LAB 重连 60s（首轮 86s）退避是否合理待观察。
 
 ## 五、下一轮建议
 
