@@ -22,6 +22,7 @@ func alertTestRuntime(t *testing.T) (*Runtime, *store.Store) {
 	t.Cleanup(func() { _ = st.Close() })
 
 	cfg := config.Default()
+	cfg.DataDir = t.TempDir()
 	cfg.Storage.RecordingsDir = t.TempDir()
 	rt := &Runtime{
 		cfg: cfg,
