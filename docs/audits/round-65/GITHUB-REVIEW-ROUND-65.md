@@ -28,7 +28,7 @@
 | integration（首次触发） | 51541471518 | f116c7e | wall **failure**（medialab.py extra UnboundLocalError）/ continuity cancelled | https://github.com/slowalker-uhi/kanjia/actions/runs/51541471518 |
 | integration（修 medialab 后） | 51545824457 | 5bc9f8d | cancelled（被后续取代） | https://github.com/slowalker-uhi/kanjia/actions/runs/51545824457 |
 | integration（v0.36.89） | 51548552837 | c62466b | wall **failure**（storage card 断言仍是 R64 旧措辞）/ continuity cancelled | https://github.com/slowalker-uhi/kanjia/actions/runs/51548552837 |
-| integration（storage 措辞修复后） | 51549766848 | d35f1d1 | wall **failure**（fixture 缺 `restorable_sets`，卡片显示「未知」）/ continuity __CONT_D35__ | https://github.com/slowalker-uhi/kanjia/actions/runs/51549766848 |
+| integration（storage 措辞修复后） | 51549766848 | d35f1d1 | wall **failure**（fixture 缺 `restorable_sets`，卡片显示「未知」）/ continuity success | https://github.com/slowalker-uhi/kanjia/actions/runs/51549766848 |
 | integration（最终） | 51551060522 | 7493c68 | success（wall + continuity） | https://github.com/slowalker-uhi/kanjia/actions/runs/51551060522 |
 | 上一轮 integration | 51508884780 | 764c5a1 | success | https://github.com/slowalker-uhi/kanjia/actions/runs/51508884780 |
 
