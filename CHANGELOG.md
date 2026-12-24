@@ -1,5 +1,24 @@
 # 变更记录
 
+## v0.36.91
+
+### 新增
+- 回放 UI 验收成为 GitHub integration 的自动门禁：wall job 新增 `playback_ui_accept.py`（统一回放入口/日期条/单↔多切换/四视口/键盘/播放前进）、`playback_fail_accept.py`（日期 API 500 → 错误态 → 重试恢复，失败刷新保留旧列表，旧响应不覆盖新 scope）、`playback_multi_accept.py`（4 路与 6 路网格、view-only 镜头显示无录像）；continuity job 新增 `event_jump_accept.py`（事件本体 / 前录跳转，`--require-coverage`，没有 coverage 事件时直接失败）。artifact 增加 `playback-ui.json`、`playback-fail.json`、`playback-multi.json`、`event-jump.json` 及对应截图目录。
+- 事件详情跳转规则抽成 `scripts/testing/event_jump_rules.py`（与 `events.js` 的 `bodyJumpInfo` / `preJumpInfo` 1:1），`events_lab_accept.py` 输出 jump 候选统计（candidates / with_body_button / with_pre_button）。
+
+### 修复
+- 日期条加载失败时保留已证明的旧日期列表，内联显示错误与重试按钮（焦点落到重试按钮）；scope 标签常显（当前镜头 / 已选镜头 / 全部可回放镜头）；单镜头切换时缺省也会刷新日期范围。
+- 浅色主题下多镜头 pane 标题对比度 1.03 → 15.37（`figcaption` 使用 `--surface-2` / `--dim`）。
+- 事件「从已保存的前录播放」跳转后事件来源条丢失：`jumpRaw` 以 `anchor=at` 记录上下文，不再因为挂载校验 `|clock - source.start| <= 1000ms` 被清空。
+- 通过 API 新加的摄像头镜头名乱码（`闀滃ご`）：`internal/httpapi/handlers_cameras.go:410` 的格式串在源码里就是双重编码，改为「镜头」。
+
+### 变更
+- `GET /api/recordings/days` 的 `scope` 契约收口：`all` → `scope:"all"`；只传 `lens=` → `scope:"lens"`（不再伪装成 `lenses`）；`lenses=` → `scope:"lenses"`；`lens` 与非空 `lenses` 同时传时以 `lenses` 为准；超过 64 个镜头返回 400。
+- `/api/recordings/days` 改为 31 天/块的有界 span 查询（`idx_segments_lens_start`）：7/30/90/366 天的 SQL 次数从 8/31/91/367 降到 1/1/3/12；单块超过 50000 行时回退逐日计数。日期语义不变（本地自然日、段与当天有重叠即计入、跨午夜段计入两天、未来段不生成日期）。
+
+### 升级说明
+- 无数据库迁移；旧版本可直接回滚。
+
 ## v0.36.90
 
 ### 新增

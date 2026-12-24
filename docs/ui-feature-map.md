@@ -673,3 +673,15 @@
 | 紧凑回放布局 | app.css 单镜头预览高度上限、多镜头网格高度有界 | 回放页页头/控制条/日期条/时间轴首屏 | 可用 | LAB 1440/1024/390/320 溢出 0，预览 543px |
 | 有录像日期聚合 | GET /api/recordings/days（store/recording_days.go、httpapi/recording_days.go） | 回放页日期条 #wsDaysCard、全部日期弹层 | 可用 | Go 单测（store/httpapi）+ LAB |
 | 日期跳转与空状态 | stepRecordedDay/nearestRecordedDay/normalizeDayInput | 日期条前后按钮、日期输入、无录像日空状态与跳转 | 可用 | node --test workspace_test.mjs（22 通过） |
+
+
+## Round 67（v0.36.91）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 回放 UI 自动门禁 | integration.yml wall job：playback_ui_accept / playback_fail_accept / playback_multi_accept | CI artifact playback-ui.json / playback-fail.json / playback-multi.json + 截图目录 | 可用 | LAB 36 / 37 / 55 项 + GitHub integration 运行 |
+| 日期 API 失败与重试 | playback.js loadDays 错误态保留旧列表、#wsDaysRetry、scope 标签常显 | 回放页日期条 #wsDaysCard | 可用 | LAB E1（playback_fail_accept） |
+| 4/6 路多镜头网格 | playback.js 多镜头布局与 #wsLayout | 回放页多镜头模式 | 可用 | LAB E2 55 项 + 1440/1024/390/320 截图 |
+| 事件详情 → 统一回放跳转 | events.js jumpRaw/bodyJumpInfo/preJumpInfo；event_jump_accept.py + event_jump_rules.py | 事件详情「从事件本体播放」「从已保存的前录播放」 | 可用 | LAB 15 项；生产部署后复验 |
+| 日期 API scope 契约与性能 | parseRecordingDaysScope（all / lens / lenses）；store 31 天分块查询 | GET /api/recordings/days | 可用 | Go 单测 + 7/30/90/366 天实测 |
+| 镜头名乱码修复 | handlers_cameras.go:410 格式串双重编码 | 相机 / 回放镜头名 | 可用 | Go 单测 TestCameraCRUD |
