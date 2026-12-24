@@ -1,5 +1,25 @@
 # 变更记录
 
+## v0.36.89
+
+### 修复
+- 事件详情「当前封面」图片在 320 px 宽度下超出信息格（弹层内容 2 px 横向溢出）：图片改为 `max-width:100%`，`.ev-cover-cell img` 跟随格宽缩放（由新增的 320px 封面验收检查发现）。
+
+## v0.36.88
+
+### 新增
+- 镜头级状态证据与录像缺口：新增 `lens_state_events`（30 天 / 10000 行有界）、`GET /api/recordings/gaps`、`GET /api/diagnostics/lens-states`；回放时间轴缺口带、键盘列表与详情（开始/结束/持续/类型/证据/置信度/说明，上一段/下一段可播放跳转）；相机页每个录制镜头一行「最近中断」；运维页镜头状态诊断。
+- 事件详情原始录像分段（事件本体 / 前录 / 后录）；只在真实覆盖区间存在时出现「从已保存的前录播放」「从事件本体播放」；未知状态显示「原始录像状态未知（未验证）」。
+- 封面 provenance：`events.thumb_hash` / `thumb_rev` / `thumb_cur_evidence`；「触发同帧已确认」只依据当前封面证据与哈希；撤销恢复完整元数据与字节哈希。
+- 备份可恢复性与新鲜度：`restore_ready` / `restorable_sets` / `restore_points` / `scheduler_installed` / `last_attempt_result` / `next_run_estimated_ms`；逻辑字节与物理回收字节分离；`production_housekeeping.py backup-check --max-age-ms`；`deploy_guard.py --require-fresh-backup`。
+- 删除生命周期门：`Store.segGate` 统一 gate、可信根与 symlink 拒绝、Linux `RENAME_NOREPLACE` 隔离、`meta` 完整元数据恢复、子进程崩溃测试、409/503 typed code（`segment_roots_unknown` 等）。
+- integration：真实源断流/重连 continuity 验收与 20 分钟检测器事件 LAB 验收；`event_cover_accept.py` 增加 PTS 匹配解码对照、undo 全量元数据对比、390/320 键盘可达与溢出检查。
+
+### 修复
+- AI_TARGET 前录保留窗口未覆盖确认锚点上界（`aiConfirmExtra`）。
+- 卷身份读取失败按缺失处理、暂停后仍可能写入：改为 fail closed（missing/corrupt/unreadable）+ `recorder.Manager.writeMu` 暂停屏障。
+- 测试运行时在 `internal/runtime/data/data/` 写卷身份文件：`DataDir` 为空时不写。
+
 ## v0.36.87
 
 ### 新增
