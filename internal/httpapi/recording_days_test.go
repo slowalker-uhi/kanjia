@@ -176,8 +176,8 @@ func TestRecordingDaysAPIScopeAndLensFilter(t *testing.T) {
 	if st != http.StatusOK {
 		t.Fatalf("lens: status = %d body=%v", st, body)
 	}
-	if body["scope"] != "lenses" {
-		t.Fatalf("lens scope = %v", body["scope"])
+	if body["scope"] != "lens" {
+		t.Fatalf("lens scope = %v, want lens", body["scope"])
 	}
 	if got := rdStrings(t, body["lenses"]); !reflect.DeepEqual(got, []string{"cam1#1"}) {
 		t.Fatalf("lenses = %v", got)
@@ -505,5 +505,111 @@ func TestRecordingDaysAPILocalTimezone(t *testing.T) {
 	}
 	if got := int64(body["tz_offset_min"].(float64)); got != 480 {
 		t.Fatalf("tz_offset_min = %d, want 480", got)
+	}
+}
+
+// 10) R67 scope contract: no filter -> all; lens=abc -> lens; lenses=a,b ->
+// lenses (deduped, first-seen order); lens + non-empty lenses -> lenses wins;
+// empty/whitespace values count as absent.
+func TestRecordingDaysAPIScopeContract(t *testing.T) {
+	h := newHarness(t)
+	token := h.login(t)
+	base := rdLocalDay(-1).UnixMilli()
+	rdInsert(t, h, "cam1#1", base, base+60000)
+	rdInsert(t, h, "cam1#2", base+120000, base+180000)
+	day := rdDayName(-1)
+
+	cases := []struct {
+		name    string
+		query   string
+		scope   string
+		lenses  []string
+		segment int64
+	}{
+		{"no filter", "", "all", []string{}, 2},
+		{"empty lens and lenses", "?lens=&lenses=", "all", []string{}, 2},
+		{"whitespace lens", "?lens=%20%20", "all", []string{}, 2},
+		{"single lens", "?lens=cam1%231", "lens", []string{"cam1#1"}, 1},
+		{"single lens padded", "?lens=%20cam1%232%20", "lens", []string{"cam1#2"}, 1},
+		{"lenses list", "?lenses=cam1%231,cam1%232", "lenses", []string{"cam1#1", "cam1#2"}, 2},
+		{"lenses dedupe keeps order", "?lenses=cam1%232,cam1%231,cam1%232", "lenses", []string{"cam1#2", "cam1#1"}, 2},
+		{"lenses skips empty items", "?lenses=,,cam1%231,,cam1%232,", "lenses", []string{"cam1#1", "cam1#2"}, 2},
+		{"lenses wins over lens", "?lens=cam1%232&lenses=cam1%231", "lenses", []string{"cam1#1"}, 1},
+		{"empty lenses falls back to lens", "?lens=cam1%232&lenses=", "lens", []string{"cam1#2"}, 1},
+		{"comma-only lenses falls back to lens", "?lens=cam1%232&lenses=,,,", "lens", []string{"cam1#2"}, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st, body := rdGet(t, h, token, tc.query)
+			if st != http.StatusOK {
+				t.Fatalf("status = %d body=%v", st, body)
+			}
+			if body["scope"] != tc.scope {
+				t.Fatalf("scope = %v, want %v", body["scope"], tc.scope)
+			}
+			if got := rdStrings(t, body["lenses"]); !reflect.DeepEqual(got, tc.lenses) {
+				t.Fatalf("lenses = %v, want %v", got, tc.lenses)
+			}
+			if got := rdSegmentTotal(t, body); got != tc.segment {
+				t.Fatalf("segment total = %d, want %d", got, tc.segment)
+			}
+			if names := rdNames(t, body); !reflect.DeepEqual(names, []string{day}) {
+				t.Fatalf("days = %v, want [%s]", names, day)
+			}
+		})
+	}
+}
+
+// parseRecordingDaysScope is the contract unit: lens -> lens, lenses -> lenses,
+// lenses beats lens, empty strings are absent, dedupe preserves first order.
+func TestParseRecordingDaysScopeContract(t *testing.T) {
+	cases := []struct {
+		name    string
+		lens    string
+		lenses  string
+		scope   string
+		want    []string
+		wantErr bool
+	}{
+		{"neither", "", "", "all", []string{}, false},
+		{"blank both", "  ", " \t ", "all", []string{}, false},
+		{"lens only", "abc", "", "lens", []string{"abc"}, false},
+		{"lens padded", " abc ", "", "lens", []string{"abc"}, false},
+		{"lens with comma stays one id", "a,b", "", "lens", []string{"a,b"}, false},
+		{"lenses only", "", "a,b", "lenses", []string{"a", "b"}, false},
+		{"lenses dedupe order", "", "b,a,b,c,a", "lenses", []string{"b", "a", "c"}, false},
+		{"lenses blanks", "", " ,a, ,b, ", "lenses", []string{"a", "b"}, false},
+		{"lenses wins", "x", "a,b", "lenses", []string{"a", "b"}, false},
+		{"empty lenses falls back", "x", " , ", "lens", []string{"x"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			scope, got, err := parseRecordingDaysScope(tc.lens, tc.lenses)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("want error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if scope != tc.scope {
+				t.Fatalf("scope = %q, want %q", scope, tc.scope)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("lenses = %v, want %v", got, tc.want)
+			}
+			if got == nil {
+				t.Fatal("lenses must never be nil")
+			}
+		})
+	}
+	ids := make([]string, 0, 65)
+	for i := 0; i < 65; i++ {
+		ids = append(ids, fmt.Sprintf("lens%d", i))
+	}
+	if _, _, err := parseRecordingDaysScope("", strings.Join(ids, ",")); err == nil {
+		t.Fatal("65 lenses must be rejected")
 	}
 }

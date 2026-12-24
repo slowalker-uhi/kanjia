@@ -10,9 +10,10 @@ import (
 )
 
 // Recording day aggregation (KJ-R66-001). GET /api/recordings/days answers
-// which local calendar days contain indexed segments, newest first, with one
-// bounded query per day. It counts the segments table only: no events, no
-// clips, no file scan.
+// which local calendar days contain indexed segments, newest first. Since R67
+// the store reads 31-day chunks with a bounded query and falls back to the
+// per-day COUNT for an overflowing chunk. It counts the segments table only:
+// no events, no clips, no file scan.
 const (
 	recordingDaysDefaultLimit = 30
 	recordingDaysMaxLimit     = 366
@@ -103,9 +104,13 @@ func (s *Server) handleRecordingDays(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// parseRecordingDaysScope resolves lens/lenses. A non-empty lenses list wins
-// over lens; with neither the scope is all lenses. The returned slice is never
-// nil so the JSON is [] rather than null.
+// parseRecordingDaysScope resolves lens/lenses. The contract (R67):
+//   - neither value (empty/whitespace counts as absent) -> scope "all", []
+//   - a single non-empty lens=abc -> scope "lens", ["abc"]
+//   - lenses=a,b (deduped, first-seen order) -> scope "lenses"
+//   - lens and a non-empty lenses -> lenses wins, scope "lenses"
+//
+// The returned slice is never nil so the JSON is [] rather than null.
 func parseRecordingDaysScope(lensS, lensesS string) (string, []string, error) {
 	lenses := []string{}
 	if raw := strings.TrimSpace(lensesS); raw != "" {
@@ -124,10 +129,8 @@ func parseRecordingDaysScope(lensS, lensesS string) (string, []string, error) {
 	}
 	if len(lenses) == 0 {
 		if id := strings.TrimSpace(lensS); id != "" {
-			lenses = []string{id}
+			return "lens", []string{id}, nil
 		}
-	}
-	if len(lenses) == 0 {
 		return "all", []string{}, nil
 	}
 	return "lenses", lenses, nil
