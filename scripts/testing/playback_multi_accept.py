@@ -187,6 +187,21 @@ def lens_segments(base, token, lid, frm, to):
     qs = urllib.parse.urlencode({"lens": lid, "from": frm, "to": to, "limit": 2000})
     return api_json(base, token, "/api/recordings?" + qs).get("segments") or []
 
+def lens_codecs(base, token, day, ids):
+    # Newest segment codec per lens. A browser without an HEVC decoder (the CI
+    # Playwright chromium) cannot play HEVC panes: they must show the error
+    # state while the H.264 panes still play. Never hide that behind a pass.
+    frm, to = day_bounds_ms(day)
+    out = {}
+    for lid in ids:
+        segs = [s for s in lens_segments(base, token, lid, frm, to) if s.get("codec")]
+        if segs:
+            newest = max(segs, key=lambda s: int(s.get("start_ms") or 0))
+            out[lid] = str(newest.get("codec") or "").lower()
+        else:
+            out[lid] = ""
+    return out
+
 def find_time(base, token, day, rec_ids):
     frm, to = day_bounds_ms(day)
     segs = {lid: lens_segments(base, token, lid, frm, to) for lid in rec_ids}
@@ -416,6 +431,8 @@ def main():
         check("fixture: recorded lenses have segments on %s" % day, False, "no common time")
         write_result()
         return 2
+    codecs = lens_codecs(args.base, token, day, rec_ids)
+    print("fixture codecs: %s" % codecs)
     frm, to = day_bounds_ms(day)
     vo_segments = {lid: len(lens_segments(args.base, token, lid, frm, to)) for lid in vo_ids}
     rec_counts = {lid: len(segs.get(lid) or []) for lid in rec_ids}
@@ -430,12 +447,22 @@ def main():
             launch["executable_path"] = args.chrome
         browser = pw.chromium.launch(**launch)
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        hevc_supported = None
+        undecodable = []
         ctx.add_init_script(
             "localStorage.setItem('kanjia_token', %s);" % json.dumps(token)
             + "localStorage.setItem('kanjia_theme','dark');"
             + "localStorage.setItem('kanjia_pb_density','screen');"
             + "localStorage.removeItem('kanjia_days_scope');"
         )
+        probe = ctx.new_page()
+        hevc_supported = bool(probe.evaluate(
+            "() => { const v = document.createElement('video');"
+            " return !!(v.canPlayType('video/mp4; codecs=\"hvc1.1.6.L120.90\"')"
+            " || v.canPlayType('video/mp4; codecs=\"hev1.1.6.L153.90\"')); }"))
+        probe.close()
+        undecodable = [lid for lid in rec_ids if codecs.get(lid) in ("hevc", "h265") and not hevc_supported]
+        print("browser hevc_supported=%s undecodable=%s" % (hevc_supported, undecodable))
 
         errs4 = []
         ids4 = rec_ids[:]
@@ -456,7 +483,12 @@ def main():
                   all(p["title"] for p in g["panes"]) and all(p["text"] in STATE_WORDS for p in g["panes"]),
                   "titles=%s states=%s" % ([p["title"] for p in g["panes"]], [p["text"] for p in g["panes"]]))
             rec_states = [p["state"] for p in g["panes"]]
-            check("4-way: all 4 recorded panes ready", all(s in ("ready", "playing", "paused") for s in rec_states), str(rec_states))
+            ready_ok = all(p["state"] in ("ready", "playing", "paused")
+                           for p in g["panes"] if p["lens"] not in undecodable)
+            undec_ok = all(p["state"] == "error" for p in g["panes"] if p["lens"] in undecodable)
+            check("4-way: recorded panes ready (HEVC panes may show a codec error without an HEVC decoder)",
+                  len(g["panes"]) == 4 and ready_ok and undec_ok,
+                  "states=%s codecs=%s hevc_supported=%s" % (rec_states, codecs, hevc_supported))
             h4 = wait_hash(page4, lambda q: q.get("day") == day and q.get("lenses") == ",".join(ids4) and q.get("lens") == ids4[0] and q.get("mode") == "multi", 8)
             check("4-way: hash carries day/mode/lenses/lens/t/layout",
                   h4.get("day") == day and h4.get("mode") == "multi" and h4.get("lenses") == ",".join(ids4)
@@ -512,9 +544,11 @@ def main():
                   "vo=%s" % [(p["lens"], p["state"], p["text"]) for p in vo_panes])
             rec_panes = [p for p in g["panes"] if p["lens"] in rec_ids]
             rec_ready = [p for p in rec_panes if p["state"] in ("ready", "playing", "paused")]
+            failed = [p for p in rec_panes if p["state"] == "error" and p["lens"] not in undecodable]
             check("6-way: recorded panes ready (>=2 real streams), none failed",
-                  len(rec_panes) == 4 and len(rec_ready) >= 2 and all(p["state"] not in ("error", "loading", "idle") for p in rec_panes),
-                  "states=%s" % [(p["lens"], p["state"], p["text"]) for p in rec_panes])
+                  len(rec_panes) == 4 and len(rec_ready) >= 2 and not failed
+                  and all(p["state"] not in ("loading", "idle") for p in rec_panes),
+                  "states=%s undecodable=%s" % ([(p["lens"], p["state"], p["text"]) for p in rec_panes], undecodable))
             check("6-way: no pane left loading after settle",
                   all(p["state"] not in ("loading", "idle") for p in g["panes"]),
                   "states=%s" % [p["state"] for p in g["panes"]])
@@ -583,8 +617,12 @@ def main():
             main_lens = page6.evaluate("() => { const p = document.querySelector('#wsFocusBox .sync-pane'); return p ? p.dataset.lens : ''; }")
             c = page6.evaluate(JS_COUNTS)
             check("focus via pane .sw-zoom: target becomes main pane", ok and main_lens == target and c["focusBoxVis"] == 1 and c["strip"] == 5, "main=%s counts=%s" % (main_lens, c))
-            h = wait_hash(page6, lambda q: same_core(q, base_hash), 4)
-            check("focus via pane: hash day/t/lens/lenses preserved", same_core(h, base_hash), "hash=%s" % str(h))
+            h = wait_hash(page6, lambda q: q.get("lens") == target and q.get("day") == day
+                          and q.get("lenses") == ",".join(lens_ids) and q.get("t") == str(t), 6)
+            check("focus via pane: hash keeps day/t/lenses and lens becomes the focused pane",
+                  h.get("day") == base_hash.get("day") and h.get("t") == base_hash.get("t")
+                  and h.get("lenses") == base_hash.get("lenses") and h.get("lens") == target,
+                  "hash=%s base=%s" % (str(h), str(base_hash)))
             other = lens_ids[1]
             page6.locator('#wsStrip .sw-strip-btn[data-lens="%s"]' % other).first.click()
             ok = wait_until(page6, lambda: (get_state(page6) or {}).get("focused") == other, 6, 0.2)
@@ -650,6 +688,7 @@ def main():
         "lenses": [{"camera": x["camera"], "id": x["lens"]["id"], "name": x["lens"].get("name"),
                     "record": x["lens"].get("record")} for x in selected],
         "recorded_segments": rec_counts, "view_only_segments": vo_segments,
+        "codecs": codecs, "hevc_supported": hevc_supported, "undecodable_hevc": undecodable,
         "shots_index": index_path.replace(os.sep, "/"),
     })
     return 0 if result["ok"] else 1
