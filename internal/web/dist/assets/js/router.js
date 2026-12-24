@@ -82,10 +82,13 @@ async function dispatch() {
   }
   if (typeof out === "function") dispose = out;
 
+  // #/sync is a compatibility deep link into the one playback workspace: it
+  // must light the 回放 entry and carry the same title, not a second page.
+  const tab = r.path === "/sync" ? "playback" : r.path.replace(/^\//, "");
   document.querySelectorAll("#nav a").forEach((a) => {
-    a.classList.toggle("on", a.dataset.tab === r.path.replace(/^\//, ""));
+    a.classList.toggle("on", a.dataset.tab === tab);
   });
-  document.title = "kanjia · " + r.path.replace(/^\//, "");
+  document.title = "kanjia · " + tab;
   document.dispatchEvent(new CustomEvent("kanjia:route", { detail: r }));
 }
 

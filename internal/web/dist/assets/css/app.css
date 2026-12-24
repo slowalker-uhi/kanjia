@@ -1380,3 +1380,46 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
   .ev-cov-act{flex-wrap:wrap}
   .ev-cover-tag{font-size:10px;left:4px;bottom:4px;max-width:calc(100% - 8px)}
 }
+
+/* --- Round 66: unified playback workspace, compact preview, recorded dates --- */
+.page-head.pb-head{align-items:center;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2)}
+.pb-head .pb-title{min-width:0}
+.pb-head .pb-title h2{font-size:var(--fs-lg);margin:0}
+.pb-head .pb-sub{margin:2px 0 0;font-size:var(--fs-xs)}
+.pb-head .page-actions{gap:6px}
+.card.pb-days-card{padding:6px 8px;margin-bottom:var(--sp-2)}
+.pb-days-row{flex-wrap:wrap;align-items:center;gap:6px;margin:0}
+.pb-days-row .daystrip{flex:1 1 240px;min-width:0;margin:0;gap:3px}
+.pb-days-row .daystrip button{min-width:58px;padding:3px 4px;line-height:1.25}
+.sw-day-wd{display:block;font-size:10px;color:var(--faint)}
+.sw-day-count{display:block;font-size:10px;color:var(--faint);white-space:nowrap}
+.daystrip button.on .sw-day-wd,.daystrip button.on .sw-day-count{color:var(--info)}
+.pb-days-row input[type="date"]{flex:0 1 132px;min-width:0}
+.day-pick-list{display:flex;flex-direction:column;gap:6px;max-height:min(60vh,420px);overflow:auto;margin-top:8px}
+.day-pick{justify-content:flex-start;text-align:left;gap:8px;min-height:34px}
+.day-pick.on{border-color:var(--info);color:var(--info);background:var(--info-tint)}
+.card.pb-day-empty{padding:8px 12px;margin-bottom:var(--sp-2)}
+/* Compact preview: the first screen shows header, dates, controls and the stage. */
+.view-pane[data-density="screen"] .sw-all{height:clamp(260px,calc(100dvh - 336px),600px);grid-auto-rows:minmax(0,1fr)}
+.view-pane[data-density="screen"] .sw-all.sw-n1{height:clamp(220px,calc(100dvh - 360px),520px)}
+.view-pane[data-density="screen"] .sw-all.sw-n2{height:clamp(240px,calc(100dvh - 350px),560px)}
+@media(max-width:720px){
+  .pb-head .pb-sub{display:none}
+  .pb-head .page-actions{width:100%}
+  .pb-days-card{padding:6px}
+  .pb-days-row{gap:4px}
+  .pb-days-row .daystrip{flex:1 1 100%;order:9}
+  .pb-days-row input[type="date"]{flex:1 1 120px}
+  .view-pane[data-density="screen"] .sw-all.sw-n1{height:auto}
+}
+@media(max-width:560px){
+  .pb-days-row input[type="date"]{display:none}
+  #wsDaysStatus{display:none}
+  .pb-days-row .daystrip button{min-width:52px}
+  .card.pb-day-empty{padding:6px 10px}
+}
+
+/* Round 66: bound the single-lens preview so controls and timeline stay on the first screen */
+@media(min-width:721px){
+  .view-pane[data-mode="single"] .sw-focus .sw-stage{max-height:clamp(220px,calc(100dvh - 400px),500px)}
+}

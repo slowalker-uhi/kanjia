@@ -273,3 +273,92 @@ export function saveState(ws) {
     }));
   } catch {}
 }
+
+// ---- Round 66: recorded-day availability (pure, unit-tested) -------------
+// GET /api/recordings/days returns only days that really have indexed recording
+// segments: [{ day: "YYYY-MM-DD", segment_count, lens_count }], newest first.
+// Everything below is about that list: which day to open by default, how the
+// prev/next buttons step over days without recordings, and what a typed or
+// deep-linked date may become. A future day is never a valid day.
+
+export function recordedDayKeys(days) {
+  const seen = new Set();
+  const out = [];
+  for (const d of days || []) {
+    const k = normDay(d && d.day);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(k);
+  }
+  return out.sort();
+}
+
+export function dayStatsOf(days, day) {
+  const k = normDay(day);
+  for (const d of days || []) {
+    if (d && normDay(d.day) === k) {
+      return {
+        day: k,
+        segment_count: Math.max(0, Number(d.segment_count) || 0),
+        lens_count: Math.max(0, Number(d.lens_count) || 0),
+      };
+    }
+  }
+  return null;
+}
+
+// pickRecordedDay returns the most recent recorded day at or before today.
+export function pickRecordedDay(days, nowDay) {
+  const today = normDay(nowDay) || dayKeyOf(Date.now());
+  const keys = recordedDayKeys(days).filter((k) => k <= today);
+  return keys.length ? keys[keys.length - 1] : "";
+}
+
+// stepRecordedDay jumps to the previous (dir<0) or next (dir>0) day that has
+// recordings; "" when there is none. It never returns a future day.
+export function stepRecordedDay(days, day, dir, nowDay) {
+  const today = normDay(nowDay) || dayKeyOf(Date.now());
+  const cur = normDay(day);
+  const keys = recordedDayKeys(days).filter((k) => k <= today);
+  if (!keys.length) return "";
+  if (!cur) return dir > 0 ? keys[0] : keys[keys.length - 1];
+  if (dir > 0) {
+    for (const k of keys) if (k > cur) return k;
+    return "";
+  }
+  for (let i = keys.length - 1; i >= 0; i--) if (keys[i] < cur) return keys[i];
+  return "";
+}
+
+// nearestRecordedDay is the closest recorded day to `day` (ties prefer the
+// later day). Used by the empty state's "跳到最近录像日期" action.
+export function nearestRecordedDay(days, day, nowDay) {
+  const today = normDay(nowDay) || dayKeyOf(Date.now());
+  const keys = recordedDayKeys(days).filter((k) => k <= today);
+  if (!keys.length) return "";
+  const cur = normDay(day);
+  if (!cur) return keys[keys.length - 1];
+  const target = dayBoundsOf(cur).from;
+  let best = keys[0];
+  let bestD = Math.abs(dayBoundsOf(best).from - target);
+  for (const k of keys) {
+    const dd = Math.abs(dayBoundsOf(k).from - target);
+    if (dd < bestD || (dd === bestD && k > best)) { best = k; bestD = dd; }
+  }
+  return best;
+}
+
+// normalizeDayInput turns a date-input value into a selectable day: a future
+// date is clamped to today (never treated as a day with recordings); garbage
+// returns "".
+export function normalizeDayInput(value, nowDay) {
+  const today = normDay(nowDay) || dayKeyOf(Date.now());
+  const d = normDay(value);
+  if (!d) return "";
+  // normDay only checks the shape (2026-13-40 passes it), so validate the
+  // calendar date before clamping: a nonexistent date is not "future".
+  const [y, mo, da] = d.split("-").map(Number);
+  const dt = new Date(y, mo - 1, da, 12);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== da) return "";
+  return d > today ? today : d;
+}

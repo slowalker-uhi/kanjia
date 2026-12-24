@@ -11,6 +11,7 @@ import {
   setDensity, setPlayState, setPrimary, setFocused, activeLenses,
   effectiveLayout, lensAvailability, pickerItems, filterPicker, AVAIL_LABEL,
   locateCounts, driftInfo,
+  recordedDayKeys, dayStatsOf, pickRecordedDay, stepRecordedDay, nearestRecordedDay, normalizeDayInput,
 } from "../../internal/web/dist/assets/js/workspace.js";
 
 const DAY = "2026-12-20";
@@ -203,4 +204,60 @@ test("createWorkspace normalizes defaults and clamps the cursor", () => {
   assert.equal(dayKeyOf(T0), DAY);
   assert.equal(clampCursor(T0 + 10, DAY), T0 + 10);
   assert.ok(WS_MODES.includes("multi") && WS_LAYOUTS.includes(4) && WS_DENSITIES.includes("focus"));
+});
+
+// ---------------- Round 66: recorded-day helpers (no empty, no future days) ----------------
+const RDAYS = [
+  { day: "2026-12-22", segment_count: 12, lens_count: 2 },
+  { day: "2026-12-20", segment_count: 3, lens_count: 1 },
+  { day: "2026-12-15", segment_count: 40, lens_count: 3 },
+  { day: "2026-12-28", segment_count: 5, lens_count: 1 }, // future relative to today
+];
+const TODAY = "2026-12-24";
+
+test("recordedDayKeys sorts ascending, dedupes and drops malformed days", () => {
+  const keys = recordedDayKeys([...RDAYS, { day: "2026-12-20", segment_count: 99 }, { day: "" }, { day: "nope" }, null]);
+  assert.deepEqual(keys, ["2026-12-15", "2026-12-20", "2026-12-22", "2026-12-28"]);
+  assert.deepEqual(recordedDayKeys(null), []);
+});
+
+test("dayStatsOf returns the counts of one day and null when the day is absent", () => {
+  assert.deepEqual(dayStatsOf(RDAYS, "2026-12-22"), { day: "2026-12-22", segment_count: 12, lens_count: 2 });
+  assert.equal(dayStatsOf(RDAYS, "2026-12-21"), null);
+  assert.equal(dayStatsOf([], "2026-12-22"), null);
+});
+
+test("pickRecordedDay returns the latest recorded day not later than today", () => {
+  assert.equal(pickRecordedDay(RDAYS, TODAY), "2026-12-22");
+  assert.equal(pickRecordedDay([{ day: "2026-12-28", segment_count: 1 }], TODAY), "");
+  assert.equal(pickRecordedDay([], TODAY), "");
+  assert.equal(pickRecordedDay([{ day: TODAY, segment_count: 1 }], TODAY), TODAY);
+});
+
+test("stepRecordedDay jumps over days without recordings and never lands on a future day", () => {
+  assert.equal(stepRecordedDay(RDAYS, "2026-12-22", 1, TODAY), "");
+  assert.equal(stepRecordedDay(RDAYS, "2026-12-20", 1, TODAY), "2026-12-22");
+  assert.equal(stepRecordedDay(RDAYS, "2026-12-20", -1, TODAY), "2026-12-15");
+  assert.equal(stepRecordedDay(RDAYS, "2026-12-15", -1, TODAY), "");
+  assert.equal(stepRecordedDay(RDAYS, "2026-12-24", -1, TODAY), "2026-12-22");
+  assert.equal(stepRecordedDay(RDAYS, "2026-12-28", 1, TODAY), "");
+  assert.equal(stepRecordedDay([], "2026-12-20", 1, TODAY), "");
+});
+
+test("nearestRecordedDay picks the closest recorded day and prefers the later one on a tie", () => {
+  assert.equal(nearestRecordedDay(RDAYS, "2026-12-19", TODAY), "2026-12-20");
+  assert.equal(nearestRecordedDay(RDAYS, "2026-12-21", TODAY), "2026-12-22"); // tie -> later
+  const tie = [{ day: "2026-12-19", segment_count: 1 }, { day: "2026-12-21", segment_count: 1 }];
+  assert.equal(nearestRecordedDay(tie, "2026-12-20", TODAY), "2026-12-21");
+  assert.equal(nearestRecordedDay(RDAYS, "2026-12-30", TODAY), "2026-12-22");
+  assert.equal(nearestRecordedDay([], "2026-12-20", TODAY), "");
+});
+
+test("normalizeDayInput clamps a future date to today and rejects garbage", () => {
+  assert.equal(normalizeDayInput("2026-12-28", TODAY), TODAY);
+  assert.equal(normalizeDayInput("2026-12-22", TODAY), "2026-12-22");
+  assert.equal(normalizeDayInput("", TODAY), "");
+  assert.equal(normalizeDayInput("2026-13-40", TODAY), "");
+  assert.equal(normalizeDayInput("2026-02-30", TODAY), "");
+  assert.equal(normalizeDayInput(null, TODAY), "");
 });

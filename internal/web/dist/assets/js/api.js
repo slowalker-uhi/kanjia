@@ -200,3 +200,20 @@ export function lensStates(lens, from, to, limit = 200, opts = {}) {
 // so a view that only imports the default-style wrapper keeps one call shape.
 api.recordingGaps = recordingGaps;
 api.lensStates = lensStates;
+
+// Round 66: recorded-day availability. GET /api/recordings/days answers which
+// local days really have indexed recording segments (never event days, never
+// empty days): { ok, timezone, days: [{day, segment_count, lens_count}],
+//   has_more, next_before, scope }. lens/lenses narrow the count to the
+// workspace's lenses; omitting both means every lens.
+export function recordingDays(params = {}, opts = {}) {
+  const q = new URLSearchParams();
+  if (params.lens) q.set("lens", String(params.lens));
+  if (params.lenses && params.lenses.length) q.set("lenses", params.lenses.join(","));
+  if (params.from) q.set("from", String(Math.round(Number(params.from) || 0)));
+  if (params.to) q.set("to", String(Math.round(Number(params.to) || 0)));
+  if (params.limit) q.set("limit", String(Math.round(Number(params.limit) || 0)));
+  if (params.before) q.set("before", String(params.before));
+  return api("/api/recordings/days?" + q.toString(), opts);
+}
+api.recordingDays = recordingDays;

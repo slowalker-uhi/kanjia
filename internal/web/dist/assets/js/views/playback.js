@@ -9,7 +9,7 @@
 // Pure state lives in workspace.js (unit-tested), media scheduling in
 // coordinator.js (unit-tested), and the DOM/network glue is here.
 
-import { api, mediaURL, download } from "../api.js";
+import { api, mediaURL, download, recordingDays } from "../api.js";
 import { S, lensList } from "../store.js";
 import { esc, fmtB, fmtHM, fmtHMS, fmtT, fmtDur, dayStart, dayKey, pad, labelOf } from "../util.js";
 import { toast, icon, modal, confirmDialog } from "../ui.js";
@@ -26,6 +26,7 @@ import {
   setMode as wsSetMode, setLayout as wsSetLayout, setDensity as wsSetDensity,
   setPlayState as wsSetPlayState, setPrimary as wsSetPrimary, setFocused as wsSetFocused,
   activeLenses, effectiveLayout, pickerItems, filterPicker, locateCounts, driftInfo,
+  recordedDayKeys, dayStatsOf, pickRecordedDay, stepRecordedDay, nearestRecordedDay, normalizeDayInput,
   loadSaved, saveState,
 } from "../workspace.js";
 
@@ -134,6 +135,10 @@ export async function render(root, query = {}) {
 
   let ws = fromQuery(query, allIds, { nowMS: Date.now(), saved: loadSaved(), density: loadDensity() });
   const density0 = ws.density;
+  // Round 66: ?day= in the URL always wins (even when that day has no
+  // recordings — it gets an explicit empty state). Without it the view opens
+  // the most recent day that actually has recordings.
+  const explicitDay = !!normDay(query.day);
 
   let speed = 1;
   let playing = false;
@@ -168,6 +173,20 @@ export async function render(root, query = {}) {
   let lastLocHalf = -1;
   let urlTimer = 0;
 
+  // Round 66: recorded-day availability (GET /api/recordings/days). Only the
+  // server's answer becomes a date button; a failed request is shown as a
+  // failure and never as "no recordings".
+  let dayList = [];            // [{day, segment_count, lens_count}] newest first
+  let daysMore = false;
+  let daysNextBefore = "";
+  let daysLoaded = false;
+  let daysError = "";
+  let daysSeq = 0;
+  let daysAbort = null;
+  let daysScope = (() => {
+    try { return localStorage.getItem("kanjia_days_scope") === "all" ? "all" : "workspace"; } catch { return "workspace"; }
+  })();
+
   let muted = true;
   let playHeight = (() => {
     const raw = localStorage.getItem("kanjia_play_height");
@@ -190,16 +209,15 @@ export async function render(root, query = {}) {
   root.dataset.density = ws.density;
 
   root.innerHTML = `
-    <div class="page-head">
-      <div><h2>回放工作台</h2><p class="sub pb-sub">选日期与时间、选镜头，一起定位、播放和对照；单镜头与多镜头共用同一套状态。</p></div>
+    <div class="page-head pb-head">
+      <div class="pb-title"><h2>回放 <span class="badge mono" id="wsHeadDay" title="当前查看的日期">${esc(ws.day)}</span></h2><p class="sub pb-sub">单镜头与多镜头共用同一套日期、时间与镜头选择。</p></div>
       <div class="page-actions">
         <div class="seg" id="wsMode" role="group" aria-label="回放模式">
           <button data-mode="single">单镜头</button>
           <button data-mode="multi">多镜头</button>
         </div>
+        <button class="btn sm subtle" id="wsLenses" title="选择回放镜头">镜头 <b id="wsLensCount">0</b> 路</button>
         <div class="seg" id="wsDensity" role="group" aria-label="布局密度">${densitySegHTML()}</div>
-        <span class="badge" id="wsHeadDay">${esc(ws.day)}</span>
-        <button class="btn sm subtle" id="wsToday">${icon("refresh")}回到今天</button>
       </div>
     </div>
     <div class="card pb-source hide" id="wsSource">
@@ -207,6 +225,19 @@ export async function render(root, query = {}) {
       <span class="grow"></span>
       <span class="faint fs-12" id="wsJumpState"></span>
       <button class="btn sm ghost" id="wsBackEv">← 返回事件</button>
+    </div>
+    <div class="card pb-days-card" id="wsDaysCard">
+      <div class="row tight pb-days-row">
+        <button class="btn sm icon" id="wsPrevDay" title="上一个有录像的日期" aria-label="上一个有录像的日期">${icon("prev")}</button>
+        <div class="daystrip" id="wsDays" role="group" aria-label="有录像的日期"></div>
+        <button class="btn sm icon" id="wsNextDay" title="下一个有录像的日期" aria-label="下一个有录像的日期">${icon("next")}</button>
+        <button class="btn sm subtle" id="wsDaysAll" aria-haspopup="dialog" title="全部有录像的日期">全部日期</button>
+        <input type="date" id="wsDate" value="${esc(ws.day)}" title="跳到指定日期（不能选未来）" aria-label="跳到指定日期">
+        <button class="btn sm subtle" id="wsToday" title="跳到最近一个有录像的日期">最近录像</button>
+        <span class="faint fs-12" id="wsDaysStatus" role="status"></span>
+        <span class="grow"></span>
+        <span class="faint fs-12 hide" id="wsDaysScopeTag"></span>
+      </div>
     </div>
     <div class="card pb-bar ws-console">
       <div class="row tight wrap" id="wsBar">
@@ -216,7 +247,6 @@ export async function render(root, query = {}) {
         <button class="btn sm icon" id="wsFwd" title="前进 10 秒" aria-label="前进 10 秒">${icon("stepfwd")}</button>
         <span class="badge" id="wsLocState">已就绪</span>
         <span class="grow"></span>
-        <button class="btn sm subtle" id="wsLenses">镜头 <b id="wsLensCount">0</b> 路</button>
         <select id="wsLayout" title="同屏布局" aria-label="同屏布局">${WS_LAYOUTS.map((n) => `<option value="${n}">${n} 画面</option>`).join("")}</select>
         <button class="btn sm subtle" id="wsFocus">聚焦</button>
         <button class="btn sm subtle" id="wsMoreBtn" aria-expanded="false" aria-controls="wsMorePanel" title="更多操作">更多</button>
@@ -234,12 +264,6 @@ export async function render(root, query = {}) {
           <input type="time" id="wsTime" step="1" title="跳到指定时间" aria-label="跳到指定时间">
         </span>
       </div>
-      <div class="row tight pb-days-row">
-        <div class="daystrip" id="wsDays"></div>
-        <input type="date" id="wsDate" value="${esc(ws.day)}" title="日期" aria-label="日期">
-        <button class="btn sm icon" id="wsPrevDay" title="前一天" aria-label="前一天">${icon("prev")}</button>
-        <button class="btn sm icon" id="wsNextDay" title="后一天" aria-label="后一天">${icon("next")}</button>
-      </div>
     </div>
     <div class="ws-locbar hide" id="wsLocBar" role="status">
       <span class="mono" id="wsLocTime">--:--:--</span>
@@ -249,6 +273,7 @@ export async function render(root, query = {}) {
       <button class="btn sm subtle" id="wsLocStates">查看所有状态</button>
     </div>
     <div class="ws-states hide" id="wsStates"></div>
+    <div class="card pb-day-empty hide" id="wsDayEmpty" role="status"></div>
     <div class="card" id="wsGridCard">
       <div class="sw-all" id="wsAll"></div>
       <div class="sw-focus hide" id="wsFocusBox"></div>
@@ -487,7 +512,7 @@ export async function render(root, query = {}) {
     updateConsole();
     commit();
     // Single mode shows only the primary lens, so its gap bands must follow.
-    if (ws.mode === "single") loadGaps();
+    if (ws.mode === "single") { loadGaps(); refreshDaysScope(); }
   }
 
   function focusPane(id) {
@@ -501,7 +526,7 @@ export async function render(root, query = {}) {
     }
     renderPanes();
     commit();
-    if (ws.mode === "single") loadGaps();
+    if (ws.mode === "single") { loadGaps(); refreshDaysScope(); }
   }
 
   function renderStrip(main) {
@@ -521,6 +546,7 @@ export async function render(root, query = {}) {
   // Move existing pane elements into the active layout. Nothing here sets
   // video.src: layout/density/focus/mode changes keep every connection.
   function renderPanes() {
+    root.dataset.mode = ws.mode;
     const active = activeLensObjs();
     const activeIds = new Set(active.map((l) => l.id));
     for (const [id] of [...panes]) {
@@ -1261,17 +1287,211 @@ export async function render(root, query = {}) {
   }
 
   // ---------------- day / data loading ----------------
-  function renderDays() {
-    const base = dayStart(ws.day);
-    const days = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(base);
-      d.setDate(d.getDate() - i);
-      days.push({ key: dayKey(d.getTime()), label: `${d.getMonth() + 1}/${d.getDate()}`, wd: "日一二三四五六"[d.getDay()] });
+  // Round 66: the date controls only ever show days that GET
+  // /api/recordings/days proved to have recording segments. A failed request
+  // is shown as a failure, never as "no recordings".
+  function todayKey() { return dayKey(Date.now()); }
+
+  function dayLabelOf(k) {
+    const d = new Date(dayBoundsOf(k).from);
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  }
+
+  function dayStripKeys() {
+    const keys = recordedDayKeys(dayList);
+    if (!keys.length) return [];
+    let idx = keys.indexOf(ws.day);
+    if (idx < 0) {
+      idx = 0;
+      while (idx < keys.length && keys[idx] < ws.day) idx++;
+      idx = Math.max(0, idx - 1);
     }
-    $("wsDays").innerHTML = days.map((d) => `
-      <button data-day="${d.key}" class="${d.key === ws.day ? "on" : ""}">${d.wd}<b>${d.label}</b></button>`).join("");
-    $("wsDays").querySelectorAll("[data-day]").forEach((b) => { b.onclick = () => setDay(b.dataset.day); });
+    const start = Math.max(0, Math.min(idx - 3, keys.length - 7));
+    return keys.slice(start, start + 7);
+  }
+
+  function renderDays() {
+    const box = $("wsDays");
+    if (!box) return;
+    // Rebuilding the strip must not drop keyboard focus: remember the day
+    // button that had it and put focus back on the same (or selected) day.
+    const act = document.activeElement;
+    const hadFocus = !!(act && box.contains(act));
+    const focusDay = hadFocus && act.dataset ? (act.dataset.day || "") : "";
+    const keys = dayStripKeys();
+    if (daysError) {
+      box.innerHTML = `<span class="faint fs-12" role="alert">日期列表加载失败：${esc(daysError)}</span><button type="button" class="btn sm" id="wsDaysRetry">重试</button>`;
+      const rb = $("wsDaysRetry");
+      if (rb) rb.onclick = () => loadDays();
+    } else if (!daysLoaded) {
+      box.innerHTML = `<span class="faint fs-12">正在读取有录像的日期…</span>`;
+    } else if (!keys.length) {
+      box.innerHTML = `<span class="faint fs-12">该范围内没有录像日期</span>`;
+    } else {
+      box.innerHTML = keys.map((k) => {
+        const d = new Date(dayBoundsOf(k).from);
+        const st = dayStatsOf(dayList, k) || { segment_count: 0, lens_count: 0 };
+        const wd = "日一二三四五六"[d.getDay()];
+        const count = `${st.segment_count} 段${st.lens_count > 1 ? ` · ${st.lens_count} 路` : ""}`;
+        return `<button type="button" data-day="${k}" class="${k === ws.day ? "on" : ""}" aria-pressed="${k === ws.day}" title="${esc(k)} · ${st.segment_count} 段录像${st.lens_count ? ` · ${st.lens_count} 路镜头` : ""}">
+          <span class="sw-day-wd">周${wd}</span><b>${d.getMonth() + 1}/${d.getDate()}</b><span class="sw-day-count">${count}</span>
+        </button>`;
+      }).join("");
+      box.querySelectorAll("[data-day]").forEach((b) => { b.onclick = () => setDay(b.dataset.day); });
+    }
+    if (hadFocus) {
+      const want = box.querySelector(`button[data-day="${focusDay || ws.day}"]`) || box.querySelector("button.on");
+      if (want) want.focus({ preventScroll: true });
+    }
+    updateDayControls();
+  }
+
+  function updateDayControls() {
+    const today = todayKey();
+    const prev = stepRecordedDay(dayList, ws.day, -1, today);
+    const next = stepRecordedDay(dayList, ws.day, 1, today);
+    const pb = $("wsPrevDay"), nb = $("wsNextDay");
+    if (pb) { pb.disabled = !prev; pb.title = prev ? `上一个有录像的日期 ${prev}` : "没有更早的有录像日期"; }
+    if (nb) { nb.disabled = !next; nb.title = next ? `下一个有录像的日期 ${next}` : "没有更晚的有录像日期"; }
+    // A button that just became disabled cannot keep focus; hand it to the
+    // selected day instead of letting focus fall back to <body>.
+    for (const b of [pb, nb]) {
+      if (b && b.disabled && document.activeElement === b) {
+        const on = $("wsDays") && $("wsDays").querySelector("button.on");
+        if (on) on.focus({ preventScroll: true });
+      }
+    }
+    const dateIn = $("wsDate");
+    if (dateIn) {
+      const keys = recordedDayKeys(dayList).filter((k) => k <= today);
+      dateIn.max = today;
+      dateIn.min = keys.length ? keys[0] : "";
+      if (dateIn.value !== ws.day) dateIn.value = ws.day;
+    }
+    const hd = $("wsHeadDay");
+    if (hd) hd.textContent = ws.day;
+    const st = $("wsDaysStatus");
+    if (st) {
+      if (daysError) st.textContent = "";
+      else if (!daysLoaded) st.textContent = "日期加载中…";
+      else if (!dayList.length) st.textContent = daysScope === "all" ? "全部镜头都没有录像" : "当前镜头没有录像日期";
+      else st.textContent = `共 ${dayList.length} 个有录像日期${daysMore ? "（还有更早的）" : ""}`;
+    }
+    const tag = $("wsDaysScopeTag");
+    if (tag) {
+      tag.classList.toggle("hide", daysScope !== "all");
+      tag.textContent = "统计范围：全部可回放镜头";
+    }
+  }
+
+  function updateDayEmpty() {
+    const el = $("wsDayEmpty");
+    if (!el) return;
+    if (!daysLoaded || daysError) { el.classList.add("hide"); el.innerHTML = ""; return; }
+    const today = todayKey();
+    const future = ws.day > today;
+    const known = dayList.some((d) => d.day === ws.day);
+    if (known && !future) { el.classList.add("hide"); el.innerHTML = ""; return; }
+    const nearest = nearestRecordedDay(dayList, ws.day, today);
+    const scopeText = daysScope === "all" ? "全部可回放镜头" : "当前镜头";
+    const oldest = dayList.length ? dayList[dayList.length - 1].day : "";
+    const olderThanLoaded = !future && daysMore && oldest && ws.day < oldest;
+    const head = future ? `<b>${esc(ws.day)} 还没到</b>` : `<b>${esc(ws.day)} 没有录像</b>`;
+    const why = future
+      ? `<span class="faint fs-12">未来日期不会显示为有录像的日期。</span>`
+      : olderThanLoaded
+        ? `<span class="faint fs-12">该日期早于已加载的日期范围（${esc(scopeText)}），可能还有更早的录像。</span>`
+        : `<span class="faint fs-12">该日期不在已索引的录像日期里（${esc(scopeText)}）。</span>`;
+    el.innerHTML = `<div class="row tight wrap">${head}${why}<span class="grow"></span>${nearest ? `<button type="button" class="btn sm" id="wsDayEmptyJump">跳到最近录像日期 ${esc(dayLabelOf(nearest))}</button>` : ""}</div>`;
+    el.classList.remove("hide");
+    const jb = $("wsDayEmptyJump");
+    if (jb) jb.onclick = () => setDay(nearest);
+  }
+
+  async function loadDays({ append = false, before = "" } = {}) {
+    const my = ++daysSeq;
+    if (daysAbort) { try { daysAbort.abort(); } catch {} }
+    daysAbort = new AbortController();
+    const sig = daysAbort.signal;
+    const params = { limit: 60 };
+    if (daysScope === "workspace") {
+      if (ws.mode === "single") { if (ws.primary) params.lens = ws.primary; }
+      else if (ws.lenses.length) params.lenses = ws.lenses.slice();
+    }
+    if (before) params.before = before;
+    if (!append) { daysLoaded = false; daysError = ""; renderDays(); }
+    try {
+      const res = await recordingDays(params, { signal: sig, timeout: 20000 });
+      if (disposed || my !== daysSeq) return;
+      const incoming = (res && Array.isArray(res.days)) ? res.days.filter((d) => d && normDay(d.day)) : [];
+      if (append) {
+        const have = new Set(dayList.map((d) => d.day));
+        dayList = dayList.concat(incoming.filter((d) => !have.has(d.day)));
+      } else {
+        dayList = incoming;
+      }
+      daysMore = !!(res && res.has_more);
+      daysNextBefore = (res && res.next_before) || "";
+      daysLoaded = true;
+      daysError = "";
+    } catch (e) {
+      if (e && e.code === "aborted") return;
+      if (disposed || my !== daysSeq) return;
+      if (append) { toast("加载更早日期失败：" + ((e && e.message) || e), "err"); return; }
+      daysLoaded = false;
+      daysError = (e && e.message) || "请求失败";
+    }
+    renderDays();
+    updateDayEmpty();
+  }
+
+  function refreshDaysScope() {
+    if (daysScope === "workspace") loadDays();
+  }
+
+  function openDaysModal() {
+    const today = todayKey();
+    const keys = recordedDayKeys(dayList).filter((k) => k <= today).reverse();
+    const rows = keys.map((k) => {
+      const st = dayStatsOf(dayList, k) || { segment_count: 0, lens_count: 0 };
+      const d = new Date(dayBoundsOf(k).from);
+      return `<button type="button" class="btn sm day-pick ${k === ws.day ? "on" : ""}" data-pick-day="${k}" aria-pressed="${k === ws.day}"><b>${k}</b> 周${ "日一二三四五六"[d.getDay()] } · ${st.segment_count} 段录像${st.lens_count > 1 ? ` · ${st.lens_count} 路` : ""}</button>`;
+    }).join("");
+    const body = rows || `<div class="faint fs-12">${daysError ? "日期列表加载失败" : (daysLoaded ? "没有有录像的日期" : "正在读取…")}</div>`;
+    const m = modal({
+      title: "有录像的日期",
+      wide: true,
+      html: `<div class="row tight wrap" id="wsDaysScope">
+          <span class="faint fs-12">统计范围</span>
+          <button type="button" class="btn sm ${daysScope === "workspace" ? "on" : ""}" data-days-scope="workspace" aria-pressed="${daysScope === "workspace"}">当前镜头</button>
+          <button type="button" class="btn sm ${daysScope === "all" ? "on" : ""}" data-days-scope="all" aria-pressed="${daysScope === "all"}">全部可回放镜头</button>
+          <span class="grow"></span>
+          <span class="faint fs-12">${daysLoaded ? `${keys.length} 个有录像日期` : ""}</span>
+        </div>
+        ${daysError ? `<div class="callout" role="alert">日期列表加载失败：${esc(daysError)}</div>` : ""}
+        <div class="day-pick-list" id="wsDayPickList">${body}</div>`,
+      footer: `${daysMore ? `<button type="button" class="btn subtle" id="wsDaysMore">加载更早的日期</button>` : ""}<button type="button" class="btn primary" data-close>关闭</button>`,
+    });
+    m.root.querySelectorAll("[data-days-scope]").forEach((b) => {
+      b.onclick = () => {
+        const next = b.dataset.daysScope === "all" ? "all" : "workspace";
+        if (next === daysScope) return;
+        daysScope = next;
+        try { localStorage.setItem("kanjia_days_scope", daysScope); } catch {}
+        m.close();
+        loadDays();
+      };
+    });
+    m.root.querySelectorAll("[data-pick-day]").forEach((b) => {
+      b.onclick = () => { m.close(); setDay(b.dataset.pickDay); };
+    });
+    const more = m.root.querySelector("#wsDaysMore");
+    if (more) more.onclick = async () => {
+      more.disabled = true;
+      await loadDays({ append: true, before: daysNextBefore });
+      m.close();
+      openDaysModal();
+    };
   }
 
   async function loadDay() {
@@ -1352,9 +1572,12 @@ export async function render(root, query = {}) {
   }
 
   function shiftDay(delta) {
-    const d = new Date(from);
-    const nd = new Date(d.getFullYear(), d.getMonth(), d.getDate() + delta, 12, 0, 0, 0);
-    setDay(dayKey(nd.getTime()));
+    const nd = stepRecordedDay(dayList, ws.day, delta, todayKey());
+    if (!nd) {
+      toast(delta < 0 ? "没有更早的有录像日期" : "没有更晚的有录像日期", "", 2200);
+      return;
+    }
+    setDay(nd);
   }
 
   function nextEvent() {
@@ -1378,6 +1601,7 @@ export async function render(root, query = {}) {
     jumpTo(clock, { commit: false });
     commit();
     loadGaps();
+    refreshDaysScope();
   }
 
   function applyMode(mode) {
@@ -1391,6 +1615,7 @@ export async function render(root, query = {}) {
     jumpTo(clock, { commit: false });
     commit();
     loadGaps();
+    refreshDaysScope();
   }
 
   function openPicker() {
@@ -1493,7 +1718,12 @@ export async function render(root, query = {}) {
     const b = e.target.closest("button[data-mode]");
     if (b) applyMode(b.dataset.mode);
   };
-  $("wsToday").onclick = () => setDay(dayKey(Date.now()));
+  $("wsToday").onclick = () => {
+    const latest = pickRecordedDay(dayList, todayKey());
+    if (!latest) { toast("还没有任何有录像的日期", "", 2400); return; }
+    setDay(latest);
+  };
+  $("wsDaysAll").onclick = () => openDaysModal();
   $("wsPlay").onclick = () => setPlaying(!playing);
   $("wsBack").onclick = () => jumpTo(clock - 10000, { locate: true });
   $("wsFwd").onclick = () => jumpTo(clock + 10000, { locate: true });
@@ -1547,7 +1777,15 @@ export async function render(root, query = {}) {
     jumpTo(Math.min(Math.max(d.getTime(), from), to - 1), { locate: true });
   };
   $("wsLenses").onclick = openPicker;
-  $("wsDate").onchange = (e) => setDay(e.target.value);
+  $("wsDate").onchange = (e) => {
+    const today = todayKey();
+    const raw = String(e.target.value || "");
+    const asked = normDay(raw);
+    const nd = normalizeDayInput(raw, today);
+    if (!nd) { e.target.value = ws.day; toast("日期格式无效", "", 2200); return; }
+    if (asked && asked > today) toast(`未来日期 ${asked} 还没有录像，已改为今天`, "", 2600);
+    if (nd !== ws.day) setDay(nd); else e.target.value = ws.day;
+  };
   $("wsPrevDay").onclick = () => shiftDay(-1);
   $("wsNextDay").onclick = () => shiftDay(1);
   $("wsMute").onclick = () => {
@@ -1664,6 +1902,16 @@ export async function render(root, query = {}) {
   $("wsMute").textContent = muted ? "有声" : "静音";
   paintClock();
   paintTimeline();
+  await loadDays();
+  if (!disposed && !explicitDay) {
+    const latest = pickRecordedDay(dayList, todayKey());
+    if (latest && latest !== ws.day) {
+      ws = wsSetDay(ws, latest);
+      clock = ws.cursorMS;
+      coord.setClock(clock);
+      commit();
+    }
+  }
   await loadDay();
 
   return () => {
@@ -1671,6 +1919,7 @@ export async function render(root, query = {}) {
     loadGen++;
     if (loadAbort) { try { loadAbort.abort(); } catch {} }
     if (gapsAbort) { try { gapsAbort.abort(); } catch {} }
+    if (daysAbort) { try { daysAbort.abort(); } catch {} }
     cancelAnimationFrame(raf);
     if (tlRaf) cancelAnimationFrame(tlRaf);
     if (locTimer) clearTimeout(locTimer);

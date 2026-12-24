@@ -182,7 +182,6 @@ $("logoutBtn").addEventListener("click", async () => {
 // the same routes behind one sheet, so bookmarks and deep links keep working and
 // nothing gains an extra tap that used to be one.
 const MORE_ITEMS = [
-  ["#/sync", "多镜头", "同一时间点对照回放多路画面"],
   ["#/cameras", "相机", "设备、镜头与检测设置"],
   ["#/ops", "运维", "审计日志、媒体状态与磁盘"],
   ["#/settings", "设置", "录像、检测、账号与维护"],
