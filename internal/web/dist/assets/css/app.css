@@ -1370,6 +1370,7 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
    the image so the event's motion_quality badge is not read as cover
    confirmation. */
 .ev-cover-cell{position:relative;display:inline-block;max-width:100%}
+.ev-cover-cell img{max-width:100%;height:auto}
 .ev-cover-tag{position:absolute;left:6px;bottom:6px;z-index:1;max-width:calc(100% - 12px);padding:1px 6px;border-radius:4px;background:rgba(0,0,0,.68);color:#fff;font-size:11px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .ev-cover-tag.ok{background:rgba(22,120,72,.85)}
 .ev-cover-tag.info{background:rgba(30,90,160,.85)}

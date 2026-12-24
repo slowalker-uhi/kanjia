@@ -109,7 +109,7 @@ function snapBlock(e) {
 }
 function coverCellHTML(e) {
   if (thumbStateOf(e) !== "ready") return '<span class="hint">—</span>';
-  return `<span class="ev-cover-cell"><img src="${thumbURL(e, 0)}" alt="当前封面" style="max-width:140px;max-height:80px;border-radius:6px;display:block" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'封面加载失败，稍后刷新'}))">${coverTagHTML(e)}</span>`;
+  return `<span class="ev-cover-cell"><img src="${thumbURL(e, 0)}" alt="当前封面" style="max-width:100%;max-height:80px;height:auto;border-radius:6px;display:block" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'封面加载失败，稍后刷新'}))">${coverTagHTML(e)}</span>`;
 }
 function cardShot(e) {
   const ts = thumbStateOf(e);
