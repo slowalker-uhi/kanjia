@@ -1147,7 +1147,13 @@ export function render(root, query = {}, opts = {}) {
   }
 
   function jumpRaw(e, at) {
-    saveEventSource({ id: e.id, type: e.type, lens: e.lens_id, start: e.start_ms, end: e.end_ms, clip: clipPlayable(e) }, S.user);
+    // The playback view only keeps the event context when its clock is within
+    // 1 s of the saved start (playback.js mount check). A pre-roll jump lands
+    // seconds before the event start and a partial-coverage body jump lands on
+    // the first available span, so save the actual anchor we are navigating to
+    // — otherwise the source bar and "返回事件" vanish right after the jump.
+    const anchor = at > 0 ? at : e.start_ms;
+    saveEventSource({ id: e.id, type: e.type, lens: e.lens_id, start: anchor, end: e.end_ms, clip: clipPlayable(e) }, S.user);
     persist();
     navigate("/playback", { lens: e.lens_id, day: dayKey(at), t: String(at) });
   }
