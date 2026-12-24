@@ -26,6 +26,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+from event_jump_rules import is_jump_candidate, jump_candidate_view  # noqa: E402
+
 READY_RAW = ("full", "partial")
 READY_THUMB = "ready"
 READY_CLIP = "ready"
@@ -559,6 +565,33 @@ def main():
                                         if (rec["detail"] or rec["list"]).get("clip_state") == "partial" else None)
             ev_out.append(view)
         rep["events"] = ev_out
+
+        # Jump candidates: closed real events whose coverage carries readable
+        # recording evidence. The UI computes the body/pre targets from the
+        # same coverage object (event_jump_rules.py is a 1:1 port of
+        # events.js bodyJumpInfo/preJumpInfo), so event_jump_accept.py can use
+        # these rows as its sample list without re-querying history.
+        jump_rows = []
+        for i in order:
+            ev = records[i]["detail"] or records[i]["list"]
+            if not is_jump_candidate(ev):
+                continue
+            row = jump_candidate_view(ev)
+            row["finalized"] = bool(records[i].get("finalized"))
+            row["observed_at_ms"] = records[i].get("first_observed_at_ms")
+            jump_rows.append(row)
+        rep["jump"] = {
+            "rule": "internal/web/dist/assets/js/views/events.js bodyJumpInfo/preJumpInfo (parity: scripts/testing/event_jump_rules.py)",
+            "candidate_filter": "raw_status in (full, partial) and coverage.segments>0 or coverage.available_spans non-empty",
+            "candidates": jump_rows,
+            "counts": {
+                "observed_events": len(ev_out),
+                "candidates": len(jump_rows),
+                "with_coverage": len(jump_rows),
+                "with_body_button": sum(1 for r in jump_rows if r["has_body_button"]),
+                "with_pre_button": sum(1 for r in jump_rows if r["has_pre_button"]),
+            },
+        }
 
         rep["denominators"] = {
             "observation_seconds": round(obs_sec, 3),

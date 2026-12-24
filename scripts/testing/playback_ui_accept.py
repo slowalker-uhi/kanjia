@@ -18,7 +18,8 @@ Checks what the user sees, not what the source imports:
   * keyboard focus survives a date refresh.
 
 Usage: python3 scripts/testing/playback_ui_accept.py --base http://127.0.0.1:18780 \
-          --password "$KANJIA_ADMIN_PASS" --out playback-ui.json
+          --state runs/lab/state.json --out playback-ui.json \
+          [--shots-dir playback-ui-shots]
 """
 import argparse
 import json
@@ -29,6 +30,12 @@ import urllib.request
 from datetime import date, timedelta
 
 from playwright.sync_api import sync_playwright
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+from event_jump_rules import body_jump_info, button_text_ok, day_key, jump_view, pre_jump_info  # noqa: E402
 
 
 def api(base, token, path, timeout=30):
@@ -78,9 +85,6 @@ STATE_JS = """() => {
 OVERFLOW_JS = "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
 
 
-class _EventJumpSkipped(Exception):
-    pass
-
 
 def main():
     ap = argparse.ArgumentParser()
@@ -88,11 +92,24 @@ def main():
     ap.add_argument("--token", default=os.environ.get("KJ_TOKEN", ""))
     ap.add_argument("--user", default=os.environ.get("KJ_USER", "admin"))
     ap.add_argument("--password", default=os.environ.get("KANJIA_ADMIN_PASS", os.environ.get("KJ_PASS", "")))
+    ap.add_argument("--state", default=os.environ.get("KJ_STATE", ""),
+                    help="LAB state.json; its password is read from the file, never from argv")
     ap.add_argument("--channel", default=os.environ.get("KJ_CHANNEL", ""))
     ap.add_argument("--chrome", default=os.environ.get("KJ_CHROME", ""))
     ap.add_argument("--timeout", type=int, default=90)
     ap.add_argument("--out", default="")
+    ap.add_argument("--shots-dir", default="", help="save a final screenshot and the console/pageerror summary")
     args = ap.parse_args()
+
+    # Round 67: CI and the lab pass the runtime-generated state file instead of
+    # a credential on the command line. The password never leaves the process.
+    if not args.password and args.state:
+        try:
+            with open(args.state, encoding="utf-8") as f:
+                args.password = json.load(f).get("password") or ""
+        except Exception as e:
+            print("playback_ui_accept: cannot read state file: %s" % str(e)[:120], file=sys.stderr)
+            return 2
 
     token = args.token
     if not token and args.password:
@@ -102,6 +119,7 @@ def main():
         return 2
 
     results = []
+    diag = {"console_errors": [], "page_errors": [], "screenshots": [], "final_hash": ""}
 
     def check(name, ok, detail=""):
         results.append({"name": name, "ok": bool(ok), "detail": detail})
@@ -140,6 +158,7 @@ def main():
         page = ctx.new_page()
         page_errors = []
         page.on("pageerror", lambda e: page_errors.append(str(e)))
+        page.on("console", lambda m: diag["console_errors"].append(m.text[:300]) if m.type == "error" else None)
 
         def state():
             return page.evaluate(STATE_JS)
@@ -182,6 +201,27 @@ def main():
         check("default day is the latest recorded day", st["day"] == latest,
               {"day": st["day"], "latest": latest})
         check("date input max is today", st["dateMax"] == today, st["dateMax"])
+
+        # Round 67: pick an indexed segment instead of time.time(). The lab
+        # closes a 60s segment only after it ends, so a cursor set to "now"
+        # lands in the not-yet-indexed segment and the workspace (correctly)
+        # shows no recording for that moment. The newest indexed segment's
+        # start + 5s is a moment the API already proved playable.
+        play_t_ms = int(time.time() * 1000)
+        try:
+            day_start = int(time.mktime(time.strptime(latest, "%Y-%m-%d")) * 1000)
+            rec = api(args.base, token, "/api/recordings?lens=%s&from=%d&to=%d&limit=50" % (
+                urllib.request.quote(lens), day_start, day_start + 86400000))
+            segs = [s for s in (rec.get("segments") or [])
+                    if int(s.get("end_ms") or 0) > int(s.get("start_ms") or 0)]
+            if segs:
+                segs.sort(key=lambda s: int(s["start_ms"]))
+                last = segs[-1]
+                start_ms, end_ms = int(last["start_ms"]), int(last["end_ms"])
+                play_t_ms = start_ms + min(5000, max(500, (end_ms - start_ms) // 2))
+        except Exception as e:
+            print("playback_ui_accept: could not read indexed segments: %s" % str(e)[:120],
+                  file=sys.stderr)
 
         # 3) mode switch keeps day, time and lens
         before = state()
@@ -249,7 +289,7 @@ def main():
               {"day": st3["day"], "today": today})
 
         # 6) #/sync normalises to the same workspace and keeps its state
-        t_ms = int(time.time() * 1000)
+        t_ms = play_t_ms
         page.evaluate("location.hash = '#/sync?lens=' + encodeURIComponent(%s) + '&day=' + %s + '&t=' + %s"
                       % (json.dumps(lens), json.dumps(today), t_ms))
         page.wait_for_function("() => location.hash.indexOf('#/playback') === 0 && location.hash.indexOf('mode=multi') >= 0", timeout=15000)
@@ -280,7 +320,8 @@ def main():
 
         # 9) desktop preview height is bounded and the timeline entry is visible
         page.set_viewport_size({"width": 1440, "height": 900})
-        page.evaluate("location.hash = '#/playback?lens=' + encodeURIComponent(%s)" % json.dumps(lens))
+        page.evaluate("location.hash = '#/playback?lens=' + encodeURIComponent(%s) + '&day=' + %s + '&t=' + %d"
+                      % (json.dumps(lens), json.dumps(latest), play_t_ms))
         page.wait_for_selector(".sw-all:not(.hide), .sw-focus:not(.hide)", timeout=15000)
         time.sleep(1.5)
         geo = page.evaluate("""() => {
@@ -307,6 +348,13 @@ def main():
 
         # 9b) real playback: the unified workspace plays recorded video
         try:
+            try:
+                page.wait_for_function(
+                    "() => { const v = document.querySelector('.sync-pane video'); "
+                    "return !!v && v.readyState >= 1; }", timeout=12000)
+            except Exception:
+                pass
+            time.sleep(0.5)
             v0 = page.evaluate("() => { const v = document.querySelector('.sync-pane video'); return v ? {t: v.currentTime, paused: v.paused, rs: v.readyState} : null; }")
             if v0 and v0["paused"]:
                 page.click("#wsPlay")
@@ -331,33 +379,77 @@ def main():
         nxt = page.evaluate("() => document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : ''")
         check("Tab moves focus off the play button", nxt != "wsPlay" and bool(nxt), nxt)
 
-        # 11) event deep link (jump from the event detail into playback)
-        evs = api(args.base, token, "/api/events?limit=20")
+        # 11) event detail -> unified playback: body jump + saved pre-roll jump.
+        # A coverage event MUST be exercised (PASS/FAIL); only an environment
+        # with no coverage event at all may report an explicit not-applicable.
+        evs = api(args.base, token, "/api/events?limit=200")
         ev_list = evs.get("events") or evs.get("items") or []
-        ev_ok = False
-        ev_detail = "no events"
-        if ev_list:
-            page.goto(base + "/#/events", wait_until="domcontentloaded")
-            try:
+        cov_events = [e for e in ev_list if body_jump_info(e)]
+        pre_events = [e for e in ev_list if pre_jump_info(e)]
+        if not cov_events:
+            check("event detail jump: not applicable (no event with saved coverage)", True,
+                  {"events": len(ev_list), "coverage": 0})
+        else:
+            ev_ok = True
+            ev_detail = {}
+            cov_events.sort(key=lambda e: int(e.get("start_ms") or 0), reverse=True)
+            sample = next((e for e in cov_events if pre_jump_info(e)), cov_events[0])
+
+            def open_event_detail(ev_id):
+                page.goto(base + "/#/events", wait_until="domcontentloaded")
                 page.wait_for_selector(".ev-card", timeout=15000)
-                page.click(".ev-card")
-                try:
-                    page.wait_for_selector('[data-act="jump-body"]', timeout=10000)
-                except Exception:
-                    ev_ok = True
-                    ev_detail = "NOT_RUN: the first event has no saved-coverage jump button (coverage empty in this environment)"
-                    raise _EventJumpSkipped()
-                page.click('[data-act="jump-body"]')
-                page.wait_for_function("() => location.hash.indexOf('#/playback') === 0 && location.hash.indexOf('t=') > 0", timeout=15000)
+                loc = page.locator('.ev-card[data-id="%s"]' % ev_id)
+                for _ in range(8):
+                    if loc.count() > 0:
+                        break
+                    page.evaluate("() => { const s = document.querySelector('#evSentinel'); if (s) s.scrollIntoView(); else window.scrollTo(0, document.body.scrollHeight); }")
+                    page.wait_for_timeout(600)
+                if loc.count() > 0:
+                    loc.first.locator(".ev-sub").first.click()
+                else:
+                    page.goto(base + "/#/events?id=%s" % ev_id, wait_until="domcontentloaded")
+                page.wait_for_selector('#modalHost .modal-card .modal-foot [data-act="handled"]', timeout=15000)
+                page.wait_for_timeout(500)
+
+            def jump_and_read(ev, info, act):
+                exp = {"lens": ev.get("lens_id") or "", "t": info["at"], "day": day_key(info["at"])}
+                page.click('#modalHost .modal-card [data-act="%s"]' % act)
+                page.wait_for_function(
+                    "(exp) => { const h = location.hash; if (!h.startsWith('#/playback?')) return false;"
+                    " const q = new URLSearchParams(h.split('?')[1]);"
+                    " return q.get('lens') === exp.lens && q.get('t') === String(exp.t) && q.get('day') === exp.day; }",
+                    arg=exp, timeout=15000)
                 time.sleep(1.0)
-                st5 = state()
-                ev_ok = st5["day"] != "" and st5["panes"] >= 1
-                ev_detail = {"hash": st5["hash"], "day": st5["day"], "panes": st5["panes"]}
-            except _EventJumpSkipped:
-                pass
-            except Exception as e:
-                ev_detail = "NOT_RUN: " + str(e).splitlines()[0][:160]
-        check("event detail jumps into playback at the event time", ev_ok, ev_detail)
+                panes = page.eval_on_selector_all(
+                    ".sync-pane",
+                    "els => els.map(p => ({lens: p.dataset.lens || '', state: p.dataset.state || '',"
+                    " text: ((p.querySelector('[data-role=\"state\"]') || {}).textContent || '').trim()}))")
+                return {"expected": exp, "hash": page.evaluate("() => location.hash"), "panes": panes}
+
+            jv = jump_view(sample)
+            open_event_detail(sample["id"])
+            body_txt = page.eval_on_selector('[data-act="jump-body"]', "el => el.textContent.trim()")
+            body_ok = button_text_ok(body_txt, jv["body_label"])
+            body_flow = jump_and_read(sample, {"at": jv["expected_body_at"]}, "jump-body") if body_ok else None
+            body_ok = body_ok and bool(body_flow) and body_flow["hash"].startswith("#/playback?") and len(body_flow["panes"]) >= 1
+            ev_detail["body"] = {"text": body_txt, "ok": body_ok, "flow": body_flow}
+            ev_ok = ev_ok and body_ok
+
+            pre_sample = next((e for e in pre_events if e.get("id") == sample.get("id")),
+                              pre_events[0] if pre_events else None)
+            if pre_sample:
+                pv = jump_view(pre_sample)
+                open_event_detail(pre_sample["id"])
+                pre_txt = page.eval_on_selector('[data-act="jump-pre"]', "el => el.textContent.trim()")
+                pre_ok = button_text_ok(pre_txt, pv["pre_label"])
+                pre_flow = jump_and_read(pre_sample, {"at": pv["expected_pre_at"]}, "jump-pre") if pre_ok else None
+                pre_ok = pre_ok and bool(pre_flow) and pre_flow["hash"].startswith("#/playback?") and len(pre_flow["panes"]) >= 1
+                ev_detail["pre"] = {"text": pre_txt, "ok": pre_ok, "flow": pre_flow}
+                ev_ok = ev_ok and pre_ok
+            else:
+                ev_detail["pre"] = {"ok": True, "note": "not applicable: no event with saved pre-roll in this environment"}
+            ev_detail["coverage_events"] = len(cov_events)
+            check("event detail jumps into playback at the event time", ev_ok, ev_detail)
 
         # 12) camera 查看回放 link points at the unified route
         page.goto(base + "/#/cameras", wait_until="domcontentloaded")
@@ -370,10 +462,20 @@ def main():
             check("camera 查看回放 link uses the unified playback route", True,
                   "NOT_RUN: no gap row in this environment")
 
+        diag["page_errors"] = [str(x)[:300] for x in page_errors][:20]
+        diag["final_hash"] = page.evaluate("() => location.hash")
+        if args.shots_dir:
+            try:
+                os.makedirs(args.shots_dir, exist_ok=True)
+                shot = os.path.join(args.shots_dir, "final.png")
+                page.screenshot(path=shot, full_page=False)
+                diag["screenshots"].append(os.path.basename(shot))
+            except Exception as e:
+                diag["screenshot_error"] = str(e)[:200]
         check("no uncaught page errors", not page_errors, page_errors[:3])
         browser.close()
 
-    return finish(args, results, {"lens": lens, "api_days": api_keys, "today": today})
+    return finish(args, results, {"lens": lens, "api_days": api_keys, "today": today, "diagnostics": diag})
 
 
 def finish(args, results, extra):

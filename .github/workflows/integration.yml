@@ -128,6 +128,35 @@ jobs:
               --settle 8 --gap 5 --api-samples 3 --out "wall-$cap.json" || exit 1
           done
 
+      # Round 67 (A): the unified playback workspace is a gate now, not a
+      # manual run. The script reads the runtime-generated password from the
+      # lab state file (never from argv), and keeps a final screenshot plus the
+      # console/pageerror summary when a check fails.
+      - name: playback UI acceptance (unified workspace + recorded days)
+        run: |
+          python3 scripts/testing/playback_ui_accept.py \
+            --base http://127.0.0.1:18780 --state runs/lab/state.json \
+            --out playback-ui.json --shots-dir playback-ui-shots
+
+      # Round 67 (E1): the date strip must show a real error + retry on a 500,
+      # keep the already-proven list on a failed refresh, and never let an
+      # aborted older response overwrite the new scope.
+      - name: playback date failure and stale-response acceptance
+        run: |
+          python3 scripts/testing/playback_fail_accept.py \
+            --base http://127.0.0.1:18780 --out playback-fail.json \
+            --shots-dir playback-fail-shots
+
+      # Round 67 (E2): 4 recorded + 2 view-only lenses from the same lab; the
+      # 4-way grid must play, the 6-way grid must show the two view-only lenses
+      # honestly as no_recording. Screenshots cover 1440/1024/390/320 and both
+      # themes.
+      - name: playback multi-lens grid acceptance (4 and 6 lenses)
+        run: |
+          python3 scripts/testing/playback_multi_accept.py \
+            --base http://127.0.0.1:18780 --state runs/lab/state.json \
+            --out playback-multi.json --shots-dir playback-multi-shots
+
       - name: upload evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -139,6 +168,12 @@ jobs:
             page-smoke.json
             event-cover.json
             storage-card.json
+            playback-ui.json
+            playback-fail.json
+            playback-multi.json
+            playback-ui-shots/
+            playback-fail-shots/
+            playback-multi-shots/
           retention-days: 7
 
       - name: tear down
@@ -217,6 +252,16 @@ jobs:
             --base http://127.0.0.1:18780 --state runs/lab/state.json \
             --minutes 20 --out events-lab.json
 
+      # Round 67 (B): a real detector event with saved coverage must open the
+      # unified playback workspace at the event body and at the saved pre-roll,
+      # with the event source bar still bound to the clicked event. A run with
+      # no coverage event at all fails here (--require-coverage).
+      - name: event detail jump acceptance (B)
+        run: |
+          python3 scripts/testing/event_jump_accept.py \
+            --base http://127.0.0.1:18780 --state runs/lab/state.json \
+            --out event-jump.json --require-coverage --shots-dir shots-event
+
       - name: upload evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -225,6 +270,8 @@ jobs:
           path: |
             continuity.json
             events-lab.json
+            event-jump.json
+            shots-event/
             lab-lenses.json
           retention-days: 7
 
