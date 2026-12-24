@@ -167,6 +167,35 @@ func (r *Runtime) autoSelectCover(ctx context.Context, eventID int64) bool {
 		r.forgetAutoCover(eventID)
 		return false
 	}
+	if ev.ThumbQuality == "motion_confirmed" {
+		r.forgetAutoCover(eventID)
+		return false
+	}
+	// KJ-R63-004: same-frame motion evidence. The trigger frame is the exact
+	// frame the motion detector fired on; when the detector confirmed a
+	// connected motion region and the JPEG was verified, that frame is a
+	// trusted cover and needs no decode/sampling work at all.
+	if ev.MotionQuality == "confirmed_motion" && ev.ThumbPath != "" {
+		if st, err := os.Lstat(ev.ThumbPath); err == nil && st.Mode().IsRegular() && st.Size() > 0 {
+			meta := store.EventThumbMeta{
+				State: "ready", FrameMS: ev.ThumbFrameMS, Source: ThumbSourceTrigger,
+				Quality: "motion_confirmed", Manual: false,
+			}
+			ok, perr := r.st.PublishEventThumbCandidate(ctx, eventID, ev.ThumbUpdatedMS, ev.ThumbPath, meta)
+			if perr != nil || !ok {
+				r.log.Debug("auto cover: trigger confirmation refused", "event", eventID, "err", perr)
+				r.forgetAutoCover(eventID)
+				return false
+			}
+			r.log.Info("auto cover confirmed trigger frame", "event", eventID, "motion_quality", ev.MotionQuality)
+			r.forgetAutoCover(eventID)
+			if fresh, ferr := r.st.GetEvent(ctx, eventID); ferr == nil {
+				r.publishEvent(fresh)
+				r.notifyEvent(fresh)
+			}
+			return false
+		}
+	}
 	dir := filepath.Join(r.cfg.ThumbsDir(), "candidates", fmt.Sprintf("auto-%d-%d", eventID, attempt))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return false

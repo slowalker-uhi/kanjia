@@ -1410,7 +1410,7 @@ export function render(root, query = {}, opts = {}) {
       return `${src} · 片段内 ${relTxt}${q}`;
     }
     function coverQualityText(c) {
-      const m = { trigger_visible: "触发时刻可见画面", target_present: "检测记录邻近（画面未验证）", motion_nearby: "局部运动证据（启发式）", representative: "代表画面（非触发时刻）", unverified: "内容未验证", no_target: "未确认目标" };
+      const m = { motion_confirmed: "已确认运动（触发帧）", trigger_visible: "触发时刻可见画面", target_present: "检测记录邻近（画面未验证）", motion_nearby: "局部运动证据（启发式）", representative: "代表画面（非触发时刻）", unverified: "内容未验证", no_target: "未确认目标" };
       const p = c.present === "current" ? "局部证据偏向当前帧" : (c.present === "previous" ? "局部证据偏向前一帧" : "主体位置不确定");
       return `${m[c.quality] || c.quality || "未验证"} · ${p}`;
     }
@@ -1633,7 +1633,8 @@ export function render(root, query = {}, opts = {}) {
         if (src === "raw_segment") text += "（从原始录像回溯）";
         else if (src === "clip_anchor") text += "（事件时刻回补帧）";
         else if (src === "event_clip_representative") text = "代表封面（非触发时刻）：从事件短片选取的一帧，不代表事件触发瞬间。";
-        if (e.thumb_quality === "motion_nearby") text += " 当前封面为附近较有内容的画面（非目标验证）。";
+        if (e.thumb_quality === "motion_confirmed") text += " 当前封面为触发时刻的已确认运动画面。";
+        else if (e.thumb_quality === "motion_nearby") text += " 当前封面为附近较有内容的画面（非目标验证）。";
         else if (e.thumb_quality === "unverified") text += " 封面内容未验证。";
         const canRe = (e.raw_status === "full" || e.raw_status === "partial" ||
           e.clip_state === "ready" || e.clip_state === "partial");

@@ -354,5 +354,11 @@ CREATE INDEX IF NOT EXISTS idx_face_scan_tasks_state_due ON face_scan_tasks(stat
 -- invisible orphan file, and recovery never guesses paths outside the roots.
 CREATE TABLE IF NOT EXISTS segment_deletes (
     path       TEXT PRIMARY KEY,
-    created_ms INTEGER NOT NULL DEFAULT 0
+    created_ms INTEGER NOT NULL DEFAULT 0,
+    segment_id INTEGER NOT NULL DEFAULT 0,
+    lens_id    TEXT NOT NULL DEFAULT '',
+    start_ms   INTEGER NOT NULL DEFAULT 0,
+    end_ms     INTEGER NOT NULL DEFAULT 0,
+    dev        INTEGER NOT NULL DEFAULT 0,
+    reason     TEXT NOT NULL DEFAULT ''
 );

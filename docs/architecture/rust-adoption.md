@@ -125,3 +125,8 @@
   任何分歧/非法值/超时/协议错误整批保留 Go 结果（shadow=diverged/fallback）。
 - 手动封面（thumb_manual）优先：自动封面遇到手动标记直接跳过；撤销恢复原封面并保留手动标记。
 - Rust 评分只影响事件封面候选排序与证据标签，不改变录像、检测阈值或事件语义。
+
+## Round 63 / v0.36.86 — cover-score 契约保持不变
+
+- 本轮未修改 Rust 代码；Rust cover-score 仍由 Go 在候选构建后整批调用并校验，通过后采纳其分数/原因/主体位置。
+- 自动封面的「触发帧同帧运动证据」判定（motion_confirmed）在 Go 侧完成，不依赖 Rust；Rust 缺席或失败时 Go 参考结果继续工作。

@@ -1735,10 +1735,10 @@ func (r *Runtime) capacitySafetyTick(ctx context.Context) {
 			Detail: "录像卷容量状态未知（挂载或磁盘统计失败），录制已暂停以确保安全", LastMS: nowMS})
 		return
 	}
-	// KJ-R62-005: the safety gate must be looking at the same filesystem it
-	// measured the reserve on. A remount/swap changes the device id; treat it
-	// like an unknown volume and pause recording until the original volume (or
-	// an explicitly verified replacement) is back.
+	// KJ-R62-005/KJ-R63-005: the safety gate must be looking at the same
+	// filesystem it measured the reserve on. The expected identity (device id
+	// + mount point) is persisted on first successful observation, so a cold
+	// start after a remount/swap is detected as well.
 	dev, dok := diskDevice(r.cfg.Storage.RecordingsDir)
 	if !dok {
 		if r.capPaused.CompareAndSwap(false, true) {
@@ -1751,18 +1751,31 @@ func (r *Runtime) capacitySafetyTick(ctx context.Context) {
 			Detail: "录像卷设备状态未知（挂载或磁盘统计失败），录制已暂停以确保安全", LastMS: nowMS})
 		return
 	}
-	if prev := r.recDev.Load(); prev == 0 {
-		r.recDev.Store(dev)
-	} else if prev != dev {
+	mount, mok := diskMount(r.cfg.Storage.RecordingsDir)
+	if !mok {
 		if r.capPaused.CompareAndSwap(false, true) {
 			if r.rec != nil {
 				r.rec.SetPaused(true, "capacity")
 			}
-			r.log.Warn("capacity safety: recordings volume device changed, recording paused",
-				"old_dev", prev, "new_dev", dev)
+			r.log.Warn("capacity safety: recordings volume mount point unavailable, recording paused")
 		}
 		r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
-			Detail: "录像卷设备发生变化（可能重新挂载或更换磁盘），录制已暂停以确保安全；恢复原卷后自动继续", LastMS: nowMS})
+			Detail: "录像卷挂载点状态未知，录制已暂停以确保安全", LastMS: nowMS})
+		return
+	}
+	curVol := recordingVolume{Dev: dev, Mount: mount}
+	if exp, ok := r.loadExpectedVolume(); !ok {
+		r.saveExpectedVolume(curVol)
+	} else if exp.Dev != dev || exp.Mount != mount {
+		if r.capPaused.CompareAndSwap(false, true) {
+			if r.rec != nil {
+				r.rec.SetPaused(true, "capacity")
+			}
+			r.log.Warn("capacity safety: recordings volume identity changed, recording paused",
+				"old_dev", exp.Dev, "new_dev", dev, "old_mount", exp.Mount, "new_mount", mount)
+		}
+		r.raiseAlert(ctx, store.Alert{Kind: AlertDiskLow, Subject: "retention",
+			Detail: "录像卷设备或挂载点发生变化（可能重新挂载或更换磁盘），录制已暂停以确保安全；恢复原卷后自动继续", LastMS: nowMS})
 		return
 	}
 	usedPct := 100 - int(free*100/maxUint64(total, 1))
@@ -1791,50 +1804,41 @@ func (r *Runtime) capacitySafetyTick(ctx context.Context) {
 	}
 }
 
-// removeSegment deletes the index row first and the file second. The other
-// order leaves a row pointing at a file that is gone whenever the process dies
-// in between - which is exactly the drift measured in a long-running install
-// (thousands of rows, no files) - and a playback that 404s is worse than an
-// invisible file the next reconcile can index again.
+// removeSegment deletes one closed, unprotected segment. Since Round 63 the
+// store performs the protection check, the journal write, the unlink and the
+// index DELETE inside one write transaction (KJ-R63-004), so the runtime no
+// longer unlinks the file itself.
 func (r *Runtime) removeSegment(ctx context.Context, seg store.Segment) bool {
-	path, err := r.st.DeleteSegmentSafe(ctx, seg.ID)
-	if err != nil {
+	if _, err := r.st.DeleteSegmentSafe(ctx, seg.ID); err != nil {
 		if !errors.Is(err, store.ErrNotFound) && !errors.Is(err, store.ErrSegmentProtected) && !errors.Is(err, store.ErrSegmentOpen) {
 			r.log.Warn("segment removal failed", "id", seg.ID, "err", err)
 		}
 		return false
 	}
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		r.log.Warn("segment file removal failed", "path", path, "err", err)
-		return false
-	}
-	// The index row is gone; clear the durable pending-delete journal entry now
-	// that the file is unlinked (KJ-R62-005). A failure here is retried
-	// idempotently by recoverPendingSegmentDeletes on the next retention tick.
-	if err := r.st.CompleteSegmentDelete(ctx, path); err != nil {
-		r.log.Warn("segment delete journal cleanup failed", "id", seg.ID, "err", err)
-	}
 	return true
 }
 
 // recoverPendingSegmentDeletes finishes deletions interrupted between the
-// index DELETE commit and the file unlink (KJ-R62-005). Only paths inside the
-// configured recordings/archive roots are touched, and only when no segment
-// row still references the path.
+// journal write and the index DELETE commit (KJ-R62-005, KJ-R63-004). Only
+// paths inside the configured recordings/archive roots are touched, only when
+// no segment row still references the path, only when no live event still
+// protects the journal's lens/time window, and only when the file still sits
+// on the journal's filesystem device.
 func (r *Runtime) recoverPendingSegmentDeletes(ctx context.Context) {
-	paths, err := r.st.PendingSegmentDeletes(ctx)
+	entries, err := r.st.PendingSegmentDeletes(ctx)
 	if err != nil {
 		r.log.Warn("pending segment delete query failed", "err", err)
 		return
 	}
-	if len(paths) == 0 {
+	if len(entries) == 0 {
 		return
 	}
 	roots := []string{r.cfg.Storage.RecordingsDir}
 	if r.cfg.Storage.ArchiveDir != "" {
 		roots = append(roots, r.cfg.Storage.ArchiveDir)
 	}
-	for _, p := range paths {
+	for _, e := range entries {
+		p := e.Path
 		if !covinput.PathWithinRoots(p, roots) {
 			if err := r.st.CompleteSegmentDelete(ctx, p); err != nil {
 				r.log.Warn("pending segment delete journal cleanup failed", "err", err)
@@ -1847,6 +1851,34 @@ func (r *Runtime) recoverPendingSegmentDeletes(ctx context.Context) {
 				r.log.Warn("pending segment delete journal cleanup failed", "err", err)
 			}
 			continue
+		} else if !errors.Is(gerr, store.ErrNotFound) {
+			// A DB error must never be read as "no row references this path".
+			r.log.Warn("pending segment delete lookup failed; keeping file", "err", gerr)
+			continue
+		}
+		if e.LensID != "" && e.EndMS > e.StartMS {
+			prot, perr := r.st.EventProtection(ctx, e.StartMS, e.EndMS)
+			if perr != nil {
+				r.log.Warn("pending segment delete protection check failed; keeping file", "err", perr)
+				continue
+			}
+			protected := false
+			for _, x := range prot {
+				if x.LensID == e.LensID && x.ToMS > e.StartMS && x.FromMS < e.EndMS {
+					protected = true
+					break
+				}
+			}
+			if protected {
+				r.log.Warn("pending segment delete is now protected by a live event; keeping file", "lens", e.LensID)
+				continue
+			}
+		}
+		if e.Dev != 0 {
+			if dev, ok := diskDevice(filepath.Dir(p)); !ok || dev != e.Dev {
+				r.log.Warn("pending segment delete device mismatch; keeping file")
+				continue
+			}
 		}
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			r.log.Warn("pending segment delete unlink failed", "err", err)

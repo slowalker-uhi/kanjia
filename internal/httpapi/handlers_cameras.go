@@ -937,12 +937,7 @@ func (s *Server) handleDeleteRecording(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if err := removeFile(path); err != nil {
-		s.d.Log.Warn("segment file removal failed", "path", path, "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]any{
-			"error": "索引已删除但文件删除失败，将在对账时处理", "code": "unlink_failed"})
-		return
-	}
+	_ = path
 	_ = s.d.Store.Audit(r.Context(), "admin", "segment.delete", path, clientIP(r, s.d.Cfg.HTTP.TrustProxy))
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
 }
@@ -979,11 +974,7 @@ func (s *Server) handleBulkDeleteRecordings(w http.ResponseWriter, r *http.Reque
 			}
 			continue
 		}
-		if err := removeFile(path); err != nil {
-			s.d.Log.Warn("segment file removal failed", "path", path, "err", err)
-			failed++
-			continue
-		}
+		_ = path
 		deleted++
 	}
 	_ = s.d.Store.Audit(r.Context(), "admin", "segment.delete", fmt.Sprintf("bulk %d skipped %d failed %d", deleted, len(skipped), failed), clientIP(r, s.d.Cfg.HTTP.TrustProxy))

@@ -3,9 +3,21 @@ package store
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 )
+
+// testSegFile creates a real regular file on a temp dir; DeleteSegmentSafe
+// unlinks the file itself inside the write transaction (KJ-R63-004).
+func testSegFile(t *testing.T, name string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, []byte("segment"), 0o644); err != nil {
+		t.Fatalf("write segment fixture: %v", err)
+	}
+	return p
+}
 
 // KJ-R61-004: manual deletion must not remove raw segments that live events
 // still depend on, nor segments that are still being written.
@@ -51,16 +63,20 @@ func TestDeleteSegmentSafeRejectsProtectedAndOpen(t *testing.T) {
 	}
 
 	// An unprotected closed segment can be deleted and returns its real path.
+	freePath := testSegFile(t, "free.mp4")
 	freeID, err := st.InsertSegment(ctx, Segment{
-		LensID: "cam1#1", Path: "/rec/free.mp4", StartMS: base + 200_000, EndMS: base + 210_000,
+		LensID: "cam1#1", Path: freePath, StartMS: base + 200_000, EndMS: base + 210_000,
 		Codec: "h265", Closed: true,
 	})
 	if err != nil {
 		t.Fatalf("insert free segment: %v", err)
 	}
 	path, err := st.DeleteSegmentSafe(ctx, freeID)
-	if err != nil || path != "/rec/free.mp4" {
+	if err != nil || path != freePath {
 		t.Fatalf("free delete = %q, %v", path, err)
+	}
+	if _, err := os.Stat(freePath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("free segment file should be unlinked, err=%v", err)
 	}
 	if _, err := st.GetSegment(ctx, freeID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("free segment row should be gone, err=%v", err)
@@ -100,8 +116,9 @@ func TestDeleteSegmentSafeProtectsBodyOutsidePolicyWindow(t *testing.T) {
 		t.Fatalf("body-only protected segment must remain: %v", err)
 	}
 	// A segment outside all three windows is still deletable.
+	outsidePath := testSegFile(t, "outside.mp4")
 	freeID, err := st.InsertSegment(ctx, Segment{
-		LensID: "cam1#1", Path: "/rec/outside.mp4", StartMS: base + 300_000, EndMS: base + 310_000,
+		LensID: "cam1#1", Path: outsidePath, StartMS: base + 300_000, EndMS: base + 310_000,
 		Closed: true,
 	})
 	if err != nil {
@@ -122,24 +139,41 @@ func TestDeleteSegmentSafeJournalsPendingDelete(t *testing.T) {
 	}
 	defer st.Close()
 	base := int64(1_700_000_000_000)
+	journalPath := testSegFile(t, "journal.mp4")
 	id, err := st.InsertSegment(ctx, Segment{
-		LensID: "cam1#1", Path: "/rec/journal.mp4", StartMS: base, EndMS: base + 1000, Closed: true,
+		LensID: "cam1#1", Path: journalPath, StartMS: base, EndMS: base + 1000, Closed: true,
 	})
 	if err != nil {
 		t.Fatalf("insert: %v", err)
 	}
 	path, err := st.DeleteSegmentSafe(ctx, id)
-	if err != nil || path != "/rec/journal.mp4" {
+	if err != nil || path != journalPath {
 		t.Fatalf("delete = %q, %v", path, err)
+	}
+	if _, err := os.Stat(journalPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("journal segment file should be unlinked, err=%v", err)
 	}
 	pending, err := st.PendingSegmentDeletes(ctx)
 	if err != nil {
 		t.Fatalf("pending: %v", err)
 	}
-	if len(pending) != 1 || pending[0] != "/rec/journal.mp4" {
-		t.Fatalf("pending = %v, want [/rec/journal.mp4]", pending)
+	if len(pending) != 0 {
+		t.Fatalf("completed delete must clear the journal, got %v", pending)
 	}
-	if err := st.CompleteSegmentDelete(ctx, "/rec/journal.mp4"); err != nil {
+	// Simulate a crash that left a journal entry behind: a pending row with
+	// metadata is listed and can be completed.
+	if _, err := st.exec(ctx, `INSERT INTO segment_deletes (path, created_ms, segment_id, lens_id, start_ms, end_ms, dev, reason)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, journalPath, base, 42, "cam1#1", base, base+1000, 7, "retention"); err != nil {
+		t.Fatalf("insert pending journal: %v", err)
+	}
+	pending, err = st.PendingSegmentDeletes(ctx)
+	if err != nil {
+		t.Fatalf("pending: %v", err)
+	}
+	if len(pending) != 1 || pending[0].Path != journalPath || pending[0].LensID != "cam1#1" || pending[0].Dev != 7 {
+		t.Fatalf("pending = %+v, want journal row for %s", pending, journalPath)
+	}
+	if err := st.CompleteSegmentDelete(ctx, journalPath); err != nil {
 		t.Fatalf("complete: %v", err)
 	}
 	pending, err = st.PendingSegmentDeletes(ctx)
