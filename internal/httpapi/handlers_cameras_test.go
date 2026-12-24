@@ -59,6 +59,10 @@ func TestCameraCRUD(t *testing.T) {
 	if len(lenses) != 2 {
 		t.Fatalf("expected two lenses, got %v", first["lenses"])
 	}
+	if l0, _ := lenses[0].(map[string]any); l0 == nil || l0["name"] != "yard 镜头1" {
+		t.Fatalf("lens 1 name = %v, want %q (KJ-R67-005: no mojibake in the lens name)",
+			l0["name"], "yard 镜头1")
+	}
 	lens1, _ := lenses[0].(map[string]any)
 	if lens1["id"] != camID+"#1" {
 		t.Fatalf("unexpected lens id: %v", lens1["id"])

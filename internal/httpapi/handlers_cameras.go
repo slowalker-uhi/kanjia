@@ -407,7 +407,7 @@ func (s *Server) handleCreateCamera(w http.ResponseWriter, r *http.Request) {
 			CameraID: cam.ID,
 			Channel:  ch,
 			Role:     roleFor(ch),
-			Name:     fmt.Sprintf("%s 闀滃ご%d", p.Name, ch),
+			Name:     fmt.Sprintf("%s 镜头%d", p.Name, ch),
 			Quality:  quality,
 			Record:   true,
 			Detect:   true,
