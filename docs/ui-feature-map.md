@@ -685,3 +685,11 @@
 | 事件详情 → 统一回放跳转 | events.js jumpRaw/bodyJumpInfo/preJumpInfo；event_jump_accept.py + event_jump_rules.py | 事件详情「从事件本体播放」「从已保存的前录播放」 | 可用 | LAB 15 项；生产部署后复验 |
 | 日期 API scope 契约与性能 | parseRecordingDaysScope（all / lens / lenses）；store 31 天分块查询 | GET /api/recordings/days | 可用 | Go 单测 + 7/30/90/366 天实测 |
 | 镜头名乱码修复 | handlers_cameras.go:410 格式串双重编码 | 相机 / 回放镜头名 | 可用 | Go 单测 TestCameraCRUD |
+
+## Round 68（v0.36.92）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 回放 live tail 状态 | coordinator.js `PANE.AFTER_LAST`（游标晚于最后一段） | 回放页 pane「已到录像末尾」+ 回到最后一段 / 刷新新段 | 可用 | LAB 验收 + 生产截图 |
+| HEVC 编码能力提示 | playback.js 建源前 `supportsHEVC()` 探测 + 720p 转码入口 | 回放页 pane「编码不支持」+ 改用 720p 转码播放 | 可用 | LAB（Chromium）+ 生产 Chrome |
+| 事件详情 404 有界重试 | 一次 404 自动重试；`X-Request-Id` 响应头；`event detail not found` 诊断日志 | 事件详情「事件暂时不可用，请稍后重试」+ 重试按钮 | 可用 | LAB 路由拦截验收 + 生产 |
