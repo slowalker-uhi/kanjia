@@ -1,0 +1,566 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-12-25T15:36:40Z",
+ "round": 70,
+ "title": "前端设计系统与工作台重构（8 模块样式、6 项顶栏、手机「更多」Sheet、设置拆 5 子模块）与真实缺陷修复",
+ "version": "v0.37.0",
+ "tag": "v0.37.0",
+ "tag_commit": "e2874e2425eb60856606b506dc5b4aa9b58734dd",
+ "product_commit": "8e9336bb1d4e72bbd573733017fdd1f134d5a3f0",
+ "product_commits": [
+  {
+   "sha": "8e9336bb1d4e72bbd573733017fdd1f134d5a3f0",
+   "subject": "feat(web): rebuild the app shell and views on a modular design system"
+  },
+  {
+   "sha": "e2874e2425eb60856606b506dc5b4aa9b58734dd",
+   "subject": "docs: round 70 release notes, changelog, readme and feature map",
+   "tag": "v0.37.0"
+  },
+  {
+   "sha": "3c1fda24fd1d8a23b92d05ddbc34429437ac5122",
+   "subject": "docs: backfill the v0.37.0 release notes asset table"
+  }
+ ],
+ "prev_version": "v0.36.94",
+ "prev_commit": "eb85c31d896723fdd850d2eba2eae8594c8395d8",
+ "environment": {
+  "os": "Windows",
+  "repo": "kanjia (internal/web/dist zero-build native ES modules, go:embed)",
+  "production": "HOST: kanjia container, kanjia:v0.37.0, net=host, compose_dir=/DATA/...",
+  "go_toolchain": "go1.26.12 via docker golang:1.26-bookworm (--cpus=4 --memory=6g)",
+  "browser": "Chrome (Playwright executable_path), viewports 1440x900 / 1024x768 / 390x844 / 320x568, dark+light"
+ },
+ "release": {
+  "run": 51800824102,
+  "conclusion": "success",
+  "published_at": "2026-12-25T14:40:38Z",
+  "url": "https://HOST/slowalker-uhi/kanjia/actions/runs/51800824102",
+  "assets": [
+   {
+    "name": "kanjia-image-v0.37.0.manifest.json",
+    "bytes": 897,
+    "sha256": "b5da5750749095a719afa3da64701b912ea2b090410081fbdeb6a5453d76285e"
+   },
+   {
+    "name": "kanjia-image-v0.37.0.tar",
+    "bytes": 215126528,
+    "sha256": "6e59e9d5c1ad1719dd5659e64e62382c24a88411bcf6a1416fcbc6c310479ab5"
+   },
+   {
+    "name": "kanjia-image-v0.37.0.tar.sha256",
+    "bytes": 83,
+    "sha256": "d891c84e3ac7c2db933999ed1c74bc39825a63c7c3893b5267413228c173c056"
+   },
+   {
+    "name": "kanjia-media-core-linux-amd64",
+    "bytes": 1026336,
+    "sha256": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f"
+   },
+   {
+    "name": "kanjia-media-core-linux-amd64.sha256",
+    "bytes": 96,
+    "sha256": "0b43e2dcc2e9e75e8d603fdd173784914a7ca2703f31cc3bafb66478b0a80438"
+   },
+   {
+    "name": "kanjiad-linux-amd64",
+    "bytes": 22768368,
+    "sha256": "daa3fb6b12a19c303ab56acb0f96641664ea83448db90a9dc6cf43741156fc27"
+   },
+   {
+    "name": "kanjiad-linux-amd64.sha256",
+    "bytes": 86,
+    "sha256": "495f437f9275c3590be967db9be9a0ad042e0cf45ca8ac1112a71166986fd8cd"
+   }
+  ],
+  "manifest_identity": {
+   "runner_image_id": "sha256:3caf831cd2c536051065478e5c62bb1c09908fc81c998deba8b0e9d49f44e8af",
+   "version": "kanjia v0.37.0 (e2874e2) linux/amd64 go1.26.12",
+   "in_image_binary": "3f24b9fe7ceedef5d810ae197ffd5fc6df1749dbe787b384a85b31757b5b3487",
+   "rust_helper_version": "kanjia-media-core 0.1.0 protocol=1 coverage_protocol=2 media_verify_protocol=1 cover_score_protocol=3",
+   "in_image_rust_helper": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f",
+   "export": "export_seconds=91"
+  }
+ },
+ "ci": [
+  {
+   "run": 51799703763,
+   "workflow": "ci",
+   "sha": "e2874e2425eb60856606b506dc5b4aa9b58734dd",
+   "conclusion": "success",
+   "created": "2026-12-25T14:28:10Z",
+   "updated": "2026-12-25T14:36:38Z",
+   "url": "https://HOST/slowalker-uhi/kanjia/actions/runs/51799703763"
+  },
+  {
+   "run": 51801948923,
+   "workflow": "ci",
+   "sha": "3c1fda24fd1d8a23b92d05ddbc34429437ac5122",
+   "conclusion": "success",
+   "created": "2026-12-25T14:46:24Z",
+   "updated": "2026-12-25T14:53:40Z",
+   "url": "https://HOST/slowalker-uhi/kanjia/actions/runs/51801948923"
+  }
+ ],
+ "gates_local": {
+  "check_js_syntax": "PASS 32 files 0 problems",
+  "check_encoding": "PASS 1036 files 0 problems",
+  "check_frontend_assets": "PASS 179 tokens / 9 stylesheets",
+  "check_js_imports": "PASS 31 files 207 exports 0 problems",
+  "check_secrets": "PASS 1067 items no findings",
+  "go_build_vet_test": "PASS (golang:1.26-bookworm, --cpus=4 --memory=6g; build ok, vet ok, go test ./internal/web/... ./internal/httpapi/... ok)",
+  "app_css_refs_in_code": "none (only descriptive docs mentions)"
+ },
+ "deploy": {
+  "guard_pre": "0 failures",
+  "backup": {
+   "id": "bk-20261225-224246-v0.36.94",
+   "skipped": false,
+   "code": "BACKUP_CREATED",
+   "fresh": true,
+   "restore_ready": true,
+   "age_ms": 2757,
+   "max_age_ms": 1800000
+  },
+  "baseline_counts": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 7134,
+   "events": 28272,
+   "persons": 3,
+   "faces": 33,
+   "labels": 3
+  },
+  "prev_tag": "v0.36.94",
+  "prev_image": "sha256:68a68986531b8f3e0aebbc24c3784d15fda278fe2bba3eaf134232fb3c39d14b",
+  "prev_binary_sha": "3e879418a5d5829c406e0a6118a9bba3985c3dad30d5c6f6c2a6a43811c685ab",
+  "prod_image_id": "sha256:c6022e7f24cc30478598b479cfc6206bb7d4da685d75ca5ff3f1a0fe2df22fe0",
+  "started_at": "2026-12-25T14:43:55.849600359Z",
+  "guard_post": "0 failures",
+  "identity": {
+   "in_image_binary_sha": "3f24b9fe7ceedef5d810ae197ffd5fc6df1749dbe787b384a85b31757b5b3487",
+   "in_image_binary_size": 22768176,
+   "release_binary_sha": "daa3fb6b12a19c303ab56acb0f96641664ea83448db90a9dc6cf43741156fc27",
+   "release_binary_size": 22768368,
+   "size_diff_bytes": 192,
+   "version_line": "kanjia v0.37.0 (e2874e2) linux/amd64 go1.26.12",
+   "api_version": {
+    "version": "v0.37.0",
+    "commit": "e2874e2",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "in_image_rust_sha": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f",
+   "container": "running|healthy|0|2026-12-25T14:43:55.849600359Z",
+   "index_has_components_css": true,
+   "index_has_app_css": false,
+   "sw_has_v_playback": true,
+   "sw_has_app_css": false,
+   "served_js_needles": {
+    "playback_neighbors": true,
+    "storage_clipinv": true,
+    "account_old_new": true
+   }
+  },
+  "rollback_image": "kanjia:v0.36.94 (sha256:68a68986531b8f3e0aebbc24c3784d15fda278fe2bba3eaf134232fb3c39d14b) present on host; kanjia:v0.36.93 also present",
+  "compose_dir": "/DATA/...",
+  "env_backup": ".env.bak-<ts> + docker-compose.yml.bak-<ts> created before rewrite",
+  "remote_tar_left": "/tmp/kanjia-image-v0.37.0.tar (215126528 B, sha256 verified on host)"
+ },
+ "inspection_after_deploy": {
+  "windows_utc": [
+   "2026-12-25T14:45:13Z",
+   "2026-12-25T14:46:56Z",
+   "2026-12-25T14:56:47Z"
+  ],
+  "deploy_started_utc": "2026-12-25T14:43:55Z",
+  "container": "sha256:c6022e7f24cc30478598b479cfc6206bb7d4da685d75ca5ff3f1a0fe2df22fe0|running|healthy|0|2026-12-25T14:43:55.849600359Z|kanjia:v0.37.0",
+  "error_count_since_start": "0",
+  "error_samples": "",
+  "warn_classes": {
+   "pre_existing_offline_camera": "camera camera-x cs2: no cloud relay servers returned / no frames since connect (same before deploy)",
+   "decode_dropped_concealment_frames": "2 x count=1"
+  },
+  "stats": "kanjia|78.79%|1.531GiB / 15.35GiB|9.98%|185",
+  "host_load_mem": "2.27 1.62 1.44 1/1797 1647244\nMem:           15716       11547         221          45        4336        4169",
+  "disk": "-                   932G   82G      846G   9% /DATA/...",
+  "ffmpeg_procs": "ffmpeg_procs=3",
+  "db_integrity": "ok",
+  "db_counts_after": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 7132,
+   "events": 28274,
+   "persons": 3,
+   "faces": 33,
+   "face_labels": 3
+  },
+  "db_counts_before": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 7136,
+   "events": 28270,
+   "persons": 3,
+   "faces": 33,
+   "face_labels": 3
+  },
+  "segments_delta_explained": "retention removed 3 + 1 segments (days=10) at 22:49:08 / 22:54:07 local",
+  "new_segment_after_deploy": {
+   "lens": "lens-x",
+   "file": "recordings/camera-x/2/20261225/224411.mp4",
+   "duration_s": 16.507521,
+   "bytes": 2206904,
+   "ffprobe": "ok"
+  },
+  "open_alerts": [
+   {
+    "kind": "camera_offline",
+    "subject": "camera-x",
+    "first_ms": 1798106172711
+   }
+  ],
+  "key_api_health": {
+   "/api/health": 200,
+   "/api/version": 200,
+   "/api/cameras": 200,
+   "/api/cameras/health": 200,
+   "/api/storage": 200,
+   "/api/system/info": 200,
+   "/api/system/disks": 200,
+   "/api/alerts?open=1": 200,
+   "/api/events?limit=1": 200,
+   "/api/settings": 200,
+   "/api/diagnostics/lens-states?hours=1": 200,
+   "/api/recordings/days?scope=lens": 200,
+   "/api/recordings/neighbors": 200
+  }
+ },
+ "before": {
+  "inspect_utc": "2026-12-25T10:54:04Z",
+  "inspect_cst": "2026-12-25T18:54:04+08:00",
+  "container": "/kanjia|kanjia:v0.36.94|sha256:68a68986531b8f3e0aebbc24c3784d15fda278fe2bba3eaf134232fb3c39d14b|running|healthy|restarts=0|started=2026-12-25T05:42:24.414424236Z|net=host|workdir=/DATA/...",
+  "binary_version": "kanjia v0.36.94 (eb85c31) linux/amd64 go1.26.12",
+  "binary_sha256": "3e879418a5d5829c406e0a6118a9bba3985c3dad30d5c6f6c2a6a43811c685ab",
+  "logs_since_start": {
+   "total_lines": 2086,
+   "levels": {
+    "INFO": 1055,
+    "WARN": 1031
+   },
+   "panic_count": 0,
+   "error_fingerprints": 0,
+   "warn_fingerprints": 25,
+   "warn_top": [
+    {
+     "count": 127,
+     "fp": "level=WARN msg=\"miss: lens disconnected\" lens=CAMID#1 err=\"dial: cs2: no cloud relay servers returned\" attempt=1 incident_attempt=1 lived_ms"
+    },
+    {
+     "count": 127,
+     "fp": "level=WARN msg=\"miss: lens disconnected\" lens=CAMID#1 err=\"dial: cs2: no cloud relay servers returned\" attempt=2 incident_attempt=2 lived_ms"
+    },
+    {
+     "count": 127,
+     "fp": "level=WARN msg=\"miss: lens disconnected\" lens=CAMID#1 err=\"dial: cs2: no cloud relay servers returned\" attempt=3 incident_attempt=3 lived_ms"
+    },
+    {
+     "count": 127,
+     "fp": "level=WARN msg=\"miss: lens disconnected\" lens=CAMID#1 err=\"dial: cs2: no cloud relay servers returned\" attempt=4 incident_attempt=4 lived_ms"
+    },
+    {
+     "count": 127,
+     "fp": "level=WARN msg=\"miss: lens disconnected\" lens=CAMID#1 err=\"dial: cs2: no cloud relay servers returned\" attempt=5 incident_attempt=5 lived_ms"
+    },
+    {
+     "count": 22,
+     "fp": "level=WARN msg=\"auth: validate failed\" path=/api/recordings err=\"store: find token: context canceled\""
+    },
+    {
+     "count": 22,
+     "fp": "level=WARN msg=http method=GET path=/api/recordings status=401 bytes=59 ms=X ip=IP rid=CAMID err=\"invalid or expired token\" query=\"from=N&le"
+    },
+    {
+     "count": 17,
+     "fp": "level=WARN msg=http method=GET path=/api/events/N status=404 bytes=41 ms=X ip=IP rid=CAMID err=\"store: not found\""
+    }
+   ]
+  },
+  "sqlite_ro": {
+   "size_db": 18415616,
+   "size_wal": 93561112,
+   "size_shm": 98304,
+   "quick_check": "ok",
+   "journal_mode": "wal",
+   "table_count": 27,
+   "counts": {
+    "cameras": 5,
+    "lenses": 6,
+    "segments": 6998,
+    "events": 28067,
+    "persons": 3,
+    "faces": 33,
+    "face_labels": 3,
+    "alerts": 65,
+    "users": 1
+   }
+  },
+  "screenshots": {
+   "total": 48,
+   "collected_at_utc": "2026-12-25T10:55:37Z",
+   "console_errors": 12,
+   "failed_requests": 12,
+   "failed_503_preview": 12
+  },
+  "event_404_diag": {
+   "count": 15,
+   "visible_read": false,
+   "visible_write": true,
+   "window": "2026-12-25T05:48:52Z..05:50:03Z"
+  },
+  "policy_idle_warn": "camera-4/lens-1 (policy_idle record_off) cs2 relay WARN, KJ-R69-006 continuation",
+  "cameras_page_broken_preview": 3
+ },
+ "after": {
+  "capture_start_utc": "2026-12-25T15:11:03Z",
+  "capture_end_utc": "2026-12-25T15:15:56Z",
+  "version": "v0.37.0",
+  "commit": "e2874e2",
+  "aggregate": {
+   "total": 108,
+   "ok": 108,
+   "errors": 0,
+   "by_viewport": {
+    "desktop": 30,
+    "mobile": 30,
+    "tablet": 24,
+    "mobile320": 24
+   },
+   "by_theme": {
+    "dark": 54,
+    "light": 54
+   },
+   "by_page": {
+    "login": 4,
+    "offline": 4,
+    "overview": 8,
+    "live": 8,
+    "playback": 8,
+    "playback-multi": 8,
+    "events": 8,
+    "event-detail": 4,
+    "cameras": 8,
+    "settings-rec": 8,
+    "settings-face": 8,
+    "settings-ops": 8,
+    "settings-acct": 8,
+    "settings-maint": 8,
+    "settings-about": 8
+   },
+   "overflow_nonzero": [],
+   "body_overflow_nonzero": [],
+   "console_error_total": 0,
+   "pageerror_total": 0,
+   "http_error_total": 0,
+   "expected_http_total": 0
+  },
+  "incidents": [
+   {
+    "kind": "planned_app_self_restart_during_capture",
+    "at_utc": "2026-12-25T15:14:06Z",
+    "at_cst": "2026-12-25T23:14:06+08:00",
+    "evidence": "container log: msg=\"restarting to apply changes\" reason=\"scheduled refresh\" after \"xiaomi: access token refreshed\"; docker inspect: exit=0 oom=false restarts=1 started=2026-12-25T15:14:07.49Z; http listening 15:14:08.93Z (~1.5s gap)",
+    "impact": "9 console errors (net::ERR_EMPTY_RESPONSE) on mobile/dark settings-acct (2) and settings-maint (7); mobile/dark/settings-maint.png showed \"无法连接服务器\", settings-acct showed red net dot, settings-about showed uptime 0 分钟",
+    "action": "recaptured all 13 mobile-390 dark shots after the restart (see recapture block); no UI fault"
+   }
+  ],
+  "recapture_mobile_dark": {
+   "start_utc": "2026-12-25T15:20:44Z",
+   "end_utc": "2026-12-25T15:21:21Z",
+   "start_cst": "2026-12-25T23:20:44+08:00",
+   "end_cst": "2026-12-25T23:21:21+08:00",
+   "version": "v0.37.0",
+   "commit": "e2874e2",
+   "system_info_uptime_sec": 395,
+   "count": 13,
+   "names": [
+    "overview-mobile-dark",
+    "live-mobile-dark",
+    "playback-mobile-dark",
+    "playback-multi-mobile-dark",
+    "events-mobile-dark",
+    "event-detail-mobile-dark",
+    "cameras-mobile-dark",
+    "settings-rec-mobile-dark",
+    "settings-face-mobile-dark",
+    "settings-ops-mobile-dark",
+    "settings-acct-mobile-dark",
+    "settings-maint-mobile-dark",
+    "settings-about-mobile-dark"
+   ]
+  },
+  "interactions": {
+   "total": 28,
+   "aggregate": {
+    "total": 28,
+    "ok": 28,
+    "overflow_nonzero": [],
+    "console_error_total": 0,
+    "pageerror_total": 0,
+    "http_error_total": 0,
+    "expected_http_total": 0,
+    "by_viewport": {
+     "desktop": 14,
+     "mobile": 14
+    }
+   },
+   "collected_start_utc": "2026-12-25T15:21:36Z",
+   "collected_end_utc": "2026-12-25T15:24:44Z",
+   "names": [
+    "event-detail-tab-overview-desktop",
+    "event-detail-tab-cover-desktop",
+    "event-detail-tab-diag-desktop",
+    "events-batch-bar-desktop",
+    "events-filter-collapsed-desktop",
+    "playback-date-popover-desktop",
+    "playback-more-popover-desktop",
+    "playback-export-drawer-desktop",
+    "cameras-lens-drawer-desktop",
+    "settings-ops-tab-media-desktop",
+    "settings-ops-tab-disks-desktop",
+    "settings-ops-tab-audit-desktop",
+    "overview-theme-toggle-light-desktop",
+    "account-popover-desktop",
+    "more-sheet-mobile",
+    "events-filter-drawer-mobile",
+    "event-detail-tab-overview-mobile",
+    "event-detail-tab-cover-mobile",
+    "event-detail-tab-diag-mobile",
+    "events-batch-bar-mobile",
+    "playback-date-popover-mobile",
+    "playback-more-popover-mobile",
+    "playback-export-drawer-mobile",
+    "cameras-lens-drawer-mobile",
+    "settings-ops-tab-media-mobile",
+    "settings-ops-tab-disks-mobile",
+    "settings-ops-tab-audit-mobile",
+    "overview-theme-toggle-light-mobile"
+   ]
+  },
+  "inspect_15min": {
+   "at_utc": "2026-12-25T14:56:47Z",
+   "error_count": "0",
+   "stats": "kanjia|78.79%|1.531GiB / 15.35GiB|9.98%|185",
+   "disk": "-                   932G   82G      846G   9% /DATA/...",
+   "ffmpeg": "ffmpeg_procs=3"
+  }
+ },
+ "verify": {
+  "pass": true,
+  "failures": 0,
+  "matrix": 8,
+  "pages_total": 192,
+  "pages_overflow_nonzero": 0,
+  "interactions": {
+   "desktop-1440-dark": 23,
+   "mobile-390x844": 13,
+   "mobile-320x568": 13
+  },
+  "fix_check_rows": 60,
+  "fix_check_bad": 0,
+  "rootcause_switch_cases": 14,
+  "rootcause_switch_before_overflow_cases": 8,
+  "rootcause_switch_after_overflow_cases": 0,
+  "negative_audit": {
+   "failures": 16,
+   "kind": "4px horizontal overflow on settings rec/face/hook/share at 390x844 and 320x568, dark+light",
+   "fix": ".field .sw input { width: 38px; } (components.css:211)"
+  },
+  "small_targets_by_matrix": {
+   "dark/mobile-390x844": 71,
+   "dark/mobile-320x568": 73,
+   "light/mobile-390x844": 71,
+   "light/mobile-320x568": 73
+  }
+ },
+ "ui_zip": {
+  "zip_path": "docs/audits/round-70/KANJIA-UI-ROUND-70-v0.37.0.zip",
+  "zip_bytes": 25240502,
+  "zip_sha256": "e7ace8791ceffcec12ef85c0d45343caa4dd6e598b1cdcffe5939b0f06abb7e7",
+  "entries": 248,
+  "pngs": 240,
+  "index_entries": 240,
+  "before_pngs": 48,
+  "after_pngs": 108,
+  "interaction_pngs": 28,
+  "before_after_pairs": 26,
+  "after_version": "v0.37.0",
+  "after_commit": "e2874e2",
+  "before_version": "v0.36.94",
+  "before_commit": "eb85c31",
+  "after_collected_start_utc": "2026-12-25T15:11:03Z",
+  "after_collected_end_utc": "2026-12-25T15:15:56Z",
+  "problems": [],
+  "built_utc": "2026-12-25T15:26:53Z"
+ },
+ "cleanup": {
+  "local-before": "files=444 bytes=290663319",
+  "local_removed": [
+   {
+    "path": "runs/r70/release/kanjia-image-v0.37.0.tar",
+    "kind": "file",
+    "bytes": 215126528
+   },
+   {
+    "path": "runs/r70/verify/kanjiad-linux",
+    "kind": "file",
+    "bytes": 22768368
+   },
+   {
+    "path": "runs/r70/verify/shots",
+    "kind": "dir"
+   },
+   {
+    "path": "runs/r70/verify/__pycache__",
+    "kind": "dir"
+   },
+   {
+    "path": "runs/r70/after/__pycache__",
+    "kind": "dir"
+   }
+  ],
+  "local-after": "files=321 bytes=45458950",
+  "local-disk": "freeGB=512.1 usedGB=440.5",
+  "prod_before": {
+   "images": "kanjia:v0.37.0 c6022e7f24cc 568MB 54 minutes ago\nkanjia:v0.36.94 68a68986531b 568MB 10 hours ago\nkanjia:v0.36.93 5f382f8b8396 568MB 14 hours ago",
+   "ps": "kanjia kanjia:v0.37.0 Up 19 minutes (healthy)\nfrigate ghcr.io/blakeblackshear/frigate:stable Exited (143) 3 weeks ago\ngo2rtc alexxit/go2rtc:latest Exited (0) 3 weeks ago\nchromium registry.cn-guangzhou.aliyuncs.com/fnapp/trim-chromium:latest Exited (0) 39 hours ago",
+   "run": "kanjia:v0.37.0 running 2026-12-25T15:14:07.492971948Z",
+   "df": "/dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0 1000047902720 87864123392 908269641728   9% /vol5",
+   "system": "TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE\nImages          13        4         14.63GB   4.772GB (32%)\nContainers      4         1         16.21MB   16.12MB (99%)\nLocal Volumes   2         0         0B        0B\nBuild Cache     875       0         10.19GB   10.19GB",
+   "tmp": "-rw-r--r-- 1 REDACTED Users 215126528 Dec 25 22:43 /tmp/kanjia-image-v0.37.0.tar"
+  },
+  "prod_gate": {
+   "running": "kanjia:v0.37.0",
+   "ok": true,
+   "images": "kanjia:v0.37.0 c6022e7f24cc | kanjia:v0.36.94 68a68986531b | kanjia:v0.36.93 5f382f8b8396"
+  },
+  "prod_remove_tar": "tar_removed_rc=2",
+  "prod_remove_image": "Untagged: kanjia:v0.36.93\nDeleted: sha256:5f382f8b8396924e397ac9a3a8a55be5109cdebfda3faf24ea2155fe3a2df652\nDeleted: sha256:3306f1283794e90c6069aa0b42738290066b36dc735da51f970dca79c6ba57b8\nDeleted: sha",
+  "prod_after": {
+   "images": "kanjia:v0.37.0 c6022e7f24cc 568MB 55 minutes ago\nkanjia:v0.36.94 68a68986531b 568MB 10 hours ago",
+   "ps": "kanjia kanjia:v0.37.0 Up 19 minutes (healthy)\nfrigate ghcr.io/blakeblackshear/frigate:stable Exited (143) 3 weeks ago\ngo2rtc alexxit/go2rtc:latest Exited (0) 3 weeks ago\nchromium registry.cn-guangzhou.aliyuncs.com/fnapp/trim-chromium:latest Exited (0) 39 hours ago",
+   "run": "kanjia:v0.37.0 running 2026-12-25T15:14:07.492971948Z",
+   "df": "/dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0 1000047902720 87864123392 908269641728   9% /vol5",
+   "system": "TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE\nImages          12        4         14.13GB   4.279GB (30%)\nContainers      4         1         16.21MB   16.12MB (99%)\nLocal Volumes   2         0         0B        0B\nBuild Cache     875       0         10.19GB   10.19GB",
+   "tmp": ""
+  }
+ },
+ "not_run": [
+  "Safari / Firefox 与真实移动设备渲染（仅桌面 Chrome + Playwright 模拟视口）",
+  "屏幕阅读器朗读顺序与触摸手势实测",
+  "share.html 页面截图（唯一看板 token 哈希不可取回，未改业务状态）",
+  "CSP 强制模式（当前 Content-Security-Policy-Report-Only）"
+ ],
+ "docs_commit": null,
+ "docs_ci": null
+}
