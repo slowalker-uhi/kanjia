@@ -107,10 +107,10 @@
 | `docs/audits/round-70/AUDIT-ROUND-70.md` | 19,514 B | 登记册（沿用历史 + KJ-R70-001..013） |
 | `docs/audits/round-70/UI-UX-ROUND-70.md` | 14,145 B | UI/UX 审计（覆盖矩阵、设计令牌、双主题、三层信息、无障碍、截图与溢出） |
 | `docs/audits/round-70/GITHUB-REVIEW-ROUND-70.md` | 8,256 B | GitHub 审阅（提交、compare/tag、Release 资产、CI、一致性） |
-| `docs/audits/round-70/ui-redesign-design-system-round-70.json` | 20,840 B | 小体积脱敏证据（before/after/verify/release/deploy/cleanup/zip-meta） |
+| `docs/audits/round-70/ui-redesign-design-system-round-70.json` | 20,274 B | 小体积脱敏证据（before/after/verify/release/deploy/cleanup/zip-meta） |
 | `docs/audits/round-70/KANJIA-UI-ROUND-70-v0.37.0.zip` | 25,240,502 B | 截图包，sha256 `e7ace879…b7e7`（不入库） |
 
-文档提交：`39de1829a0972eb98d4b1096f34e88a09d8d6b52`；docs CI：`51808983409`（success）。回填提交见 `git log -2`。
+文档提交：`39de1829a0972eb98d4b1096f34e88a09d8d6b52`；docs CI：`51808983409`（success）。回填提交 `d1327d7`；docs 收尾修正提交见 `git log -1`。
 
 - 未生成 `CODE-REVIEW-PACK-ROUND-70.zip`（可选项）：`v0.37.0` 固定提交的源码快照可由 `git archive v0.37.0`（或 `git diff v0.36.94..v0.37.0`）重建；本轮审阅所需信息已由本目录 4 份报告与证据 JSON 覆盖，避免在审计目录保留一个只重复公开仓库内容的 3.7 MB 包。
 
@@ -120,7 +120,7 @@
 
 - 仓库 `https://github.com/slowalker-uhi/kanjia`，分支 `main`。
 - 最新产品 tag `v0.37.0` → `e2874e2425eb60856606b506dc5b4aa9b58734dd`；产品提交 `8e9336bb1d4e72bbd573733017fdd1f134d5a3f0`（feat(web): rebuild the app shell and views on a modular design system）；发布文档提交（tag）`e2874e2`；发布后回填 `3c1fda24fd1d8a23b92d05ddbc34429437ac5122`（docs: backfill the v0.37.0 release notes asset table）；上一 tag `v0.36.94` → `eb85c31d896723fdd850d2eba2eae8594c8395d8`；开工 main = `9cb58b1`（R69 docs 收尾）。
-- 本轮提交（旧 → 新）：`8e9336b`（前端重构）、`e2874e2`（release notes / CHANGELOG / README / feature map；tag v0.37.0）、`3c1fda2`（release notes 资产表回填）；docs 提交 `39de182`（5 个入库文件 + 删除 `docs/audits/round-69/`，docs CI `51808983409` success）；回填提交为 `git log -1`（`docs: record round 70 docs commit and CI run`）。实际 HEAD 以 `git log -1` / `git status` 为准，工作树应干净。
+- 本轮提交（旧 → 新）：`8e9336b`（前端重构）、`e2874e2`（release notes / CHANGELOG / README / feature map；tag v0.37.0）、`3c1fda2`（release notes 资产表回填）；docs 提交 `39de182`（5 个入库文件 + 删除 `docs/audits/round-69/`，docs CI `51808983409` success）；回填提交 `d1327d7`（`docs: record round 70 docs commit and CI run`）；docs 收尾修正提交见 `git log -1`（证据 JSON 字节数修正）。实际 HEAD 以 `git log -1` / `git status` 为准，工作树应干净。
 
 ### 2. 生产
 
@@ -133,7 +133,7 @@
 ### 3. CI / Release / Integration
 
 - Release v0.37.0：run `51800824102` success，publishedAt `2026-12-25T14:40:38Z`，7 资产（tar `sha256:6e59e9d5…79ab5` 215,126,528 B；kanjiad `sha256:daa3fb6b…6fc27` 22,768,368 B；helper `sha256:da464fcb…e088f` 1,026,336 B；manifest `sha256:b5da5750…285e` 897 B；3 个 `.sha256`）；manifest `in_image_binary 3f24b9fe…` 与生产一致，`runner_image_id sha256:3caf831c…`。
-- CI：`51799703763`（e2874e2）success、`51801948923`（3c1fda2）success、docs CI `51808983409`（39de182）success；回填提交的 CI 见 Actions 最新一条 `ci`。
+- CI：`51799703763`（e2874e2）success、`51801948923`（3c1fda2）success、docs CI `51808983409`（39de182）success；回填/收尾提交的 CI 见 Actions 最新一条 `ci`。
 - Integration：本轮 **NOT RUN**（仅前端静态资源改动；integration 为手动/定时工作流，本轮未触发）。
 - 待观察：发布资产二进制 `daa3fb6b…` 与镜像内 `3f24b9fe…` 差 192 B（KJ-R70-011，observation，非阻塞）。
 

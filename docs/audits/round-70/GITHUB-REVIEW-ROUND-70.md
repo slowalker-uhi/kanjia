@@ -14,7 +14,8 @@
 | e2874e2 | docs（tag `v0.37.0`） | docs: round 70 release notes, changelog, readme and feature map |
 | 3c1fda2 | docs | docs: backfill the v0.37.0 release notes asset table |
 | 39de182 | docs | docs: record round 70 reports, evidence and screenshot pack（含删除 `docs/audits/round-69/`） |
-| 回填提交（`git log -1`） | docs | docs: record round 70 docs commit and CI run（回填 `docs_commit` / `docs_ci`） |
+| d1327d7 | docs | docs: record round 70 docs commit and CI run（回填 `docs_commit` / `docs_ci`） |
+| 收尾修正（`git log -1`） | docs | docs: fix the round 70 evidence JSON size in the deliverable table |
 
 - 全部使用 Conventional Commits；product / docs 分开提交。
 - 产品提交正文说明：8 模块样式与单一令牌、6 项顶栏与手机「更多」Sheet、运维并入设置、设置拆 5 子模块、各视图重写、改密载荷与 ONVIF 口令框修复、短片占用异步位置、开关宽度修复、非录像镜头预览门控。

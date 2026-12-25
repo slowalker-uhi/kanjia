@@ -3,7 +3,7 @@
 - 生成时间：2026-12-25（Asia/Shanghai）
 - 产品版本：v0.37.0（产品 commit `8e9336bb1d4e72bbd573733017fdd1f134d5a3f0`；tag `v0.37.0` → `e2874e24…`）；基线 v0.36.94（`eb85c31d…`）
 - 说明：沿用 R53–R69 历史登记册；本轮只把有代码/测试/运行证据的条目升级为 FIXED；未验证的写 NOT_RUN / NOT_PROD_VERIFIED / PARTIAL。新增 KJ-R70-001..013（含观察类 OBSERVATION 与 NOT_RUN）。
-- 证据：`ui-redesign-design-system-round-70.json`（脱敏后 20,840 B）
+- 证据：`ui-redesign-design-system-round-70.json`（脱敏后 20,274 B）
 
 ## 一、历史问题状态（沿用并更新）
 
