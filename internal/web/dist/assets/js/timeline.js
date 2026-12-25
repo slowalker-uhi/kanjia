@@ -1,9 +1,9 @@
 // timeline.js — canvas timeline: day coverage spans, recorded segments, open
-// (still writing) tail, event markers, drag-select, wheel zoom, hover tooltip.
-// All times are epoch milliseconds. Colors come from themePalette() so the
-// canvas follows the current light/dark theme.
+// (still writing) tail, event markers, drag-select, wheel/pinch zoom, hover
+// tooltip, smooth touch scrubbing. All times are epoch milliseconds. Colors
+// come from themePalette() so the canvas follows the current light/dark theme.
 
-import { fmtHM, fmtDur, labelOf, colorOf, themePalette, clamp } from "./util.js";
+import { fmtHM, fmtHMS, fmtDur, labelOf, colorOf, themePalette, clamp } from "./util.js";
 
 const STEPS = [60e3, 300e3, 900e3, 1800e3, 3600e3, 7200e3, 6 * 3600e3];
 
@@ -25,10 +25,12 @@ export class Timeline {
     this.queryFailed = false;          // index query failed: gaps are unknown, not empty
     this.cursor = 0;                   // playhead
     this.hover = null;
-    this.drag = null;                  // {x0, x1, moved}
+    this.drag = null;                  // {x0, x1, moved, pointerType}
     this.tip = null;
+    this._raf = 0;
 
     this._onTheme = () => this.draw();
+    window.addEventListener("kanjia:themechange", this._onTheme);
     document.addEventListener("kanjia:theme", this._onTheme);
 
     this.bind();
@@ -45,6 +47,25 @@ export class Timeline {
     const minSpan = 60e3;
     if (to - from < minSpan) to = from + minSpan;
     this.view = { from: clamp(from, this.day.from, this.day.to), to: clamp(to, this.day.from, this.day.to) };
+    this.draw();
+  }
+
+  // setZoomSpan centers a zoom window of `spanMs` (e.g. 24h/6h/1h/15m) around
+  // `centerMs` (defaulting to current cursor or midpoint) clamped to the day.
+  setZoomSpan(spanMs, centerMs) {
+    const full = Math.max(60e3, this.day.to - this.day.from);
+    const nextSpan = clamp(Number(spanMs) || full, 60e3, full);
+    if (nextSpan >= full) {
+      this.view = { from: this.day.from, to: this.day.to };
+    } else {
+      const anchor = Number.isFinite(centerMs) ? centerMs : (this.cursor || (this.day.from + full / 2));
+      let from = anchor - nextSpan / 2;
+      let to = from + nextSpan;
+      if (from < this.day.from) { from = this.day.from; to = from + nextSpan; }
+      if (to > this.day.to) { to = this.day.to; from = to - nextSpan; }
+      this.view = { from, to };
+    }
+    this.onZoom(this.view.from, this.view.to);
     this.draw();
   }
 
@@ -68,32 +89,56 @@ export class Timeline {
     this.draw();
   }
 
+  scheduleDraw() {
+    if (this._raf) return;
+    this._raf = requestAnimationFrame(() => {
+      this._raf = 0;
+      this.draw();
+    });
+  }
+
   bind() {
     const c = this.canvas;
     c.addEventListener("pointerdown", (e) => {
-      c.setPointerCapture(e.pointerId);
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      try { c.setPointerCapture(e.pointerId); } catch {}
       const x = this.x(e);
-      this.drag = { x0: x, x1: x, moved: false };
+      this.drag = { x0: x, x1: x, moved: false, pointerType: e.pointerType || "mouse" };
+      if (e.pointerType === "touch") {
+        const t = this.time(x);
+        this.hover = t;
+        this.showTip(e, t);
+        this.scheduleDraw();
+      }
     });
     c.addEventListener("pointermove", (e) => {
       const x = this.x(e);
       if (this.drag) {
         this.drag.x1 = x;
-        if (Math.abs(this.drag.x1 - this.drag.x0) > 3) this.drag.moved = true;
-        this.draw();
+        if (Math.abs(this.drag.x1 - this.drag.x0) > 4) this.drag.moved = true;
+        const t = this.time(x);
+        this.hover = t;
+        this.showTip(e, t);
+        this.onHover(t);
+        this.scheduleDraw();
+        return;
       }
       const t = this.time(x);
       this.hover = t;
       this.showTip(e, t);
       this.onHover(t);
-      if (!this.drag) this.draw();
+      this.scheduleDraw();
     });
     c.addEventListener("pointerup", (e) => {
       const x = this.x(e);
       const d = this.drag;
       this.drag = null;
       if (!d) return;
-      if (d.moved && Math.abs(x - d.x0) > 4) {
+      if (d.pointerType === "touch") {
+        this.hover = null;
+        this.hideTip();
+        this.onSeek(this.time(x));
+      } else if (d.moved && Math.abs(x - d.x0) > 4) {
         const a = this.time(Math.min(d.x0, x));
         const b = this.time(Math.max(d.x0, x));
         this.onSelect(a, b);
@@ -102,7 +147,14 @@ export class Timeline {
       }
       this.draw();
     });
+    c.addEventListener("pointercancel", () => {
+      this.drag = null;
+      this.hover = null;
+      this.hideTip();
+      this.draw();
+    });
     c.addEventListener("pointerleave", () => {
+      if (this.drag) return;
       this.hover = null;
       this.hideTip();
       this.draw();
@@ -150,7 +202,7 @@ export class Timeline {
 
   time(x) {
     const span = this.view.to - this.view.from;
-    return this.view.from + (x / this.w) * span;
+    return this.view.from + (x / Math.max(1, this.w)) * span;
   }
 
   xOf(t) {
@@ -189,7 +241,7 @@ export class Timeline {
     }
 
     // ruler ticks
-    const span = this.view.to - this.view.from;
+    const span = Math.max(1, this.view.to - this.view.from);
     const pxPerMs = w / span;
     let step = STEPS[STEPS.length - 1];
     for (const s of STEPS) if (s * pxPerMs >= 62) { step = s; break; }
@@ -198,14 +250,14 @@ export class Timeline {
     c.textBaseline = "top";
     for (let t = first; t <= this.view.to; t += step) {
       const x = Math.round(this.xOf(t)) + 0.5;
-      c.strokeStyle = P.tick;
+      c.strokeStyle = P.chart ? P.chart.grid : P.tick;
       c.beginPath();
       c.moveTo(x, 14);
       c.lineTo(x, h - 4);
       c.stroke();
-      c.fillStyle = P.label;
-      const label = step >= 3600e3 ? fmtHM(t) : fmtHM(t) + ":" + String(new Date(t).getSeconds()).padStart(2, "0");
-      c.fillText(label, x + 3, 1);
+      c.fillStyle = P.chart ? P.chart.axis : P.label;
+      const label = step >= 3600e3 ? fmtHM(t) : fmtHMS(t);
+      c.fillText(label, Math.min(x + 3, Math.max(0, w - 42)), 1);
     }
 
     if (this.queryFailed) {
@@ -243,8 +295,8 @@ export class Timeline {
       c.fill();
     }
 
-    // selection
-    if (this.drag && this.drag.moved) {
+    // drag selection (mouse only; touch drag scrubs directly)
+    if (this.drag && this.drag.moved && this.drag.pointerType !== "touch") {
       const a = Math.min(this.drag.x0, this.drag.x1), b = Math.max(this.drag.x0, this.drag.x1);
       c.fillStyle = P.sel;
       c.fillRect(a, 18, b - a, h - 22);
@@ -253,11 +305,12 @@ export class Timeline {
     }
 
     // playhead
-    if (this.cursor) {
-      const x = this.xOf(this.cursor);
+    const mark = (this.drag && this.drag.pointerType === "touch" && this.hover) ? this.hover : this.cursor;
+    if (mark) {
+      const x = this.xOf(mark);
       if (x >= 0 && x <= w) {
         c.strokeStyle = P.playhead;
-        c.lineWidth = 1;
+        c.lineWidth = 1.25;
         c.beginPath();
         c.moveTo(x + 0.5, 14);
         c.lineTo(x + 0.5, h - 2);
@@ -276,6 +329,7 @@ export class Timeline {
     if (this.hover && !this.drag) {
       const x = this.xOf(this.hover);
       c.strokeStyle = P.hover;
+      c.lineWidth = 1;
       c.beginPath();
       c.moveTo(x + 0.5, 18);
       c.lineTo(x + 0.5, h - 4);
@@ -292,21 +346,24 @@ export class Timeline {
     const seg = this.segments.find((s) => s.start_ms <= t && s.end_ms >= t);
     const near = this.events.filter((ev) => Math.abs(ev.start_ms - t) < (this.view.to - this.view.from) / 60).slice(0, 2);
     const evHere = this.events.some((ev) => ev.start_ms <= t && Math.max(ev.end_ms || 0, ev.start_ms + 1000) >= t);
-    const lines = [`<b>${fmtHM(t)}</b>`];
+    const lines = [`<b class="mono">${fmtHMS(t)}</b>`];
     if (this.queryFailed) lines.push("索引查询失败，录像状态未知");
     else if (seg) lines.push(`录像中 · 剩余 ${fmtDur(seg.end_ms - t)}`);
     else if (evHere) lines.push("有事件记录，但未保存录像");
     else if (this.open && this.open.open && t >= this.open.start_ms) lines.push("正在写入（尚未闭合）");
     else lines.push("未保存录像");
-    for (const ev of near) lines.push(`<span style="color:${colorOf(ev.type)}">●</span> ${labelOf(ev.type)} ${fmtHM(ev.start_ms)}`);
+    for (const ev of near) {
+      const dotCls = `tl-ev-dot tl-ev-${ev.type || "object"}`;
+      lines.push(`<span class="${dotCls}">●</span> ${labelOf(ev.type)} ${fmtHM(ev.start_ms)}`);
+    }
     this.tip.innerHTML = lines.join("<br>");
     const rect = this.canvas.getBoundingClientRect();
     const host = this.canvas.parentElement.getBoundingClientRect();
+    const tw = 176;
     let left = e.clientX - host.left + 12;
-    const tw = 170;
-    if (left + tw > host.width) left = host.width - tw - 6;
-    this.tip.style.left = left + "px";
-    this.tip.style.top = Math.max(0, e.clientY - rect.top - 58) + "px";
+    if (left + tw > host.width) left = Math.max(4, host.width - tw - 6);
+    this.tip.style.left = Math.round(left) + "px";
+    this.tip.style.top = Math.round(Math.max(0, e.clientY - rect.top - 58)) + "px";
     this.tip.style.width = tw + "px";
   }
 
@@ -315,8 +372,10 @@ export class Timeline {
   }
 
   destroy() {
+    if (this._raf) cancelAnimationFrame(this._raf);
     this.hideTip();
     if (this.ro) this.ro.disconnect();
+    window.removeEventListener("kanjia:themechange", this._onTheme);
     document.removeEventListener("kanjia:theme", this._onTheme);
   }
 }

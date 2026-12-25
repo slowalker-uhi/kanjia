@@ -54,12 +54,12 @@ html = page.decode("utf-8", "replace") if isinstance(page, bytes) else str(page)
 check("index shell", st == 200 and "assets/js/main.js" in html, str(st))
 version_tag = "?"
 for line in html.splitlines():
-    if "assets/css/app.css?v=" in line:
-        version_tag = line.split("app.css?v=")[1].split('"')[0]
+    if "assets/css/components.css?v=" in line:
+        version_tag = line.split("components.css?v=")[1].split('"')[0]
         break
 print("     version tag =", version_tag, "bytes =", len(html))
 
-for asset in ("assets/js/main.js", "assets/js/views/playback.js", "assets/css/app.css"):
+for asset in ("assets/js/main.js", "assets/js/views/playback.js", "assets/css/tokens.css", "assets/css/components.css"):
     st, blob = call("/" + asset, raw=True)
     check("asset " + asset, st == 200 and len(blob) > 500, "%d bytes" % len(blob))
 

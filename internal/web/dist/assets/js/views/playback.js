@@ -11,8 +11,8 @@
 
 import { api, mediaURL, download, recordingDays } from "../api.js";
 import { S, lensList } from "../store.js";
-import { esc, fmtB, fmtHM, fmtHMS, fmtT, fmtDur, dayStart, dayKey, pad, labelOf } from "../util.js";
-import { toast, icon, modal, confirmDialog } from "../ui.js";
+import { esc, fmtB, fmtHM, fmtHMS, fmtT, fmtDur, dayStart, dayKey, pad, labelOf, colorOf, themePalette, clamp, debounce } from "../util.js";
+import { toast, icon, modal, drawer, popover, closeActivePopover, emptyState } from "../ui.js";
 import { gapKindLabel, gapEvidenceLabel, gapConfidenceLabel } from "../lensstate.js";
 import { snapshot, hevcSupport, codecFamily } from "../player.js";
 import { PlaybackCoordinator, PANE, isReadyState } from "../coordinator.js";
@@ -33,6 +33,12 @@ import {
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
 const QUALITIES = [480, 720, 1080, 0];
+const ZOOM_PRESETS = [
+  { key: "24h", label: "24h", ms: 24 * 3600e3 },
+  { key: "6h", label: "6h", ms: 6 * 3600e3 },
+  { key: "1h", label: "1h", ms: 3600e3 },
+  { key: "15m", label: "15m", ms: 900e3 },
+];
 const MEDIA_WAIT_MS = 12000;
 const TRANSCODE_WAIT_MS = 40000;
 const DRIFT_MS = 2000;
@@ -126,12 +132,12 @@ function qualLabel(h) {
 export async function render(root, query = {}) {
   const lenses = lensList();
   if (!lenses.length) {
-    root.innerHTML = `<div class="empty"><b>还没有可以回放的镜头。</b></div>`;
+    root.innerHTML = emptyState({ icon: "play", title: "还没有可以回放的镜头", desc: "请先在设备页面添加摄像头并开启录制。" });
     return;
   }
   const allIds = lenses.map((l) => l.id);
   if (query.lens && !allIds.includes(query.lens)) {
-    root.innerHTML = `<div class="empty">${icon("alert", "lg")}<b>找不到指定的镜头</b><span class="faint">可能已删除，或当前账号没有权限。</span></div>`;
+    root.innerHTML = emptyState({ icon: "alert", title: "找不到指定的镜头", desc: "可能已删除，或当前账号没有权限。" });
     return;
   }
   const camNames = new Map((S.cams || []).map((c) => [c.id, c.name || c.id]));
@@ -154,6 +160,19 @@ export async function render(root, query = {}) {
 
   let from = dayStart(ws.day);
   let to = startNextDay(from);
+  // Timeline zoom viewport inside [from, to]. Defaults to full day (24h).
+  let tlZoomKey = "24h";
+  let viewFrom = from;
+  let viewTo = to;
+  let eventDots = [];       // painted event markers hit areas on timeline
+  let eventPress = null;    // pointerdown on an event dot
+
+  // Prev/next segment neighbor state (GET /api/recordings/neighbors).
+  let neighborInfo = { lens: "", t: 0, prev: null, next: null, loading: false, error: "" };
+  let neighborSeq = 0;
+  let neighborAbort = null;
+  let neighborTimer = 0;
+  let stepSegBusy = false;
 
   let segmentsByLens = new Map();
   let dayErrors = new Set();
@@ -224,84 +243,108 @@ export async function render(root, query = {}) {
 
   root.dataset.density = ws.density;
 
-  root.innerHTML = `
-    <div class="page-head pb-head">
-      <div class="pb-title"><h2>回放 <span class="badge mono" id="wsHeadDay" title="当前查看的日期">${esc(ws.day)}</span></h2><p class="sub pb-sub">单镜头与多镜头共用同一套日期、时间与镜头选择。</p></div>
-      <div class="page-actions">
+  root.innerHTML = `<div class="ws-shell">
+    <div class="ws-topbar">
+      <div class="ws-top-left">
         <div class="seg" id="wsMode" role="group" aria-label="回放模式">
-          <button data-mode="single">单镜头</button>
-          <button data-mode="multi">多镜头</button>
+          <button type="button" data-mode="single">单路</button>
+          <button type="button" data-mode="multi">多路同屏</button>
         </div>
-        <button class="btn sm subtle" id="wsLenses" title="选择回放镜头">镜头 <b id="wsLensCount">0</b> 路</button>
+        <select id="wsLensSel" aria-label="选择单路镜头" title="切换主镜头">${lenses.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select>
+        <button type="button" class="btn sm subtle" id="wsLenses" title="选择回放镜头">镜头 <b id="wsLensCount">0</b> 路</button>
+        <select id="wsLayout" title="同屏布局" aria-label="同屏布局">${WS_LAYOUTS.map((n) => `<option value="${n}">${n} 画面</option>`).join("")}</select>
         <div class="seg" id="wsDensity" role="group" aria-label="布局密度">${densitySegHTML()}</div>
+        <button type="button" class="btn sm subtle" id="wsFocus">聚焦</button>
+      </div>
+      <div class="ws-top-center">
+        <div class="ws-date-nav">
+          <button type="button" class="btn sm icon" id="wsPrevDay" title="上一个有录像的日期" aria-label="上一个有录像的日期">${icon("prev")}</button>
+          <button type="button" class="btn sm subtle ws-date-trigger" id="wsDateBtn" aria-haspopup="dialog" aria-expanded="false" title="选择有录像的日期">
+            ${icon("clock", "sm")}<span id="wsHeadDay">${esc(ws.day)}</span>
+          </button>
+          <button type="button" class="btn sm icon" id="wsNextDay" title="下一个有录像的日期" aria-label="下一个有录像的日期">${icon("next")}</button>
+          <button type="button" class="btn sm subtle" id="wsToday" title="跳到最近一个有录像的日期">最近</button>
+          <input type="date" class="ws-date-native" id="wsDate" value="${esc(ws.day)}" title="跳到指定日期（不能选未来）" aria-label="跳到指定日期">
+        </div>
+      </div>
+      <div class="ws-top-right">
+        <button type="button" class="btn sm primary" id="wsExport" title="打开导出抽屉">${icon("export", "sm")}<span class="ws-exp-btn-lbl">导出片段</span></button>
+        <button type="button" class="btn sm subtle" id="wsMoreBtn" aria-haspopup="dialog" aria-expanded="false" title="更多操作与选项">更多</button>
       </div>
     </div>
+
+    <div class="ws-days-bar" id="wsDaysCard">
+      <div class="daystrip" id="wsDays" role="group" aria-label="有录像的日期"></div>
+      <div class="ws-days-meta">
+        <span class="faint fs-12" id="wsDaysStatus" role="status"></span>
+        <span class="faint fs-12 hide" id="wsDaysScopeTag"></span>
+        <button type="button" class="btn sm ghost" id="wsDaysAll" aria-haspopup="dialog" title="全部有录像的日期">全部日期</button>
+      </div>
+    </div>
+
     <div class="card pb-source hide" id="wsSource">
       <span class="fs-12" id="wsSourceText"></span>
       <span class="grow"></span>
       <span class="faint fs-12" id="wsJumpState"></span>
-      <button class="btn sm ghost" id="wsBackEv">← 返回事件</button>
+      <button type="button" class="btn sm ghost" id="wsBackEv">← 返回事件</button>
     </div>
-    <div class="card pb-days-card" id="wsDaysCard">
-      <div class="row tight pb-days-row">
-        <button class="btn sm icon" id="wsPrevDay" title="上一个有录像的日期" aria-label="上一个有录像的日期">${icon("prev")}</button>
-        <div class="daystrip" id="wsDays" role="group" aria-label="有录像的日期"></div>
-        <button class="btn sm icon" id="wsNextDay" title="下一个有录像的日期" aria-label="下一个有录像的日期">${icon("next")}</button>
-        <button class="btn sm subtle" id="wsDaysAll" aria-haspopup="dialog" title="全部有录像的日期">全部日期</button>
-        <input type="date" id="wsDate" value="${esc(ws.day)}" title="跳到指定日期（不能选未来）" aria-label="跳到指定日期">
-        <button class="btn sm subtle" id="wsToday" title="跳到最近一个有录像的日期">最近录像</button>
-        <span class="faint fs-12" id="wsDaysStatus" role="status"></span>
-        <span class="grow"></span>
-        <span class="faint fs-12 hide" id="wsDaysScopeTag"></span>
-      </div>
-    </div>
-    <div class="card pb-bar ws-console">
-      <div class="row tight wrap" id="wsBar">
-        <span class="ws-now"><span class="faint fs-12">正在查看</span> <b class="mono" id="wsNow">--:--:--</b></span>
-        <button class="btn sm" id="wsPlay">${icon("play")}播放</button>
-        <button class="btn sm icon" id="wsBack" title="后退 10 秒" aria-label="后退 10 秒">${icon("stepback")}</button>
-        <button class="btn sm icon" id="wsFwd" title="前进 10 秒" aria-label="前进 10 秒">${icon("stepfwd")}</button>
-        <span class="badge" id="wsLocState">已就绪</span>
-        <span class="grow"></span>
-        <select id="wsLayout" title="同屏布局" aria-label="同屏布局">${WS_LAYOUTS.map((n) => `<option value="${n}">${n} 画面</option>`).join("")}</select>
-        <button class="btn sm subtle" id="wsFocus">聚焦</button>
-        <button class="btn sm subtle" id="wsMoreBtn" aria-expanded="false" aria-controls="wsMorePanel" title="更多操作">更多</button>
-        <span class="pctl-more" id="wsMorePanel">
-          <button class="btn sm" id="wsPrevSeg" title="上一段录像">上一段</button>
-          <button class="btn sm" id="wsNextSeg" title="下一段录像">下一段</button>
-          <select id="wsQual" title="画质" aria-label="画质">${QUALITIES.map((h) => `<option value="${h}">${qualLabel(h)}</option>`).join("")}</select>
-          <select id="wsSpeed" title="速度" aria-label="速度">${SPEEDS.map((s) => `<option value="${s}">${s}×</option>`).join("")}</select>
-          <button class="btn sm" id="wsMute">有声</button>
-          <button class="btn sm" id="wsSnap">抓拍</button>
-          <button class="btn sm" id="wsSave">下载</button>
-          <button class="btn sm" id="wsExport">导出</button>
-          <button class="btn sm" id="wsNextEvent">下一个事件</button>
-          <button class="btn sm" id="wsFs">全屏</button>
-          <input type="time" id="wsTime" step="1" title="跳到指定时间" aria-label="跳到指定时间">
-        </span>
-      </div>
-    </div>
+
     <div class="ws-locbar hide" id="wsLocBar" role="status">
       <span class="mono" id="wsLocTime">--:--:--</span>
       <span class="faint fs-12" id="wsLocCounts"></span>
       <span class="grow"></span>
-      <button class="btn sm" id="wsLocPlay">播放已就绪镜头</button>
-      <button class="btn sm subtle" id="wsLocStates">查看所有状态</button>
+      <button type="button" class="btn sm" id="wsLocPlay">播放已就绪镜头</button>
+      <button type="button" class="btn sm subtle" id="wsLocStates">查看所有状态</button>
     </div>
     <div class="ws-states hide" id="wsStates"></div>
     <div class="card pb-day-empty hide" id="wsDayEmpty" role="status"></div>
-    <div class="card" id="wsGridCard">
-      <div class="sw-all" id="wsAll"></div>
-      <div class="sw-focus hide" id="wsFocusBox"></div>
-      <div class="sw-strip hide" id="wsStrip" aria-label="其他镜头"></div>
-      <div class="ws-park hide" id="wsPark" aria-hidden="true"></div>
+
+    <div class="ws-stage-card" id="wsGridCard">
+      <div class="ws-stage-wrap">
+        <div class="sw-all" id="wsAll"></div>
+        <div class="sw-focus hide" id="wsFocusBox"></div>
+        <div class="sw-strip hide" id="wsStrip" aria-label="其他镜头"></div>
+        <div class="ws-park hide" id="wsPark" aria-hidden="true"></div>
+      </div>
+      <div class="ws-ctlbar" id="wsBar">
+        <div class="ws-ctl-group">
+          <button type="button" class="btn sm primary" id="wsPlay">${icon("play")}播放</button>
+          <button type="button" class="btn sm icon" id="wsBack" title="后退 10 秒" aria-label="后退 10 秒">${icon("stepback")}</button>
+          <button type="button" class="btn sm icon" id="wsFwd" title="前进 10 秒" aria-label="前进 10 秒">${icon("stepfwd")}</button>
+          <span class="ws-now"><b class="mono" id="wsNow">--:--:--</b></span>
+          <span class="badge" id="wsLocState">已就绪</span>
+        </div>
+        <div class="ws-ctl-right">
+          <select id="wsSpeed" class="ws-speed-pill" title="播放倍速" aria-label="播放倍速">${SPEEDS.map((s) => `<option value="${s}">${s}×</option>`).join("")}</select>
+          <button type="button" class="btn sm subtle" id="wsMute" title="静音/有声">${icon("volume", "sm")}<span class="ws-ctl-btn-lbl" id="wsMuteLbl">有声</span></button>
+          <button type="button" class="btn sm subtle" id="wsSnap" title="抓取当前画面">${icon("snap", "sm")}<span class="ws-ctl-btn-lbl">截图</span></button>
+          <button type="button" class="btn sm subtle" id="wsFs" title="全屏切换">${icon("expand", "sm")}<span class="ws-ctl-btn-lbl">全屏</span></button>
+          <div class="ws-seg-nav" role="group" aria-label="录像段导航">
+            <button type="button" class="btn sm subtle" id="wsPrevSeg" title="上一录像段">${icon("prev", "sm")}<span class="ws-seg-lbl">上一录像段</span></button>
+            <button type="button" class="btn sm subtle" id="wsNextSeg" title="下一录像段"><span class="ws-seg-lbl">下一录像段</span>${icon("next", "sm")}</button>
+          </div>
+        </div>
+      </div>
     </div>
+
     <div class="card sync-tl" id="wsTlCard">
-      <div class="row tight"><b>当天时间轴</b><span class="faint fs-12">每行一个镜头；点击或拖动任意位置，所有镜头跳到那一秒</span></div>
-      <canvas id="wsCanvas" class="tl-canvas" tabindex="0" aria-label="当天时间轴：每行一个镜头，画有缺口标记"></canvas>
+      <div class="ws-tl-head">
+        <span class="ws-tl-title">时间轴</span>
+        <span class="ws-tl-tail" id="wsTlTail" title=""></span>
+        <div class="ws-tl-tools">
+          <div class="seg ws-tl-zoom" id="wsZoom" role="group" aria-label="时间轴缩放">
+            ${ZOOM_PRESETS.map((z) => `<button type="button" data-zoom="${z.key}" class="${z.key === "24h" ? "on" : ""}" aria-pressed="${z.key === "24h"}">${z.label}</button>`).join("")}
+          </div>
+          <button type="button" class="btn sm subtle hide" id="wsGapDrawerBtn" aria-haspopup="dialog">缺口 (<span id="wsGapCount">0</span>)</button>
+          <button type="button" class="btn sm subtle" id="wsEventDrawerBtn" aria-haspopup="dialog">当日事件 (<span id="wsEventCount">0</span>)</button>
+        </div>
+      </div>
+      <div class="ws-tl-canvas-wrap">
+        <canvas id="wsCanvas" class="tl-canvas" tabindex="0" aria-label="当天时间轴：每行一个镜头，画有缺口与事件标记"></canvas>
+      </div>
       <div class="tl-gap-legend hide" id="wsGapLegend" aria-hidden="true"></div>
-      <div class="tl-gap-list hide" id="wsGapList" role="group" aria-label="当天录像中断"></div>
-    </div>`;
+    </div>
+  </div>`;
 
   const $ = (id) => root.querySelector("#" + id);
   const canvas = $("wsCanvas");
@@ -362,14 +405,14 @@ export async function render(root, query = {}) {
       <div class="sw-stage">
         <video muted playsinline preload="none"></video>
         <div class="sw-off hide"><span class="sw-off-text"></span>
-          <div class="row tight" style="justify-content:center;margin-top:6px">
-            <button class="btn sm sw-retry hide">重试此镜头</button>
-            <button class="btn sm sw-nextseg hide">跳到下一段</button>
-            <button class="btn sm sw-tail hide">回到最后一段</button>
-            <button class="btn sm sw-nextday hide">下一录像日</button>
-            <button class="btn sm sw-refresh hide">刷新新段</button>
-            <button class="btn sm sw-hevc hide">本镜头改用 720p 转码</button>
-            <button class="btn sm subtle sw-diag">查看诊断</button>
+          <div class="sw-off-acts">
+            <button type="button" class="btn sm sw-retry hide">重试此镜头</button>
+            <button type="button" class="btn sm sw-nextseg hide">跳到下一段</button>
+            <button type="button" class="btn sm sw-tail hide">回到最后一段</button>
+            <button type="button" class="btn sm sw-nextday hide">下一录像日</button>
+            <button type="button" class="btn sm sw-refresh hide">刷新新段</button>
+            <button type="button" class="btn sm sw-hevc hide">本镜头改用 720p 转码</button>
+            <button type="button" class="btn sm subtle sw-diag">查看诊断</button>
           </div>
         </div>
         <span class="sw-state badge" data-role="state"></span>
@@ -381,8 +424,8 @@ export async function render(root, query = {}) {
         <span class="sw-drift faint fs-12" data-role="drift"></span>
         <span class="grow"></span>
         <span class="faint fs-12" data-role="cap"></span>
-        <button class="btn sm ghost sw-mute" title="静音/有声">静音</button>
-        <button class="btn sm ghost sw-zoom" title="聚焦此镜头">聚焦</button>
+        <button type="button" class="btn sm ghost sw-mute" title="静音/有声">静音</button>
+        <button type="button" class="btn sm ghost sw-zoom" title="聚焦此镜头">聚焦</button>
       </figcaption>
     </figure>`;
   }
@@ -665,9 +708,15 @@ export async function render(root, query = {}) {
   function updateConsole() {
     const c = locateCounts(activeStates());
     $("wsLensCount").textContent = String(ws.lenses.length);
+    const lensSel = $("wsLensSel");
+    if (lensSel) {
+      lensSel.classList.toggle("hide", ws.mode !== "single");
+      if (lensSel.value !== ws.primary) lensSel.value = ws.primary;
+    }
     const lay = $("wsLayout");
     lay.value = String(effectiveLayout(ws));
     lay.disabled = ws.mode === "single";
+    lay.classList.toggle("hide", ws.mode === "single");
     const focusBtn = $("wsFocus");
     focusBtn.classList.toggle("hide", ws.mode === "single");
     focusBtn.textContent = ws.density === "focus" ? "返回同屏" : "聚焦";
@@ -687,6 +736,8 @@ export async function render(root, query = {}) {
     $("wsHeadDay").textContent = ws.day;
     if ($("wsDate").value !== ws.day) $("wsDate").value = ws.day;
     $("wsPlay").innerHTML = playing ? icon("pause") + "暂停" : icon("play") + "播放";
+    updateTimelineHeader();
+    paintNeighborButtons();
     paintLocate();
   }
 
@@ -737,7 +788,7 @@ export async function render(root, query = {}) {
       const why = ps.error || ps.reason || "";
       return `<span class="chip"><b>${esc(l.name)}</b> ${esc(STATE_TEXT[st] || st)}${why ? ` <span class="faint">${esc(why)}</span>` : ""}</span>`;
     });
-    box.innerHTML = `<div class="card" style="padding:10px 12px"><div class="chips">${rows.join("")}</div></div>`;
+    box.innerHTML = `<div class="card ws-states-card"><div class="chips">${rows.join("")}</div></div>`;
   }
 
   // ---------------- clock / pane captions ----------------
@@ -902,6 +953,7 @@ export async function render(root, query = {}) {
       if (p.state !== PANE.AFTER_LAST) continue;
       p.refreshTailNote();
     }
+    updateTimelineHeader();
   }
 
   function paintTailControls() {
@@ -911,6 +963,28 @@ export async function render(root, query = {}) {
       p.setTailButtons(phase === TAIL_PHASE.HISTORICAL_END ? nextRecordedDay() : "");
       p.refreshTailNote();
     }
+    updateTimelineHeader();
+  }
+
+  function updateTimelineHeader() {
+    const tailEl = $("wsTlTail");
+    if (tailEl) {
+      const p = panes.get(ws.primary);
+      const segs = coord.segmentsOf(ws.primary);
+      let txt = "";
+      if (p && p.state === PANE.AFTER_LAST) {
+        txt = tailTextFor(ws.primary);
+      } else if (segs.length) {
+        const last = segs[segs.length - 1];
+        txt = `共 ${segs.length} 段 · 至 ${fmtHM(last.end_ms)}`;
+      } else {
+        txt = "当天暂无录像";
+      }
+      tailEl.textContent = txt;
+      tailEl.title = txt;
+    }
+    const evCountEl = $("wsEventCount");
+    if (evCountEl) evCountEl.textContent = String((coord.events || []).length);
   }
 
   // Round 69 (A1): the "下一录像日" action keeps the active lens scope and the
@@ -1242,11 +1316,13 @@ export async function render(root, query = {}) {
     clock = clamped;
     ws = wsSetCursor(ws, clamped);
     coord.setClock(clock);
+    keepClockInView();
     const actions = coord.plan(clock);
     for (const a of actions) applyAction(a);
     paintClock();
     paintTimeline();
     updateConsole();
+    scheduleNeighborsFetch();
     if (opts.locate) showLocate();
     if (opts.commit !== false) commit();
   }
@@ -1363,83 +1439,260 @@ export async function render(root, query = {}) {
     }
   }
 
-  function stepSegment(dir) {
-    const lens = ws.primary;
+  // ---------------- neighbors (prev/next segment via /api/recordings/neighbors) ----------------
+  function localNeighborFor(lens, t) {
     const list = coord.segmentsOf(lens);
-    if (!list.length) { toast("这一天没有录像", "", 2000); return; }
-    const cur = coord.segAt(lens, clock);
-    let i;
-    if (cur) i = list.indexOf(cur) + dir;
-    else if (dir > 0) i = list.findIndex((s) => s.start_ms > clock);
-    else {
-      i = -1;
-      for (let k = list.length - 1; k >= 0; k--) if (list[k].end_ms <= clock) { i = k; break; }
+    if (!list.length) return { prev: null, next: null };
+    const cur = coord.segAt(lens, t);
+    if (cur) {
+      const idx = list.indexOf(cur);
+      return {
+        prev: idx > 0 ? list[idx - 1] : null,
+        next: idx >= 0 && idx + 1 < list.length ? list[idx + 1] : null,
+      };
     }
-    if (i < 0 || i >= list.length) { toast(dir > 0 ? "后面没有录像段了" : "前面没有录像段了", "", 2000); return; }
-    jumpTo(list[i].start_ms, { locate: true });
+    let prev = null, next = null;
+    for (const s of list) {
+      if (s.end_ms <= t) prev = s;
+      else if (s.start_ms >= t && !next) next = s;
+    }
+    return { prev, next };
+  }
+
+  function effectiveNeighbors() {
+    const local = localNeighborFor(ws.primary, clock);
+    if (neighborInfo.lens === ws.primary && Math.abs(neighborInfo.t - clock) < 60000 && !neighborInfo.error) {
+      return {
+        prev: neighborInfo.prev || local.prev,
+        next: neighborInfo.next || local.next,
+      };
+    }
+    return local;
+  }
+
+  function paintNeighborButtons() {
+    const pb = $("wsPrevSeg"), nb = $("wsNextSeg");
+    if (!pb || !nb) return;
+    const eff = effectiveNeighbors();
+    const busy = stepSegBusy;
+    pb.disabled = busy || (!eff.prev && !neighborInfo.loading);
+    nb.disabled = busy || (!eff.next && !neighborInfo.loading);
+    pb.title = eff.prev
+      ? `上一录像段：${fmtT(eff.prev.start_ms)}`
+      : "前面没有更早的录像段";
+    nb.title = eff.next
+      ? `下一录像段：${fmtT(eff.next.start_ms)}`
+      : "后面没有更晚的录像段";
+  }
+
+  async function fetchNeighbors(lens, t) {
+    if (!lens) return null;
+    if (neighborAbort) { try { neighborAbort.abort(); } catch {} }
+    neighborAbort = new AbortController();
+    const my = ++neighborSeq;
+    neighborInfo = { ...neighborInfo, lens, t, loading: true, error: "" };
+    paintNeighborButtons();
+    try {
+      const res = await api(`/api/recordings/neighbors?lens=${encodeURIComponent(lens)}&t=${Math.round(t)}`, {
+        signal: neighborAbort.signal,
+        timeout: 12000,
+      });
+      if (disposed || my !== neighborSeq) return null;
+      neighborInfo = {
+        lens,
+        t,
+        prev: (res && res.prev) || null,
+        next: (res && res.next) || null,
+        loading: false,
+        error: "",
+      };
+      paintNeighborButtons();
+      return neighborInfo;
+    } catch (e) {
+      if (e && e.code === "aborted") return null;
+      if (disposed || my !== neighborSeq) return null;
+      neighborInfo = { lens, t, prev: null, next: null, loading: false, error: (e && e.message) || "查询失败" };
+      paintNeighborButtons();
+      return null;
+    }
+  }
+
+  function scheduleNeighborsFetch() {
+    if (neighborTimer) clearTimeout(neighborTimer);
+    neighborTimer = setTimeout(() => {
+      neighborTimer = 0;
+      if (disposed) return;
+      fetchNeighbors(ws.primary, clock);
+    }, 280);
+  }
+
+  async function stepSegment(dir) {
+    if (stepSegBusy) return;
+    const lens = ws.primary;
+    if (!lens) return;
+    stepSegBusy = true;
+    paintNeighborButtons();
+    try {
+      const res = await fetchNeighbors(lens, clock);
+      const local = localNeighborFor(lens, clock);
+      let target = dir < 0
+        ? ((res && res.prev) || local.prev)
+        : ((res && res.next) || local.next);
+      // If `t` is right at the start/end boundary of the current segment,
+      // /api/recordings/neighbors (end_ms <= t / start_ms >= t) can return the
+      // same segment; advance to the strictly earlier/later segment.
+      const cur = coord.segAt(lens, clock);
+      if (target && cur && target.id === cur.id) {
+        target = dir < 0 ? local.prev : local.next;
+        if (!target && dir < 0 && cur.start_ms > 0) {
+          const alt = await fetchNeighbors(lens, cur.start_ms - 1);
+          target = (alt && alt.prev) || null;
+        } else if (!target && dir > 0 && cur.end_ms > 0) {
+          const alt = await fetchNeighbors(lens, cur.end_ms + 1);
+          target = (alt && alt.next) || null;
+        }
+      }
+      if (!target) {
+        toast(dir > 0 ? "后面没有录像段了" : "前面没有录像段了", "", 2000);
+        return;
+      }
+      const targetDay = dayKey(target.start_ms);
+      if (targetDay !== ws.day) {
+        ws = wsSetDay(ws, targetDay);
+        clock = target.start_ms;
+        ws = wsSetCursor(ws, clock);
+        coord.setClock(clock);
+        resetTailState();
+        commit();
+        await loadDay();
+        return;
+      }
+      jumpTo(target.start_ms, { locate: true });
+    } finally {
+      stepSegBusy = false;
+      paintNeighborButtons();
+    }
   }
 
   // ---------------- timeline ----------------
-  const ROW_H = 32;
+  const ROW_H = 34;
+
+  function applyZoomPreset(key, centerMs) {
+    const preset = ZOOM_PRESETS.find((z) => z.key === key) || ZOOM_PRESETS[0];
+    tlZoomKey = preset.key;
+    const full = Math.max(60e3, to - from);
+    if (preset.ms >= full) {
+      viewFrom = from;
+      viewTo = to;
+    } else {
+      const anchor = Number.isFinite(centerMs) ? centerMs : clock;
+      let vf = anchor - preset.ms / 2;
+      let vt = vf + preset.ms;
+      if (vf < from) { vf = from; vt = from + preset.ms; }
+      if (vt > to) { vt = to; vf = to - preset.ms; }
+      viewFrom = vf;
+      viewTo = vt;
+    }
+    const seg = $("wsZoom");
+    if (seg) {
+      seg.querySelectorAll("button[data-zoom]").forEach((b) => {
+        const on = b.dataset.zoom === tlZoomKey;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+    paintTimeline();
+  }
+
+  function keepClockInView() {
+    if (tlZoomKey === "24h") {
+      viewFrom = from;
+      viewTo = to;
+      return;
+    }
+    const span = viewTo - viewFrom;
+    if (clock < viewFrom || clock > viewTo) {
+      let vf = clock - span / 2;
+      let vt = vf + span;
+      if (vf < from) { vf = from; vt = from + span; }
+      if (vt > to) { vt = to; vf = to - span; }
+      viewFrom = vf;
+      viewTo = vt;
+    }
+  }
+
   function timeAt(clientX) {
     const r = canvas.getBoundingClientRect();
     const frac = Math.min(1, Math.max(0, (clientX - r.left) / Math.max(1, r.width)));
-    return Math.round(from + frac * (to - from));
+    return Math.round(viewFrom + frac * (viewTo - viewFrom));
   }
 
   function paintTimeline() {
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(280, canvas.clientWidth || 800);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(260, canvas.clientWidth || 800);
     const rows = activeLensObjs();
-    const h = 22 + rows.length * ROW_H + 8;
+    const h = 24 + rows.length * ROW_H + 8;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     }
     canvas.style.height = h + "px";
     ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const P = themePalette();
     const cs = getComputedStyle(document.documentElement);
     const v = (n, f) => (cs.getPropertyValue(n) || f || "").trim();
-    const span = Math.max(1, to - from);
-    const xOf = (ms) => ((ms - from) / span) * w;
+    const span = Math.max(1, viewTo - viewFrom);
+    const fullSpan = Math.max(1, to - from);
+    const xOf = (ms) => ((ms - viewFrom) / span) * w;
     tlSize = { w, h };
     gapBands = [];
+    eventDots = [];
     ctx2d.clearRect(0, 0, w, h);
-    ctx2d.fillStyle = v("--tl-track", "#141a23");
+    ctx2d.fillStyle = P.track;
     ctx2d.fillRect(0, 18, w, h - 18);
-    ctx2d.font = "11px system-ui, sans-serif";
-    ctx2d.fillStyle = v("--tl-label", "#7b8899");
-    for (let hr = 0; hr <= 24; hr += 3) {
-      const x = xOf(from + hr * 3600e3);
-      ctx2d.fillRect(x, 12, 1, h - 12);
-      ctx2d.fillText(`${pad(hr)}:00`, Math.min(Math.max(2, x - 12), w - 36), 10);
+
+    // Adaptive ruler ticks for 24h / 6h / 1h / 15m zoom windows.
+    const steps = [60e3, 300e3, 900e3, 1800e3, 3600e3, 2 * 3600e3, 3 * 3600e3, 6 * 3600e3];
+    const pxPerMs = w / span;
+    let step = steps[steps.length - 1];
+    for (const st of steps) if (st * pxPerMs >= 64) { step = st; break; }
+    const firstTick = Math.ceil(viewFrom / step) * step;
+    ctx2d.font = "10px system-ui, sans-serif";
+    for (let t = firstTick; t <= viewTo; t += step) {
+      const x = Math.round(xOf(t)) + 0.5;
+      ctx2d.fillStyle = P.chart ? P.chart.grid : P.tick;
+      ctx2d.fillRect(x, 14, 1, h - 14);
+      ctx2d.fillStyle = P.chart ? P.chart.axis : P.label;
+      const lbl = step >= 3600e3 ? fmtHM(t) : fmtHMS(t);
+      ctx2d.fillText(lbl, Math.min(Math.max(2, x - 14), Math.max(2, w - 42)), 11);
     }
+
     const names = new Map(lenses.map((l) => [l.id, l.name]));
+    const evList = coord.events || [];
     rows.forEach((l, i) => {
-      const y = 22 + i * ROW_H;
+      const y = 24 + i * ROW_H;
       ctx2d.font = "11px system-ui, sans-serif";
-      ctx2d.fillStyle = v("--text-soft", "#cbd5e1");
+      ctx2d.fillStyle = v("--text-soft", P.playhead);
       ctx2d.fillText((names.get(l.id) || l.id).slice(0, 14), 4, y + 10);
       const segs = coord.segmentsOf(l.id);
       // Gaps are keyed by lens id: a gap on one lens is never read by another.
       const gaps = gapsByLens.get(l.id) || [];
       const total = segs.reduce((s, x) => s + Math.max(0, x.end_ms - x.start_ms), 0);
-      const pct = Math.min(100, Math.round((total / span) * 100));
-      ctx2d.fillStyle = v("--dim", "#93a1b3");
+      const pct = Math.min(100, Math.round((total / fullSpan) * 100));
+      ctx2d.fillStyle = v("--dim", P.label);
       ctx2d.fillText(`${pct}%${segs.length ? " · 至 " + fmtHM(segs[segs.length - 1].end_ms) : ""}${gaps.length ? " · 缺口 " + gaps.length + " 处" : ""}`, 4, y + 23);
-      // Gap bands sit in the same track as the segments (only where there is
-      // no recording); the plain segment colour is drawn afterwards so a
-      // playable span can never be hidden by a gap. During a drag the hatch is
-      // skipped: only the fill matters while scrubbing.
+
+      // Gap bands sit in the same track as segments; playable segments are
+      // painted afterwards so playable spans can never be hidden by a gap.
       const light = dragMs != null;
       for (const g of gaps) {
         const gs = Number(g.start_ms) || 0, ge = Number(g.end_ms) || 0;
-        if (!(ge > from && gs < to)) continue;
-        const x0 = xOf(Math.max(from, gs));
-        const bw = Math.max(3, xOf(Math.min(to, ge)) - x0);
+        if (!(ge > viewFrom && gs < viewTo)) continue;
+        const x0 = xOf(Math.max(viewFrom, gs));
+        const bw = Math.max(3, xOf(Math.min(viewTo, ge)) - x0);
         const k = gapKindOf(g.kind);
-        const solid = v(k.tok, "#8b949e");
-        ctx2d.fillStyle = v(k.tok + "-bg", "rgba(139,148,158,.2)");
+        const solid = v(k.tok, P.label);
+        ctx2d.fillStyle = v(k.tok + "-bg", P.failed);
         ctx2d.fillRect(x0, y + 12, bw, 14);
         if (!light) drawGapPattern(ctx2d, x0, y + 12, bw, 14, k.pat, solid);
         ctx2d.strokeStyle = solid;
@@ -1449,40 +1702,60 @@ export async function render(root, query = {}) {
           ctx2d.font = "9px system-ui, sans-serif";
           const tw = ctx2d.measureText(k.label).width;
           if (bw >= tw + 10) {
-            ctx2d.fillStyle = v(k.tok + "-ink", "#cbd5e1");
+            ctx2d.fillStyle = v(k.tok + "-ink", P.playhead);
             ctx2d.fillText(k.label, x0 + 4, y + 22.5);
           }
           ctx2d.font = "11px system-ui, sans-serif";
         }
         gapBands.push({ lens: l.id, span: g, x0, x1: x0 + bw, y0: y + 11, y1: y + 28 });
       }
-      ctx2d.fillStyle = v("--tl-segment", "#2f81f7");
+
+      // Recorded segments
+      ctx2d.fillStyle = P.segment;
       for (const s of segs) {
-        const x0 = xOf(Math.max(from, s.start_ms)), x1 = xOf(Math.min(to, s.end_ms));
-        ctx2d.fillRect(x0, y + 14, Math.max(1, x1 - x0), 8);
+        if (!(s.end_ms > viewFrom && s.start_ms < viewTo)) continue;
+        const x0 = xOf(Math.max(viewFrom, s.start_ms));
+        const x1 = xOf(Math.min(viewTo, s.end_ms));
+        ctx2d.fillRect(x0, y + 14, Math.max(1.5, x1 - x0), 8);
       }
+
+      // Event markers along the top edge of this lens track
+      for (const ev of evList) {
+        if (ev.lens && ev.lens !== l.id) continue;
+        const ts = Number(ev.start_ms) || 0;
+        if (ts < viewFrom || ts > viewTo) continue;
+        const ex = xOf(ts);
+        ctx2d.fillStyle = colorOf(ev.type);
+        ctx2d.beginPath();
+        ctx2d.arc(ex, y + 7, 3.2, 0, Math.PI * 2);
+        ctx2d.fill();
+        eventDots.push({ ev, x: ex, y: y + 7, r: 7 });
+      }
+
       const ps = coord.panes.get(l.id);
-      if (ps && ps.seg) {
-        ctx2d.strokeStyle = v("--tl-playhead", "#e7edf5");
-        ctx2d.strokeRect(xOf(Math.max(from, ps.seg.start_ms)) + 0.5, y + 13.5, Math.max(1, xOf(Math.min(to, ps.seg.end_ms)) - xOf(ps.seg.start_ms)) - 1, 9);
+      if (ps && ps.seg && ps.seg.end_ms > viewFrom && ps.seg.start_ms < viewTo) {
+        const sx0 = xOf(Math.max(viewFrom, ps.seg.start_ms));
+        const sx1 = xOf(Math.min(viewTo, ps.seg.end_ms));
+        ctx2d.strokeStyle = P.playhead;
+        ctx2d.strokeRect(sx0 + 0.5, y + 13.5, Math.max(1, sx1 - sx0) - 1, 9);
       }
-      ctx2d.strokeStyle = v("--line", "#232c39");
+      ctx2d.strokeStyle = v("--line", P.tick);
       ctx2d.beginPath(); ctx2d.moveTo(0, y + ROW_H - 0.5); ctx2d.lineTo(w, y + ROW_H - 0.5); ctx2d.stroke();
     });
+
     const mark = dragMs != null ? dragMs : clock;
-    const px = xOf(mark);
-    ctx2d.fillStyle = v("--tl-playhead", "#e7edf5");
-    ctx2d.fillRect(px - 0.5, 12, 1.5, h - 12);
-    if (dragMs != null) {
-      ctx2d.fillStyle = v("--accent", "#2f81f7");
-      ctx2d.fillRect(px - 0.5, 0, 1, 12);
+    if (mark >= viewFrom && mark <= viewTo) {
+      const px = xOf(mark);
+      ctx2d.fillStyle = P.playhead;
+      ctx2d.fillRect(px - 0.5, 12, 1.5, h - 12);
+      if (dragMs != null) {
+        ctx2d.fillStyle = v("--accent", P.segment);
+        ctx2d.fillRect(px - 0.5, 0, 1.5, 12);
+      }
     }
   }
 
   let dragging = false;
-  // A press on a gap band opens its detail on release; moving more than 4 px
-  // turns the same press into the usual scrub gesture, so the bands take
-  // nothing away from the timeline that worked before.
   function gapAt(clientX, clientY) {
     if (!gapBands.length || !tlSize.w) return null;
     const r = canvas.getBoundingClientRect();
@@ -1492,6 +1765,18 @@ export async function render(root, query = {}) {
     for (let i = gapBands.length - 1; i >= 0; i--) {
       const b = gapBands[i];
       if (x >= b.x0 - 3 && x <= b.x1 + 3 && y >= b.y0 && y <= b.y1) return b;
+    }
+    return null;
+  }
+  function eventAt(clientX, clientY) {
+    if (!eventDots.length || !tlSize.w) return null;
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const x = (clientX - r.left) * (tlSize.w / r.width);
+    const y = (clientY - r.top) * (tlSize.h / r.height);
+    for (let i = eventDots.length - 1; i >= 0; i--) {
+      const d = eventDots[i];
+      if (Math.hypot(x - d.x, y - d.y) <= d.r) return d;
     }
     return null;
   }
@@ -1506,7 +1791,13 @@ export async function render(root, query = {}) {
     paintClock();
   }
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const evHit = eventAt(e.clientX, e.clientY);
+    if (evHit) {
+      eventPress = { hit: evHit, x: e.clientX, y: e.clientY, moved: false };
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+      return;
+    }
     const hit = gapAt(e.clientX, e.clientY);
     if (hit) {
       gapPress = { hit, x: e.clientX, y: e.clientY, moved: false };
@@ -1516,6 +1807,13 @@ export async function render(root, query = {}) {
     startDrag(e);
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (eventPress) {
+      if (!eventPress.moved && Math.abs(e.clientX - eventPress.x) + Math.abs(e.clientY - eventPress.y) > 4) {
+        eventPress.moved = true;
+        startDrag(e);
+      }
+      return;
+    }
     if (gapPress) {
       if (!gapPress.moved && Math.abs(e.clientX - gapPress.x) + Math.abs(e.clientY - gapPress.y) > 4) {
         gapPress.moved = true;
@@ -1524,7 +1822,7 @@ export async function render(root, query = {}) {
       return;
     }
     if (!dragging) {
-      canvas.style.cursor = gapAt(e.clientX, e.clientY) ? "pointer" : "";
+      canvas.style.cursor = (eventAt(e.clientX, e.clientY) || gapAt(e.clientX, e.clientY)) ? "pointer" : "";
       return;
     }
     dragMs = timeAt(e.clientX);
@@ -1540,6 +1838,14 @@ export async function render(root, query = {}) {
     jumpTo(t, { locate: true });
   };
   canvas.addEventListener("pointerup", (e) => {
+    const ep = eventPress;
+    eventPress = null;
+    if (ep && !ep.moved) {
+      dragging = false;
+      dragMs = null;
+      openEventsDrawer(ep.hit.ev);
+      return;
+    }
     const gp = gapPress;
     gapPress = null;
     if (gp && !gp.moved) {
@@ -1551,6 +1857,7 @@ export async function render(root, query = {}) {
     endDrag(e);
   });
   canvas.addEventListener("pointercancel", () => {
+    eventPress = null;
     gapPress = null;
     if (!dragging) return;
     dragging = false;
@@ -1559,6 +1866,34 @@ export async function render(root, query = {}) {
     paintClock();
     if (locVisible) paintLocate();
   });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const anchor = timeAt(e.clientX);
+    const span = viewTo - viewFrom;
+    const full = Math.max(60e3, to - from);
+    const factor = e.deltaY > 0 ? 1.5 : 1 / 1.5;
+    const nextSpan = clamp(span * factor, 300e3, full);
+    const ratio = (anchor - viewFrom) / Math.max(1, span);
+    let vf = anchor - nextSpan * ratio;
+    let vt = vf + nextSpan;
+    if (vf < from) { vf = from; vt = from + nextSpan; }
+    if (vt > to) { vt = to; vf = to - nextSpan; }
+    viewFrom = vf;
+    viewTo = vt;
+    const nearest = ZOOM_PRESETS.reduce((best, z) =>
+      Math.abs(z.ms - nextSpan) < Math.abs(best.ms - nextSpan) ? z : best, ZOOM_PRESETS[0]);
+    tlZoomKey = nextSpan >= full * 0.95 ? "24h" : nearest.key;
+    const seg = $("wsZoom");
+    if (seg) {
+      seg.querySelectorAll("button[data-zoom]").forEach((b) => {
+        const on = b.dataset.zoom === tlZoomKey;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+    paintTimeline();
+  }, { passive: false });
+  canvas.addEventListener("dblclick", () => applyZoomPreset("24h"));
 
   let tlRaf = 0;
   const ro = new ResizeObserver(() => {
@@ -1566,6 +1901,9 @@ export async function render(root, query = {}) {
     tlRaf = requestAnimationFrame(() => { tlRaf = 0; paintTimeline(); });
   });
   ro.observe(canvas);
+  const onThemeChange = () => paintTimeline();
+  window.addEventListener("kanjia:themechange", onThemeChange);
+  document.addEventListener("kanjia:theme", onThemeChange);
 
   // ---------------- recording gaps (Round 65 A3) ----------------
   // Advisory enrichment only: a 404 / failed request leaves the timeline
@@ -1606,16 +1944,22 @@ export async function render(root, query = {}) {
     return rows;
   }
 
-  // The legend and the keyboard button list only exist while a gap exists:
-  // a healthy day keeps the timeline card exactly as quiet as before.
+  // The legend and the drawer trigger only exist while a gap exists:
+  // a healthy day keeps the timeline card quiet. Clicking a gap band or the
+  // "缺口 (N)" trigger slides out a Drawer instead of stacking a chip wall.
   function renderGapUI() {
-    const legend = $("wsGapLegend"), list = $("wsGapList");
-    if (!legend || !list) return;
+    const legend = $("wsGapLegend");
+    const btn = $("wsGapDrawerBtn");
+    const cnt = $("wsGapCount");
     const rows = activeGapRows();
     gapIndex = new Map();
+    for (const r of rows) {
+      gapIndex.set(gapKeyOf(r.lens, r.span), { lens: r.lens, span: r.span });
+    }
+    if (cnt) cnt.textContent = String(rows.length);
+    if (btn) btn.classList.toggle("hide", rows.length === 0);
     if (!rows.length) {
-      legend.classList.add("hide"); legend.innerHTML = ""; legend._gapHTML = "";
-      list.classList.add("hide"); list.innerHTML = ""; list._gapHTML = "";
+      if (legend) { legend.classList.add("hide"); legend.innerHTML = ""; legend._gapHTML = ""; }
       canvas.setAttribute("aria-label", "当天时间轴：每行一个镜头");
       return;
     }
@@ -1627,29 +1971,64 @@ export async function render(root, query = {}) {
       seen.add(id);
       kinds.push({ id, k: gapKindOf(r.span.kind) });
     }
-    // Unchanged markup is left alone so a focused gap button is never rebuilt
-    // by a refresh (no focus stealing).
-    const legendHTML = `<span class="tl-gap-legend-title">录像中断</span>` + kinds.map(({ id, k }) =>
-      `<span class="tl-gap-key"><i class="tl-gap-sw" data-kind="${esc(id)}" style="--sw:var(${esc(k.tok)})"></i>${esc(k.label)}</span>`).join("");
-    if (legend._gapHTML !== legendHTML) { legend.innerHTML = legendHTML; legend._gapHTML = legendHTML; }
-    legend.classList.remove("hide");
-    const listHTML = rows.map((r) => {
-      const key = gapKeyOf(r.lens, r.span);
-      gapIndex.set(key, { lens: r.lens, span: r.span });
-      const k = gapKindOf(r.span.kind);
-      const label = `${r.name} ${fmtHM(r.span.start_ms)}–${fmtHM(r.span.end_ms)} ${k.label}`;
-      return `<button type="button" class="tl-gap-btn" data-gap-key="${esc(key)}" aria-label="录像中断：${esc(label)}，查看详情与可播放位置"><i class="tl-gap-sw" data-kind="${esc(r.span.kind || "unknown")}" style="--sw:var(${esc(k.tok)})"></i><span class="tl-gap-btn-text">${esc(label)}</span></button>`;
-    }).join("");
-    if (list._gapHTML !== listHTML) { list.innerHTML = listHTML; list._gapHTML = listHTML; }
-    list.classList.remove("hide");
-    canvas.setAttribute("aria-label", `当天时间轴：每行一个镜头，有 ${rows.length} 处录像中断，见下方中断列表`);
+    if (legend) {
+      const legendHTML = `<span class="tl-gap-legend-title">录像中断</span>` + kinds.map(({ id, k }) =>
+        `<span class="tl-gap-key"><i class="tl-gap-sw" data-kind="${esc(id)}" style="--sw:var(${esc(k.tok)})"></i>${esc(k.label)}</span>`).join("");
+      if (legend._gapHTML !== legendHTML) { legend.innerHTML = legendHTML; legend._gapHTML = legendHTML; }
+      legend.classList.remove("hide");
+    }
+    canvas.setAttribute("aria-label", `当天时间轴：每行一个镜头，有 ${rows.length} 处录像中断，可点击时间轴缺口或“缺口”按钮查看详情`);
   }
-  $("wsGapList").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-gap-key]");
-    if (!b) return;
-    const it = gapIndex.get(b.dataset.gapKey);
-    if (it) openGapDetail(it.lens, it.span);
-  });
+
+  function openGapsDrawer() {
+    const rows = activeGapRows();
+    const body = rows.length
+      ? `<div class="ws-drawer-list">${rows.map((r) => {
+          const key = gapKeyOf(r.lens, r.span);
+          const k = gapKindOf(r.span.kind);
+          const prev = Number(r.span.prev_playable_ms) > 0 ? Number(r.span.prev_playable_ms) : 0;
+          const next = Number(r.span.next_playable_ms) > 0 ? Number(r.span.next_playable_ms) : 0;
+          return `<div class="ws-drawer-item" data-gap-row="${esc(key)}">
+            <div class="ws-drawer-item-head">
+              <i class="tl-gap-sw" data-kind="${esc(r.span.kind || "unknown")}" style="--sw:var(${esc(k.tok)})"></i>
+              <b>${esc(r.name)}</b>
+              <span class="badge">${esc(r.span.label || k.label)}</span>
+              <span class="grow"></span>
+              <span class="mono faint fs-12">${esc(fmtHM(r.span.start_ms))}–${esc(fmtHM(r.span.end_ms))} (${esc(fmtDur(r.span.end_ms - r.span.start_ms))})</span>
+            </div>
+            <div class="ws-drawer-item-meta">${esc(r.span.detail || "没有更多说明")} · 证据：${esc(gapEvidenceLabel(r.span.evidence))} · 置信度：${esc(gapConfidenceLabel(r.span.confidence))}</div>
+            <div class="ws-drawer-item-acts">
+              <button type="button" class="btn sm subtle" data-gap-open="${esc(key)}">详情</button>
+              <button type="button" class="btn sm" data-gap-jump="${prev}"${prev ? "" : " disabled"}>上一段可播</button>
+              <button type="button" class="btn sm" data-gap-jump="${next}"${next ? "" : " disabled"}>下一段可播</button>
+            </div>
+          </div>`;
+        }).join("")}</div>`
+      : emptyState({ icon: "check", title: "当天无录像缺口", desc: `${ws.day} 录像覆盖完整，未检测到中断。` });
+    const d = drawer({
+      title: `录像缺口 (${rows.length})`,
+      subtitle: `${ws.day} · ${daysScopeLabel()}`,
+      html: body,
+      footer: `<button type="button" class="btn primary" data-close>关闭</button>`,
+    });
+    d.body.addEventListener("click", (e) => {
+      const openBtn = e.target.closest("[data-gap-open]");
+      if (openBtn) {
+        const it = gapIndex.get(openBtn.dataset.gapOpen);
+        if (it) { d.close(); openGapDetail(it.lens, it.span); }
+        return;
+      }
+      const jumpBtn = e.target.closest("[data-gap-jump]");
+      if (jumpBtn && !jumpBtn.disabled) {
+        const at = Number(jumpBtn.dataset.gapJump) || 0;
+        if (at) {
+          d.close();
+          jumpTo(at, { locate: true });
+          if (!playing) setPlaying(true);
+        }
+      }
+    });
+  }
 
   function openGapDetail(lensId, span0) {
     const l = lenses.find((x) => x.id === lensId);
@@ -1680,17 +2059,69 @@ export async function render(root, query = {}) {
       `<button type="button" class="btn" data-gap-act="next"${next ? "" : " disabled title=\"无可播录像\""}>下一段可播放</button>`,
       `<button type="button" class="btn subtle" data-close>关闭</button>`,
     ].join("");
-    const m = modal({ title: `录像中断 · ${name}`, html, footer: foot });
+    const d = drawer({ title: `录像中断 · ${name}`, subtitle: `${fmtHM(start)}–${fmtHM(end)}`, html, footer: foot });
     const go = (at) => {
       if (!at) return;
-      m.close();
+      d.close();
       jumpTo(at, { locate: true });
       if (!playing) setPlaying(true);
     };
-    const bp = m.foot.querySelector('[data-gap-act="prev"]');
+    const bp = d.foot.querySelector('[data-gap-act="prev"]');
     if (bp) bp.onclick = () => go(prev);
-    const bn = m.foot.querySelector('[data-gap-act="next"]');
+    const bn = d.foot.querySelector('[data-gap-act="next"]');
     if (bn) bn.onclick = () => go(next);
+  }
+
+  function openEventsDrawer(focusEv) {
+    const names = new Map(lenses.map((l) => [l.id, l.name]));
+    const evs = (coord.events || []).slice().sort((a, b) => (Number(b.start_ms) || 0) - (Number(a.start_ms) || 0));
+    const body = evs.length
+      ? `<div class="ws-drawer-list">${evs.map((ev) => {
+          const isFocus = focusEv && ev.id === focusEv.id;
+          const start = Number(ev.start_ms) || 0;
+          const end = Number(ev.end_ms) || (start + 15000);
+          const ln = names.get(ev.lens) || ev.lens || "";
+          const expFrom = Math.max(from, start - 15000);
+          const expTo = Math.min(to, Math.max(end + 15000, start + 30000));
+          return `<div class="ws-drawer-item${isFocus ? " sel" : ""}" data-ev-id="${esc(ev.id || "")}">
+            <div class="ws-drawer-item-head">
+              <span class="tl-ev-dot tl-ev-${esc(ev.type || "object")}">●</span>
+              <b>${esc(labelOf(ev.type || "object"))}</b>
+              ${ln ? `<span class="badge">${esc(ln)}</span>` : ""}
+              <span class="grow"></span>
+              <span class="mono faint fs-12">${esc(fmtHMS(start))}</span>
+            </div>
+            ${ev.label || ev.summary ? `<div class="ws-drawer-item-meta">${esc(ev.label || ev.summary)}</div>` : ""}
+            <div class="ws-drawer-item-acts">
+              <button type="button" class="btn sm primary" data-ev-jump="${start}">跳到事件</button>
+              <button type="button" class="btn sm subtle" data-ev-export="${expFrom}:${expTo}" data-ev-lens="${esc(ev.lens || ws.primary)}">导出前后片段</button>
+            </div>
+          </div>`;
+        }).join("")}</div>`
+      : emptyState({ icon: "clock", title: "当天暂无事件", desc: `${ws.day} 未记录到移动、人形或告警事件。` });
+    const d = drawer({
+      title: `当日事件 (${evs.length})`,
+      subtitle: ws.day,
+      html: body,
+      footer: `<button type="button" class="btn primary" data-close>关闭</button>`,
+    });
+    d.body.addEventListener("click", (e) => {
+      const jb = e.target.closest("[data-ev-jump]");
+      if (jb) {
+        const at = Number(jb.dataset.evJump) || 0;
+        d.close();
+        jumpTo(Math.max(from, at - 2000), { locate: true });
+        if (!playing) setPlaying(true);
+        return;
+      }
+      const eb = e.target.closest("[data-ev-export]");
+      if (eb) {
+        const [a, b] = String(eb.dataset.evExport || "").split(":").map(Number);
+        const targetLens = eb.dataset.evLens || ws.primary;
+        d.close();
+        openExportDrawer({ lens: targetLens, fromMs: a, toMs: b });
+      }
+    });
   }
 
   function gapSnapshot() {
@@ -2022,6 +2453,17 @@ export async function render(root, query = {}) {
     const sig = loadAbort.signal;
     from = dayStart(ws.day);
     to = startNextDay(from);
+    viewFrom = from;
+    viewTo = to;
+    tlZoomKey = "24h";
+    const zseg = $("wsZoom");
+    if (zseg) {
+      zseg.querySelectorAll("button[data-zoom]").forEach((b) => {
+        const on = b.dataset.zoom === "24h";
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
     coord.setWindow(from, to);
     // The previous day's gaps belong to the previous window: drop them before
     // the new window is painted, then refill from the server.
@@ -2220,26 +2662,314 @@ export async function render(root, query = {}) {
     return ps && ps.seg ? ps.seg : null;
   }
 
-  async function doExport() {
-    const lens = ws.primary;
-    const ln = (lenses.find((l) => l.id === lens) || {}).name || lens;
-    try {
-      const plan = await api(`/api/export/plan?lens=${encodeURIComponent(lens)}&from=${from}&to=${to}`);
-      const ok = await confirmDialog({
-        title: "导出录像",
-        text: `导出 ${ln} 在 ${ws.day} 的全天录像（约 ${fmtB(plan.bytes || 0)}）。`,
-        okText: "开始导出",
-      });
-      if (!ok) return;
-      const ifr = document.createElement("iframe");
-      ifr.style.display = "none";
-      ifr.src = mediaURL(`/api/export?lens=${encodeURIComponent(lens)}&from=${from}&to=${to}`);
-      document.body.appendChild(ifr);
-      setTimeout(() => { try { ifr.remove(); } catch {} }, 120000);
-      modal({ title: "导出", html: `<div class="hint" style="color:var(--dim);line-height:1.7">已开始导出，完成后由浏览器下载。</div>` });
-    } catch (e) {
-      toast("导出失败：" + e.message, "err");
+  function toTimeInputValue(ms) {
+    const d = new Date(ms);
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function parseDayTimeMs(dayStr, timeStr) {
+    const m = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/.exec(String(timeStr || "").trim());
+    if (!m) return NaN;
+    const base = new Date(dayStart(dayStr));
+    base.setHours(Number(m[1]), Number(m[2]), Number(m[3] || 0), 0);
+    return base.getTime();
+  }
+
+  function startHiddenIframeDownload(url) {
+    const ifr = document.createElement("iframe");
+    ifr.style.display = "none";
+    ifr.src = url;
+    document.body.appendChild(ifr);
+    setTimeout(() => { try { ifr.remove(); } catch {} }, 120000);
+  }
+
+  function openExportDrawer(opts = {}) {
+    const active = activeLensObjs();
+    const initLens = opts.lens || ws.primary;
+    const defaultFrom = Number.isFinite(opts.fromMs) ? clamp(opts.fromMs, from, to - 1000) : Math.max(from, clock - 60000);
+    const defaultTo = Number.isFinite(opts.toMs) ? clamp(opts.toMs, defaultFrom + 1000, to) : Math.min(to, defaultFrom + 300000);
+    const lensOpts = (active.length > 1 ? active : lenses).map((l) =>
+      `<option value="${esc(l.id)}"${l.id === initLens ? " selected" : ""}>${esc(l.name)}</option>`
+    ).join("");
+    let planAbort = null;
+    let planSeq = 0;
+    let lastPlan = null;
+
+    const d = drawer({
+      title: "导出录像片段",
+      subtitle: ws.day,
+      html: `<div class="ws-exp-form">
+        <label class="field"><span>镜头</span><select id="wsExpLens">${lensOpts}</select></label>
+        <div class="ws-exp-grid">
+          <label class="field"><span>开始时间</span><input type="time" step="1" id="wsExpFrom" value="${esc(toTimeInputValue(defaultFrom))}"></label>
+          <label class="field"><span>结束时间</span><input type="time" step="1" id="wsExpTo" value="${esc(toTimeInputValue(defaultTo))}"></label>
+        </div>
+        <div class="ws-exp-presets" role="group" aria-label="快捷时长">
+          <button type="button" class="btn sm subtle" data-exp-preset="1m">当前 ±30 秒</button>
+          <button type="button" class="btn sm subtle" data-exp-preset="5m">当前起 5 分钟</button>
+          <button type="button" class="btn sm subtle" data-exp-preset="30m">当前起 30 分钟</button>
+          <button type="button" class="btn sm subtle" data-exp-preset="day">整天录像</button>
+        </div>
+        <div class="ws-exp-plan" id="wsExpPlan" role="status">
+          <span class="faint fs-12">正在计算导出计划…</span>
+        </div>
+      </div>`,
+      footer: `<button type="button" class="btn subtle" data-close>取消</button>
+               <button type="button" class="btn primary" id="wsExpGo" disabled>${icon("download", "sm")}开始导出</button>`,
+      onClose: () => {
+        if (planAbort) { try { planAbort.abort(); } catch {} }
+      },
+    });
+
+    const lensEl = d.body.querySelector("#wsExpLens");
+    const fromEl = d.body.querySelector("#wsExpFrom");
+    const toEl = d.body.querySelector("#wsExpTo");
+    const planBox = d.body.querySelector("#wsExpPlan");
+    const goBtn = d.foot.querySelector("#wsExpGo");
+
+    function readRange() {
+      const fMs = parseDayTimeMs(ws.day, fromEl.value);
+      const tMs = parseDayTimeMs(ws.day, toEl.value);
+      return { lens: lensEl.value, fMs, tMs };
     }
+
+    async function refreshPlan() {
+      const { lens, fMs, tMs } = readRange();
+      lastPlan = null;
+      goBtn.disabled = true;
+      if (!Number.isFinite(fMs) || !Number.isFinite(tMs) || tMs <= fMs) {
+        planBox.className = "ws-exp-plan err";
+        planBox.innerHTML = `<span class="fs-12">结束时间必须晚于开始时间。</span>`;
+        return;
+      }
+      if (tMs - fMs > 24 * 3600e3) {
+        planBox.className = "ws-exp-plan err";
+        planBox.innerHTML = `<span class="fs-12">单次导出跨度不能超过 24 小时。</span>`;
+        return;
+      }
+      if (planAbort) { try { planAbort.abort(); } catch {} }
+      planAbort = new AbortController();
+      const my = ++planSeq;
+      planBox.className = "ws-exp-plan";
+      planBox.innerHTML = `<span class="faint fs-12">正在查询可导出录像段…</span>`;
+      try {
+        const plan = await api(`/api/export/plan?lens=${encodeURIComponent(lens)}&from=${fMs}&to=${tMs}`, {
+          signal: planAbort.signal,
+          timeout: 15000,
+        });
+        if (my !== planSeq) return;
+        lastPlan = { lens, fMs, tMs, plan };
+        const segs = Number(plan.segments) || 0;
+        const bytes = Number(plan.bytes) || 0;
+        const durMs = Number(plan.duration_ms) || 0;
+        const gaps = Array.isArray(plan.gaps) ? plan.gaps : [];
+        if (segs === 0) {
+          planBox.className = "ws-exp-plan warn";
+          planBox.innerHTML = `<span class="fs-12">所选时间范围内没有已保存的录像段。</span>`;
+          goBtn.disabled = true;
+          return;
+        }
+        planBox.className = "ws-exp-plan" + (gaps.length || plan.truncated ? " warn" : "");
+        const notes = [];
+        if (gaps.length) notes.push(`包含 ${gaps.length} 处录像缺口，导出文件会自动跳过无录像区间`);
+        if (plan.truncated) notes.push("超出单次导出上限，已按服务端规则截断");
+        planBox.innerHTML = `
+          <div class="ws-exp-stats">
+            <div class="ws-exp-stat"><span>录像段数</span><b>${segs} 段</b></div>
+            <div class="ws-exp-stat"><span>预计大小</span><b>${esc(fmtB(bytes))}</b></div>
+            <div class="ws-exp-stat"><span>有效时长</span><b>${esc(fmtDur(durMs))}</b></div>
+          </div>
+          ${notes.length ? `<div class="faint fs-12">${esc(notes.join("；"))}</div>` : `<div class="faint fs-12">跨度 ${esc(fmtHMS(fMs))}–${esc(fmtHMS(tMs))} · 准备就绪</div>`}`;
+        goBtn.disabled = false;
+      } catch (e) {
+        if (e && e.code === "aborted") return;
+        if (my !== planSeq) return;
+        planBox.className = "ws-exp-plan err";
+        planBox.innerHTML = `<span class="fs-12">导出计划查询失败：${esc((e && e.message) || String(e))}</span>`;
+        goBtn.disabled = true;
+      }
+    }
+
+    const debouncedPlan = debounce(refreshPlan, 220);
+    lensEl.onchange = refreshPlan;
+    fromEl.oninput = debouncedPlan;
+    toEl.oninput = debouncedPlan;
+    d.body.querySelectorAll("[data-exp-preset]").forEach((b) => {
+      b.onclick = () => {
+        const p = b.dataset.expPreset;
+        let a = from, c = to - 1000;
+        if (p === "1m") { a = Math.max(from, clock - 30000); c = Math.min(to - 1000, clock + 30000); }
+        else if (p === "5m") { a = Math.max(from, clock); c = Math.min(to - 1000, a + 300000); }
+        else if (p === "30m") { a = Math.max(from, clock); c = Math.min(to - 1000, a + 1800000); }
+        fromEl.value = toTimeInputValue(a);
+        toEl.value = toTimeInputValue(c);
+        refreshPlan();
+      };
+    });
+    goBtn.onclick = () => {
+      if (!lastPlan) return;
+      const { lens, fMs, tMs } = lastPlan;
+      // Preserve AGENTS.md §10 anti-interception download flow: trigger
+      // native Content-Disposition download through a hidden iframe.
+      startHiddenIframeDownload(mediaURL(`/api/export?lens=${encodeURIComponent(lens)}&from=${fMs}&to=${tMs}`));
+      d.close();
+      toast("已开始导出，完成后由浏览器自动下载", "ok", 3200);
+    };
+    refreshPlan();
+  }
+
+  function openDateCalendarPopover(anchorEl) {
+    const today = todayKey();
+    const recMap = new Map(dayList.map((d) => [d.day, d]));
+    let cur = new Date(dayBoundsOf(ws.day).from);
+    let viewY = cur.getFullYear();
+    let viewM = cur.getMonth();
+
+    const pop = popover(anchorEl, { align: "center", label: "选择有录像日期", html: "" });
+    if (!pop) return;
+
+    function renderCal() {
+      const first = new Date(viewY, viewM, 1);
+      const startWd = first.getDay();
+      const daysInMonth = new Date(viewY, viewM + 1, 0).getDate();
+      const cells = [];
+      for (let i = 0; i < startWd; i++) cells.push(`<span class="ws-cal-cell"></span>`);
+      for (let d = 1; d <= daysInMonth; d++) {
+        const key = `${viewY}-${pad(viewM + 1)}-${pad(d)}`;
+        const st = recMap.get(key);
+        const hasRec = !!st && key <= today;
+        const isSel = key === ws.day;
+        const cls = ["ws-cal-cell", hasRec ? "has-rec" : "", isSel ? "on" : ""].filter(Boolean).join(" ");
+        const tip = st ? `${key} · ${st.segment_count} 段录像` : `${key}（无已索引录像）`;
+        cells.push(`<button type="button" class="${cls}" data-cal-day="${key}"${hasRec ? "" : " disabled"} title="${esc(tip)}">${d}${hasRec ? `<span class="ws-cal-dot"></span>` : ""}</button>`);
+      }
+      pop.panel.innerHTML = `
+        <div class="ws-cal-head">
+          <button type="button" class="btn sm ghost icon" data-cal-nav="-1" aria-label="上个月">${icon("prev", "sm")}</button>
+          <span class="ws-cal-month">${viewY} 年 ${viewM + 1} 月</span>
+          <button type="button" class="btn sm ghost icon" data-cal-nav="1" aria-label="下个月">${icon("next", "sm")}</button>
+        </div>
+        <div class="ws-cal-grid">
+          ${["日", "一", "二", "三", "四", "五", "六"].map((w) => `<span class="ws-cal-wd">${w}</span>`).join("")}
+          ${cells.join("")}
+        </div>
+        <div class="ws-cal-foot">
+          <span class="faint fs-12">${daysLoaded ? `已加载 ${dayList.length} 天` : "加载中…"}</span>
+          <button type="button" class="btn sm subtle" data-cal-all>全部有录像日期</button>
+        </div>`;
+      pop.panel.querySelectorAll("[data-cal-nav]").forEach((b) => {
+        b.onclick = () => {
+          const delta = Number(b.dataset.calNav);
+          viewM += delta;
+          if (viewM < 0) { viewM = 11; viewY--; }
+          if (viewM > 11) { viewM = 0; viewY++; }
+          renderCal();
+          pop.position();
+        };
+      });
+      pop.panel.querySelectorAll("[data-cal-day]:not([disabled])").forEach((b) => {
+        b.onclick = () => {
+          const nd = b.dataset.calDay;
+          pop.close();
+          setDay(nd);
+        };
+      });
+      const allBtn = pop.panel.querySelector("[data-cal-all]");
+      if (allBtn) allBtn.onclick = () => { pop.close(); openDaysModal(); };
+    }
+    renderCal();
+    pop.position();
+  }
+
+  function openMorePopover(anchorEl) {
+    const gapCount = activeGapRows().length;
+    const evCount = (coord.events || []).length;
+    const pop = popover(anchorEl, {
+      align: "end",
+      label: "更多回放选项",
+      html: `
+        <div class="ws-pop-sec">
+          <span class="ws-pop-label">画质与时间定位</span>
+          <div class="ws-pop-row">
+            <select id="wsPopQual" aria-label="画质">${QUALITIES.map((h) => `<option value="${h}"${h === playHeight ? " selected" : ""}>画质：${qualLabel(h)}</option>`).join("")}</select>
+            <input type="time" id="wsPopTime" step="1" value="${esc(toTimeInputValue(clock))}" aria-label="跳到指定时间">
+          </div>
+        </div>
+        <div class="popover-sep"></div>
+        <div class="ws-pop-sec">
+          <span class="ws-pop-label">日期统计范围</span>
+          <div class="ws-pop-row">
+            <button type="button" class="btn sm ${daysScope === "workspace" ? "on" : "subtle"}" data-pop-scope="workspace">${ws.mode === "multi" ? "已选镜头" : "当前镜头"}</button>
+            <button type="button" class="btn sm ${daysScope === "all" ? "on" : "subtle"}" data-pop-scope="all">全部可回放镜头</button>
+          </div>
+        </div>
+        <div class="popover-sep"></div>
+        <button type="button" class="popover-item" data-pop-act="save">${icon("download", "sm")}下载当前录像段</button>
+        <button type="button" class="popover-item" data-pop-act="nextev">${icon("clock", "sm")}跳到下一个事件 (${evCount})</button>
+        <button type="button" class="popover-item" data-pop-act="gaps">${icon("alert", "sm")}录像缺口与说明 (${gapCount})</button>
+        <button type="button" class="popover-item" data-pop-act="states">${icon("filter", "sm")}${statesOpen ? "隐藏" : "查看"}各镜头状态诊断</button>
+        <button type="button" class="popover-item" data-pop-act="alldays">${icon("clock", "sm")}全部有录像日期列表</button>`,
+    });
+    if (!pop) return;
+    const qSel = pop.panel.querySelector("#wsPopQual");
+    if (qSel) {
+      qSel.onchange = (e) => {
+        let h = Number(e.target.value);
+        if (!QUALITIES.includes(h)) h = 720;
+        if (h === 0) {
+          const v = document.createElement("video");
+          if (hevcSupport(v) === "unsupported") {
+            toast("当前浏览器不支持 HEVC 原画直放，已保持 720p 转码", "warn", 3200);
+            h = 720;
+          }
+        }
+        playHeight = h;
+        for (const p of panes.values()) p.forceHeight = null;
+        try { localStorage.setItem("kanjia_play_height", String(h)); } catch {}
+        e.target.value = String(h);
+        jumpTo(clock, { locate: false });
+      };
+    }
+    const tIn = pop.panel.querySelector("#wsPopTime");
+    if (tIn) {
+      tIn.onchange = (e) => {
+        const ms = parseDayTimeMs(ws.day, e.target.value);
+        if (!Number.isFinite(ms)) return;
+        pop.close();
+        jumpTo(clamp(ms, from, to - 1), { locate: true });
+      };
+    }
+    pop.panel.querySelectorAll("[data-pop-scope]").forEach((b) => {
+      b.onclick = () => {
+        const next = b.dataset.popScope === "all" ? "all" : "workspace";
+        if (next !== daysScope) {
+          daysScope = next;
+          try { localStorage.setItem("kanjia_days_scope", daysScope); } catch {}
+          loadDays();
+        }
+        pop.close();
+      };
+    });
+    pop.panel.querySelectorAll("[data-pop-act]").forEach((b) => {
+      b.onclick = () => {
+        const act = b.dataset.popAct;
+        pop.close();
+        if (act === "save") {
+          const s = currentPrimarySeg();
+          if (!s) { toast("当前没有可下载的录像段", "warn", 2000); return; }
+          download(`/media/${s.id}`, `kanjia-${s.start_ms}.mp4`);
+        } else if (act === "nextev") {
+          nextEvent();
+        } else if (act === "gaps") {
+          openGapsDrawer();
+        } else if (act === "states") {
+          statesOpen = !statesOpen;
+          renderStates();
+        } else if (act === "alldays") {
+          openDaysModal();
+        }
+      };
+    });
   }
 
   function toggleFs() {
@@ -2253,6 +2983,26 @@ export async function render(root, query = {}) {
     const b = e.target.closest("button[data-mode]");
     if (b) applyMode(b.dataset.mode);
   };
+  $("wsLensSel").onchange = (e) => {
+    const id = e.target.value;
+    if (!id || id === ws.primary) return;
+    if (ws.lenses.includes(id)) {
+      ws = wsSetPrimary(ws, id);
+      focusLens = ws.focused;
+      resetTailState();
+      const active = activeLensObjs();
+      coord.setLenses(active.map((l) => l.id));
+      for (const l of active) coord.setSegments(l.id, segmentsByLens.get(l.id) || []);
+      renderPanes();
+      jumpTo(clock, { commit: false });
+      commit();
+      loadGaps();
+      refreshDaysScope();
+    } else {
+      applyLenses([id, ...ws.lenses.filter((x) => x !== id)].slice(0, WS_MAX_LENSES));
+    }
+  };
+  $("wsDateBtn").onclick = (e) => openDateCalendarPopover(e.currentTarget);
   $("wsToday").onclick = () => {
     const latest = pickRecordedDay(dayList, todayKey());
     if (!latest) { toast("还没有任何有录像的日期", "", 2400); return; }
@@ -2262,34 +3012,18 @@ export async function render(root, query = {}) {
   $("wsPlay").onclick = () => setPlaying(!playing);
   $("wsBack").onclick = () => jumpTo(clock - 10000, { locate: true });
   $("wsFwd").onclick = () => jumpTo(clock + 10000, { locate: true });
-  $("wsNextEvent").onclick = nextEvent;
   $("wsPrevSeg").onclick = () => stepSegment(-1);
   $("wsNextSeg").onclick = () => stepSegment(1);
-  $("wsMoreBtn").onclick = () => {
-    const open = $("wsMorePanel").classList.toggle("open");
-    $("wsMoreBtn").setAttribute("aria-expanded", open ? "true" : "false");
+  $("wsMoreBtn").onclick = (e) => openMorePopover(e.currentTarget);
+  $("wsZoom").onclick = (e) => {
+    const b = e.target.closest("button[data-zoom]");
+    if (b) applyZoomPreset(b.dataset.zoom, clock);
   };
+  $("wsGapDrawerBtn").onclick = openGapsDrawer;
+  $("wsEventDrawerBtn").onclick = () => openEventsDrawer(null);
   $("wsSpeed").onchange = (e) => {
     speed = Number(e.target.value) || 1;
     for (const p of panes.values()) p.video.playbackRate = speed;
-  };
-  $("wsQual").onchange = (e) => {
-    let h = Number(e.target.value);
-    if (!QUALITIES.includes(h)) h = 720;
-    if (h === 0) {
-      const v = document.createElement("video");
-      if (hevcSupport(v) === "unsupported") {
-        toast("当前浏览器不支持 HEVC 原画直放，已保持 720p 转码", "warn", 3200);
-        h = 720;
-      }
-    }
-    playHeight = h;
-    // An explicit quality choice applies to the whole page again: per-pane
-    // 720p overrides from the capability button are cleared.
-    for (const p of panes.values()) p.forceHeight = null;
-    try { localStorage.setItem("kanjia_play_height", String(h)); } catch {}
-    e.target.value = String(h);
-    jumpTo(clock, { locate: false });
   };
   $("wsLayout").onchange = (e) => {
     ws = wsSetLayout(ws, Number(e.target.value));
@@ -2306,13 +3040,6 @@ export async function render(root, query = {}) {
     renderPanes();
     paintTimeline();
     commit();
-  };
-  $("wsTime").onchange = (e) => {
-    const m = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/.exec(e.target.value || "");
-    if (!m) return;
-    const d = new Date(from);
-    d.setHours(Number(m[1]), Number(m[2]), Number(m[3] || 0), 0);
-    jumpTo(Math.min(Math.max(d.getTime(), from), to - 1), { locate: true });
   };
   $("wsLenses").onclick = openPicker;
   $("wsDate").onchange = (e) => {
@@ -2333,19 +3060,15 @@ export async function render(root, query = {}) {
       const b = p.el.querySelector(".sw-mute");
       if (b) b.textContent = muted ? "静音" : "有声";
     }
-    $("wsMute").textContent = muted ? "有声" : "静音";
+    const lbl = $("wsMuteLbl");
+    if (lbl) lbl.textContent = muted ? "有声" : "静音";
   };
   $("wsSnap").onclick = () => {
     const p = panes.get(ws.primary);
     if (!p || !p.video.videoWidth) { toast("当前还没有可抓拍的画面", "warn", 2000); return; }
     snapshot(p.video, `kanjia-${fmtHMS(clock).replace(/:/g, "")}.png`);
   };
-  $("wsSave").onclick = () => {
-    const s = currentPrimarySeg();
-    if (!s) { toast("当前没有可下载的录像段", "warn", 2000); return; }
-    download(`/media/${s.id}`, `kanjia-${s.start_ms}.mp4`);
-  };
-  $("wsExport").onclick = doExport;
+  $("wsExport").onclick = () => openExportDrawer();
   $("wsFs").onclick = toggleFs;
   $("wsBackEv").onclick = () => { clearEventSource(); navigate("/events"); };
   $("wsLocPlay").onclick = () => setPlaying(true);
@@ -2370,7 +3093,7 @@ export async function render(root, query = {}) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target;
     if (t && t.closest && t.closest("input, select, textarea, [contenteditable='true']")) return;
-    if (document.querySelector("#modalHost .modal")) return;
+    if (document.querySelector("#modalHost .modal, #modalHost .drawer-backdrop, #modalHost > *")) return;
     if (e.code === "Space") {
       // Space always toggles playback (and must not also activate a focused
       // button, e.g. the locate-bar play button).
@@ -2420,7 +3143,9 @@ export async function render(root, query = {}) {
       primary: ws.primary, focused: ws.focused, playing, speed, locVisible,
       counts: c, panes: paneSnapshot(),
       gaps: gapSnapshot(), gapBands: gapBands.length,
-      gapButtons: root.querySelectorAll("#wsGapList .tl-gap-btn").length,
+      gapButtons: activeGapRows().length,
+      zoom: tlZoomKey,
+      neighbors: { prev: !!effectiveNeighbors().prev, next: !!effectiveNeighbors().next },
       dragMS: dragMs, url: location.hash,
     };
   };
@@ -2446,9 +3171,9 @@ export async function render(root, query = {}) {
   renderDays();
   renderPanes();
   paintSource();
-  $("wsQual").value = String(playHeight);
   $("wsSpeed").value = String(speed);
-  $("wsMute").textContent = muted ? "有声" : "静音";
+  const initMuteLbl = $("wsMuteLbl");
+  if (initMuteLbl) initMuteLbl.textContent = muted ? "有声" : "静音";
   paintClock();
   paintTimeline();
   await loadDays();
@@ -2469,6 +3194,9 @@ export async function render(root, query = {}) {
     loadGen++;
     stopTailPoll();
     cancelTailRefresh();
+    closeActivePopover();
+    if (neighborAbort) { try { neighborAbort.abort(); } catch {} }
+    if (neighborTimer) clearTimeout(neighborTimer);
     if (tailStatesAbort) { try { tailStatesAbort.abort(); } catch {} }
     if (scopeDaysAbort) { try { scopeDaysAbort.abort(); } catch {} }
     if (loadAbort) { try { loadAbort.abort(); } catch {} }
@@ -2479,6 +3207,8 @@ export async function render(root, query = {}) {
     if (locTimer) clearTimeout(locTimer);
     if (urlTimer) clearTimeout(urlTimer);
     ro.disconnect();
+    window.removeEventListener("kanjia:themechange", onThemeChange);
+    document.removeEventListener("kanjia:theme", onThemeChange);
     document.removeEventListener("visibilitychange", onVis);
     root.removeEventListener("keydown", onKey);
     document.removeEventListener("keydown", onKey);

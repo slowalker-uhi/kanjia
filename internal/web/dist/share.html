@@ -3,19 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e13">
+<script>
+/* Appearance pre-init: sync data-theme before CSS loads (zero flash). */
+(function(){try{
+  var p=localStorage.getItem("kanjia_theme");
+  if(p!=="light"&&p!=="dark")p="system";
+  var r=p==="system"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):p;
+  document.documentElement.setAttribute("data-theme",r);
+  document.documentElement.setAttribute("data-theme-pref",p);
+  var m=document.querySelector('meta[name="theme-color"]');
+  if(m)m.setAttribute("content",r==="light"?"#f5f4f0":"#0b0e13");
+}catch(e){}})();
+</script>
 <meta name="robots" content="noindex, nofollow">
 <title>共享看板 · kanjia</title>
 <link rel="stylesheet" href="/assets/css/tokens.css?v={{V}}">
-<link rel="stylesheet" href="/assets/css/app.css?v={{V}}">
+<link rel="stylesheet" href="/assets/css/base.css?v={{V}}">
+<link rel="stylesheet" href="/assets/css/components.css?v={{V}}">
 <link rel="stylesheet" href="/assets/css/share.css?v={{V}}">
 </head>
 <body class="share-body">
 <div class="share-shell">
   <header class="share-head">
     <div class="share-title">
-      <svg class="ic"><use href="#i-live"/></svg>
+      <svg class="ic" aria-hidden="true"><use href="#i-live"/></svg>
       <h1 id="shName">共享看板</h1>
-      <span class="badge ok" id="shLive">连接中…</span>
+      <span class="badge ok dot" id="shLive">连接中…</span>
     </div>
     <div class="share-meta">
       <span id="shClock" class="num">--:--:--</span>
@@ -24,13 +38,14 @@
         <button data-m="wall" type="button">四宫格</button>
         <button data-m="carousel" type="button">轮播</button>
       </div>
-      <select id="shSec" class="sel-sm" title="轮播每路停留秒数">
+      <select id="shSec" class="select-sm" title="轮播每路停留秒数">
         <option value="8">8 秒</option>
         <option value="12">12 秒</option>
         <option value="20">20 秒</option>
         <option value="30">30 秒</option>
       </select>
       <button class="btn sm ghost" id="shMute" type="button">全部静音</button>
+      <button class="btn sm ghost icon" id="shTheme" type="button" title="切换深浅主题" aria-label="切换深浅主题"><svg class="ic" aria-hidden="true"><use id="shThemeIcon" href="#i-moon"/></svg></button>
       <button class="btn sm ghost" id="shFull" type="button">全屏</button>
     </div>
   </header>
@@ -51,11 +66,13 @@
   </footer>
 </div>
 
-<svg class="sprite" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">
-  <symbol id="i-live" viewBox="0 0 24 24"><path d="M3 7h13v10H3z"/><path d="M16 10.5 21 8v8l-5-2.5z"/></symbol>
-  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 9v5M12 17h.01"/></symbol>
-  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M15 4h5v5M9 20H4v-5"/></symbol>
-  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 8a5 5 0 0 1 0 8"/></symbol>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-live" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5 21 7.5v9l-5.5-3z"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4z"/><path d="M12 9.5v5"/><path d="M12 17.2v.6"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5"/><path d="M20 15v5h-5"/><path d="M15 4h5v5"/><path d="M9 20H4v-5"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3L11 6v12l-4-3.5H4z"/><path d="M14.5 9a4 4 0 0 1 0 6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8.2 8.2 0 0 1 9.4 4.5a8.4 8.4 0 1 0 10.1 10.1z"/></symbol>
 </svg>
 <script type="module" src="/assets/js/share.js?v={{V}}"></script>
 </body>

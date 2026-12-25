@@ -1,141 +1,393 @@
-/* kanjia design tokens — the only file allowed to hold raw colors.
-   Everything else references these variables.
+/* kanjia design tokens — the only stylesheet allowed to hold raw colors.
+   "Calm Precision NVR" (静谧安防工作台): true-parity dark & light themes.
 
-   Themes: dark is the default in :root; :root[data-theme="light"] overrides
-   the palette for the light theme. index.html sets data-theme before the
-   stylesheets load (no flash of the wrong theme). Canvas code must read the
-   variables through util.themePalette(), never hardcode colors. */
+   Dark is default on :root; :root[data-theme="light"] pairs every semantic,
+   event, timeline, chart, and overlay token with WCAG AA contrast.
+   index.html and share.html set data-theme synchronously before CSS loads.
+   Canvas code reads tokens via util.themePalette() / util.getEventTypeColor()
+   and listens to window "kanjia:themechange" (or legacy document "kanjia:theme"). */
 
-:root{
-  color-scheme:dark;
+:root {
+  color-scheme: dark;
 
-  /* ---- spacing: 4px grid ---- */
-  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px;
-  --sp-5:20px; --sp-6:24px; --sp-8:32px; --sp-10:40px;
+  /* ---- spacing: 4px baseline ---- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
 
   /* ---- radius ---- */
-  --r-xs:6px; --r-sm:8px; --r-md:12px; --r-lg:16px; --r-pill:999px;
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-pill: 999px;
 
-  /* ---- type scale ---- */
-  --fs-xs:11px; --fs-sm:12px; --fs-md:13px; --fs-base:14px;
-  --fs-lg:16px; --fs-xl:20px; --fs-2xl:26px;
-  --lh-tight:1.25; --lh-base:1.55;
-  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","PingFang SC","Hiragino Sans GB",sans-serif;
-  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  /* ---- typography ---- */
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 13px;
+  --fs-base: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 26px;
+  --lh-tight: 1.25;
+  --lh-base: 1.55;
+  --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* ---- surfaces ---- */
-  --black:#000;
-  --bg:#0b0e13; --bg-glow:#17222e; --bg-elev:#05080c;
-  --surface:#12171f; --surface-2:#171d27; --surface-3:#1d2531; --surface-hover:#141a23;
-  --line:#232c39; --line-2:#2c3746; --line-3:#3a4757; --line-invert:rgba(255,255,255,.14);
+  /* ---- z-index ladder ---- */
+  --z-sticky: 20;
+  --z-header: 40;
+  --z-popover: 60;
+  --z-drawer: 80;
+  --z-modal: 100;
+  --z-toast: 120;
 
-  /* ---- text ---- */
-  --text:#e7edf5; --text-soft:#cbd5e1; --dim:#93a1b3; --faint:#7d8b9c;
+  /* ---- surfaces (3-tier elevation + media matte) ---- */
+  --black: #000000;
+  --bg: #0b0e13;
+  --bg-glow: #162234;
+  --bg-elev: #070a0f;
+  --surface: #12161e;
+  --surface-2: #181e29;
+  --surface-3: #202836;
+  --surface-hover: #1c2432;
+  --media-matte: #07090d;
 
-  /* ---- semantic: fg / line / bg / soft ---- */
-  --ok:#3fb950; --ok-hover:#35b04a; --ok-line:#1f5132; --ok-bg:#0f1f16; --accent-ink:#04210d;
-  --warn:#d29922; --warn-line:#4d3a12; --warn-bg:#1f1808; --warn-soft:#f0c674;
-  --warn-tint:rgba(210,153,34,.10); --warn-edge:rgba(210,153,34,.55);
-  --danger:#f85149; --danger-line:#522524; --danger-bg:#200f0f; --danger-hover:#2a1512;
-  --danger-soft:#ff9d95; --danger-tint:rgba(248,81,73,.10); --danger-edge:rgba(248,81,73,.55);
-  --info:#4493f8; --info-line:#1d3a5c; --info-bg:#0d1724; --info-chip:#12233a;
-  --info-soft:#cfe3ff; --info-edge:#2b5791; --info-tint:rgba(68,147,248,.10);
-  --purple:#a371f7; --pink:#db61a2;
+  /* ---- borders ---- */
+  --line: rgba(226, 232, 240, 0.09);
+  --line-2: rgba(226, 232, 240, 0.16);
+  --line-3: rgba(226, 232, 240, 0.26);
+  --line-invert: rgba(255, 255, 255, 0.16);
 
-  /* ---- event type colors (DOM + canvas) ---- */
-  --type-person:#f85149; --type-vehicle:#4493f8; --type-pet:#d29922;
-  --type-motion:#a371f7; --type-object:#8b949e; --type-line:#38bdf8; --type-dwell:#fbbf24;
+  /* ---- text hierarchy ---- */
+  --text: #eef2f7;
+  --text-soft: #cbd5e1;
+  --dim: #94a3b8;
+  --faint: #7d8da1;
+
+  /* ---- brand accent ---- */
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-dim: #2563eb;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --accent-line: rgba(59, 130, 246, 0.42);
+  --accent-ink: #ffffff;
+  --accent-text: #93c5fd;
+  --blue: #3b82f6;
+
+  /* ---- semantic statuses ---- */
+  --ok: #22c55e;
+  --ok-hover: #16a34a;
+  --ok-line: rgba(34, 197, 94, 0.36);
+  --ok-bg: rgba(34, 197, 94, 0.13);
+  --ok-ink: #86efac;
+
+  --warn: #eab308;
+  --warn-line: rgba(234, 179, 8, 0.38);
+  --warn-bg: rgba(234, 179, 8, 0.13);
+  --warn-ink: #fde047;
+  --warn-soft: #fde047;
+  --warn-tint: rgba(234, 179, 8, 0.11);
+  --warn-edge: rgba(234, 179, 8, 0.52);
+
+  --danger: #ef4444;
+  --danger-hover: rgba(239, 68, 68, 0.18);
+  --danger-line: rgba(239, 68, 68, 0.40);
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --danger-ink: #fca5a5;
+  --danger-soft: #fca5a5;
+  --danger-tint: rgba(239, 68, 68, 0.11);
+  --danger-edge: rgba(239, 68, 68, 0.54);
+  --danger-solid-ink: #ffffff;
+
+  --info: #38bdf8;
+  --info-line: rgba(56, 189, 248, 0.38);
+  --info-bg: rgba(56, 189, 248, 0.13);
+  --info-ink: #7dd3fc;
+  --info-chip: rgba(59, 130, 246, 0.18);
+  --info-soft: #bae6fd;
+  --info-edge: rgba(59, 130, 246, 0.50);
+  --info-tint: rgba(59, 130, 246, 0.12);
+
+  --purple: #c084fc;
+  --pink: #f472b6;
+
+  /* ---- event type colors (canonical --ev-* + legacy --type-* aliases) ---- */
+  --ev-person: #f87171;
+  --ev-vehicle: #60a5fa;
+  --ev-pet: #fbbf24;
+  --ev-motion: #c084fc;
+  --ev-object: #94a3b8;
+  --ev-line: #38bdf8;
+  --ev-dwell: #fb923c;
+
+  --type-person: var(--ev-person);
+  --type-vehicle: var(--ev-vehicle);
+  --type-pet: var(--ev-pet);
+  --type-motion: var(--ev-motion);
+  --type-object: var(--ev-object);
+  --type-line: var(--ev-line);
+  --type-dwell: var(--ev-dwell);
+
+  /* ---- chart & density canvas tokens ---- */
+  --chart-grid: rgba(226, 232, 240, 0.10);
+  --chart-axis: #8896aa;
+  --chart-empty: #1e2634;
+  --chart-focus: #eef2f7;
+  --chart-focus-fill: rgba(59, 130, 246, 0.18);
 
   /* ---- timeline / canvas ---- */
-  --tl-track:#141a23; --tl-tick:#232c39; --tl-label:#7b8899;
-  --tl-failed:rgba(139,148,158,.18); --tl-failed-text:#8b949e;
-  --tl-event-only:rgba(210,153,34,.85); --tl-segment:#2f81f7;
-  --tl-sel:rgba(68,147,248,.22); --tl-sel-edge:rgba(68,147,248,.9);
-  --tl-playhead:#e7edf5; --tl-hover:rgba(231,237,245,.22);
-  --tl-span:rgba(47,129,247,.30);
-  /* recording-gap kinds (Round 65 A3): solid = band edge, bg = band fill,
-     ink = label text on the track. unknown is deliberately neutral, never
-     green; a gap is never drawn in the "has recording" colour. */
-  --tl-gap-noframes:#f85149; --tl-gap-noframes-bg:rgba(248,81,73,.20); --tl-gap-noframes-ink:#ffb3ad;
-  --tl-gap-offline:#d29922; --tl-gap-offline-bg:rgba(210,153,34,.20); --tl-gap-offline-ink:#f0c674;
-  --tl-gap-reconnect:#fb923c; --tl-gap-reconnect-bg:rgba(251,146,60,.20); --tl-gap-reconnect-ink:#fdba74;
-  --tl-gap-policy:#8b949e; --tl-gap-policy-bg:rgba(139,148,158,.18); --tl-gap-policy-ink:#b9c2cc;
-  --tl-gap-storage:#a371f7; --tl-gap-storage-bg:rgba(163,113,247,.20); --tl-gap-storage-ink:#d2b8ff;
-  --tl-gap-index:#38bdf8; --tl-gap-index-bg:rgba(56,189,248,.20); --tl-gap-index-ink:#a5e3fb;
-  --tl-gap-unknown:#6e7681; --tl-gap-unknown-bg:rgba(110,118,129,.20); --tl-gap-unknown-ink:#a8b0ba;
-  --media-matte:#0b0e13;
+  --tl-track: #141a24;
+  --tl-tick: #253041;
+  --tl-label: #8896aa;
+  --tl-failed: rgba(148, 163, 184, 0.18);
+  --tl-failed-text: #94a3b8;
+  --tl-event-only: rgba(234, 179, 8, 0.85);
+  --tl-segment: #3b82f6;
+  --tl-sel: rgba(59, 130, 246, 0.22);
+  --tl-sel-edge: rgba(96, 165, 250, 0.92);
+  --tl-playhead: #eef2f7;
+  --tl-hover: rgba(238, 242, 247, 0.22);
+  --tl-span: rgba(59, 130, 246, 0.30);
 
-  /* ---- misc surfaces ---- */
-  --zone-off:#1b232e; --zone-hover:#26313f; --zone-on:#7a2b25;
-  --zone-line:rgba(255,255,255,.18); --zone-draw:rgba(255,86,86,.36); --zone-draw-edge:rgba(255,120,120,.95);
-  --skeleton-1:#151b24; --skeleton-2:#1b222d; --row-alt:rgba(255,255,255,.015);
-  --scrim:rgba(4,6,9,.66);
-  --overlay:rgba(11,14,19,.82); --overlay-ctl:rgba(10,13,18,.7); --overlay-soft:rgba(10,13,18,.6);
-  --topbar-bg:rgba(18,23,31,.86);
+  /* recording-gap kinds (Round 65 A3) */
+  --tl-gap-noframes: #f87171;
+  --tl-gap-noframes-bg: rgba(248, 113, 113, 0.20);
+  --tl-gap-noframes-ink: #fecaca;
+  --tl-gap-offline: #eab308;
+  --tl-gap-offline-bg: rgba(234, 179, 8, 0.20);
+  --tl-gap-offline-ink: #fde047;
+  --tl-gap-reconnect: #fb923c;
+  --tl-gap-reconnect-bg: rgba(251, 146, 60, 0.20);
+  --tl-gap-reconnect-ink: #fed7aa;
+  --tl-gap-policy: #94a3b8;
+  --tl-gap-policy-bg: rgba(148, 163, 184, 0.18);
+  --tl-gap-policy-ink: #cbd5e1;
+  --tl-gap-storage: #c084fc;
+  --tl-gap-storage-bg: rgba(192, 132, 252, 0.20);
+  --tl-gap-storage-ink: #e9d5ff;
+  --tl-gap-index: #38bdf8;
+  --tl-gap-index-bg: rgba(56, 189, 248, 0.20);
+  --tl-gap-index-ink: #bae6fd;
+  --tl-gap-unknown: #7d8da1;
+  --tl-gap-unknown-bg: rgba(125, 141, 161, 0.20);
+  --tl-gap-unknown-ink: #cbd5e1;
 
-  /* ---- elevation ---- */
-  --shadow-soft:rgba(0,0,0,.35); --shadow-strong:rgba(0,0,0,.66);
-  --e1:0 1px 2px var(--shadow-soft);
-  --e2:0 6px 20px var(--shadow-soft);
-  --e3:0 18px 48px var(--shadow-strong);
-  --shadow:0 10px 30px var(--shadow-soft);
+  /* ---- overlays, media HUD & chrome ---- */
+  --media-hud-bg: rgba(7, 10, 16, 0.78);
+  --media-hud-bg-strong: rgba(7, 10, 16, 0.90);
+  --media-hud-fg: #f8fafc;
+  --media-hud-dim: #cbd5e1;
+  --media-hud-line: rgba(255, 255, 255, 0.16);
+  --media-hud-ok: rgba(22, 128, 74, 0.88);
+  --media-hud-info: rgba(30, 96, 180, 0.88);
+  --media-hud-warn: rgba(161, 98, 7, 0.90);
+  --media-cursor-glow: rgba(56, 189, 248, 0.72);
 
-  /* ---- focus + motion + touch ---- */
-  --ring:0 0 0 2px var(--bg), 0 0 0 4px var(--info);
-  --dur-1:120ms; --dur-2:180ms; --ease:cubic-bezier(.2,.7,.3,1);
+  --scrim: rgba(3, 7, 18, 0.72);
+  --overlay: rgba(11, 14, 19, 0.84);
+  --overlay-ctl: rgba(11, 15, 22, 0.78);
+  --overlay-soft: rgba(11, 15, 22, 0.62);
+  --topbar-bg: rgba(18, 22, 30, 0.86);
 
-  /* ---- legacy aliases still referenced by views ---- */
-  --radius:12px; --radius-sm:8px;
-  --accent:#3fb950; --accent-dim:#2ea043; --blue:#4493f8;
-  --tap:44px;
+  /* ---- zones, skeleton, table ---- */
+  --zone-off: #1b232e;
+  --zone-hover: #26313f;
+  --zone-on: #7a2b25;
+  --zone-line: rgba(255, 255, 255, 0.18);
+  --zone-draw: rgba(239, 68, 68, 0.36);
+  --zone-draw-edge: rgba(248, 113, 113, 0.95);
+  --skeleton-1: #161c26;
+  --skeleton-2: #1f2735;
+  --row-alt: rgba(255, 255, 255, 0.018);
+
+  /* ---- elevation & shadows ---- */
+  --shadow-soft: rgba(0, 0, 0, 0.36);
+  --shadow-strong: rgba(0, 0, 0, 0.68);
+  --e1: 0 1px 2px var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  --e2: 0 8px 24px var(--shadow-soft);
+  --e3: 0 20px 52px var(--shadow-strong);
+  --shadow: 0 10px 30px var(--shadow-soft);
+
+  /* ---- focus, motion & touch ---- */
+  --ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --tap: 44px;
+
+  /* ---- legacy aliases ---- */
+  --radius: 10px;
+  --radius-sm: 6px;
 }
 
-:root[data-theme="light"]{
-  color-scheme:light;
+:root[data-theme="light"] {
+  color-scheme: light;
 
-  --black:#000;
-  --bg:#f3f1ec; --bg-glow:#e7edf5; --bg-elev:#ffffff;
-  --surface:#ffffff; --surface-2:#f6f4ef; --surface-3:#ebe8e1; --surface-hover:#f0eee8;
-  --line:#d9d6cf; --line-2:#c7c4bc; --line-3:#a9a69e; --line-invert:rgba(0,0,0,.08);
+  /* ---- surfaces (warm paper white, 3-tier elevation) ---- */
+  --black: #000000;
+  --bg: #f5f4f0;
+  --bg-glow: #e4ecf8;
+  --bg-elev: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f0eee9;
+  --surface-3: #e7e4dc;
+  --surface-hover: #eae7df;
+  --media-matte: #0d1016;
 
-  --text:#1a1d22; --text-soft:#33383f; --dim:#58616d; --faint:#6b7480;
+  /* ---- borders ---- */
+  --line: rgba(15, 23, 42, 0.10);
+  --line-2: rgba(15, 23, 42, 0.17);
+  --line-3: rgba(15, 23, 42, 0.28);
+  --line-invert: rgba(255, 255, 255, 0.20);
 
-  --ok:#1a7f37; --ok-hover:#156a2e; --ok-line:#9ed1aa; --ok-bg:#e8f5ec; --accent-ink:#ffffff;
-  --warn:#8f5d00; --warn-line:#e0c58a; --warn-bg:#fbf3dc; --warn-soft:#7a5200;
-  --warn-tint:rgba(143,93,0,.10); --warn-edge:rgba(143,93,0,.50);
-  --danger:#c9252d; --danger-line:#e6a3a3; --danger-bg:#fbeaea; --danger-hover:#f5d5d5;
-  --danger-soft:#8c1c24; --danger-tint:rgba(201,37,45,.10); --danger-edge:rgba(201,37,45,.50);
-  --info:#0b5cd5; --info-line:#9ec3ef; --info-bg:#e7f1fb; --info-chip:#dbeafb;
-  --info-soft:#0a3d7a; --info-edge:#5b93d6; --info-tint:rgba(11,92,213,.10);
-  --purple:#6e40c9; --pink:#b93a7b;
+  /* ---- text hierarchy (all >= 4.5:1 on --surface & --bg) ---- */
+  --text: #161b22;
+  --text-soft: #334155;
+  --dim: #526071;
+  --faint: #616e7e;
 
-  --type-person:#c9252d; --type-vehicle:#0b5cd5; --type-pet:#8f5d00;
-  --type-motion:#6e40c9; --type-object:#5c6672; --type-line:#0369a1; --type-dwell:#9a6700;
+  /* ---- brand accent ---- */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-dim: #1e40af;
+  --accent-soft: rgba(37, 99, 235, 0.10);
+  --accent-line: rgba(37, 99, 235, 0.36);
+  --accent-ink: #ffffff;
+  --accent-text: #1d4ed8;
+  --blue: #2563eb;
 
-  --tl-track:#e7e5df; --tl-tick:#cbc9c2; --tl-label:#58616d;
-  --tl-failed:rgba(88,97,109,.16); --tl-failed-text:#58616d;
-  --tl-event-only:rgba(143,93,0,.85); --tl-segment:#0b5cd5;
-  --tl-sel:rgba(11,92,213,.16); --tl-sel-edge:rgba(11,92,213,.85);
-  --tl-playhead:#1a1d22; --tl-hover:rgba(26,29,34,.22);
-  --tl-span:rgba(11,92,213,.24);
-  --tl-gap-noframes:#c9252d; --tl-gap-noframes-bg:rgba(201,37,45,.20); --tl-gap-noframes-ink:#8c1c24;
-  --tl-gap-offline:#8f5d00; --tl-gap-offline-bg:rgba(143,93,0,.18); --tl-gap-offline-ink:#7a5200;
-  --tl-gap-reconnect:#b45309; --tl-gap-reconnect-bg:rgba(180,83,9,.18); --tl-gap-reconnect-ink:#8a4207;
-  --tl-gap-policy:#58616d; --tl-gap-policy-bg:rgba(88,97,109,.16); --tl-gap-policy-ink:#3f4852;
-  --tl-gap-storage:#6e40c9; --tl-gap-storage-bg:rgba(110,64,201,.16); --tl-gap-storage-ink:#4e2f8f;
-  --tl-gap-index:#0369a1; --tl-gap-index-bg:rgba(3,105,161,.16); --tl-gap-index-ink:#03507a;
-  --tl-gap-unknown:#5c6672; --tl-gap-unknown-bg:rgba(92,102,114,.16); --tl-gap-unknown-ink:#3f4852;
-  --media-matte:#1c2027;
+  /* ---- semantic statuses ---- */
+  --ok: #16a34a;
+  --ok-hover: #15803d;
+  --ok-line: rgba(22, 163, 74, 0.34);
+  --ok-bg: rgba(22, 163, 74, 0.10);
+  --ok-ink: #15803d;
 
-  --zone-off:#e4e2dc; --zone-hover:#d4d2cb; --zone-on:#e8a29a;
-  --zone-line:rgba(0,0,0,.22); --zone-draw:rgba(201,37,45,.30); --zone-draw-edge:rgba(201,37,45,.95);
-  --skeleton-1:#ecebe7; --skeleton-2:#e3e1dc; --row-alt:rgba(0,0,0,.025);
-  --scrim:rgba(20,24,30,.42);
-  --overlay:rgba(250,250,248,.90); --overlay-ctl:rgba(250,250,248,.80); --overlay-soft:rgba(250,250,248,.72);
-  --topbar-bg:rgba(255,255,255,.88);
+  --warn: #b45309;
+  --warn-line: rgba(180, 83, 9, 0.34);
+  --warn-bg: rgba(202, 138, 4, 0.12);
+  --warn-ink: #92400e;
+  --warn-soft: #92400e;
+  --warn-tint: rgba(202, 138, 4, 0.10);
+  --warn-edge: rgba(180, 83, 9, 0.48);
 
-  --shadow-soft:rgba(30,30,40,.14); --shadow-strong:rgba(30,30,40,.26);
-  --ring:0 0 0 2px var(--bg), 0 0 0 4px var(--info);
+  --danger: #dc2626;
+  --danger-hover: rgba(220, 38, 38, 0.11);
+  --danger-line: rgba(220, 38, 38, 0.34);
+  --danger-bg: rgba(220, 38, 38, 0.10);
+  --danger-ink: #b91c1c;
+  --danger-soft: #b91c1c;
+  --danger-tint: rgba(220, 38, 38, 0.09);
+  --danger-edge: rgba(220, 38, 38, 0.48);
+  --danger-solid-ink: #ffffff;
 
-  --accent:#1a7f37; --accent-dim:#156a2e; --blue:#0b5cd5;
+  --info: #0284c7;
+  --info-line: rgba(2, 132, 199, 0.34);
+  --info-bg: rgba(2, 132, 199, 0.10);
+  --info-ink: #0369a1;
+  --info-chip: rgba(37, 99, 235, 0.11);
+  --info-soft: #1e40af;
+  --info-edge: rgba(37, 99, 235, 0.44);
+  --info-tint: rgba(37, 99, 235, 0.09);
+
+  --purple: #7c3aed;
+  --pink: #be185d;
+
+  /* ---- event type colors (WCAG AA on light surface) ---- */
+  --ev-person: #dc2626;
+  --ev-vehicle: #2563eb;
+  --ev-pet: #b45309;
+  --ev-motion: #7c3aed;
+  --ev-object: #475569;
+  --ev-line: #0284c7;
+  --ev-dwell: #c2410c;
+
+  /* ---- chart & density canvas tokens ---- */
+  --chart-grid: rgba(15, 23, 42, 0.09);
+  --chart-axis: #526071;
+  --chart-empty: #e4e1d9;
+  --chart-focus: #1d4ed8;
+  --chart-focus-fill: rgba(37, 99, 235, 0.14);
+
+  /* ---- timeline / canvas ---- */
+  --tl-track: #e8e5de;
+  --tl-tick: #ccc9c0;
+  --tl-label: #526071;
+  --tl-failed: rgba(82, 96, 113, 0.16);
+  --tl-failed-text: #526071;
+  --tl-event-only: rgba(180, 83, 9, 0.85);
+  --tl-segment: #2563eb;
+  --tl-sel: rgba(37, 99, 235, 0.16);
+  --tl-sel-edge: rgba(37, 99, 235, 0.88);
+  --tl-playhead: #161b22;
+  --tl-hover: rgba(22, 27, 34, 0.22);
+  --tl-span: rgba(37, 99, 235, 0.22);
+
+  --tl-gap-noframes: #dc2626;
+  --tl-gap-noframes-bg: rgba(220, 38, 38, 0.18);
+  --tl-gap-noframes-ink: #991b1b;
+  --tl-gap-offline: #b45309;
+  --tl-gap-offline-bg: rgba(180, 83, 9, 0.16);
+  --tl-gap-offline-ink: #78350f;
+  --tl-gap-reconnect: #c2410c;
+  --tl-gap-reconnect-bg: rgba(194, 65, 12, 0.16);
+  --tl-gap-reconnect-ink: #9a3412;
+  --tl-gap-policy: #526071;
+  --tl-gap-policy-bg: rgba(82, 96, 113, 0.14);
+  --tl-gap-policy-ink: #334155;
+  --tl-gap-storage: #7c3aed;
+  --tl-gap-storage-bg: rgba(124, 58, 237, 0.15);
+  --tl-gap-storage-ink: #5b21b6;
+  --tl-gap-index: #0284c7;
+  --tl-gap-index-bg: rgba(2, 132, 199, 0.15);
+  --tl-gap-index-ink: #075985;
+  --tl-gap-unknown: #616e7e;
+  --tl-gap-unknown-bg: rgba(97, 110, 126, 0.15);
+  --tl-gap-unknown-ink: #334155;
+
+  /* ---- overlays, media HUD & chrome ---- */
+  --media-hud-bg: rgba(15, 23, 42, 0.78);
+  --media-hud-bg-strong: rgba(15, 23, 42, 0.90);
+  --media-hud-fg: #f8fafc;
+  --media-hud-dim: #cbd5e1;
+  --media-hud-line: rgba(255, 255, 255, 0.18);
+  --media-hud-ok: rgba(21, 128, 61, 0.90);
+  --media-hud-info: rgba(29, 78, 216, 0.90);
+  --media-hud-warn: rgba(146, 64, 14, 0.92);
+  --media-cursor-glow: rgba(37, 99, 235, 0.65);
+
+  --scrim: rgba(15, 23, 42, 0.42);
+  --overlay: rgba(250, 249, 246, 0.92);
+  --overlay-ctl: rgba(255, 255, 255, 0.84);
+  --overlay-soft: rgba(255, 255, 255, 0.74);
+  --topbar-bg: rgba(255, 255, 255, 0.86);
+
+  /* ---- zones, skeleton, table ---- */
+  --zone-off: #e4e1d9;
+  --zone-hover: #d5d1c7;
+  --zone-on: #f1a8a2;
+  --zone-line: rgba(15, 23, 42, 0.22);
+  --zone-draw: rgba(220, 38, 38, 0.28);
+  --zone-draw-edge: rgba(220, 38, 38, 0.92);
+  --skeleton-1: #ece9e2;
+  --skeleton-2: #e2dfd7;
+  --row-alt: rgba(15, 23, 42, 0.022);
+
+  /* ---- elevation & shadows ---- */
+  --shadow-soft: rgba(15, 23, 42, 0.08);
+  --shadow-strong: rgba(15, 23, 42, 0.22);
+  --e1: 0 1px 2px var(--shadow-soft);
+  --e2: 0 8px 24px rgba(15, 23, 42, 0.10);
+  --e3: 0 20px 48px rgba(15, 23, 42, 0.18);
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.10);
+
+  --ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 }

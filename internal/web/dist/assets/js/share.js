@@ -4,6 +4,7 @@
 // carousel.js, which is pure DOM and touches no credentials.
 
 import { createCarousel, renderDots } from "./carousel.js";
+import { initTheme, toggleTheme, currentResolvedTheme } from "./theme.js";
 
 const token = location.pathname.replace(/\/+$/, "").split("/").pop() || "";
 const base = "/api/share/" + encodeURIComponent(token);
@@ -50,8 +51,19 @@ function ago(ms) {
   return Math.round(s / 3600) + " 小时前";
 }
 
-const TYPE_CN = { person: "人", vehicle: "车", pet: "宠物", motion: "移动", object: "物体" };
-const TYPE_COLOR = { person: "#f85149", vehicle: "#4493f8", pet: "#d29922", motion: "#a371f7", object: "#8b949e" };
+const TYPE_CN = { person: "人", vehicle: "车", pet: "宠物", motion: "移动", object: "物体", line: "越线", dwell: "停留" };
+const TYPE_VAR = {
+  person: "--ev-person",
+  vehicle: "--ev-vehicle",
+  pet: "--ev-pet",
+  motion: "--ev-motion",
+  object: "--ev-object",
+  line: "--ev-line",
+  dwell: "--ev-dwell",
+};
+function evColorVar(type) {
+  return `var(${TYPE_VAR[type] || "--ev-object"}, var(--dim))`;
+}
 
 class SharePlayer {
   constructor(video, lens) {
@@ -289,7 +301,7 @@ function tile(lens, i) {
   wrap.appendChild(v);
   const label = document.createElement("div");
   label.className = "sh-label";
-  label.innerHTML = `<i style="width:6px;height:6px;border-radius:50%;background:${TYPE_COLOR.person}"></i>${escapeHTML(lens.name || lens.id)}`;
+  label.innerHTML = `<i class="sh-dot"></i>${escapeHTML(lens.name || lens.id)}`;
   wrap.appendChild(label);
   const state = document.createElement("span");
   state.className = "sh-state";
@@ -326,8 +338,8 @@ async function loadEvents(show) {
   const strip = $("shEvStrip");
   strip.innerHTML = (data.events || []).map((e) => `
     <div class="share-ev" title="${TYPE_CN[e.type] || e.type}">
-      ${e.has_thumb ? `<img loading="lazy" src="${base}/thumb/${e.id}" alt="">` : `<div style="aspect-ratio:4/3;background:var(--surface-2)"></div>`}
-      <div class="sh-ev-meta"><span style="color:${TYPE_COLOR[e.type] || "var(--dim)"}">${TYPE_CN[e.type] || e.type}</span><span>${ago(e.start_ms)}</span></div>
+      ${e.has_thumb ? `<img loading="lazy" src="${base}/thumb/${e.id}" alt="">` : `<div class="share-ev-ph"></div>`}
+      <div class="sh-ev-meta"><span style="color:${evColorVar(e.type)}">${TYPE_CN[e.type] || e.type}</span><span>${ago(e.start_ms)}</span></div>
     </div>`).join("");
   $("shEvents").hidden = !(data.events || []).length;
 }
@@ -480,5 +492,21 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") carousel.next();
   if (e.key === "ArrowLeft") carousel.prev();
 });
+
+function syncShareTheme() {
+  const dark = currentResolvedTheme() === "dark";
+  const use = $("shThemeIcon");
+  if (use) use.setAttribute("href", dark ? "#i-sun" : "#i-moon");
+  const btn = $("shTheme");
+  if (btn) {
+    btn.title = dark ? "切换到浅色主题" : "切换到深色主题";
+    btn.setAttribute("aria-label", btn.title);
+  }
+}
+initTheme();
+syncShareTheme();
+window.addEventListener("kanjia:themechange", syncShareTheme);
+const shThemeBtn = $("shTheme");
+if (shThemeBtn) shThemeBtn.onclick = () => { toggleTheme(); };
 
 boot();

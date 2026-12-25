@@ -75,7 +75,7 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const TYPE_LABEL = { person: "人", vehicle: "车", pet: "宠物", motion: "移动", object: "物体", line: "越线", dwell: "停留" };
-export const TYPE_COLOR = { person: "#f85149", vehicle: "#4493f8", pet: "#d29922", motion: "#a371f7", object: "#8b949e", line: "#38bdf8", dwell: "#fbbf24" };
+export const TYPE_COLOR = { person: "#f87171", vehicle: "#60a5fa", pet: "#fbbf24", motion: "#c084fc", object: "#94a3b8", line: "#38bdf8", dwell: "#fb923c" };
 export const labelOf = (t) => TYPE_LABEL[t] || t;
 
 // Motion event governance labels (KJ-R45). The classification is written on
@@ -106,9 +106,12 @@ export const motionQualityLabel = (e) => {
 
 // Theme palette: canvas code cannot use CSS variables directly, so read the
 // computed custom properties once per theme and cache them. Invalidated when
-// the theme changes (kanjia:theme event).
+// the theme changes (window "kanjia:themechange" or legacy document "kanjia:theme").
 let _pal = null;
 export function invalidatePalette() { _pal = null; }
+if (typeof window !== "undefined") {
+  window.addEventListener("kanjia:themechange", invalidatePalette);
+}
 if (typeof document !== "undefined") {
   document.addEventListener("kanjia:theme", invalidatePalette);
 }
@@ -123,32 +126,46 @@ export function themePalette() {
   const cs = typeof document !== "undefined" ? getComputedStyle(document.documentElement) : null;
   const get = (name, fb) => { try { return (cs && cs.getPropertyValue(name).trim()) || fb; } catch (_) { return fb; } };
   _pal = {
-    track: get("--tl-track", "#141a23"),
-    tick: get("--tl-tick", "#232c39"),
-    label: get("--tl-label", "#7b8899"),
-    failed: get("--tl-failed", "rgba(139,148,158,.18)"),
-    failedText: get("--tl-failed-text", "#8b949e"),
-    eventOnly: get("--tl-event-only", "rgba(210,153,34,.85)"),
-    segment: get("--tl-segment", "#2f81f7"),
-    sel: get("--tl-sel", "rgba(68,147,248,.22)"),
-    selEdge: get("--tl-sel-edge", "rgba(68,147,248,.9)"),
-    playhead: get("--tl-playhead", "#e7edf5"),
-    hover: get("--tl-hover", "rgba(231,237,245,.22)"),
-    span: get("--tl-span", "rgba(47,129,247,.30)"),
-    matte: get("--media-matte", "#0b0e13"),
+    track: get("--tl-track", "#141a24"),
+    tick: get("--tl-tick", "#253041"),
+    label: get("--tl-label", "#8896aa"),
+    failed: get("--tl-failed", "rgba(148,163,184,0.18)"),
+    failedText: get("--tl-failed-text", "#94a3b8"),
+    eventOnly: get("--tl-event-only", "rgba(234,179,8,0.85)"),
+    segment: get("--tl-segment", "#3b82f6"),
+    sel: get("--tl-sel", "rgba(59,130,246,0.22)"),
+    selEdge: get("--tl-sel-edge", "rgba(96,165,250,0.92)"),
+    playhead: get("--tl-playhead", "#eef2f7"),
+    hover: get("--tl-hover", "rgba(238,242,247,0.22)"),
+    span: get("--tl-span", "rgba(59,130,246,0.30)"),
+    matte: get("--media-matte", "#07090d"),
+    chart: {
+      grid: get("--chart-grid", "rgba(226,232,240,0.10)"),
+      axis: get("--chart-axis", "#8896aa"),
+      empty: get("--chart-empty", "#1e2634"),
+      focus: get("--chart-focus", "#eef2f7"),
+      focusFill: get("--chart-focus-fill", "rgba(59,130,246,0.18)"),
+    },
     types: {
-      person: get("--type-person", TYPE_COLOR.person),
-      vehicle: get("--type-vehicle", TYPE_COLOR.vehicle),
-      pet: get("--type-pet", TYPE_COLOR.pet),
-      motion: get("--type-motion", TYPE_COLOR.motion),
-      object: get("--type-object", TYPE_COLOR.object),
-      line: get("--type-line", TYPE_COLOR.line),
-      dwell: get("--type-dwell", TYPE_COLOR.dwell),
+      person: get("--ev-person", TYPE_COLOR.person),
+      vehicle: get("--ev-vehicle", TYPE_COLOR.vehicle),
+      pet: get("--ev-pet", TYPE_COLOR.pet),
+      motion: get("--ev-motion", TYPE_COLOR.motion),
+      object: get("--ev-object", TYPE_COLOR.object),
+      line: get("--ev-line", TYPE_COLOR.line),
+      dwell: get("--ev-dwell", TYPE_COLOR.dwell),
     },
   };
   return _pal;
 }
-export const colorOf = (t) => themePalette().types[t] || themePalette().types.object;
+
+// getEventTypeColor resolves the current theme's WCAG AA event color token
+// (--ev-person / --ev-vehicle / --ev-pet / --ev-motion / --ev-object / --ev-line / --ev-dwell).
+export function getEventTypeColor(type) {
+  const pal = themePalette();
+  return pal.types[type] || pal.types.object;
+}
+export const colorOf = (t) => getEventTypeColor(t);
 
 // fmtHMS etc. above; fmtClockLabel is used by playback/sync headers.
 export const fmtClockLabel = (ms) => {

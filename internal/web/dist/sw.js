@@ -1,17 +1,33 @@
 // Service worker for kanjia.
 //
-// The app is a single HTML shell plus ES modules under /assets. Everything that
-// carries live data (API, media, HLS, WebSocket) must never be cached: a stale
-// event list or a frozen preview is worse than a network error. So the worker
-// only touches navigations and static assets.
+// The app is a single HTML shell plus ES modules and split CSS under /assets.
+// Everything that carries live data (API, media, HLS, WebSocket) must never be
+// cached: a stale event list or a frozen preview is worse than a network error.
 //
-// Registration passes ?v=<asset tag>, which becomes the cache name; a new build
-// therefore starts with an empty cache and old ones are dropped on activate.
+// Registration passes ?v=<asset tag>, which becomes the cache name along with
+// a schema revision so structural asset splits always start clean and drop
+// previous caches on activate.
 
-const VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
+const CACHE_REV = "r70-v2";
+const BUILD = new URL(self.location.href).searchParams.get("v") || "dev";
+const VERSION = CACHE_REV + "-" + BUILD;
 const SHELL = "kanjia-shell-" + VERSION;
 const RUNTIME = "kanjia-assets-" + VERSION;
-const SHELL_ASSETS = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/offline.html"];
+const SHELL_ASSETS = [
+  "/",
+  "/manifest.webmanifest",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/offline.html",
+  "/assets/css/tokens.css",
+  "/assets/css/base.css",
+  "/assets/css/layout.css",
+  "/assets/css/components.css",
+  "/assets/css/v-monitor.css",
+  "/assets/css/v-events.css",
+  "/assets/css/v-playback.css",
+  "/assets/css/v-admin.css",
+];
 
 const NEVER_CACHE = ["/api/", "/media/", "/live/", "/hls/", "/ws", "/metrics", "/share", "/rtsp", "/preview"];
 

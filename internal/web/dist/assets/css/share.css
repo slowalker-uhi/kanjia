@@ -1,3 +1,5 @@
+/* share.css — standalone read-only share board styles (zero raw colors). */
+
 .share-body {
   min-height: 100vh;
   background: var(--bg);
@@ -22,19 +24,22 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+  min-width: 0;
 }
 .share-title h1 {
   font-size: var(--fs-xl);
   font-weight: 600;
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.share-title .ic {
-  color: var(--ok);
-}
+.share-title .ic { color: var(--ok); }
 .share-meta {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+  flex-wrap: wrap;
   color: var(--dim);
   font-size: var(--fs-sm);
 }
@@ -56,14 +61,14 @@
   aspect-ratio: 16 / 9;
   border-radius: var(--r-lg);
   overflow: hidden;
-  background: #000;
+  background: var(--media-matte);
   border: 1px solid var(--line);
 }
 .share-tile video {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #000;
+  background: var(--media-matte);
   display: block;
 }
 .share-tile .sh-label {
@@ -75,9 +80,18 @@
   gap: 8px;
   padding: 4px 10px;
   border-radius: var(--r-pill);
-  background: var(--overlay-ctl);
+  background: var(--media-hud-bg);
+  color: var(--media-hud-fg);
+  border: 1px solid var(--media-hud-line);
   backdrop-filter: blur(6px);
   font-size: var(--fs-sm);
+}
+.share-tile .sh-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: 0 0 auto;
 }
 .share-tile .sh-state {
   position: absolute;
@@ -85,21 +99,26 @@
   top: 10px;
   padding: 3px 8px;
   border-radius: var(--r-pill);
-  background: var(--overlay-ctl);
+  background: var(--media-hud-bg);
+  border: 1px solid var(--media-hud-line);
   font-size: var(--fs-xs);
-  color: var(--dim);
+  color: var(--media-hud-dim);
 }
 .share-tile .sh-state.ok {
-  color: var(--ok);
+  color: var(--ok-ink);
 }
 .share-tile .sh-expand {
   position: absolute;
   right: 10px;
   bottom: 10px;
+  background: var(--media-hud-bg);
+  border-color: var(--media-hud-line);
+  color: var(--media-hud-fg);
   opacity: 0;
   transition: opacity var(--dur-1) var(--ease);
 }
-.share-tile:hover .sh-expand {
+.share-tile:hover .sh-expand,
+.share-tile:focus-within .sh-expand {
   opacity: 1;
 }
 .share-loading,
@@ -135,6 +154,10 @@
   display: block;
   background: var(--surface-2);
 }
+.share-ev-ph {
+  aspect-ratio: 4 / 3;
+  background: var(--surface-2);
+}
 .share-ev .sh-ev-meta {
   display: flex;
   justify-content: space-between;
@@ -152,12 +175,8 @@
   padding-top: var(--sp-2);
 }
 @media (max-width: 560px) {
-  .share-shell {
-    padding: var(--sp-2);
-  }
-  .share-meta .num {
-    font-size: var(--fs-md);
-  }
+  .share-shell { padding: var(--sp-2); }
+  .share-meta .num { font-size: var(--fs-md); }
 }
 
 /* --- layouts: wall is a fixed 2x2, carousel shows one tile at a time ------ */
@@ -167,12 +186,8 @@
 .share-grid.carousel {
   grid-template-columns: minmax(0, 1fr);
 }
-.share-grid.carousel .share-tile {
-  display: none;
-}
-.share-grid.carousel .share-tile.on {
-  display: block;
-}
+.share-grid.carousel .share-tile { display: none; }
+.share-grid.carousel .share-tile.on { display: block; }
 .share-dots {
   display: flex;
   gap: 6px;
@@ -180,8 +195,20 @@
   align-items: center;
   min-height: 10px;
 }
-.share-dots:empty {
-  display: none;
+.share-dots:empty { display: none; }
+.share-dots .dot-btn {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--line-3);
+  cursor: pointer;
+}
+.share-dots .dot-btn.on {
+  width: 20px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
 }
 
 /* --- fullscreen monitor: only the pictures, nothing else ------------------ */
@@ -191,7 +218,7 @@
   height: 100vh;
   padding: 0;
   gap: 0;
-  background: #000;
+  background: var(--media-matte);
 }
 body.monitor .share-head,
 body.monitor .share-events,
@@ -203,7 +230,7 @@ body.monitor .share-shell {
   height: 100vh;
   padding: 0;
   gap: 0;
-  background: #000;
+  background: var(--media-matte);
 }
 body.monitor .share-grid {
   height: 100vh;

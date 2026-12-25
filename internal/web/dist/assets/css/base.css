@@ -1,0 +1,169 @@
+/* base.css — reset, typography, utility helpers, focus ring, scrollbars, motion */
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--fs-base)/var(--lh-base) var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: var(--accent-text); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 2px; }
+button { font: inherit; color: inherit; }
+h1, h2, h3, h4 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: var(--lh-tight);
+}
+::selection { background: var(--accent-soft); color: var(--text); }
+
+/* ---- utilities ---- */
+.hide { display: none !important; }
+[hidden] { display: none !important; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.grow { flex: 1 1 auto; min-width: 0; }
+.nowrap { white-space: nowrap; }
+.right { margin-left: auto; }
+.m0 { margin: 0; }
+.mt-1 { margin-top: var(--sp-1); }
+.mt-2 { margin-top: var(--sp-2); }
+.mt-3 { margin-top: var(--sp-3); }
+.mt-4 { margin-top: var(--sp-4); }
+.mb-2 { margin-bottom: var(--sp-2); }
+.mb-3 { margin-bottom: var(--sp-3); }
+.mb-4 { margin-bottom: var(--sp-4); }
+.ml-2 { margin-left: var(--sp-2); }
+.center { text-align: center; }
+.self-end { align-self: end; }
+.items-start { align-items: flex-start; }
+.clickable { cursor: pointer; }
+.num, .tabular { font-variant-numeric: tabular-nums; }
+
+.fs-11 { font-size: var(--fs-2xs); }
+.fs-12 { font-size: var(--fs-xs); }
+.fs-13 { font-size: var(--fs-sm); }
+
+.dim { color: var(--dim); }
+.faint { color: var(--faint); }
+.warn { color: var(--warn-ink); }
+.err { color: var(--danger-ink); }
+.ok { color: var(--ok-ink); }
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.mono-block {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--dim);
+  word-break: break-all;
+}
+.view-pane { display: block; min-width: 0; }
+
+/* ---- icons & inline sprite ---- */
+.ic {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -2px;
+}
+.ic.sm { width: 14px; height: 14px; }
+.ic.lg { width: 20px; height: 20px; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+kbd {
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--dim);
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  border-radius: var(--r-xs);
+  padding: 1px 5px;
+  background: var(--surface-2);
+}
+
+/* ---- unified focus treatment ---- */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-radius: var(--r-sm);
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+/* ---- thin scrollbars ---- */
+.pb-list,
+.modal-body,
+.drawer-body,
+.set-nav,
+.table-wrap,
+.tbl-wrap,
+.pick-list {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-3) transparent;
+}
+.pb-list::-webkit-scrollbar,
+.modal-body::-webkit-scrollbar,
+.drawer-body::-webkit-scrollbar,
+.set-nav::-webkit-scrollbar,
+.table-wrap::-webkit-scrollbar,
+.tbl-wrap::-webkit-scrollbar,
+.pick-list::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+.pb-list::-webkit-scrollbar-thumb,
+.modal-body::-webkit-scrollbar-thumb,
+.drawer-body::-webkit-scrollbar-thumb,
+.set-nav::-webkit-scrollbar-thumb,
+.table-wrap::-webkit-scrollbar-thumb,
+.tbl-wrap::-webkit-scrollbar-thumb,
+.pick-list::-webkit-scrollbar-thumb {
+  background: var(--line-3);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--r-pill);
+}
+.pb-list::-webkit-scrollbar-thumb:hover,
+.drawer-body::-webkit-scrollbar-thumb:hover,
+.table-wrap::-webkit-scrollbar-thumb:hover {
+  background: var(--dim);
+  background-clip: padding-box;
+}
+
+/* ---- reduced motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

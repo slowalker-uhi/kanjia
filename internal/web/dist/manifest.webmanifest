@@ -17,6 +17,6 @@
   "shortcuts": [
     { "name": "实时", "url": "/#/live" },
     { "name": "事件", "url": "/#/events" },
-    { "name": "多镜头", "url": "/#/sync" }
+    { "name": "多镜头回放", "url": "/#/playback?mode=multi" }
   ]
 }

@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e13">
 <script>
-/* Appearance pre-init: set data-theme before the stylesheets load so the
-   first paint is already the chosen light/dark theme (no flash). The key and
-   the resolution rules match assets/js/theme.js. */
+/* Appearance pre-init: set data-theme before stylesheets load so first paint
+   already uses the chosen light/dark theme (zero flash). Keys & rules match
+   assets/js/theme.js. */
 (function(){try{
   var p=localStorage.getItem("kanjia_theme");
   if(p!=="light"&&p!=="dark")p="system";
@@ -15,7 +15,7 @@
   document.documentElement.setAttribute("data-theme",r);
   document.documentElement.setAttribute("data-theme-pref",p);
   var m=document.querySelector('meta[name="theme-color"]');
-  if(m)m.setAttribute("content",r==="light"?"#f4f2ee":"#0b0e13");
+  if(m)m.setAttribute("content",r==="light"?"#f5f4f0":"#0b0e13");
 }catch(e){}})();
 </script>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,7 +26,13 @@
 <link rel="icon" type="image/png" href="icon-192.png?v={{V}}">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v={{V}}">
 <link rel="stylesheet" href="assets/css/tokens.css?v={{V}}">
-<link rel="stylesheet" href="assets/css/app.css?v={{V}}">
+<link rel="stylesheet" href="assets/css/base.css?v={{V}}">
+<link rel="stylesheet" href="assets/css/layout.css?v={{V}}">
+<link rel="stylesheet" href="assets/css/components.css?v={{V}}">
+<link rel="stylesheet" href="assets/css/v-monitor.css?v={{V}}">
+<link rel="stylesheet" href="assets/css/v-events.css?v={{V}}">
+<link rel="stylesheet" href="assets/css/v-playback.css?v={{V}}">
+<link rel="stylesheet" href="assets/css/v-admin.css?v={{V}}">
 <script type="module" src="assets/js/main.js?v={{V}}"></script>
 </head>
 <body>
@@ -34,7 +40,7 @@
   <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="i-live" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5 21 7.5v9l-5.5-3z"/></symbol>
   <symbol id="i-sync" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="9" height="6.5" rx="1.5"/><rect x="12.5" y="4.5" width="9" height="6.5" rx="1.5"/><rect x="2.5" y="13" width="9" height="6.5" rx="1.5"/><path d="M15.2 13.4v5.8l4.6-2.9z"/></symbol>
-<symbol id="i-playback" viewBox="0 0 24 24"><path d="M3.2 12a8.8 8.8 0 1 0 2.6-6.2"/><path d="M3 4.2V9h4.8"/><path d="M12 7.6V12l3 1.8"/></symbol>
+  <symbol id="i-playback" viewBox="0 0 24 24"><path d="M3.2 12a8.8 8.8 0 1 0 2.6-6.2"/><path d="M3 4.2V9h4.8"/><path d="M12 7.6V12l3 1.8"/></symbol>
   <symbol id="i-events" viewBox="0 0 24 24"><path d="M6.2 9.4a5.8 5.8 0 0 1 11.6 0c0 3.6 1.2 4.7 1.9 5.6H4.3c.7-.9 1.9-2 1.9-5.6z"/><path d="M9.7 18.4a2.4 2.4 0 0 0 4.6 0"/></symbol>
   <symbol id="i-cameras" viewBox="0 0 24 24"><rect x="3" y="7" width="12" height="9" rx="2"/><circle cx="9" cy="11.5" r="2.2"/><path d="M15 10.5 21 8v8l-6-2.5"/><path d="M9 16v3.5"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h6M14.4 7H20M4 12h9.6M18 12h2M4 17h3M11 17h9"/><circle cx="12.2" cy="7" r="1.9"/><circle cx="15.8" cy="12" r="1.9"/><circle cx="9" cy="17" r="1.9"/></symbol>
@@ -65,41 +71,81 @@
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A8.2 8.2 0 0 1 9.4 4.5a8.4 8.4 0 1 0 10.1 10.1z"/></symbol>
   <symbol id="i-fit" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M8 9.5h8M8 14.5h8"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 10.7a2.5 2.5 0 0 0 2.7 2.7"/><path d="M9.5 5.7A9.4 9.4 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a15.6 15.6 0 0 1-3.3 4.1"/><path d="M6.3 7.6A15.4 15.4 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.3 0 2.5-.3 3.6-.8"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></symbol>
 </svg>
 
 <div id="boot" class="boot"><div class="boot-mark">kanjia</div><div class="boot-hint">正在连接…</div></div>
 
 <div id="login" class="login hide">
   <form class="login-card" id="loginForm" autocomplete="on">
-    <div class="login-brand">kanjia</div>
-    <div class="login-sub">小米摄像头本地 NVR</div>
+    <div class="login-hero">
+      <div class="login-logo" aria-hidden="true"><svg class="ic"><use href="#i-cameras"/></svg></div>
+      <div>
+        <div class="login-brand">kanjia</div>
+        <div class="login-sub">本地自托管 NVR 工作台</div>
+      </div>
+    </div>
     <label class="field"><span>用户名</span><input id="loginUser" name="username" value="admin" autocomplete="username"></label>
-    <label class="field"><span>密码</span><input id="loginPass" name="password" type="password" autocomplete="current-password"></label>
-    <label class="field hide" id="loginCodeWrap"><span>动态验证码</span><input id="loginCode" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6 位数字"></label>
+    <div class="field">
+      <label class="field-label" for="loginPass">密码</label>
+      <div class="pw-wrap">
+        <input id="loginPass" name="password" type="password" autocomplete="current-password">
+        <button class="pw-eye" type="button" data-pw-toggle="loginPass" aria-label="显示密码" aria-pressed="false"><svg class="ic sm" aria-hidden="true"><use href="#i-eye"/></svg></button>
+      </div>
+    </div>
+    <label class="field login-totp hide" id="loginCodeWrap"><span>动态验证码</span><input id="loginCode" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="6 位数字"></label>
     <button class="btn primary block" type="submit" id="loginBtn">登录</button>
-    <div class="msg" id="loginMsg"></div>
+    <div class="msg" id="loginMsg" role="status" aria-live="polite"></div>
   </form>
   <form class="login-card hide" id="pwForm" autocomplete="off">
-    <div class="login-brand">kanjia</div>
-    <div class="login-sub">首次登录需要修改初始密码</div>
-    <label class="field"><span>当前密码</span><input id="pwOld" name="old" type="password" autocomplete="current-password"></label>
-    <label class="field"><span>新密码（至少 8 位）</span><input id="pwNew" name="new" type="password" autocomplete="new-password"></label>
-    <label class="field"><span>再输一次</span><input id="pwNew2" name="new2" type="password" autocomplete="new-password"></label>
+    <div class="login-hero">
+      <div class="login-logo" aria-hidden="true"><svg class="ic"><use href="#i-cameras"/></svg></div>
+      <div>
+        <div class="login-brand">kanjia</div>
+        <div class="login-sub">首次登录请设置新的访问密码</div>
+      </div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="pwOld">当前密码</label>
+      <div class="pw-wrap">
+        <input id="pwOld" name="old" type="password" autocomplete="current-password">
+        <button class="pw-eye" type="button" data-pw-toggle="pwOld" aria-label="显示密码" aria-pressed="false"><svg class="ic sm" aria-hidden="true"><use href="#i-eye"/></svg></button>
+      </div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="pwNew">新密码（至少 8 位）</label>
+      <div class="pw-wrap">
+        <input id="pwNew" name="new" type="password" autocomplete="new-password">
+        <button class="pw-eye" type="button" data-pw-toggle="pwNew" aria-label="显示密码" aria-pressed="false"><svg class="ic sm" aria-hidden="true"><use href="#i-eye"/></svg></button>
+      </div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="pwNew2">再输一次</label>
+      <div class="pw-wrap">
+        <input id="pwNew2" name="new2" type="password" autocomplete="new-password">
+        <button class="pw-eye" type="button" data-pw-toggle="pwNew2" aria-label="显示密码" aria-pressed="false"><svg class="ic sm" aria-hidden="true"><use href="#i-eye"/></svg></button>
+      </div>
+    </div>
     <button class="btn primary block" type="submit" id="pwGo">保存并进入</button>
-    <div class="msg" id="pwMsg"></div>
+    <div class="msg" id="pwMsg" role="status" aria-live="polite"></div>
   </form>
 </div>
 
 <div id="app" class="app hide">
   <header class="topbar">
-    <div class="brand">kanjia<span class="ver" id="ver"></span></div>
+    <a class="brand" id="brandLink" href="#/overview" title="kanjia">
+      <span class="brand-mark" aria-hidden="true"><svg class="ic"><use href="#i-cameras"/></svg></span>
+      <span class="brand-name">kanjia</span>
+      <span class="ver sr-only" id="ver"></span>
+    </a>
     <nav class="tabs" id="nav" aria-label="主导航">
       <a href="#/overview" data-tab="overview"><svg class="ic" aria-hidden="true"><use href="#i-overview"/></svg>概览</a>
       <a href="#/live" data-tab="live"><svg class="ic" aria-hidden="true"><use href="#i-live"/></svg>实时</a>
       <a href="#/playback" data-tab="playback"><svg class="ic" aria-hidden="true"><use href="#i-playback"/></svg>回放</a>
-    <a href="#/events" data-tab="events"><svg class="ic" aria-hidden="true"><use href="#i-events"/></svg>事件</a>
-      <a href="#/cameras" data-tab="cameras" class="secondary"><svg class="ic" aria-hidden="true"><use href="#i-cameras"/></svg>相机</a>
-      <a href="#/ops" data-tab="ops" class="secondary"><svg class="ic" aria-hidden="true"><use href="#i-disk"/></svg>运维</a>
+      <a href="#/events" data-tab="events"><svg class="ic" aria-hidden="true"><use href="#i-events"/></svg>事件</a>
+      <a href="#/cameras" data-tab="cameras" class="secondary"><svg class="ic" aria-hidden="true"><use href="#i-cameras"/></svg>设备</a>
       <a href="#/settings" data-tab="settings" class="secondary"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg>设置</a>
       <button class="tabmore" id="navMore" type="button" aria-haspopup="dialog" aria-expanded="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>更多
@@ -107,10 +153,12 @@
     </nav>
     <div class="top-right">
       <div id="pillHost" class="pill-host"></div>
-      <span class="chip" id="netChip" title="连接状态" role="status">●</span>
-      <span class="chip user" id="who"></span>
+      <span class="net-dot" id="netChip" title="连接状态" role="status" aria-label="连接状态">●</span>
       <button class="btn ghost icon" id="themeBtn" type="button" title="切换深浅主题" aria-label="切换深浅主题"><svg class="ic" aria-hidden="true"><use id="themeIcon" href="#i-moon"/></svg></button>
-      <button class="btn ghost" id="logoutBtn">退出</button>
+      <button class="acct-btn" id="acctBtn" type="button" aria-haspopup="dialog" aria-expanded="false" title="账号菜单">
+        <span class="acct-avatar" id="acctAvatar" aria-hidden="true">A</span>
+        <span class="acct-name" id="who"></span>
+      </button>
     </div>
   </header>
   <main id="view" class="view"></main>

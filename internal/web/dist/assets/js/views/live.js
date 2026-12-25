@@ -1,49 +1,50 @@
-// views/live.js — multi-camera live wall with per-tile stream control.
+// views/live.js — immersive multi-camera live wall ("Calm Precision NVR").
 //
-// Streams are owned by streams.js, not by this view: leaving the page moves the
-// <video> elements off-screen and keeps them playing, so coming back is instant
-// instead of a fresh four-way negotiation.
+// Streams are owned by streams.js, not by this view: leaving the page stops or
+// parks streams under the bounded grace window, and returning reuses live
+// elements without cold re-negotiation. All pool leases, WebSocket mux/MSE/HLS
+// fallbacks, WebRTC low-latency mode, carousel, monitor fullscreen, PTZ, and
+// keyboard shortcuts are preserved.
 
 import { S, lensList, liveStats } from "../store.js";
 import { esc } from "../util.js";
-import { modal, toast, icon } from "../ui.js";
+import { modal, popover, closeActivePopover, emptyState, toast, icon } from "../ui.js";
 import { api, token } from "../api.js";
+import { navigate } from "../router.js";
 import { snapshot, supportsHEVC } from "../player.js";
 import { pool } from "../streams.js";
 import { muxSupported, MUX_MAX_SUBS } from "../livews.js";
 import { createCarousel, renderDots, pauseOnHover } from "../carousel.js";
 import { mediaState, MEDIA_STATE } from "../lensstate.js";
 
+const QUALITY_OPTS = [
+  { v: "auto", label: "自动画质", desc: "按网速自适应 H.264" },
+  { v: "720", label: "720p 转码", desc: "均衡省流 · H.264" },
+  { v: "480", label: "480p 转码", desc: "弱网流畅 · H.264" },
+  { v: "hevc", label: "原画 HEVC", desc: "直通不转码" },
+];
+
 export function render(root, query = {}) {
-  // debug handle: the pool owns the players, so tests and the console need a
-  // way to ask which rung each one settled on
+  // Debug handle used by automated tests to inspect settled rungs.
   window.__pool = pool;
   const lenses = lensList();
   if (!lenses.length) {
-    root.innerHTML = `<div class="empty">还没有相机，先去「相机」页添加一台。</div>`;
+    root.innerHTML = emptyState({
+      icon: "live",
+      title: "还没有相机",
+      desc: "先去「相机」页添加一台米家或 RTSP 摄像头即可开始实时监看。",
+      actionHtml: `<a class="btn primary" href="#/cameras">${icon("cameras")}前往添加相机</a>`,
+    });
     return;
   }
 
-  // The wall is a selection of logical lenses, paginated by layout capacity
-  // (KJ-UI-R19-001). Capacity is 1/2/4/6/9/16 or "auto" by how many lenses are
-  // selected — a recording flag never decides whether a lens can be watched.
   const CAPS = [1, 2, 4, 6, 9, 16];
-  // How many lenses may hold a live connection at once. Each stream keeps one
-  // HTTP/1.1 connection open for its whole life, and this origin gets six; a
-  // page that starts six media streams plus the event stream can no longer call
-  // its own API at all (measured in production, KJ-UI-R19-002). Four leaves
-  // headroom for the API and the event stream; the rest wait their turn with an
-  // explicit 等待资源 tile instead of a silent stall. This is bounded
-  // degradation, not six simultaneous streams.
   const MEDIA_BUDGET = 4;
-  // LIVE_GRACE_MS is how long a stream may outlive the live route. The owner
-  // asked for automatic release with at most 30 s of grace: long enough that a
-  // glance at the event list does not reconnect, short enough that a forgotten
-  // tab cannot hold four encoders (KJ-UI-R22-001).
   const LIVE_GRACE_MS = 30000;
   const autoCap = (n) => (n <= 1 ? 1 : n === 2 ? 2 : n <= 4 ? 4 : n <= 6 ? 6 : n <= 9 ? 9 : 16);
   const allIDs = lenses.map((l) => l.id);
   const byID = new Map(lenses.map((l) => [l.id, l]));
+
   const loadSel = (ids) => {
     let stored = [];
     try { stored = JSON.parse(localStorage.getItem("kanjia_live_sel") || "[]"); } catch { stored = []; }
@@ -52,122 +53,141 @@ export function render(root, query = {}) {
       .filter((id) => ids.includes(id) && !seen.has(id) && seen.add(id));
     return kept.length ? kept : ids.slice(0, 6);
   };
+
   let sel = loadSel(allIDs);
   let layoutMode = localStorage.getItem("kanjia_live_layout") || "auto";
   if (layoutMode !== "auto" && !CAPS.includes(Number(layoutMode))) layoutMode = "auto";
   let page = Math.max(0, Number(localStorage.getItem("kanjia_live_page") || 0) || 0);
   const capNow = () => (layoutMode === "auto" ? autoCap(sel.length) : Number(layoutMode));
   let solo = query.lens && lenses.find((l) => l.id === query.lens) ? query.lens : "";
+  let focusedLens = solo || (sel[0] || allIDs[0] || "");
 
   let muted = localStorage.getItem("kanjia_live_muted") !== "0";
-// Level-three numbers (size, bytes, subscriptions, drops) stay available but off
-// by default: KJ-UI-R17-002. Persisted so a diagnostic session survives a reload.
-let diag = localStorage.getItem("kanjia_live_diag") === "1";
+  const tileMuted = new Map(); // per-tile override (boolean)
+  let diag = localStorage.getItem("kanjia_live_diag") === "1";
   let mode = localStorage.getItem("kanjia_live_mode") === "carousel" ? "carousel" : "grid";
   let carouselSec = clampSec(localStorage.getItem("kanjia_live_carousel_sec"));
   let active = 0;
   let carousel = null;
   let monitoring = false;
 
-  // lensID -> { entry, onState }. The pool owns the element; this map only
-  // remembers what this view borrowed.
-  const entries = new Map();
-  // Lenses that were unavailable and are now being retried: the badge reads
-  // 恢复中 until a real frame is decoded, so a reconnecting tile is honest.
+  const entries = new Map(); // lensID -> { entry, onState, mark }
   const recovering = new Set();
-  const tiles = new Map();   // lensID -> {nodes}
-  const rtcSet = new Set();  // tiles handed over to a peer connection
+  const tiles = new Map();   // lensID -> { node, stateBadge, statsBadge, resEl, offline, away, camID, lensID }
+  const rtcSet = new Set();  // lenses currently on WebRTC peer connection
+  let activePTZ = null;      // { lensID, close() }
+
+  const cfgCodec = (S.cfg && S.cfg.live_codec) === "hevc" ? "hevc" : "h264";
+  const cfgHeight = (S.cfg && S.cfg.live_height) || 720;
+  let quality = localStorage.getItem("kanjia_live_quality") || (cfgCodec === "hevc" ? "hevc" : String(cfgHeight));
+  if (!QUALITY_OPTS.some((o) => o.v === quality)) quality = "720";
+  let autoHeight = 720;
+
+  const badgeText = () => (
+    quality === "hevc" ? "原画 HEVC"
+      : quality === "auto" ? `自动 · ${autoHeight}p`
+        : `${quality}p`
+  );
+
+  const streamOpts = () => {
+    if (quality === "hevc") return { codec: "hevc", height: 0 };
+    if (quality === "auto") return { codec: "h264", height: 720, adaptive: true };
+    return { codec: "h264", height: Number(quality) || 720 };
+  };
+
+  const mediaBudget = () => (streamOpts().codec === "h264" && muxSupported() ? MUX_MAX_SUBS : MEDIA_BUDGET);
+
+  const isTileMuted = (lensID) => (tileMuted.has(lensID) ? tileMuted.get(lensID) : muted);
 
   root.innerHTML = `
-    <div class="page-head">
-      <div><h2>实时</h2><p class="sub">低延迟 fMP4 直播；单画面看细节，宫格看全局。离开本页最多保留 30 秒后自动释放，不必手动停止；键盘 1–9 选镜头，Esc 回宫格。</p></div>
-      <div class="page-actions">
-        <span class="badge" id="lvCodec"></span>
-        <span class="badge" id="lvCount"></span>
-      </div>
-    </div>
-    <div class="toolbar">
-      <label class="toolbar-field"><span>布局</span>
-        <select id="lvLayout">
-          <option value="auto">自动（按镜头数）</option>
-          <option value="1">单画面</option>
+    <div class="lv-bar" role="toolbar" aria-label="实时墙控制">
+      <div class="lv-bar-left">
+        <div class="seg" id="lvSeg" role="group" aria-label="画面布局">
+          <button type="button" data-lay="1" title="单画面 (1)">1</button>
+          <button type="button" data-lay="4" title="四宫格 (2×2)">2×2</button>
+          <button type="button" data-lay="9" title="九宫格 (3×3)">3×3</button>
+          <button type="button" data-lay="carousel" title="轮播模式">轮播</button>
+        </div>
+        <select id="lvLayout" class="lv-layout-sel" aria-label="全部宫格布局">
+          <option value="auto">自动</option>
+          <option value="1">1 画面</option>
           <option value="2">2 宫格</option>
           <option value="4">4 宫格</option>
           <option value="6">6 宫格</option>
           <option value="9">9 宫格</option>
           <option value="16">16 宫格</option>
         </select>
-      </label>
-      <button class="btn ghost sm" id="lvPick">${icon("cameras")}选择镜头</button>
-      <span class="pager hide" id="lvPager">
-        <button class="btn ghost sm" data-pg="-1" aria-label="上一页">‹</button>
-        <span class="pager-text" id="lvPageText"></span>
-        <button class="btn ghost sm" data-pg="1" aria-label="下一页">›</button>
-      </span>
-      <button class="btn ghost sm" id="lvMonitor">${icon("expand")}监看</button>
-      <button class="btn ghost sm" id="lvMute">${icon("volume")}${muted ? "全部静音" : "全部有声"}</button>
-      <button class="btn ghost sm" id="lvReload">${icon("refresh")}重新连接</button>
-      <button class="btn ghost sm" id="lvDiag" aria-pressed="false" title="显示每一路的尺寸、累计字节、订阅与丢帧">诊断</button>
-      <span class="grow"></span>
-      <label class="toolbar-field"><span>画质</span>
-        <select id="lvQuality">
-          <option value="auto">自动（按网速）</option>
-          <option value="720">720p 转码（省流）</option>
-          <option value="480">480p 转码</option>
-          <option value="hevc">原画 HEVC 直通</option>
+        <button type="button" class="btn ghost sm" id="lvPick">${icon("cameras")}<span class="lv-hide-xs">镜头</span><span class="lv-count-pill" id="lvCount"></span></button>
+        <span class="pager hide" id="lvPager">
+          <button type="button" class="btn ghost sm" data-pg="-1" aria-label="上一页">‹</button>
+          <span class="pager-text" id="lvPageText"></span>
+          <button type="button" class="btn ghost sm" data-pg="1" aria-label="下一页">›</button>
+        </span>
+      </div>
+
+      <div class="lv-bar-right">
+        <button type="button" class="btn ghost sm" id="lvMute" aria-pressed="${muted ? "true" : "false"}" title="全局静音切换 (M)">${icon("volume")}<span id="lvMuteText">${muted ? "已静音" : "有声"}</span></button>
+        <button type="button" class="btn ghost sm" id="lvTransport" aria-haspopup="dialog" aria-expanded="false" title="画质、编解码、诊断与监看设置">
+          ${icon("settings")}<span>显示与传输</span><span class="badge lv-codec-chip" id="lvCodec"></span>
+        </button>
+        <button type="button" class="btn ghost icon sm" id="lvMonitor" title="全屏监看墙" aria-label="全屏监看墙">${icon("expand")}</button>
+        <select id="lvQuality" class="sr-only" tabindex="-1" aria-hidden="true">
+          ${QUALITY_OPTS.map((o) => `<option value="${esc(o.v)}">${esc(o.label)}</option>`).join("")}
         </select>
-      </label>
+        <button type="button" class="sr-only" id="lvDiag" tabindex="-1" aria-hidden="true" aria-pressed="${diag ? "true" : "false"}">诊断</button>
+        <button type="button" class="sr-only" id="lvReload" tabindex="-1" aria-hidden="true">重新连接</button>
+      </div>
     </div>
+
     <div class="grid-live" id="lvGrid"></div>
-    <div class="monitor-bar" id="lvMonBar">
+
+    <div class="lv-carousel-bar hide" id="lvCarouselBar">
+      <button type="button" class="btn ghost sm" id="lvCarPrev" aria-label="上一路">${icon("prev")}上一路</button>
+      <div class="lv-carousel-dots" id="lvCarDots"></div>
+      <button type="button" class="btn ghost sm" id="lvCarNext" aria-label="下一路">下一路${icon("next")}</button>
+    </div>
+
+    <div class="monitor-bar hide" id="lvMonBar">
       <div class="seg" id="lvMonMode" role="group" aria-label="监看布局">
-        <button data-m="grid">四宫格</button>
-        <button data-m="carousel">轮播</button>
+        <button type="button" data-m="grid">四宫格</button>
+        <button type="button" data-m="carousel">轮播</button>
       </div>
       <label class="mono-sec">每路
         <select id="lvMonSec">${[8, 12, 20, 30].map((n) => `<option value="${n}" ${n === carouselSec ? "selected" : ""}>${n} 秒</option>`).join("")}</select>
       </label>
       <div class="mono-dots" id="lvDots"></div>
       <span class="grow"></span>
-      <button class="btn sm ghost" id="lvMonExit">退出监看</button>
+      <button type="button" class="btn sm ghost" id="lvMonExit">退出监看</button>
     </div>`;
 
   const grid = root.querySelector("#lvGrid");
   const codecBadge = root.querySelector("#lvCodec");
   const qualitySel = root.querySelector("#lvQuality");
+  const layoutSel = root.querySelector("#lvLayout");
+  const segEl = root.querySelector("#lvSeg");
   const monBar = root.querySelector("#lvMonBar");
+  const carBar = root.querySelector("#lvCarouselBar");
+  const carDots = root.querySelector("#lvCarDots");
   const dots = root.querySelector("#lvDots");
-  const cfgCodec = (S.cfg && S.cfg.live_codec) === "hevc" ? "hevc" : "h264";
-  const cfgHeight = (S.cfg && S.cfg.live_height) || 720;
-  let quality = localStorage.getItem("kanjia_live_quality") || (cfgCodec === "hevc" ? "hevc" : String(cfgHeight));
-  if (![...qualitySel.options].some((o) => o.value === quality)) quality = "720";
+  const diagBtn = root.querySelector("#lvDiag");
+  const transportBtn = root.querySelector("#lvTransport");
+
   qualitySel.value = quality;
-  const badgeText = () => (quality === "hevc" ? "原画 HEVC" : quality === "auto" ? "自动 · " + autoHeight + "p" : quality + "p 转码");
-  let autoHeight = 720;
   codecBadge.textContent = badgeText();
 
-  const streamOpts = () => {
-    if (quality === "hevc") return { codec: "hevc", height: 0 };
-    // adaptive starts on the 720 rung and walks the ladder from there
-    if (quality === "auto") return { codec: "h264", height: 720, adaptive: true };
-    return { codec: "h264", height: Number(quality) || 720 };
-  };
-
-  // Round 44: the H.264 path now runs over ONE multiplexed WebSocket shared by
-  // every lens (livews.js MuxHub), so the HTTP/1.1 four-stream ceiling no longer
-  // applies to it. HEVC and browsers without MSE still open one HTTP connection
-  // per stream and keep the old four-slot budget (KJ-UI-R19-002).
-  const mediaBudget = () => (streamOpts().codec === "h264" && muxSupported() ? MUX_MAX_SUBS : MEDIA_BUDGET);
-
-  qualitySel.onchange = () => {
-    quality = qualitySel.value;
+  function setQuality(next) {
+    if (!QUALITY_OPTS.some((o) => o.v === next) || next === quality) return;
+    quality = next;
+    qualitySel.value = quality;
     localStorage.setItem("kanjia_live_quality", quality);
     codecBadge.textContent = badgeText();
-    // A different codec/height is a different stream: the pooled one cannot be
-    // reused, so drop them and let the next mount open the new quality.
     for (const { entry } of entries.values()) pool.stopOne(entry.key);
     entries.clear();
     mountTiles();
+  }
+
+  qualitySel.onchange = () => {
+    setQuality(qualitySel.value);
   };
 
   function tilesFor() {
@@ -192,27 +212,42 @@ let diag = localStorage.getItem("kanjia_live_diag") === "1";
     return i === active || i === (active + 1) % n;
   }
 
-  // PTZ is cloud-only and model dependent: the MIoT spec of a camera either has
-  // preset recall / calibration or it does not (raw pan-tilt lives on the P2P
-  // motor channel, which the streaming library does not expose). The button is
-  // therefore shown only when the device answers the capability probe.
-  //
-  // The probe costs a round trip to the Xiaomi cloud and then to the device, so
-  // it is not spent on mount: a camera that is unplugged never plays, and asking
-  // it for capabilities on every visit wrote an ERROR line for a control nobody
-  // had touched (KJ-UI-R26-004). Probe once the picture is actually playing, and
-  // remember a failure for a while so reloading the page does not hammer a
-  // device that is simply offline.
+  // Sync segmented buttons & layout select with current state
+  function syncLayoutControls() {
+    layoutSel.value = layoutMode;
+    segEl.querySelectorAll("button[data-lay]").forEach((b) => {
+      const v = b.dataset.lay;
+      const isOn = (mode === "carousel" && !solo && v === "carousel")
+        || (mode !== "carousel" && !solo && v === String(capNow()) && (v === "1" || v === "4" || v === "9"))
+        || (!!solo && v === "1");
+      b.classList.toggle("on", isOn);
+      b.setAttribute("aria-pressed", isOn ? "true" : "false");
+    });
+    root.querySelectorAll("#lvMonMode button").forEach((b) => b.classList.toggle("on", b.dataset.m === mode));
+    carBar.classList.toggle("hide", monitoring || mode !== "carousel" || !!solo || lenses.length < 2);
+  }
+
+  // ---- PTZ Capability Probe & Translucent Floating Bottom-Right Dial ----
   const ptzCaps = new Map();
   const PTZ_BACKOFF_MS = 5 * 60e3;
 
-  function setupPTZ(btn, l) {
+  function closeFloatingPTZ() {
+    if (activePTZ) {
+      activePTZ.close();
+      activePTZ = null;
+    }
+  }
+
+  function setupPTZ(btn, l, tileNode) {
     if (!btn) return;
     btn.classList.add("hide");
     const show = (caps) => {
       if (!caps || !caps.supported) return;
       btn.classList.remove("hide");
-      btn.onclick = () => openPTZ(l, caps);
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        toggleFloatingPTZ(l, caps, tileNode, btn);
+      };
     };
     const probe = async () => {
       const hit = ptzCaps.get(l.id);
@@ -229,42 +264,59 @@ let diag = localStorage.getItem("kanjia_live_diag") === "1";
       ptzCaps.set(l.id, caps);
       show(caps);
     };
-    const tile = btn.closest(".tile");
-    const v = tile && tile.querySelector(".stage video");
+    const v = tileNode && tileNode.querySelector(".stage video");
     if (v && v.readyState >= 3) probe();
     else if (v) v.addEventListener("playing", probe, { once: true });
   }
 
-  function openPTZ(l, caps) {
-    const m = modal({
-      title: `云台 · ${l.name}`,
-      html: `<div class="form">
-        <div>
-          <div class="dim mb-2">预置位（先在米家 App 里摆好位置并保存）</div>
-          <div class="row" id="ptzPresets">
-            ${[0, 1, 2, 3, 4].map((n) => `<button class="btn sm ${caps.active_preset === n ? "on" : ""}" data-preset="${n}">${n === 0 ? "原位" : "位置 " + n}</button>`).join("")}
-          </div>
-        ${caps.move ? `<div>
-          <div class="dim mb-2">方向盘（每次转一小步）</div>
-          <div class="ptz-pad">
-            <button class="btn sm" data-move="up" title="向上">▲</button>
-            <button class="btn sm" data-move="left" title="向左">◀</button>
-            <button class="btn sm" data-move="stop" title="停下">■</button>
-            <button class="btn sm" data-move="right" title="向右">▶</button>
-            <button class="btn sm" data-move="down" title="向下">▼</button>
-          </div>
+  function toggleFloatingPTZ(l, caps, tileNode, triggerBtn) {
+    if (activePTZ && activePTZ.lensID === l.id) {
+      closeFloatingPTZ();
+      return;
+    }
+    closeFloatingPTZ();
+
+    const stage = tileNode.querySelector(".stage");
+    if (!stage) return;
+
+    const panel = document.createElement("div");
+    panel.className = "ptz-float";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", `云台控制 · ${l.name}`);
+    panel.innerHTML = `
+      <div class="ptz-float-head">
+        <span class="ptz-float-title">${icon("ptz")} ${esc(l.name)}</span>
+        <button type="button" class="btn ghost icon sm" data-ptz-close aria-label="关闭云台">${icon("x")}</button>
+      </div>
+      ${caps.move ? `
+        <div class="ptz-pad" role="group" aria-label="云台方向盘">
+          <button type="button" class="btn sm" data-move="up" title="向上 (↑)" aria-label="向上">▲</button>
+          <button type="button" class="btn sm" data-move="left" title="向左 (←)" aria-label="向左">◀</button>
+          <button type="button" class="btn sm" data-move="stop" title="停止" aria-label="停止">■</button>
+          <button type="button" class="btn sm" data-move="right" title="向右 (→)" aria-label="向右">▶</button>
+          <button type="button" class="btn sm" data-move="down" title="向下 (↓)" aria-label="向下">▼</button>
         </div>` : ""}
-        </div>
-        ${caps.tracking ? `<label class="sw"><input type="checkbox" id="ptzTrack"><span>移动追踪</span></label>` : ""}
-        <div class="row">
-          ${caps.calibrate ? `<button class="btn sm" id="ptzCal">云台校准</button>` : ""}
-        </div>
-        <div class="dim" id="ptzMsg"></div>
-      </div>`,
-      footer: `<button class="btn" id="ptzClose">关闭</button>`,
-    });
-    const msg = m.body.querySelector("#ptzMsg");
-    const say = (t, kind = "") => { msg.textContent = t; msg.className = "dim " + kind; };
+      <div class="ptz-presets" role="group" aria-label="预置位">
+        ${[0, 1, 2, 3, 4].map((n) => `<button type="button" class="btn sm ${caps.active_preset === n ? "on" : ""}" data-preset="${n}">${n === 0 ? "原位" : `位 ${n}`}</button>`).join("")}
+      </div>
+      ${(caps.tracking || caps.calibrate) ? `
+        <div class="ptz-foot">
+          ${caps.tracking ? `<label class="sw"><input type="checkbox" data-ptz-track><span>移动追踪</span></label>` : "<span></span>"}
+          ${caps.calibrate ? `<button type="button" class="btn sm" data-ptz-cal>校准</button>` : ""}
+        </div>` : ""}
+      <div class="ptz-msg" data-ptz-msg></div>`;
+
+    // Prevent clicks inside the floating PTZ dial from toggling the tile HUD
+    panel.addEventListener("click", (e) => e.stopPropagation());
+    stage.appendChild(panel);
+    tileNode.classList.add("hud-open");
+    if (triggerBtn) triggerBtn.classList.add("active");
+
+    const msg = panel.querySelector("[data-ptz-msg]");
+    const say = (t, kind = "") => {
+      msg.textContent = t;
+      msg.className = "ptz-msg" + (kind ? " " + kind : "");
+    };
     const send = async (body, okText) => {
       say("执行中…");
       try {
@@ -274,79 +326,105 @@ let diag = localStorage.getItem("kanjia_live_diag") === "1";
         say("失败：" + e.message, "err");
       }
     };
-    m.body.querySelectorAll("[data-preset]").forEach((b) => {
+
+    panel.querySelectorAll("[data-preset]").forEach((b) => {
       b.onclick = () => {
-        m.body.querySelectorAll("[data-preset]").forEach((x) => x.classList.toggle("on", x === b));
+        panel.querySelectorAll("[data-preset]").forEach((x) => x.classList.toggle("on", x === b));
         send({ op: "preset", value: Number(b.dataset.preset) }, `已切到${b.dataset.preset === "0" ? "原位" : "位置 " + b.dataset.preset}`);
       };
     });
-        const DIR_CN = { left: "左", right: "右", up: "上", down: "下" };
+
+    const DIR_CN = { left: "左", right: "右", up: "上", down: "下" };
     const step = (dir) => {
       if (dir === "stop") return send({ op: "move", direction: "stop" }, "已停下");
       send({ op: "move", direction: dir, ms: 400 }, `已向${DIR_CN[dir]}转一步`);
     };
-    m.body.querySelectorAll("[data-move]").forEach((b) => {
+
+    panel.querySelectorAll("[data-move]").forEach((b) => {
       b.onclick = () => step(b.dataset.move);
     });
-    // Arrow keys are the whole point of a step control: tapping a button with a
-    // mouse is slower than holding a key while watching the picture.
-    const onKey = (e) => {
-      if (!document.body.contains(m.body)) {
-        document.removeEventListener("keydown", onKey);
+
+    const track = panel.querySelector("[data-ptz-track]");
+    if (track) track.onchange = () => send({ op: "tracking", on: track.checked }, track.checked ? "已开启移动追踪" : "已关闭移动追踪");
+    const cal = panel.querySelector("[data-ptz-cal]");
+    if (cal) cal.onclick = () => send({ op: "calibrate" }, "校准指令已下发");
+
+    const onPTZKey = (e) => {
+      if (!document.body.contains(panel)) { close(); return; }
+      if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
         return;
       }
+      if (!caps.move) return;
       const dir = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" }[e.key];
       if (!dir) return;
-      if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       e.preventDefault();
       step(dir);
     };
-    if (caps.move) document.addEventListener("keydown", onKey);
-const track = m.body.querySelector("#ptzTrack");
-    if (track) track.onchange = () => send({ op: "tracking", on: track.checked }, track.checked ? "已开启移动追踪" : "已关闭移动追踪");
-    const cal = m.body.querySelector("#ptzCal");
-    if (cal) cal.onclick = () => send({ op: "calibrate" }, "校准指令已下发，云台会自动回中");
-    m.foot.querySelector("#ptzClose").onclick = m.close;
+
+    const close = () => {
+      document.removeEventListener("keydown", onPTZKey, true);
+      panel.remove();
+      tileNode.classList.remove("hud-open");
+      if (triggerBtn) triggerBtn.classList.remove("active");
+      if (activePTZ && activePTZ.lensID === l.id) activePTZ = null;
+    };
+
+    panel.querySelector("[data-ptz-close]").onclick = close;
+    document.addEventListener("keydown", onPTZKey, true);
+    activePTZ = { lensID: l.id, close };
   }
 
-  // A camera that only exists in the account is reached through the cloud relay.
-  // That path works, it is just slower to come up, so the tile tries it and only
-  // explains itself if the picture really does not arrive.
   function awayCamera(cam) {
     return !!cam && cam.source !== "rtsp" && !cam.host;
   }
 
   function tileHTML(l, i) {
-    const st = liveStats(l.cam.id);
-    return `<div class="tile${mode === "carousel" && !solo ? (i === active ? " on" : "") : ""}" data-lens="${esc(l.id)}" data-i="${i}">
+    const isFocused = l.id === focusedLens;
+    const isMutedNow = isTileMuted(l.id);
+    const cls = [
+      "tile",
+      mode === "carousel" && !solo ? (i === active ? "on" : "") : "",
+      solo ? "solo" : "",
+      isFocused ? "focused" : "",
+    ].filter(Boolean).join(" ");
+
+    return `<div class="${cls}" data-lens="${esc(l.id)}" data-i="${i}" data-tone="">
       <div class="stage">
         <div class="overlay-top">
-          <span class="name">${esc(l.name)}</span>
+          <span class="tile-lead">
+            <span class="tile-dot" aria-hidden="true"></span>
+            <span class="name" title="${esc(l.name)}">${esc(l.name)}</span>
+          </span>
           <span class="badge" data-role="state">连接中</span>
           <span class="badge" data-role="stats"></span>
         </div>
         <div class="status"><span data-role="res"></span></div>
-        <div class="ctl">
-          <button class="btn sm" data-act="snap" title="抓拍当前画面">抓拍</button>
-          <button class="btn sm hide" data-act="ptz" title="云台预置位与校准">云台</button>
-          <button class="btn sm" data-act="rtc" title="WebRTC 低延迟（约 0.3 秒，H.264）">低延迟</button>
-          <button class="btn sm" data-act="fs" title="全屏">全屏</button>
-          ${solo ? `<button class="btn sm" data-act="grid">返回宫格</button>` : `<button class="btn sm" data-act="solo">单画面</button>`}
+        <div class="ctl" role="group" aria-label="单镜头控制">
+          <button type="button" class="btn sm icon${isMutedNow ? "" : " active"}" data-act="mute" title="${isMutedNow ? "取消静音" : "静音"}" aria-label="${isMutedNow ? "取消静音" : "静音"}">${icon("volume")}</button>
+          <button type="button" class="btn sm icon" data-act="snap" title="抓拍当前画面" aria-label="抓拍">${icon("snap")}</button>
+          <button type="button" class="btn sm icon hide" data-act="ptz" title="云台控制" aria-label="云台">${icon("ptz")}</button>
+          <button type="button" class="btn sm icon" data-act="pb" title="查看回放" aria-label="查看回放">${icon("playback")}</button>
+          <button type="button" class="btn sm" data-act="rtc" title="WebRTC 低延迟（约 0.3 秒，H.264）">低延迟</button>
+          <button type="button" class="btn sm icon" data-act="fs" title="全屏" aria-label="全屏">${icon("expand")}</button>
+          ${solo
+            ? `<button type="button" class="btn sm" data-act="grid">返回宫格</button>`
+            : `<button type="button" class="btn sm" data-act="solo">单画面</button>`}
         </div>
         <div class="offline hide" data-role="offline"><div class="spinner"></div><div>正在连接画面…</div></div>
         <div class="idle hide" data-role="idle"><div>轮播等待中</div></div>
         <div class="away hide" data-role="away">
           <div class="away-t">这台相机在别的网络</div>
-          <div class="away-d">它在云端注册，本机没有它的局域网地址。服务端会走云端中继取流，第一次连上要十几秒；一直停在这里说明中继没建起来，看看相机是不是离线。</div>
+          <div class="away-d">它在云端注册，本机没有它的局域网地址。服务端会走云端中继取流，首次连上需要十几秒；一直停在这里请检查相机是否离线。</div>
         </div>
       </div>
     </div>`;
   }
 
-  // WebRTC hands the tile to a peer connection for sub-second latency. It is a
-  // per-tile choice, not the default: MSE survives bad networks better and
-  // keeps working on browsers without WebRTC. A peer connection cannot be parked
-  // off-screen the way a MediaSource can, so this mode ends when the page does.
+  // ---- WebRTC per-tile low-latency handover ----
   let rtcPC = null;
   async function startWebRTC(l, video, node) {
     if (!window.RTCPeerConnection) { toast("这个浏览器不支持 WebRTC", "warn"); return; }
@@ -356,24 +434,19 @@ const track = m.body.querySelector("#ptzTrack");
     btn.disabled = true;
     badge.className = "badge warn dot";
     badge.textContent = "低延迟协商中";
+    node.dataset.tone = "warn";
     let pc = null;
     try {
       pc = new RTCPeerConnection({ iceServers: [] });
       rtcPC = pc;
-      // Kept on window so a diagnostic (or the UI test) can read getStats:
-      // whether sound really arrives is only visible in inbound-rtp counters.
       window.__kanjiaRTC = pc;
       pc.addTransceiver("video", { direction: "recvonly" });
-      // The server sends a second Opus track. Asking for it here is what puts
-      // an audio m-line in the offer; without it the answer has nowhere to put
-      // the sound. Lenses without a microphone simply never send packets.
       pc.addTransceiver("audio", { direction: "recvonly" });
       const remote = new MediaStream();
       pc.ontrack = (e) => {
-        // Two tracks arrive on two different streams; keep one MediaStream and
-        // add to it, or the second track would replace the picture.
         remote.addTrack(e.track);
         video.srcObject = remote;
+        video.muted = isTileMuted(l.id);
         video.play().catch(() => {});
       };
       pc.onconnectionstatechange = () => {
@@ -404,17 +477,19 @@ const track = m.body.querySelector("#ptzTrack");
         throw new Error(msg || `HTTP ${res.status}`);
       }
       const answer = await res.text();
-      // One decoder at a time; both playing would fight for the network.
       const held = entries.get(l.id);
       if (held) { pool.stopOne(held.entry.key); entries.delete(l.id); }
       rtcSet.add(l.id);
       await pc.setRemoteDescription({ type: "answer", sdp: answer });
       badge.className = "badge ok dot";
       badge.textContent = "低延迟";
+      node.dataset.tone = "ok";
+      btn.classList.add("active");
       offline.classList.add("hide");
       video.addEventListener("playing", () => {
         badge.className = "badge ok dot";
         badge.textContent = "低延迟";
+        node.dataset.tone = "ok";
         offline.classList.add("hide");
       }, { once: true });
     } catch (e) {
@@ -422,6 +497,8 @@ const track = m.body.querySelector("#ptzTrack");
       if (rtcPC === pc) rtcPC = null;
       badge.className = "badge";
       badge.textContent = "连接中";
+      node.dataset.tone = "";
+      btn.classList.remove("active");
       toast("WebRTC 没连上：" + e.message, "err", 4000);
       mountTiles();
     } finally {
@@ -440,21 +517,19 @@ const track = m.body.querySelector("#ptzTrack");
     const offline = node.querySelector('[data-role="offline"]');
     const idle = node.querySelector('[data-role="idle"]');
     const entry = pool.acquire({ lens: l.id, ...streamOpts() });
-    const onState = (state) => {
+    const onState = () => {
       if (quality === "auto") {
         autoHeight = (entry.player && entry.player.height) || autoHeight;
         codecBadge.textContent = badgeText();
       }
-      // 状态文字交给 paintBadge：它看的是 <video> 的解码状态，而不是 HTTP 响应。
-      paintBadge({ stateBadge, offline }, { entry });
+      paintBadge({ node, stateBadge, offline, lensID: l.id }, { entry });
     };
     pool.attach(entry, stage, onState);
-    entry.video.muted = muted;
+    entry.video.muted = isTileMuted(l.id);
     entries.set(l.id, { entry, onState });
 
     const away = node.querySelector('[data-role="away"]');
     if (away && awayCamera(l.cam)) {
-      // The relay needs a while: give it 15 seconds before saying anything.
       const hint = setTimeout(() => {
         if (entry.video.readyState < 2) away.classList.remove("hide");
       }, 15000);
@@ -465,23 +540,13 @@ const track = m.body.querySelector("#ptzTrack");
     }
 
     entry.video.addEventListener("playing", () => {
-      paintBadge({ stateBadge, offline }, { entry });
+      paintBadge({ node, stateBadge, offline, lensID: l.id }, { entry });
       idle.classList.add("hide");
     }, { once: true });
     node._lensIndex = i;
     return entry;
   }
 
-  // A camera whose hub has stopped delivering frames cannot produce a live
-  // picture: opening a stream for it only holds one of the four connection
-  // slots while ffmpeg waits for a keyframe that never comes. In production
-  // the two power-off cloud cameras did exactly that and the online one never
-  // got a slot (KJ-UI-R29-002). The wall asks the hub snapshot first, skips
-  // those lenses, and says why a tile is not streaming.
-  // Per-lens media state (KJ-UI-R31-001): a camera that is stalled loses its
-  // slot; a single dead channel of a running camera loses only its own slot;
-  // an unknown/expired snapshot never excludes a lens, so a cold source is
-  // still tried and can recover without a manual reload.
   function lensMedia(l) {
     return mediaState(l.id, liveStats(l.cam.id), { infoAt: S.infoAt, now: Date.now() });
   }
@@ -518,9 +583,14 @@ const track = m.body.querySelector("#ptzTrack");
     if (ms.key === MEDIA_STATE.UNAVAILABLE) {
       const gone = ms.text === "离线";
       const soft = ms.text === "正在恢复画面";
-      if (badge) { badge.className = "badge " + (soft ? "warn" : "err"); badge.textContent = ms.text || (gone ? "离线" : "视频画面停滞"); }
+      if (node) node.dataset.tone = soft ? "warn" : "err";
+      if (badge) {
+        badge.className = "badge " + (soft ? "warn" : "err");
+        badge.textContent = ms.text || (gone ? "离线" : "视频画面停滞");
+      }
       showIdle(node, gone ? "相机离线，取不到画面" : ms.text, ms.detail, ms.detail);
     } else {
+      if (node) node.dataset.tone = "";
       if (badge) { badge.className = "badge"; badge.textContent = "等待资源"; }
       showIdle(node, "等待资源", `同一时间最多看 ${mediaBudget()} 路，这一路要等前面的镜头让出连接`);
     }
@@ -528,10 +598,6 @@ const track = m.body.querySelector("#ptzTrack");
 
   function syncStreams() {
     const list = tilesFor();
-    // Healthy lenses claim the four slots first: a lens that is merely starting
-    // (unknown, no frame yet in this generation) must not push a lens that is
-    // already delivering frames out of the budget (KJ-UI-R31-001). Selection
-    // order breaks ties inside each group (stable sort).
     const cand = list
       .map((l, i) => ({ l, i, ms: lensMedia(l) }))
       .filter((x) => shouldStream(x.l, x.i) && x.ms.key !== MEDIA_STATE.UNAVAILABLE);
@@ -566,14 +632,12 @@ const track = m.body.querySelector("#ptzTrack");
       n.classList.toggle("on", Number(n.dataset.i) === i);
     });
     renderDots(dots, lenses.length, i, (k) => { carousel && carousel.jump(k); });
+    renderDots(carDots, lenses.length, i, (k) => { carousel && carousel.jump(k); });
     syncStreams();
     if (manual && carousel) carousel.pause();
   }
 
-
-  // Selection is the wall's real input: every enabled lens can be watched,
-  // recording or not (KJ-UI-R19-001). Grouped by camera so a dual-lens device
-  // reads as one device with two selectable lenses.
+  // ---- Lens Picker Modal ----
   function openPicker() {
     const groups = new Map();
     for (const l of lenses) {
@@ -592,19 +656,19 @@ const track = m.body.querySelector("#ptzTrack");
           </label>`).join("")}
       </div>`).join("");
     const m = modal({
-      title: "选择镜头",
+      title: "选择实时墙镜头",
       wide: true,
-      html: `<p class="sub">勾选要在实时墙上看的所有镜头。没开录像的镜头也能看，只是不会因此开始录像。</p>
+      html: `<p class="sub">勾选要在实时墙展示的镜头。未开录像的镜头也可观看，不会因此开启录像。</p>
         <div class="pick-tools">
           <label class="chk"><input type="checkbox" id="pickOnlyRec"> 只看正在录像</label>
           <span class="grow"></span>
-          <button class="btn sm ghost" id="pickAll">全选</button>
-          <button class="btn sm ghost" id="pickNone">清空</button>
+          <button type="button" class="btn sm ghost" id="pickAll">全选</button>
+          <button type="button" class="btn sm ghost" id="pickNone">清空</button>
         </div>
         <div class="pick-list" id="pickList">${rows}</div>`,
       footer: `<span class="dim" id="pickCount"></span><span class="grow"></span>
-        <button class="btn ghost" data-close>取消</button>
-        <button class="btn" id="pickApply">应用</button>`,
+        <button type="button" class="btn ghost" data-close>取消</button>
+        <button type="button" class="btn primary" id="pickApply">应用</button>`,
     });
     const list = m.body.querySelector("#pickList");
     const onlyRec = m.body.querySelector("#pickOnlyRec");
@@ -647,14 +711,104 @@ const track = m.body.querySelector("#ptzTrack");
   }
   root.querySelector("#lvPick").onclick = openPicker;
 
+  // ---- "显示与传输" Popover (quality / codec / transport / diag / reconnect) ----
+  function openTransportPopover() {
+    const useMux = streamOpts().codec === "h264" && muxSupported();
+    const hevcOk = supportsHEVC();
+    const transportDesc = quality === "hevc"
+      ? (hevcOk ? "fMP4 直通（HEVC，每路独立连接）" : "当前浏览器对 HEVC 支持有限，若黑屏请切回 H.264")
+      : (useMux ? `WebSocket 多路复用 MSE（上限 ${MUX_MAX_SUBS} 路）` : `HTTP fMP4 / HLS（上限 ${MEDIA_BUDGET} 路）`);
+
+    const pop = popover(transportBtn, {
+      align: "end",
+      label: "显示与传输设置",
+      html: `<div class="lv-pop">
+        <div class="lv-pop-sec">
+          <div class="lv-pop-label">
+            <span>画质与编码</span>
+            <span>${esc(badgeText())}</span>
+          </div>
+          <div class="lv-pop-pills">
+            ${QUALITY_OPTS.map((o) => `
+              <button type="button" class="lv-pop-pill${quality === o.v ? " on" : ""}" data-q="${esc(o.v)}">
+                <b>${esc(o.label)}</b>
+                <small>${esc(o.desc)}</small>
+              </button>`).join("")}
+          </div>
+        </div>
+
+        <div class="lv-pop-sec">
+          <div class="lv-pop-label"><span>当前传输链路</span></div>
+          <div class="lv-pop-info">
+            <div><b>${esc(transportDesc)}</b></div>
+            <div>WebRTC 低延迟可在单个画面悬浮栏按需开启。离开页面后最多保活 30 秒自动释放。</div>
+          </div>
+        </div>
+
+        <div class="lv-pop-sec">
+          <div class="lv-pop-row">
+            <label class="sw"><input type="checkbox" id="lvPopDiag" ${diag ? "checked" : ""}><span>显示码率与帧诊断</span></label>
+          </div>
+          ${mode === "carousel" ? `
+            <div class="lv-pop-row">
+              <span class="dim">轮播间隔</span>
+              <select id="lvPopSec">${[8, 12, 20, 30].map((n) => `<option value="${n}" ${n === carouselSec ? "selected" : ""}>${n} 秒</option>`).join("")}</select>
+            </div>` : ""}
+        </div>
+
+        <div class="lv-pop-row">
+          <button type="button" class="btn sm ghost" id="lvPopReconnect">${icon("refresh")}重新连接</button>
+          <button type="button" class="btn sm" id="lvPopMonitor">${icon("expand")}全屏监看</button>
+        </div>
+      </div>`,
+    });
+    if (!pop) return;
+
+    pop.panel.querySelectorAll("[data-q]").forEach((b) => {
+      b.onclick = () => {
+        setQuality(b.dataset.q);
+        pop.close();
+      };
+    });
+    const popDiag = pop.panel.querySelector("#lvPopDiag");
+    if (popDiag) {
+      popDiag.onchange = () => {
+        diag = popDiag.checked;
+        localStorage.setItem("kanjia_live_diag", diag ? "1" : "0");
+        applyDiag();
+      };
+    }
+    const popSec = pop.panel.querySelector("#lvPopSec");
+    if (popSec) {
+      popSec.onchange = () => {
+        carouselSec = clampSec(popSec.value);
+        localStorage.setItem("kanjia_live_carousel_sec", String(carouselSec));
+        root.querySelector("#lvMonSec").value = String(carouselSec);
+        if (carousel) carousel.setSec(carouselSec);
+      };
+    }
+    pop.panel.querySelector("#lvPopReconnect").onclick = () => {
+      pop.close();
+      reconnectAll();
+    };
+    pop.panel.querySelector("#lvPopMonitor").onclick = () => {
+      pop.close();
+      enterMonitor(mode === "carousel" ? "carousel" : "grid");
+    };
+  }
+  transportBtn.onclick = openTransportPopover;
+
+  function setFocusTile(lensID) {
+    focusedLens = lensID;
+    grid.querySelectorAll(".tile").forEach((n) => {
+      n.classList.toggle("focused", n.dataset.lens === lensID);
+    });
+  }
+
   function mountTiles() {
+    closeFloatingPTZ();
     if (rtcPC) { try { rtcPC.close(); } catch (_) {} rtcPC = null; }
     const list = tilesFor();
-    // A tile that left the page stops streaming. Round 19 kept every acquired
-    // stream alive in the keeper host, so six selected lenses held six HTTP
-    // connections even in single view and the page could not call its own API
-    // (KJ-UI-R19-002). Background playback stays an explicit choice, not a side
-    // effect of having visited the page.
     const keep = new Set(list.map((l) => l.id));
     for (const [id, rec] of entries) {
       if (!keep.has(id)) {
@@ -663,16 +817,19 @@ const track = m.body.querySelector("#ptzTrack");
       }
     }
     releaseAll();
+    if (list.length && !list.some((l) => l.id === focusedLens)) focusedLens = list[0].id;
+
     grid.className = "grid-live n" + (solo ? 1 : capNow()) + (mode === "carousel" && !solo ? " carousel" : "");
     grid.innerHTML = list.map((l, i) => tileHTML(l, i)).join("");
     tiles.clear();
+
     const totalPages = pages();
     const pager = root.querySelector("#lvPager");
-    pager.classList.toggle("hide", !!solo || totalPages < 2);
-    root.querySelector("#lvPageText").textContent = `第 ${page + 1}/${totalPages} 页`;
+    pager.classList.toggle("hide", !!solo || mode === "carousel" || totalPages < 2);
+    root.querySelector("#lvPageText").textContent = `${page + 1}/${totalPages}`;
     root.querySelector("#lvCount").textContent = solo
       ? "单画面"
-      : `${sel.length} 路已选 · 本页 ${list.length} 路`;
+      : `${sel.length} 路`;
 
     for (const [i, l] of list.entries()) {
       const node = grid.querySelector(`[data-lens="${cssEscape(l.id)}"]`);
@@ -684,37 +841,84 @@ const track = m.body.querySelector("#ptzTrack");
       const away = node.querySelector('[data-role="away"]');
       tiles.set(l.id, { node, stateBadge, statsBadge, resEl, offline, away, camID: l.cam.id, lensID: l.id });
 
-      node.querySelector('[data-act="snap"]').onclick = () => {
+      // Click tile to focus & toggle HUD on touch devices
+      node.addEventListener("click", (e) => {
+        if (e.target && e.target.closest && e.target.closest(".ctl, .ptz-float")) return;
+        setFocusTile(l.id);
+        const wasOpen = node.classList.contains("hud-open");
+        grid.querySelectorAll(".tile.hud-open").forEach((other) => {
+          if (other !== node) other.classList.remove("hud-open");
+        });
+        node.classList.toggle("hud-open", !wasOpen);
+      });
+
+      // Double-click to toggle solo view
+      node.addEventListener("dblclick", (e) => {
+        if (e.target && e.target.closest && e.target.closest(".ctl, .ptz-float")) return;
+        solo = solo === l.id ? "" : l.id;
+        mountTiles();
+      });
+
+      // Per-tile mute button
+      const muteBtn = node.querySelector('[data-act="mute"]');
+      if (muteBtn) {
+        muteBtn.onclick = (e) => {
+          e.stopPropagation();
+          const nextMuted = !isTileMuted(l.id);
+          tileMuted.set(l.id, nextMuted);
+          const v = node.querySelector(".stage video");
+          if (v) v.muted = nextMuted;
+          muteBtn.classList.toggle("active", !nextMuted);
+          muteBtn.title = nextMuted ? "取消静音" : "静音";
+          muteBtn.setAttribute("aria-label", nextMuted ? "取消静音" : "静音");
+        };
+      }
+
+      node.querySelector('[data-act="snap"]').onclick = (e) => {
+        e.stopPropagation();
         const v = node.querySelector(".stage video");
         if (!v || !snapshot(v, `${l.cam.name}-${Date.now()}.png`)) toast("画面还没准备好", "warn");
       };
-      node.querySelector('[data-act="fs"]').onclick = () => {
+
+      const pbBtn = node.querySelector('[data-act="pb"]');
+      if (pbBtn) {
+        pbBtn.onclick = (e) => {
+          e.stopPropagation();
+          navigate("/playback", { lens: l.id });
+        };
+      }
+
+      node.querySelector('[data-act="fs"]').onclick = (e) => {
+        e.stopPropagation();
         const st = node.querySelector(".stage");
         if (document.fullscreenElement) document.exitFullscreen();
         else st.requestFullscreen?.().catch(() => {});
       };
+
       const soloBtn = node.querySelector('[data-act="solo"]');
-      if (soloBtn) soloBtn.onclick = () => { solo = l.id; mountTiles(); };
+      if (soloBtn) soloBtn.onclick = (e) => { e.stopPropagation(); solo = l.id; mountTiles(); };
       const gridBtn = node.querySelector('[data-act="grid"]');
-      if (gridBtn) gridBtn.onclick = () => { solo = ""; mountTiles(); };
-      node.querySelector('[data-act="rtc"]').onclick = () => {
+      if (gridBtn) gridBtn.onclick = (e) => { e.stopPropagation(); solo = ""; mountTiles(); };
+
+      node.querySelector('[data-act="rtc"]').onclick = (e) => {
+        e.stopPropagation();
         const v = node.querySelector(".stage video");
         if (v) startWebRTC(l, v, node);
         else toast("画面还没准备好", "warn");
       };
-      setupPTZ(node.querySelector('[data-act="ptz"]'), l);
+      setupPTZ(node.querySelector('[data-act="ptz"]'), l, node);
     }
 
     syncStreams();
     if (mode === "carousel" && !solo) {
       if (!carousel) carousel = makeCarousel();
       renderDots(dots, lenses.length, active, (k) => { carousel && carousel.jump(k); });
+      renderDots(carDots, lenses.length, active, (k) => { carousel && carousel.jump(k); });
       carousel.start();
     } else if (carousel) {
       carousel.stop();
     }
-    root.querySelector("#lvLayout").value = layoutMode;
-    root.querySelectorAll("#lvMonMode button").forEach((b) => b.classList.toggle("on", b.dataset.m === mode));
+    syncLayoutControls();
   }
 
   function makeCarousel() {
@@ -731,14 +935,6 @@ const track = m.body.querySelector("#ptzTrack");
     });
   }
 
-  // stats refresh
-  // 收到 HTTP 响应不等于看到画面。播放器一拿到响应就报 "live"，于是 0×0 的
-  // <video> 也能顶着绿色「直播」（Round 13 生产截图 KJ-UI-R13-006）。徽标一律
-  // 按解码状态判定，并区分「已收到数据但还没解码」。
-  //
-  // 只看 videoWidth 还不够：切换镜头或换质量后，元素上还留着上一段的尺寸，
-  // 于是绿色「直播」能顶在 0×0 的统计行上（Round 16 生产截图 KJ-R16-017）。
-  // 现在要求「上一拍之后确实有新帧或 currentTime 前进」，画面停住就退回缓冲中。
   function frameMark(v) {
     let frames = 0;
     try {
@@ -758,23 +954,24 @@ const track = m.body.querySelector("#ptzTrack");
     held.mark = now;
     const progressed = !!prev && (now.frames > prev.frames || now.ct > prev.ct + 0.05);
     const w = now.w;
-    let text = "连接中", cls = "badge";
+    let text = "连接中", cls = "badge", tone = "";
     if (state === "reconnecting") {
-      text = "重连中"; cls = "badge warn dot";
+      text = "重连中"; cls = "badge warn dot"; tone = "warn";
     } else if (w > 0 && v.readyState >= 3 && progressed) {
-      text = "直播"; cls = "badge ok dot";
+      text = "直播"; cls = "badge ok dot"; tone = "ok";
       if (t.lensID) recovering.delete(t.lensID);
     } else if (w > 0) {
-      text = "缓冲中"; cls = "badge warn dot";
+      text = "缓冲中"; cls = "badge warn dot"; tone = "warn";
     } else if (t.lensID && recovering.has(t.lensID)) {
-      text = "恢复中"; cls = "badge warn dot";
+      text = "恢复中"; cls = "badge warn dot"; tone = "warn";
     } else if (bytes > 0) {
-      text = "已收到数据，等待解码"; cls = "badge warn dot";
+      text = "等待解码"; cls = "badge warn dot"; tone = "warn";
     }
     if (t.stateBadge.textContent !== text) {
       t.stateBadge.className = cls;
       t.stateBadge.textContent = text;
     }
+    if (t.node && t.node.dataset.tone !== tone) t.node.dataset.tone = tone;
     t.offline.classList.toggle("hide", state !== "reconnecting");
   }
 
@@ -784,26 +981,39 @@ const track = m.body.querySelector("#ptzTrack");
       if (!held) continue;
       const s = held.entry.player.stats();
       const kb = held.entry.player.bytes / 1024;
-      // 统计行与徽标读同一份事实：优先元素实测尺寸，播放器统计只作补充。
       const vw = (held.entry.video && held.entry.video.videoWidth) || 0;
       const vh = (held.entry.video && held.entry.video.videoHeight) || 0;
-      // KJ-UI-R17-002: these numbers are level-three information. They are what
-      // proves a picture is really decoding, so they must stay reachable — but
-      // showing them under every tile made the default page read like a debug
-      // build. They appear only while 诊断 is on.
       t.resEl.textContent = !diag ? "" : held.entry.player.bytes > 0
-        ? `${vw || s.width || 0}×${vh || s.height || 0} · ${(kb / 1024).toFixed(1)} MB 已接收`
+        ? `${vw || s.width || 0}×${vh || s.height || 0} · ${(kb / 1024).toFixed(1)} MB`
         : "尚未收到数据";
       paintBadge(t, held);
       const st = liveStats(t.camID);
       t.statsBadge.textContent = diag && st && st.subs ? `订阅 ${st.subs} · 丢帧 ${st.drops}` : "";
     }
-    // The hub snapshot refreshes every 5 s; re-evaluate the budget so a camera
-    // that goes offline releases its slot and a recovered one gets one back.
     syncStreams();
   }, 2000);
 
-  root.querySelector("#lvLayout").onchange = (e) => {
+  // ---- Top Bar Controls ----
+  segEl.onclick = (e) => {
+    const b = e.target.closest("button[data-lay]");
+    if (!b) return;
+    const v = b.dataset.lay;
+    solo = "";
+    page = 0;
+    localStorage.setItem("kanjia_live_page", "0");
+    if (v === "carousel") {
+      mode = "carousel";
+      localStorage.setItem("kanjia_live_mode", "carousel");
+    } else {
+      mode = "grid";
+      layoutMode = v;
+      localStorage.setItem("kanjia_live_mode", "grid");
+      localStorage.setItem("kanjia_live_layout", layoutMode);
+    }
+    mountTiles();
+  };
+
+  layoutSel.onchange = (e) => {
     layoutMode = e.target.value;
     page = 0;
     solo = "";
@@ -813,6 +1023,7 @@ const track = m.body.querySelector("#ptzTrack");
     localStorage.setItem("kanjia_live_mode", "grid");
     mountTiles();
   };
+
   root.querySelector("#lvPager").onclick = (e) => {
     const b = e.target.closest("button[data-pg]");
     if (!b) return;
@@ -820,20 +1031,42 @@ const track = m.body.querySelector("#ptzTrack");
     localStorage.setItem("kanjia_live_page", String(page));
     mountTiles();
   };
-  root.querySelector("#lvMute").onclick = (e) => {
-    muted = !muted;
-    localStorage.setItem("kanjia_live_muted", muted ? "1" : "0");
-    e.currentTarget.innerHTML = icon("volume") + (muted ? "全部静音" : "全部有声");
-    for (const { entry } of entries.values()) entry.video.muted = muted;
+
+  root.querySelector("#lvCarPrev").onclick = () => { if (carousel) carousel.prev(); };
+  root.querySelector("#lvCarNext").onclick = () => { if (carousel) carousel.next(); };
+
+  const muteBtnGlobal = root.querySelector("#lvMute");
+  const syncMuteUI = () => {
+    muteBtnGlobal.setAttribute("aria-pressed", muted ? "true" : "false");
+    muteBtnGlobal.classList.toggle("active", !muted);
+    const lbl = muteBtnGlobal.querySelector("#lvMuteText");
+    if (lbl) lbl.textContent = muted ? "已静音" : "有声";
   };
-  root.querySelector("#lvReload").onclick = () => {
+  muteBtnGlobal.onclick = () => {
+    muted = !muted;
+    tileMuted.clear();
+    localStorage.setItem("kanjia_live_muted", muted ? "1" : "0");
+    syncMuteUI();
+    for (const [id, { entry }] of entries.entries()) {
+      entry.video.muted = muted;
+      const t = tiles.get(id);
+      const b = t && t.node.querySelector('[data-act="mute"]');
+      if (b) {
+        b.classList.toggle("active", !muted);
+        b.title = muted ? "取消静音" : "静音";
+        b.setAttribute("aria-label", muted ? "取消静音" : "静音");
+      }
+    }
+  };
+  syncMuteUI();
+
+  function reconnectAll() {
     for (const { entry } of entries.values()) pool.stopOne(entry.key);
     entries.clear();
     mountTiles();
-  };
-  // KJ-UI-R17-002: the diagnostic numbers are useful but were permanent; the
-  // default tile now shows only the name and the state badge.
-  const diagBtn = root.querySelector("#lvDiag");
+  }
+  root.querySelector("#lvReload").onclick = reconnectAll;
+
   const applyDiag = () => {
     diagBtn.setAttribute("aria-pressed", diag ? "true" : "false");
     diagBtn.classList.toggle("on", diag);
@@ -849,7 +1082,9 @@ const track = m.body.querySelector("#ptzTrack");
   };
   applyDiag();
 
+  // ---- Monitor Wall Fullscreen ----
   function enterMonitor(m) {
+    closeActivePopover();
     monitoring = true;
     mode = m;
     localStorage.setItem("kanjia_live_mode", m);
@@ -857,8 +1092,7 @@ const track = m.body.querySelector("#ptzTrack");
     root.classList.add("monitor");
     monBar.classList.remove("hide");
     mountTiles();
-    const el = root;
-    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    if (root.requestFullscreen) root.requestFullscreen().catch(() => {});
   }
 
   function exitMonitor() {
@@ -868,6 +1102,7 @@ const track = m.body.querySelector("#ptzTrack");
     if (carousel) { carousel.stop(); carousel = null; }
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     mode = "grid";
+    localStorage.setItem("kanjia_live_mode", "grid");
     mountTiles();
   }
 
@@ -891,13 +1126,11 @@ const track = m.body.querySelector("#ptzTrack");
   };
   document.addEventListener("fullscreenchange", onFsChange);
 
+  // ---- Keyboard Shortcuts ----
   const onKey = (e) => {
-    if (e.target.matches("input,select,textarea")) return;
-    // Escape is the only way out on a keyboard, and requestFullscreen is not
-    // guaranteed: without this, a browser that refused full screen would trap the
-    // operator in a fixed overlay with no exit.
+    if (e.target && e.target.matches && e.target.matches("input,select,textarea")) return;
     if (monitoring && e.key === "Escape") { exitMonitor(); return; }
-    if (monitoring && mode === "carousel" && carousel) {
+    if (mode === "carousel" && carousel && !activePTZ) {
       if (e.key === "ArrowRight") { carousel.next(); return; }
       if (e.key === "ArrowLeft") { carousel.prev(); return; }
     }
@@ -910,12 +1143,10 @@ const track = m.body.querySelector("#ptzTrack");
       solo = "";
       mountTiles();
     } else if (e.key.toLowerCase() === "m") {
-      root.querySelector("#lvMute").click();
+      muteBtnGlobal.click();
     }
   };
-  // The tab going to the background must not tear anything down at once, but it
-  // must not keep four encoders alive for ever either: the same bounded grace as
-  // a route change applies (KJ-UI-R22-001).
+
   const onVis = () => {
     if (document.hidden) { pool.park(LIVE_GRACE_MS); return; }
     if (pool.size === 0) { mountTiles(); return; }
@@ -923,18 +1154,19 @@ const track = m.body.querySelector("#ptzTrack");
       entry.video.play().catch(() => {});
     }
   };
+
   document.addEventListener("keydown", onKey);
   document.addEventListener("visibilitychange", onVis);
-  if (mode === "carousel" && !solo) {
-    // Opening the page with carousel as the remembered mode should not require a
-    // second click.
-    monBar.classList.remove("hide");
-  }
 
   mountTiles();
-  pauseOnHover(grid, { pause() { if (carousel) carousel.pause(); }, resume() { if (carousel) carousel.resume(); } });
+  pauseOnHover(grid, {
+    pause() { if (carousel) carousel.pause(); },
+    resume() { if (carousel) carousel.resume(); },
+  });
 
   return () => {
+    closeFloatingPTZ();
+    closeActivePopover();
     clearInterval(statsTimer);
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("visibilitychange", onVis);
@@ -942,12 +1174,6 @@ const track = m.body.querySelector("#ptzTrack");
     if (carousel) { carousel.stop(); carousel = null; }
     if (rtcPC) { try { rtcPC.close(); } catch (_) {} rtcPC = null; }
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    // Two different ways of leaving, two different answers (KJ-UI-R22-001,
-    // KJ-UI-R23-001). A tab that is merely hidden has no other page waiting for
-    // the connections, so the streams are parked for LIVE_GRACE_MS and a quick
-    // return reuses them. A route change inside the app is different: the page
-    // the operator asked for needs the connection budget now, so the streams are
-    // stopped at once instead of starving that page for four seconds.
     releaseAll();
     if (document.hidden) pool.park(LIVE_GRACE_MS);
     else pool.stopAll();

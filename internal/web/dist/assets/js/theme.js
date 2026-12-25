@@ -1,13 +1,13 @@
 // theme.js — light / dark / system appearance. The same localStorage key
 // (kanjia_theme) backs the topbar toggle and the settings 外观 section.
 //
-// index.html has a tiny inline pre-init script that sets data-theme before the
-// stylesheets load, so the first paint already uses the chosen theme (no
-// flash). This module keeps the preference, the resolved theme, the
-// theme-color meta and matchMedia (for "system") in sync afterwards.
+// index.html and share.html run a tiny inline pre-init script that sets
+// data-theme before stylesheets load, so first paint already uses the chosen
+// theme with zero flash. This module keeps preference, resolved theme,
+// theme-color meta, and matchMedia ("system") in sync afterwards.
 
 const KEY = "kanjia_theme";
-const META = { dark: "#0b0e13", light: "#f4f2ee" };
+const META = { dark: "#0b0e13", light: "#f5f4f0" };
 
 export function getThemePref() {
   try {
@@ -37,7 +37,10 @@ export function applyTheme(pref = getThemePref()) {
   document.documentElement.setAttribute("data-theme-pref", pref);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", META[resolved] || META.dark);
-  document.dispatchEvent(new CustomEvent("kanjia:theme", { detail: { pref, resolved } }));
+  // Canonical event for Phase 2+ views & canvas repaint hooks.
+  window.dispatchEvent(new CustomEvent("kanjia:themechange", { detail: { theme: resolved, pref, resolved } }));
+  // Legacy document event kept for existing listeners (timeline.js / util.js).
+  document.dispatchEvent(new CustomEvent("kanjia:theme", { detail: { theme: resolved, pref, resolved } }));
   return resolved;
 }
 
