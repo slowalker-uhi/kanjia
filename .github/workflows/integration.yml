@@ -157,6 +157,15 @@ jobs:
             --base http://127.0.0.1:18780 --state runs/lab/state.json \
             --out playback-multi.json --shots-dir playback-multi-shots
 
+      # Round 68 (A): a 404 on the event detail is retried once (bounded) and then
+      # shows a readable unavailable state. Route interception simulates the 404;
+      # the production check is recorded separately.
+      - name: event detail retry acceptance (simulated 404)
+        run: |
+          python3 scripts/testing/event_detail_retry_accept.py \
+            --base http://127.0.0.1:18780 --state runs/lab/state.json \
+            --out event-retry.json --shots-dir event-retry-shots
+
       - name: upload evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -171,9 +180,11 @@ jobs:
             playback-ui.json
             playback-fail.json
             playback-multi.json
+            event-retry.json
             playback-ui-shots/
             playback-fail-shots/
             playback-multi-shots/
+            event-retry-shots/
           retention-days: 7
 
       - name: tear down
