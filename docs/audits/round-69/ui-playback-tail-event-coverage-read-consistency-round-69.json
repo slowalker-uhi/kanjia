@@ -1,0 +1,2019 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-12-25T06:20:51Z",
+ "round": 69,
+ "title": "回放尾部按日分状态与可信刷新、事件原始录像生命周期、取消请求分类与有界读快照诊断",
+ "version": "v0.36.94",
+ "commit": "eb85c31d896723fdd850d2eba2eae8594c8395d8",
+ "product_commits": [
+  "05c012c fix(audit): scrub media tokens and internal hosts from round 68 evidence",
+  "b7e99c7 feat(playback): split tail states by day, rework the new-segment refresh and codec capability",
+  "aa0704e feat(events): show raw recording writing / unknown / terminal states in the detail dialog",
+  "dca1611 docs: round 69 changelog, readme version, feature map and release notes",
+  "d604062 fix(persons): classify a canceled list request instead of answering 500",
+  "eb85c31 fix(events): one bounded read snapshot for the detail 404 diagnostic",
+  "5dbea7c test(ui): accept the bounded-retry state when opening an event detail"
+ ],
+ "environment": {
+  "host": "Windows dev workstation",
+  "prod": "Linux NAS docker",
+  "browser": "Chrome headless (Playwright, executable_path Chrome) for production; bundled Playwright chromium for LAB (no HEVC decoder)"
+ },
+ "time": {
+  "tz": "Asia/Shanghai",
+  "after_probe_utc": "2026-12-25T05:55:11Z",
+  "after_probe_ms": 1798178111612,
+  "observation_utc": "2026-12-25T06:05:23Z"
+ },
+ "release": {
+  "tag": "v0.36.94",
+  "published_at": "2026-12-25T05:38:38Z",
+  "url": "https://HOST/slowalker-uhi/kanjia/releases/tag/v0.36.94",
+  "assets": 7,
+  "assets_detail": [
+   {
+    "name": "kanjia-image-v0.36.94.manifest.json",
+    "size": 900,
+    "digest": "sha256:fa5436c9364e7deeb047bdaa608636f435e74565e841bdd0f88253ad085bb53f"
+   },
+   {
+    "name": "kanjia-image-v0.36.94.tar",
+    "size": 215092224,
+    "digest": "sha256:471d7f78236922e8f50c72f9efa8f7f0bfad71b33c4153fdbebcb409d6d55061"
+   },
+   {
+    "name": "kanjia-image-v0.36.94.tar.sha256",
+    "size": 83,
+    "digest": "sha256:9de3a840af030cba383be31a9201cb66bacaba2b3d84ceb0f57be1767fd5e953"
+   },
+   {
+    "name": "kanjia-media-core-linux-amd64",
+    "size": 1026336,
+    "digest": "sha256:da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f"
+   },
+   {
+    "name": "kanjia-media-core-linux-amd64.sha256",
+    "size": 96,
+    "digest": "sha256:0b43e2dcc2e9e75e8d603fdd173784914a7ca2703f31cc3bafb66478b0a80438"
+   },
+   {
+    "name": "kanjiad-linux-amd64",
+    "size": 22595024,
+    "digest": "sha256:b3c488e1c9a64c44a58d7357db3492b62ba9570f13886023160b00d3eb768b7d"
+   },
+   {
+    "name": "kanjiad-linux-amd64.sha256",
+    "size": 86,
+    "digest": "sha256:dc7ee0486ffe083a27b240667515125468594d91c878dbb4697167e68dd21893"
+   }
+  ],
+  "manifest_commit": "eb85c31d896723fdd850d2eba2eae8594c8395d8",
+  "manifest_identity": {
+   "runner_image_id": "sha256:44d010540ec3168e6994e2ea27dd29469299e38fb2ed14cd50744f9c1f33412c",
+   "version": "kanjia v0.36.94 (eb85c31) linux/amd64 go1.26.12",
+   "in_image_binary": "3e879418a5d5829c406e0a6118a9bba3985c3dad30d5c6f6c2a6a43811c685ab",
+   "rust_helper_version": "kanjia-media-core 0.1.0 protocol=1 coverage_protocol=2 media_verify_protocol=1 cover_score_protocol=3",
+   "in_image_rust_helper": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f",
+   "export": "export_seconds=82"
+  },
+  "previous_release": "v0.36.93 (e499b0a)"
+ },
+ "ci": {
+  "ci_runs": [
+   {
+    "run": 51724289883,
+    "sha": "05c012c",
+    "conclusion": "success"
+   },
+   {
+    "run": 51732903440,
+    "sha": "eb85c31",
+    "conclusion": "success"
+   },
+   {
+    "run": 51735514982,
+    "sha": "5dbea7c",
+    "conclusion": "success"
+   }
+  ],
+  "release_runs": [
+   {
+    "run": 51732910077,
+    "sha": "eb85c31",
+    "conclusion": "success"
+   }
+  ],
+  "integration_run": 51733993239,
+  "integration_conclusion": "success",
+  "integration_jobs": [
+   {
+    "name": "wall",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-25T05:43:57Z",
+    "completed_at": "2026-12-25T05:49:27Z"
+   },
+   {
+    "name": "continuity",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-25T05:43:57Z",
+    "completed_at": "2026-12-25T06:13:24Z"
+   }
+  ],
+  "integration_note": "both jobs completed success; eb85c31 is the v0.36.94 product commit; later commit 5dbea7c only changes a UI test",
+  "integration_wall_checks": "playback UI / date-failure / multi-lens / event-retry acceptance steps ran in the wall job",
+  "compare": {
+   "from": "v0.36.93",
+   "to": "v0.36.94",
+   "ahead_by": 12,
+   "total_commits": 12
+  }
+ },
+ "deploy": {
+  "image_sha256": "68a68986531b8f3e0aebbc24c3784d15fda278fe2bba3eaf134232fb3c39d14b",
+  "started_at": "2026-12-25T05:42:24.414424236Z",
+  "restarts": 0,
+  "rollback": "v0.36.93 (5f382f8b8396)",
+  "pre_guard_failures": 0,
+  "post_guard_failures": 0,
+  "pre_backup": "BACKUP_CREATED bk-20261225-134111-v0.36.93 (restore_ready)",
+  "pre_backup_age_ms": 2380,
+  "pre_backup_window_ms": 1800000,
+  "baseline_counts": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 6795,
+   "events": 27736,
+   "persons": 3,
+   "faces": 33,
+   "labels": 3
+  }
+ },
+ "before": {
+  "screenshots": {
+   "version": "v0.36.93",
+   "commit": "e499b0a",
+   "count": 15,
+   "overflow_nonzero": 0
+  },
+  "flow": {
+   "today_tail": {
+    "day": "2026-12-25",
+    "t": 1798176898142,
+    "lens": "camera-1#1",
+    "last_seg": {
+     "id": 21513,
+     "start_ms": 1798176878650,
+     "end_ms": 1798176896142,
+     "codec": "hevc"
+    },
+    "pane": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "当天录像已到已索引的最后一段（13:34:38–13:34:56），正在等待新录像",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    },
+    "can_play": {
+     "hvc1": "probably",
+     "hev1": "probably"
+    }
+   },
+   "hist_tail": {
+    "day": "2026-12-24",
+    "t": 1798127775051,
+    "lens": "camera-1#1",
+    "last_seg": {
+     "id": 19583,
+     "start_ms": 1798127754362,
+     "end_ms": 1798127773051,
+     "codec": "hevc"
+    },
+    "pane": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "当天录像已到已索引的最后一段（23:55:54–23:56:13），正在等待新录像",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    }
+   },
+   "event_detail": {
+    "id": 27742,
+    "kind": "pending",
+    "state": {
+     "text": "2560×1440 · HEVC · 2.48 MiB · 实际时长 0:18 · 实际覆盖 13:38–13:39 短片正在播放 移动 yard 镜头1 未处理 时间 2026/12/25 13:38:53 持续 0:10 分数 0.01 移动分类 疑似静态/重复画面（十分钟内出现相同场景） 分类只是给原始移动事件打标签，不删除事件；确认移动仍保留全部原始事件。 事件快照 快照可用 当前封面 未验证 事件短片 短片可播放（2560×1440 · HEVC · 2.48 MiB · 实际时长 0:18 · 实际覆盖 13:38–13:39） 原始录像（事件本体） 原始录像已保存，覆盖事件本体；索引覆盖/文件可读，未逐段验证；索引有记录，文件可读 快照可用。 封面内容未验证。 寻找运动画面 本次录像范围 要求窗口 2026/12/25 13:38:50 – 13:39（前录 0 秒 + 目标 + 收尾 0 秒） 实际覆盖 完整，约 0:15 / 0:15 首次有效发现 — 首次确认 — 最后确认 — 原始录像（事件本体） 原始录像已保存，覆盖事件本体；索引覆盖/文件可读，未逐段验证；索引有记录，文件可读 前录（按策略，要求前 0 秒） 不要求前录 可用区间 13:38–13:39 技术细节（锚点来源、证据等级与缺失区间） 录像抽查 抽查状态 未核验 核验原始录像 「实际覆盖」按要求窗",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "快照可用",
+     "repair": false,
+     "repairDisabled": false,
+     "representative": false,
+     "repDisabled": false,
+     "verifyText": ""
+    },
+    "diag": {
+     "id": 27742,
+     "retryCount": 0,
+     "finalStatus": 200,
+     "requestId": "",
+     "at": 1798177146201
+    }
+   },
+   "playback_single": {
+    "state": "ready",
+    "stateText": "已就绪",
+    "offText": "转码加载中…",
+    "tail": false,
+    "refresh": false,
+    "nextday": false,
+    "hevc": false,
+    "src": "http://HOST/media/21513?t=REDACTED&codec=h264&h=720&from=0.00",
+    "ready": 4,
+    "err": 0,
+    "w": 1280,
+    "t": 0
+   },
+   "playback_multi": {
+    "state": "ready",
+    "stateText": "已就绪",
+    "offText": "转码加载中…",
+    "tail": false,
+    "refresh": false,
+    "nextday": false,
+    "hevc": false,
+    "src": "http://HOST/media/21513?t=REDACTED&codec=h264&h=720&from=0.00",
+    "ready": 4,
+    "err": 0,
+    "w": 1280,
+    "t": 0
+   },
+   "vp_today_tail": {
+    "tablet": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "当天录像已到已索引的最后一段（13:34:38–13:34:56），正在等待新录像",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    },
+    "m390": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "当天录像已到已索引的最后一段（13:34:38–13:34:56），正在等待新录像",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    },
+    "m320": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "当天录像已到已索引的最后一段（13:34:38–13:34:56），正在等待新录像",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    }
+   },
+   "vp_hist_tail": {
+    "tablet": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "当天录像已到已索引的最后一段（23:55:54–23:56:13），正在等待新录像",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    },
+    "m390": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "当天录像已到已索引的最后一段（23:55:54–23:56:13），正在等待新录像",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    },
+    "m320": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "当天录像已到已索引的最后一段（23:55:54–23:56:13），正在等待新录像",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    }
+   }
+  }
+ },
+ "after": {
+  "probe": {
+   "at_utc": "2026-12-25T05:55:11Z",
+   "at_ms": 1798178111612,
+   "tz": "Asia/Shanghai",
+   "version": {
+    "version": "v0.36.94",
+    "commit": "eb85c31",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   },
+   "version_status": 200,
+   "request_id_header": "camera-x",
+   "served_assets": {
+    "/assets/js/views/playback.js": {
+     "status": 200,
+     "bytes": 102307,
+     "found": {
+      "已到该日最后一段录像": true,
+      "等待新录像索引": true,
+      "下一录像日": true,
+      "跳到首段": true,
+      "本镜头改用 720p 转码": true,
+      "暂未发现新录像": false
+     }
+    },
+    "/assets/js/views/events.js": {
+     "status": 200,
+     "bytes": 132648,
+     "found": {
+      "原始录像写入中": true,
+      "原始录像状态未知": true,
+      "刷新录像状态": true,
+      "状态可能已过期": true,
+      "事件暂时不可用，请稍后重试": true
+     }
+    },
+    "/assets/js/coordinator.js": {
+     "status": 200,
+     "bytes": 11348,
+     "found": {
+      "before_first": true,
+      "after_last": true
+     }
+    },
+    "/assets/js/workspace.js": {
+     "status": 200,
+     "bytes": 18966,
+     "found": {
+      "暂未发现新录像": true,
+      "录像仍在写入，索引待更新": true,
+      "下一录像日": false
+     }
+    }
+   },
+   "events": {
+    "count": 80,
+    "raw_state_dist": {
+     "writing/pending": 1,
+     "available/full": 78,
+     "partial/partial": 1
+    },
+    "with_raw_reason": 80,
+    "with_spans": 79,
+    "sample": {
+     "id": 27782,
+     "raw_media_state": "writing",
+     "raw_reason_code": "writing",
+     "raw_status": "pending",
+     "clip_state": "pending",
+     "thumb_state": "ready",
+     "thumb_hash": "sha256:9559d54d134be5f2e63b808b180b9b747f51af7e40be3d874502dc5da6a2547c",
+     "thumb_rev": 1
+    },
+    "sample_coverage": {
+     "status": "pending",
+     "covered_ms": 0,
+     "required_ms": 15000,
+     "pre_state": "satisfied",
+     "post_state": null,
+     "pending_tail_ms": 15000,
+     "available_spans": null
+    }
+   },
+   "days": {
+    "status": 200,
+    "scope": "all",
+    "days": [
+     [
+      "2026-12-25",
+      886,
+      3
+     ],
+     [
+      "2026-12-24",
+      1105,
+      3
+     ],
+     [
+      "2026-12-23",
+      786,
+      3
+     ],
+     [
+      "2026-12-22",
+      206,
+      3
+     ],
+     [
+      "2026-12-21",
+      148,
+      3
+     ]
+    ]
+   },
+   "event_missing": {
+    "status": 404,
+    "request_id": "camera-x",
+    "body": {}
+   },
+   "host": {
+    "inspect": "kanjia:v0.36.94 sha256:68a68986531b8f3e0aebbc24c3784d15fda278fe2bba3eaf134232fb3c39d14b running 0 2026-12-25T05:42:24.414424236Z healthy",
+    "images": [
+     "kanjia:v0.36.94 68a68986531b",
+     "kanjia:v0.36.93 5f382f8b8396",
+     "kanjia:v0.36.92 28753041da4e"
+    ],
+    "df_vol5": "/dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0 1000047902720 86611156992 909517496320   9% /vol5",
+    "errors_30m": "0",
+    "diagnostic_has_rid": true,
+    "event_detail_not_found_log": "time=2026-12-25T13:54:20.192+08:00 level=WARN msg=\"event detail not found\" rid=6b6240b5dcbc8c3a event_id=999999999 max_id=27779 visible_read=false visible_write=false write_checked=true read_tx=true read_err=\"\" write_err=\"\"\ntime=2026-12-25T13:55:12.595+08:00 level=WARN msg=\"event detail not found\" rid=25e178e88d506929 event_id=999999999 max_id=27782 visible_read=false visible_write=false write_checked=true read_tx=true read_err=\"\" write_err=\"\""
+   }
+  },
+  "screenshots": {
+   "version": "v0.36.94",
+   "commit": "eb85c31",
+   "count": 16,
+   "overflow_nonzero": 0
+  },
+  "flow": {
+   "today_tail": {
+    "day": "2026-12-25",
+    "t": 1798177493104,
+    "lens": "camera-1#1",
+    "last_seg": {
+     "id": 21526,
+     "start_ms": 1798177475624,
+     "end_ms": 1798177491104,
+     "codec": "hevc"
+    },
+    "pane": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "今日录像已到已索引的最后一段（13:44:35–13:44:51） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:44:51 · 最近成功刷新 尚未刷新",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    },
+    "can_play": {
+     "hvc1": "probably",
+     "hev1": "probably"
+    }
+   },
+   "hist_tail": {
+    "day": "2026-12-24",
+    "t": 1798127775051,
+    "lens": "camera-1#1",
+    "last_seg": {
+     "id": 19583,
+     "start_ms": 1798127754362,
+     "end_ms": 1798127773051,
+     "codec": "hevc"
+    },
+    "pane": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "已到该日最后一段录像（23:55:54–23:56:13）",
+     "tail": true,
+     "refresh": false,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    }
+   },
+   "event_detail": {
+    "id": 27758,
+    "kind": "coverage",
+    "state": {
+     "text": "2560×1440 · HEVC · 2.45 MiB · 实际时长 0:17 · 实际覆盖 13:46–13:46 短片正在播放 人 yard 镜头2 有人 未处理 时间 2026/12/25 13:46:17 持续 0:10 分数 0.47 事件快照 快照可用 当前封面 未验证 事件短片 短片可播放（2560×1440 · HEVC · 2.45 MiB · 实际时长 0:17 · 实际覆盖 13:46–13:46） 原始录像（事件本体） 原始录像已保存，覆盖事件本体；索引覆盖/文件可读，未逐段验证；索引有记录，文件可读 快照可用。 寻找运动画面 本次录像范围 要求窗口 2026/12/25 13:46:13 – 13:46（前录 5 秒 + 目标 + 收尾 10 秒） 实际覆盖 完整（可播放），约 0:16 / 0:16（2 个录像段，重叠不重复计） 首次有效发现 2026/12/25 13:46:18 首次确认 2026/12/25 13:46:19 最后确认 2026/12/25 13:46:19 原始录像（事件本体） 原始录像已保存，覆盖事件本体；索引覆盖/文件可读，未逐段验证；索引有记录，文件可读 前录（按策略，要求前 5 秒） 满足；已保存 0:05 后录（按策略，要求后 10 秒） 要求 0:10，可用区间覆盖约 0:10（满足） 可用区间 13:46–13:46",
+     "img": "",
+     "missing": false,
+     "video": true,
+     "playState": "短片正在播放",
+     "thumbInfo": "快照可用",
+     "repair": false,
+     "repairDisabled": false,
+     "representative": false,
+     "repDisabled": false,
+     "verifyText": ""
+    },
+    "diag": {
+     "id": 27758,
+     "retryCount": 0,
+     "finalStatus": 200,
+     "requestId": "",
+     "at": 1798177603915
+    }
+   },
+   "playback_single": {
+    "state": "ready",
+    "stateText": "已就绪",
+    "offText": "转码加载中…",
+    "tail": false,
+    "refresh": false,
+    "nextday": false,
+    "hevc": false,
+    "src": "http://HOST/media/21526?t=REDACTED&codec=h264&h=720&from=0.00",
+    "ready": 4,
+    "err": 0,
+    "w": 1280,
+    "t": 0
+   },
+   "playback_multi": {
+    "state": "ready",
+    "stateText": "已就绪",
+    "offText": "转码加载中…",
+    "tail": false,
+    "refresh": false,
+    "nextday": false,
+    "hevc": false,
+    "src": "http://HOST/media/21526?t=REDACTED&codec=h264&h=720&from=0.00",
+    "ready": 4,
+    "err": 0,
+    "w": 1280,
+    "t": 0
+   },
+   "hist_nextday": {
+    "day": "2026-12-23",
+    "t": 1798040232138,
+    "lens": "camera-1#1",
+    "last_seg": {
+     "id": 18206,
+     "start_ms": 1798040210234,
+     "end_ms": 1798040230138
+    },
+    "pane": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "已到该日最后一段录像（23:36:50–23:37:10）",
+     "tail": true,
+     "refresh": false,
+     "nextday": true,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    }
+   },
+   "vp_today_tail": {
+    "tablet": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "今日录像已到已索引的最后一段（13:44:35–13:44:51） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:44:51 · 最近成功刷新 尚未刷新",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    },
+    "m390": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "今日录像已到已索引的最后一段（13:44:35–13:44:51） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:44:51 · 最近成功刷新 尚未刷新",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    },
+    "m320": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "今日录像已到已索引的最后一段（13:44:35–13:44:51） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:44:51 · 最近成功刷新 尚未刷新",
+     "tail": true,
+     "refresh": true,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    }
+   },
+   "vp_hist_tail": {
+    "tablet": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "已到该日最后一段录像（23:55:54–23:56:13）",
+     "tail": true,
+     "refresh": false,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    },
+    "m390": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "已到该日最后一段录像（23:55:54–23:56:13）",
+     "tail": true,
+     "refresh": false,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    },
+    "m320": {
+     "state": "after_last",
+     "stateText": "已到录像末尾",
+     "offText": "已到该日最后一段录像（23:55:54–23:56:13）",
+     "tail": true,
+     "refresh": false,
+     "nextday": false,
+     "hevc": false,
+     "src": "",
+     "ready": 0,
+     "err": 0,
+     "w": 0,
+     "t": 0
+    }
+   }
+  }
+ },
+ "ui_accept": {
+  "production_playback": {
+   "ok": true,
+   "checks_total": 43,
+   "checks_failed": [],
+   "at": "2026-12-25T05:52:30Z",
+   "simulated": null,
+   "note": null,
+   "extra": {
+    "lens": "lens-x",
+    "lens_codec": "",
+    "api_days": [
+     "2026-12-25",
+     "2026-12-24",
+     "2026-12-23",
+     "2026-12-22",
+     "2026-12-21",
+     "2026-12-20",
+     "2026-12-19",
+     "2026-12-18",
+     "2026-12-17",
+     "2026-12-16",
+     "2026-12-15",
+     "2026-12-14",
+     "2026-12-13",
+     "2026-12-12"
+    ],
+    "today": "2026-12-25",
+    "diagnostics": {
+     "console_errors": [
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+     ],
+     "page_errors": [],
+     "screenshots": [
+      "final.png"
+     ],
+     "final_hash": "#/playback?lens=camera-x%232&day=2026-12-25&t=1798177925237",
+     "hevc": {
+      "lens": "lens-x",
+      "supported": true,
+      "cap": {
+       "hvc1": "probably",
+       "hev1": "probably"
+      },
+      "state": "ready",
+      "text": "转码加载中…"
+     },
+     "live_tail": {
+      "tail": {
+       "state": "after_last",
+       "stateText": "已到录像末尾",
+       "offText": "今日录像已到已索引的最后一段（13:51:19–13:51:34） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:51:34 · 最近成功刷新 尚未刷新",
+       "tailVisible": true,
+       "refreshVisible": true,
+       "nextdayVisible": false,
+       "hevcVisible": false,
+       "src": ""
+      },
+      "back": {
+       "state": "ready",
+       "stateText": "已就绪",
+       "offText": "转码加载中…",
+       "tailVisible": false,
+       "refreshVisible": false,
+       "nextdayVisible": false,
+       "hevcVisible": false,
+       "src": "http://HOST/media/21545?t=REDACTED&codec=h264&h=720&from=0.00",
+       "hash": "#/playback?day=2026-12-25&mode=single&lens=camera-x%231&lenses=camera-x%231&t=1798177879564&layout=2"
+      }
+     }
+    }
+   },
+   "results": [
+    {
+     "name": "api /api/recordings/days returns recorded days",
+     "ok": true,
+     "detail": "days=14"
+    },
+    {
+     "name": "navigation has exactly one 回放 entry",
+     "ok": true,
+     "detail": "['概览', '实时', '回放', '事件', '相机', '运维', '设置']"
+    },
+    {
+     "name": "navigation has no separate 多镜头 entry",
+     "ok": true,
+     "detail": "['概览', '实时', '回放', '事件', '相机', '运维', '设置']"
+    },
+    {
+     "name": "one workspace grid on #/playback",
+     "ok": true,
+     "detail": "1"
+    },
+    {
+     "name": "date strip is not empty",
+     "ok": true,
+     "detail": "['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25']"
+    },
+    {
+     "name": "date strip has no future day",
+     "ok": true,
+     "detail": "{'today': '2026-12-25', 'strip': ['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25']}"
+    },
+    {
+     "name": "date strip only lists API recorded days",
+     "ok": true,
+     "detail": "{'api': ['2026-12-25', '2026-12-24', '2026-12-23', '2026-12-22', '2026-12-21', '2026-12-20', '2026-12-19', '2026-12-18', '2026-12-17', '2026-12-16'], 'strip': ['2026-12-19', '2026-12-20', '2026-12-21'"
+    },
+    {
+     "name": "every date button shows a segment count",
+     "ok": true,
+     "detail": "['周六12/196 段', '周日12/2041 段', '周一12/2141 段', '周二12/2264 段']"
+    },
+    {
+     "name": "default day is the latest recorded day",
+     "ok": true,
+     "detail": "{'day': '2026-12-25', 'latest': '2026-12-25'}"
+    },
+    {
+     "name": "date input max is today",
+     "ok": true,
+     "detail": "2026-12-25"
+    },
+    {
+     "name": "single -> multi keeps the day",
+     "ok": true,
+     "detail": "{'before': '2026-12-25', 'after': '2026-12-25'}"
+    },
+    {
+     "name": "single -> multi keeps the time cursor",
+     "ok": true,
+     "detail": "{'before': '1798177520272', 'after': '1798177520272'}"
+    },
+    {
+     "name": "single -> multi keeps the lens",
+     "ok": true,
+     "detail": "{'pane': 'lens-x', 'lenses': 'lens-x'}"
+    },
+    {
+     "name": "multi mode is in the URL",
+     "ok": true,
+     "detail": "#/playback?day=2026-12-25&mode=multi&lens=camera-x%231&lenses=camera-x%231&t=1798177520272&layout=2"
+    },
+    {
+     "name": "multi -> single keeps the day",
+     "ok": true,
+     "detail": "2026-12-25"
+    },
+    {
+     "name": "previous day jumps to the previous recorded day",
+     "ok": true,
+     "detail": "{'got': '2026-12-24', 'want': '2026-12-24', 'days': ['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25']}"
+    },
+    {
+     "name": "next day jumps to the next recorded day",
+     "ok": true,
+     "detail": "2026-12-25"
+    },
+    {
+     "name": "future date input is clamped to today",
+     "ok": true,
+     "detail": "{'day': '2026-12-25', 'today': '2026-12-25'}"
+    },
+    {
+     "name": "#/sync normalises to #/playback with mode=multi",
+     "ok": true,
+     "detail": "#/playback?day=2026-12-25&mode=multi&lens=camera-x%231&lenses=camera-x%231&t=1798177525272&layout=2"
+    },
+    {
+     "name": "#/sync keeps day and time",
+     "ok": true,
+     "detail": "{'day': '2026-12-25', 't': '1798177525272'}"
+    },
+    {
+     "name": "#/sync renders one workspace grid",
+     "ok": true,
+     "detail": "1"
+    },
+    {
+     "name": "mobile 更多 sheet has no 多镜头 item",
+     "ok": true,
+     "detail": "['相机设备、镜头与检测设置', '运维审计日志、媒体状态与磁盘', '设置录像、检测、账号与维护']"
+    },
+    {
+     "name": "mobile 更多 sheet has no 回放 item",
+     "ok": true,
+     "detail": "['相机设备、镜头与检测设置', '运维审计日志、媒体状态与磁盘', '设置录像、检测、账号与维护']"
+    },
+    {
+     "name": "no horizontal overflow at 1440x900",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 1024x768",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 390x844",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 320x568",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "desktop preview height is bounded (<= 560px)",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "control bar and dates are on the first screen",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "timeline entry is on the first screen",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "playback advances in the unified workspace",
+     "ok": true,
+     "detail": "{'v0': {'t': 0, 'paused': True, 'rs': 4, 'err': 0}, 'v1': {'t': 2.47941, 'paused': False, 'rs': 4, 'w': 1280, 'err': 0}}"
+    },
+    {
+     "name": "date button is keyboard focusable",
+     "ok": true,
+     "detail": "2026-12-25"
+    },
+    {
+     "name": "focus stays in the date strip after the refresh",
+     "ok": true,
+     "detail": "{'tag': 'BUTTON', 'day': '2026-12-25', 'id': ''}"
+    },
+    {
+     "name": "Tab moves focus off the play button",
+     "ok": true,
+     "detail": "wsBack"
+    },
+    {
+     "name": "event detail jumps into playback at the event time",
+     "ok": true,
+     "detail": "{'body': {'text': '从事件本体播放', 'ok': True, 'flow': {'expected': {'lens': 'lens-x', 't': 1798177602632, 'day': '2026-12-25'}, 'hash': '#/playback?lens=camera-x%232&day=2026-12-25&t=REDACTED"
+    },
+    {
+     "name": "camera 查看回放 link uses the unified playback route",
+     "ok": true,
+     "detail": "['#/playback?lens=camera-x%231&day=2026-12-25&t=1798177826088', '#/playback?lens=camera-x%231&day=2026-12-25&t=1798177894649', '#/playback?lens=camera-x%232&day=2026-12-25&t=REDACTED"
+    },
+    {
+     "name": "today live tail has its own state and waiting wording",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:51:19–13:51:34） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:51:34 · 最近成功刷新 尚未刷新', 'tailVisible': True, 'refreshVisible': True, 'nextdayV"
+    },
+    {
+     "name": "today live tail offers 回到最后一段 and 刷新新段",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:51:19–13:51:34） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:51:34 · 最近成功刷新 尚未刷新', 'tailVisible': True, 'refreshVisible': True, 'nextdayV"
+    },
+    {
+     "name": "回到最后一段 lands inside the last segment",
+     "ok": true,
+     "detail": "{'tail': {'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:51:19–13:51:34） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:51:34 · 最近成功刷新 尚未刷新', 'tailVisible': True, 'refreshVisible': True, "
+    },
+    {
+     "name": "historical tail says the day is finished, not waiting",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '已到该日最后一段录像（23:59:31–23:59:48）', 'tailVisible': True, 'refreshVisible': False, 'nextdayVisible': False, 'hevcVisible': False, 'src': ''}"
+    },
+    {
+     "name": "historical tail keeps 回到最后一段 and hides 刷新新段",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '已到该日最后一段录像（23:59:31–23:59:48）', 'tailVisible': True, 'refreshVisible': False, 'nextdayVisible': False, 'hevcVisible': False, 'src': ''}"
+    },
+    {
+     "name": "HEVC 原画 plays when the browser can decode it",
+     "ok": true,
+     "detail": "{'state': 'ready', 'stateText': '已就绪', 'offText': '转码加载中…', 'tailVisible': False, 'refreshVisible': False, 'nextdayVisible': False, 'hevcVisible': False, 'src': 'http://HOST/media/21546?"
+    },
+    {
+     "name": "no uncaught page errors",
+     "ok": true,
+     "detail": "[]"
+    }
+   ]
+  },
+  "lab_playback": {
+   "ok": true,
+   "checks_total": 43,
+   "checks_failed": [],
+   "at": "2026-12-25T05:06:09Z",
+   "simulated": null,
+   "note": null,
+   "extra": {
+    "lens": "lens-x",
+    "lens_codec": "h264",
+    "api_days": [
+     "2026-12-25",
+     "2026-12-24"
+    ],
+    "today": "2026-12-25",
+    "diagnostics": {
+     "console_errors": [
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+      "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+     ],
+     "page_errors": [],
+     "screenshots": [
+      "final.png"
+     ],
+     "final_hash": "#/playback?lens=camera-x%231&day=2026-12-25&t=1798175084180",
+     "hevc": {
+      "lens": "lens-x",
+      "supported": true,
+      "cap": {
+       "hvc1": "probably",
+       "hev1": "probably"
+      },
+      "state": "ready",
+      "text": "转码加载中…"
+     },
+     "live_tail": {
+      "tail": {
+       "state": "after_last",
+       "stateText": "已到录像末尾",
+       "offText": "今日录像已到已索引的最后一段（13:03:49–13:04:50） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:04:50 · 最近成功刷新 尚未刷新",
+       "tailVisible": true,
+       "refreshVisible": true,
+       "nextdayVisible": false,
+       "hevcVisible": false,
+       "src": ""
+      },
+      "back": {
+       "state": "ready",
+       "stateText": "已就绪",
+       "offText": "加载中…",
+       "tailVisible": false,
+       "refreshVisible": false,
+       "nextdayVisible": false,
+       "hevcVisible": false,
+       "src": "http://HOST/media/12202?t=REDACTED",
+       "hash": "#/playback?day=2026-12-25&mode=single&lens=camera-x%231&lenses=camera-x%231&t=1798175029021&layout=2"
+      }
+     }
+    }
+   },
+   "results": [
+    {
+     "name": "api /api/recordings/days returns recorded days",
+     "ok": true,
+     "detail": "days=2"
+    },
+    {
+     "name": "navigation has exactly one 回放 entry",
+     "ok": true,
+     "detail": "['概览', '实时', '回放', '事件', '相机', '运维', '设置']"
+    },
+    {
+     "name": "navigation has no separate 多镜头 entry",
+     "ok": true,
+     "detail": "['概览', '实时', '回放', '事件', '相机', '运维', '设置']"
+    },
+    {
+     "name": "one workspace grid on #/playback",
+     "ok": true,
+     "detail": "1"
+    },
+    {
+     "name": "date strip is not empty",
+     "ok": true,
+     "detail": "['2026-12-24', '2026-12-25']"
+    },
+    {
+     "name": "date strip has no future day",
+     "ok": true,
+     "detail": "{'today': '2026-12-25', 'strip': ['2026-12-24', '2026-12-25']}"
+    },
+    {
+     "name": "date strip only lists API recorded days",
+     "ok": true,
+     "detail": "{'api': ['2026-12-25', '2026-12-24'], 'strip': ['2026-12-24', '2026-12-25']}"
+    },
+    {
+     "name": "every date button shows a segment count",
+     "ok": true,
+     "detail": "['周四12/2471 段', '周五12/25603 段']"
+    },
+    {
+     "name": "default day is the latest recorded day",
+     "ok": true,
+     "detail": "{'day': '2026-12-25', 'latest': '2026-12-25'}"
+    },
+    {
+     "name": "date input max is today",
+     "ok": true,
+     "detail": "2026-12-25"
+    },
+    {
+     "name": "single -> multi keeps the day",
+     "ok": true,
+     "detail": "{'before': '2026-12-25', 'after': '2026-12-25'}"
+    },
+    {
+     "name": "single -> multi keeps the time cursor",
+     "ok": true,
+     "detail": "{'before': '1798174967024', 'after': '1798174967024'}"
+    },
+    {
+     "name": "single -> multi keeps the lens",
+     "ok": true,
+     "detail": "{'pane': 'lens-x', 'lenses': 'lens-x'}"
+    },
+    {
+     "name": "multi mode is in the URL",
+     "ok": true,
+     "detail": "#/playback?day=2026-12-25&mode=multi&lens=camera-x%231&lenses=camera-x%231&t=1798174967024&layout=2"
+    },
+    {
+     "name": "multi -> single keeps the day",
+     "ok": true,
+     "detail": "2026-12-25"
+    },
+    {
+     "name": "previous day jumps to the previous recorded day",
+     "ok": true,
+     "detail": "{'got': '2026-12-24', 'want': '2026-12-24', 'days': ['2026-12-24', '2026-12-25']}"
+    },
+    {
+     "name": "next day jumps to the next recorded day",
+     "ok": true,
+     "detail": "2026-12-25"
+    },
+    {
+     "name": "future date input is clamped to today",
+     "ok": true,
+     "detail": "{'day': '2026-12-25', 'today': '2026-12-25'}"
+    },
+    {
+     "name": "#/sync normalises to #/playback with mode=multi",
+     "ok": true,
+     "detail": "#/playback?day=2026-12-25&lens=camera-x%231&t=1798175034021&mode=multi"
+    },
+    {
+     "name": "#/sync keeps day and time",
+     "ok": true,
+     "detail": "{'day': '2026-12-25', 't': '1798175034021'}"
+    },
+    {
+     "name": "#/sync renders one workspace grid",
+     "ok": true,
+     "detail": "1"
+    },
+    {
+     "name": "mobile 更多 sheet has no 多镜头 item",
+     "ok": true,
+     "detail": "['相机设备、镜头与检测设置', '运维审计日志、媒体状态与磁盘', '设置录像、检测、账号与维护']"
+    },
+    {
+     "name": "mobile 更多 sheet has no 回放 item",
+     "ok": true,
+     "detail": "['相机设备、镜头与检测设置', '运维审计日志、媒体状态与磁盘', '设置录像、检测、账号与维护']"
+    },
+    {
+     "name": "no horizontal overflow at 1440x900",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 1024x768",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 390x844",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "no horizontal overflow at 320x568",
+     "ok": true,
+     "detail": "0"
+    },
+    {
+     "name": "desktop preview height is bounded (<= 560px)",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "control bar and dates are on the first screen",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "timeline entry is on the first screen",
+     "ok": true,
+     "detail": "{'preview': 543, 'previewBottom': 810, 'barBottom': 241, 'daysBottom': 186, 'timelineTop': 827, 'vh': 900}"
+    },
+    {
+     "name": "playback advances in the unified workspace",
+     "ok": true,
+     "detail": "{'v0': {'t': 5, 'paused': True, 'rs': 4, 'err': 0}, 'v1': {'t': 7.5199, 'paused': False, 'rs': 4, 'w': 640, 'err': 0}}"
+    },
+    {
+     "name": "date button is keyboard focusable",
+     "ok": true,
+     "detail": "2026-12-25"
+    },
+    {
+     "name": "focus stays in the date strip after the refresh",
+     "ok": true,
+     "detail": "{'tag': 'BUTTON', 'day': '2026-12-25', 'id': ''}"
+    },
+    {
+     "name": "Tab moves focus off the play button",
+     "ok": true,
+     "detail": "wsBack"
+    },
+    {
+     "name": "event detail jump: not applicable (no event with saved coverage)",
+     "ok": true,
+     "detail": "{'events': 200, 'coverage': 0}"
+    },
+    {
+     "name": "camera 查看回放 link uses the unified playback route",
+     "ok": true,
+     "detail": "['#/playback?lens=camera-x%231&day=2026-12-25&t=1798175090994', '#/playback?lens=camera-x%231&day=2026-12-25&t=1798175088979', '#/playback?lens=camera-x%231&day=2026-12-25&t=REDACTED"
+    },
+    {
+     "name": "today live tail has its own state and waiting wording",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:03:49–13:04:50） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:04:50 · 最近成功刷新 尚未刷新', 'tailVisible': True, 'refreshVisible': True, 'nextdayV"
+    },
+    {
+     "name": "today live tail offers 回到最后一段 and 刷新新段",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:03:49–13:04:50） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:04:50 · 最近成功刷新 尚未刷新', 'tailVisible': True, 'refreshVisible': True, 'nextdayV"
+    },
+    {
+     "name": "回到最后一段 lands inside the last segment",
+     "ok": true,
+     "detail": "{'tail': {'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:03:49–13:04:50） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:04:50 · 最近成功刷新 尚未刷新', 'tailVisible': True, 'refreshVisible': True, "
+    },
+    {
+     "name": "historical tail says the day is finished, not waiting",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '已到该日最后一段录像（23:59:21–00:00:23）', 'tailVisible': True, 'refreshVisible': False, 'nextdayVisible': False, 'hevcVisible': False, 'src': 'http://HOST"
+    },
+    {
+     "name": "historical tail keeps 回到最后一段 and hides 刷新新段",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '已到该日最后一段录像（23:59:21–00:00:23）', 'tailVisible': True, 'refreshVisible': False, 'nextdayVisible': False, 'hevcVisible': False, 'src': 'http://HOST"
+    },
+    {
+     "name": "HEVC 原画 plays when the browser can decode it",
+     "ok": true,
+     "detail": "{'state': 'ready', 'stateText': '已就绪', 'offText': '转码加载中…', 'tailVisible': False, 'refreshVisible': False, 'nextdayVisible': False, 'hevcVisible': False, 'src': 'http://HOST/media/12204?t=REDACTED"
+    },
+    {
+     "name": "no uncaught page errors",
+     "ok": true,
+     "detail": "[]"
+    }
+   ]
+  }
+ },
+ "tail_accept": {
+  "production": {
+   "ok": true,
+   "checks_total": 14,
+   "checks_failed": [],
+   "at": "2026-12-25T05:53:03Z",
+   "simulated": null,
+   "note": null,
+   "extra": {
+    "lens": "lens-x",
+    "today": "2026-12-25",
+    "days": [
+     "2026-12-25",
+     "2026-12-24",
+     "2026-12-23",
+     "2026-12-22",
+     "2026-12-21",
+     "2026-12-20",
+     "2026-12-19",
+     "2026-12-18",
+     "2026-12-17",
+     "2026-12-16"
+    ]
+   },
+   "results": [
+    {
+     "name": "api /api/recordings/days returns recorded days",
+     "ok": true,
+     "detail": "days=14"
+    },
+    {
+     "name": "a lens with recordings is available",
+     "ok": true,
+     "detail": "lens-x"
+    },
+    {
+     "name": "today tail says waiting for the index with last indexed and last refresh times",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:51:19–13:51:34） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:51:34 · 最近成功刷新 尚未刷新', 'tailVisible': True, 'refreshVisible': True, 'refreshT"
+    },
+    {
+     "name": "today tail offers 回到最后一段 and 刷新新段",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:51:19–13:51:34） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:51:34 · 最近成功刷新 尚未刷新', 'tailVisible': True, 'refreshVisible': True, 'refreshT"
+    },
+    {
+     "name": "manual 刷新新段 sends one bounded batch and returns to 刷新新段",
+     "ok": true,
+     "detail": "{'requests': 1, 'pane': {'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:51:19–13:51:34） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:51:34 · 最近成功刷新 13:52:46 · 暂无新段', 'tailVisible': True"
+    },
+    {
+     "name": "manual refresh result is visible, not silent",
+     "ok": true,
+     "detail": "{'off': '今日录像已到已索引的最后一段（13:51:19–13:51:34） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:51:34 · 最近成功刷新 13:52:46 · 暂无新段', 'toast': '暂无新段', 'state': 'after_last'}"
+    },
+    {
+     "name": "automatic tail poll is at most one batch per 10s",
+     "ok": true,
+     "detail": "{'requests': 1}"
+    },
+    {
+     "name": "historical tail says the day is finished, not waiting",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '已到该日最后一段录像（23:59:31–23:59:48）', 'tailVisible': True, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle':"
+    },
+    {
+     "name": "historical tail keeps 回到最后一段 and hides 刷新新段",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '已到该日最后一段录像（23:59:31–23:59:48）', 'tailVisible': True, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle':"
+    },
+    {
+     "name": "下一录像日 is hidden when no later recorded day exists",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '已到该日最后一段录像（23:59:31–23:59:48）', 'tailVisible': True, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle':"
+    },
+    {
+     "name": "before the first segment the pane says when the day starts",
+     "ok": true,
+     "detail": "{'state': 'before_first', 'stateText': '首段录像之前', 'offText': '该日录像从 00:00:31 开始', 'tailVisible': False, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle': '', 'nex"
+    },
+    {
+     "name": "before_first offers 跳到首段",
+     "ok": true,
+     "detail": "{'state': 'before_first', 'stateText': '首段录像之前', 'offText': '该日录像从 00:00:31 开始', 'tailVisible': False, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle': '', 'nex"
+    },
+    {
+     "name": "跳到首段 lands inside the first segment",
+     "ok": true,
+     "detail": "{'t': 1798128031116, 'pane': {'state': 'ready', 'stateText': '已就绪', 'offText': '转码加载中…', 'tailVisible': False, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle': "
+    },
+    {
+     "name": "no uncaught page errors",
+     "ok": true,
+     "detail": "[]"
+    }
+   ]
+  },
+  "lab": {
+   "ok": true,
+   "checks_total": 14,
+   "checks_failed": [],
+   "at": "2026-12-25T05:15:12Z",
+   "simulated": null,
+   "note": null,
+   "extra": {
+    "lens": "lens-x",
+    "today": "2026-12-25",
+    "days": [
+     "2026-12-25",
+     "2026-12-24"
+    ]
+   },
+   "results": [
+    {
+     "name": "api /api/recordings/days returns recorded days",
+     "ok": true,
+     "detail": "days=2"
+    },
+    {
+     "name": "a lens with recordings is available",
+     "ok": true,
+     "detail": "lens-x"
+    },
+    {
+     "name": "today tail says waiting for the index with last indexed and last refresh times",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:13:01–13:14:00） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:14:00 · 最近成功刷新 尚未刷新', 'tailVisible': True, 'refreshVisible': True, 'refreshT"
+    },
+    {
+     "name": "today tail offers 回到最后一段 and 刷新新段",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:13:01–13:14:00） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:14:00 · 最近成功刷新 尚未刷新', 'tailVisible': True, 'refreshVisible': True, 'refreshT"
+    },
+    {
+     "name": "manual 刷新新段 sends one bounded batch and returns to 刷新新段",
+     "ok": true,
+     "detail": "{'requests': 1, 'pane': {'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '今日录像已到已索引的最后一段（13:13:01–13:14:00） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:14:00 · 最近成功刷新 13:14:46 · 暂无新段', 'tailVisible': True"
+    },
+    {
+     "name": "manual refresh result is visible, not silent",
+     "ok": true,
+     "detail": "{'off': '今日录像已到已索引的最后一段（13:13:01–13:14:00） · 等待新录像索引 · 暂未发现新录像 · 最近已索引 13:14:00 · 最近成功刷新 13:14:46 · 暂无新段', 'toast': '暂无新段', 'state': 'after_last'}"
+    },
+    {
+     "name": "automatic tail poll is at most one batch per 10s",
+     "ok": true,
+     "detail": "{'requests': 1}"
+    },
+    {
+     "name": "historical tail says the day is finished, not waiting",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '已到该日最后一段录像（23:59:21–00:00:23）', 'tailVisible': True, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle':"
+    },
+    {
+     "name": "historical tail keeps 回到最后一段 and hides 刷新新段",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '已到该日最后一段录像（23:59:21–00:00:23）', 'tailVisible': True, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle':"
+    },
+    {
+     "name": "下一录像日 is hidden when no later recorded day exists",
+     "ok": true,
+     "detail": "{'state': 'after_last', 'stateText': '已到录像末尾', 'offText': '已到该日最后一段录像（23:59:21–00:00:23）', 'tailVisible': True, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle':"
+    },
+    {
+     "name": "before the first segment the pane says when the day starts",
+     "ok": true,
+     "detail": "{'state': 'before_first', 'stateText': '首段录像之前', 'offText': '该日录像从 22:50:49 开始', 'tailVisible': False, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle': '', 'nex"
+    },
+    {
+     "name": "before_first offers 跳到首段",
+     "ok": true,
+     "detail": "{'state': 'before_first', 'stateText': '首段录像之前', 'offText': '该日录像从 22:50:49 开始', 'tailVisible': False, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle': '', 'nex"
+    },
+    {
+     "name": "跳到首段 lands inside the first segment",
+     "ok": true,
+     "detail": "{'t': 1798123849784, 'pane': {'state': 'ready', 'stateText': '已就绪', 'offText': '加载中…', 'tailVisible': False, 'refreshVisible': False, 'refreshText': '刷新新段', 'nextdayVisible': False, 'nextdayTitle': ''"
+    },
+    {
+     "name": "no uncaught page errors",
+     "ok": true,
+     "detail": "[]"
+    }
+   ]
+  }
+ },
+ "coverage_accept": {
+  "production": {
+   "ok": true,
+   "checks_total": 21,
+   "checks_failed": [],
+   "at": "2026-12-25T05:53:45Z",
+   "simulated": true,
+   "note": "GET /api/events/<id> answers are PROD_SIMULATED via Playwright route interception (writing/full/unknown/500); the production check is separate",
+   "extra": null,
+   "results": [
+    {
+     "name": "a1 writing snapshot shows 原始录像写入中，已保存 X / 目标窗口 Y",
+     "ok": true,
+     "detail": "{'expect': '原始录像写入中，已保存 0:10 / 目标窗口 0:20', 'cov': '本次录像范围\\n要求窗口\\n2026/12/25 13:52:49 – 13:53（前录 5 秒 + 目标 + 收尾 5 秒）\\n实际覆盖\\n原始录像写入中，已保存 0:10 / 目标窗口 0:20（收尾写入中 0:05）；最近检查 13:53:22\\n首次有效发现\\n2026/12/25 13:"
+    },
+    {
+     "name": "a2 writing snapshot never says 缺失/未保留 and offers no jump button",
+     "ok": true,
+     "detail": "{'missing_word': False, 'jump': 0, 'jumpPre': 0, 'jumpBody': 0}"
+    },
+    {
+     "name": "a3 writing snapshot shows the refresh entry and the last check time",
+     "ok": true,
+     "detail": "{'btn': '刷新录像状态', 'lastCheck': '最近检查 13:53:22'}"
+    },
+    {
+     "name": "b1 polled full snapshot updates the coverage block in place",
+     "ok": true,
+     "detail": "{'expect': '约 0:20 / 0:20', 'cov': '本次录像范围\\n要求窗口\\n2026/12/25 13:52:49 – 13:53（前录 5 秒 + 目标 + 收尾 5 秒）\\n实际覆盖\\n完整（可播放），约 0:20 / 0:20（1 个录像段，重叠不重复计）\\n首次有效发现\\n2026/12/25 13:52:54\\n首次确认\\n同首次发现（或未记录）\\n最后确认\\n2"
+    },
+    {
+     "name": "b2 full snapshot offers the playable jump buttons",
+     "ok": true,
+     "detail": "{'jump': 1, 'jumpPre': 1, 'jumpBody': 1, 'label': '跳转回放'}"
+    },
+    {
+     "name": "b3 the dialog was not closed or rebuilt",
+     "ok": true,
+     "detail": "{'sameModal': True, 'sameDetail': True}"
+    },
+    {
+     "name": "b4 scroll position is preserved across the auto update",
+     "ok": true,
+     "detail": "{'before': 180, 'after': 180}"
+    },
+    {
+     "name": "b5 the playing clip is not reset by the auto update",
+     "ok": true,
+     "detail": "{'sameVideo': True, 'playing': True, 'beforeTime': 2.15, 'afterTime': 5.47}"
+    },
+    {
+     "name": "d) terminal coverage stops detail polling",
+     "ok": true,
+     "detail": "{'requests_before_wait': 3, 'requests_after_6s': 3, 'phases': ['writing', 'writing', 'full', 'full']}"
+    },
+    {
+     "name": "c1 failed manual refresh keeps the last trustworthy result",
+     "ok": true,
+     "detail": "{'cov': '本次录像范围\\n要求窗口\\n2026/12/25 13:52:49 – 13:53（前录 5 秒 + 目标 + 收尾 5 秒）\\n实际覆盖\\n完整（可播放），约 0:20 / 0:20（1 个录像段，重叠不重复计）\\n首次有效发现\\n2026/12/25 13:52:54\\n首次确认\\n同首次发现（或未记录）\\n最后确认\\n2026/12/25 13:53:04\\n原始录像（事件"
+    },
+    {
+     "name": "c2 failed manual refresh flags the state as possibly stale",
+     "ok": true,
+     "detail": "{'note': '刷新失败：PROD_SIMULATED detail 500；状态可能已过期（最后成功 13:53:28）'}"
+    },
+    {
+     "name": "c3 failed manual refresh re-enables the button and costs one request",
+     "ok": true,
+     "detail": "{'btn': '刷新录像状态', 'disabled': False, 'delta': 1}"
+    },
+    {
+     "name": "c4 manual refresh after failure recovers and clears the stale note",
+     "ok": true,
+     "detail": "{'note': '', 'delta': 1}"
+    },
+    {
+     "name": "detail reads are single-flight (never two concurrent reads for the event)",
+     "ok": true,
+     "detail": "{'max_active': 1}"
+    },
+    {
+     "name": "no uncaught page errors in the writing -> full flow",
+     "ok": true,
+     "detail": "[]"
+    },
+    {
+     "name": "e1 unknown snapshot says 原始录像状态未知（未验证）",
+     "ok": true,
+     "detail": "{'cov': '本次录像范围\\n要求窗口\\n2026/12/25 13:52:49 – 13:53（前录 5 秒 + 目标 + 收尾 5 秒）\\n实际覆盖\\n未知（未验证）；最近检查 13:53:36\\n首次有效发现\\n2026/12/25 13:52:54\\n首次确认\\n同首次发现（或未记录）\\n最后确认\\n2026/12/25 13:53:04\\n原始录像（事件本体）\\n原始录像状态未知（未"
+    },
+    {
+     "name": "e2 unknown snapshot is not shown as 缺失 / no recording",
+     "ok": true,
+     "detail": "{'missing_word': False}"
+    },
+    {
+     "name": "e3 unknown snapshot offers no jump button",
+     "ok": true,
+     "detail": "{'jump': 0, 'jumpPre': 0, 'jumpBody': 0}"
+    },
+    {
+     "name": "e4 unknown (non-terminal) snapshot keeps polling",
+     "ok": true,
+     "detail": "{'requests': 2, 'phases': ['unknown', 'unknown']}"
+    },
+    {
+     "name": "f) closing the dialog stops further detail reads",
+     "ok": true,
+     "detail": "{'at_close': 2, 'after_5_5s': 2}"
+    },
+    {
+     "name": "no uncaught page errors in the unknown flow",
+     "ok": true,
+     "detail": "[]"
+    }
+   ]
+  },
+  "lab": {
+   "ok": true,
+   "checks_total": 21,
+   "checks_failed": [],
+   "at": "2026-12-25T05:32:07Z",
+   "simulated": true,
+   "note": "GET /api/events/<id> answers are PROD_SIMULATED via Playwright route interception (writing/full/unknown/500); the production check is separate",
+   "extra": null,
+   "results": [
+    {
+     "name": "a1 writing snapshot shows 原始录像写入中，已保存 X / 目标窗口 Y",
+     "ok": true,
+     "detail": "{'expect': '原始录像写入中，已保存 0:10 / 目标窗口 0:20', 'cov': '本次录像范围\\n要求窗口\\n2026/12/25 13:31:33 – 13:31（前录 5 秒 + 目标 + 收尾 5 秒）\\n实际覆盖\\n原始录像写入中，已保存 0:10 / 目标窗口 0:20（收尾写入中 0:05）；最近检查 13:31:47\\n首次有效发现\\n2026/12/25 13:"
+    },
+    {
+     "name": "a2 writing snapshot never says 缺失/未保留 and offers no jump button",
+     "ok": true,
+     "detail": "{'missing_word': False, 'jump': 0, 'jumpPre': 0, 'jumpBody': 0}"
+    },
+    {
+     "name": "a3 writing snapshot shows the refresh entry and the last check time",
+     "ok": true,
+     "detail": "{'btn': '刷新录像状态', 'lastCheck': '最近检查 13:31:47'}"
+    },
+    {
+     "name": "b1 polled full snapshot updates the coverage block in place",
+     "ok": true,
+     "detail": "{'expect': '约 0:20 / 0:20', 'cov': '本次录像范围\\n要求窗口\\n2026/12/25 13:31:33 – 13:31（前录 5 秒 + 目标 + 收尾 5 秒）\\n实际覆盖\\n完整（可播放），约 0:20 / 0:20（1 个录像段，重叠不重复计）\\n首次有效发现\\n2026/12/25 13:31:38\\n首次确认\\n同首次发现（或未记录）\\n最后确认\\n2"
+    },
+    {
+     "name": "b2 full snapshot offers the playable jump buttons",
+     "ok": true,
+     "detail": "{'jump': 1, 'jumpPre': 1, 'jumpBody': 1, 'label': '跳转回放'}"
+    },
+    {
+     "name": "b3 the dialog was not closed or rebuilt",
+     "ok": true,
+     "detail": "{'sameModal': True, 'sameDetail': True}"
+    },
+    {
+     "name": "b4 scroll position is preserved across the auto update",
+     "ok": true,
+     "detail": "{'before': 180, 'after': 180}"
+    },
+    {
+     "name": "b5 the playing clip is not reset by the auto update",
+     "ok": true,
+     "detail": "{'skipped': 'event has no playable clip; node identity only'}"
+    },
+    {
+     "name": "d) terminal coverage stops detail polling",
+     "ok": true,
+     "detail": "{'requests_before_wait': 2, 'requests_after_6s': 2, 'phases': ['writing', 'full', 'full']}"
+    },
+    {
+     "name": "c1 failed manual refresh keeps the last trustworthy result",
+     "ok": true,
+     "detail": "{'cov': '本次录像范围\\n要求窗口\\n2026/12/25 13:31:33 – 13:31（前录 5 秒 + 目标 + 收尾 5 秒）\\n实际覆盖\\n完整（可播放），约 0:20 / 0:20（1 个录像段，重叠不重复计）\\n首次有效发现\\n2026/12/25 13:31:38\\n首次确认\\n同首次发现（或未记录）\\n最后确认\\n2026/12/25 13:31:48\\n原始录像（事件"
+    },
+    {
+     "name": "c2 failed manual refresh flags the state as possibly stale",
+     "ok": true,
+     "detail": "{'note': '刷新失败：PROD_SIMULATED detail 500；状态可能已过期（最后成功 13:31:50）'}"
+    },
+    {
+     "name": "c3 failed manual refresh re-enables the button and costs one request",
+     "ok": true,
+     "detail": "{'btn': '刷新录像状态', 'disabled': False, 'delta': 1}"
+    },
+    {
+     "name": "c4 manual refresh after failure recovers and clears the stale note",
+     "ok": true,
+     "detail": "{'note': '', 'delta': 1}"
+    },
+    {
+     "name": "detail reads are single-flight (never two concurrent reads for the event)",
+     "ok": true,
+     "detail": "{'max_active': 1}"
+    },
+    {
+     "name": "no uncaught page errors in the writing -> full flow",
+     "ok": true,
+     "detail": "[]"
+    },
+    {
+     "name": "e1 unknown snapshot says 原始录像状态未知（未验证）",
+     "ok": true,
+     "detail": "{'cov': '本次录像范围\\n要求窗口\\n2026/12/25 13:31:33 – 13:31（前录 5 秒 + 目标 + 收尾 5 秒）\\n实际覆盖\\n未知（未验证）；最近检查 13:31:58\\n首次有效发现\\n2026/12/25 13:31:38\\n首次确认\\n同首次发现（或未记录）\\n最后确认\\n2026/12/25 13:31:48\\n原始录像（事件本体）\\n原始录像状态未知（未"
+    },
+    {
+     "name": "e2 unknown snapshot is not shown as 缺失 / no recording",
+     "ok": true,
+     "detail": "{'missing_word': False}"
+    },
+    {
+     "name": "e3 unknown snapshot offers no jump button",
+     "ok": true,
+     "detail": "{'jump': 0, 'jumpPre': 0, 'jumpBody': 0}"
+    },
+    {
+     "name": "e4 unknown (non-terminal) snapshot keeps polling",
+     "ok": true,
+     "detail": "{'requests': 2, 'phases': ['unknown', 'unknown']}"
+    },
+    {
+     "name": "f) closing the dialog stops further detail reads",
+     "ok": true,
+     "detail": "{'at_close': 2, 'after_5_5s': 2}"
+    },
+    {
+     "name": "no uncaught page errors in the unknown flow",
+     "ok": true,
+     "detail": "[]"
+    }
+   ]
+  },
+  "note": "PROD_SIMULATED: coverage states (writing / unknown / stale / full) are produced by a Playwright route interception on the real event detail endpoint; request ids are synthetic."
+ },
+ "event_retry": {
+  "production": {
+   "ok": true,
+   "checks_total": 9,
+   "checks_failed": [],
+   "at": "2026-12-25T05:54:08Z",
+   "simulated": null,
+   "note": "404 answers are simulated with Playwright route interception; production check is separate",
+   "extra": null,
+   "results": [
+    {
+     "name": "detail recovers after one 404 (auto retry)",
+     "ok": true,
+     "detail": "{'requests': 2, 'diag': {'id': 27778, 'retryCount': 1, 'finalStatus': 200, 'requestId': 'r68sim01', 'at': 1798178041710}, 'errs': []}"
+    },
+    {
+     "name": "a recovered detail keeps the request id of the failed read",
+     "ok": true,
+     "detail": "{'id': 27778, 'retryCount': 1, 'finalStatus': 200, 'requestId': 'r68sim01', 'at': 1798178041710}"
+    },
+    {
+     "name": "two 404s show 事件暂时不可用，请稍后重试",
+     "ok": true,
+     "detail": "{'diag': {'id': 27778, 'retryCount': 1, 'finalStatus': 404, 'requestId': 'r68sim02', 'at': 1798178044515}, 'body': '事件\\n事件暂时不可用，请稍后重试\\n重试\\n已自动重试 1 次 · 请求 r68sim02'}"
+    },
+    {
+     "name": "the failure stops after exactly one automatic retry",
+     "ok": true,
+     "detail": "{'requests': 2, 'diag': {'id': 27778, 'retryCount': 1, 'finalStatus': 404, 'requestId': 'r68sim02', 'at': 1798178044515}}"
+    },
+    {
+     "name": "the failure offers a 重试 button",
+     "ok": true,
+     "detail": "1"
+    },
+    {
+     "name": "重试 sends the read again (2 more requests: one auto retry + one manual)",
+     "ok": true,
+     "detail": "{'requests': 4, 'before_click': 2, 'after_click': 2}"
+    },
+    {
+     "name": "no uncaught page errors in the 404 flow",
+     "ok": true,
+     "detail": "[]"
+    },
+    {
+     "name": "a normal detail read is one request with zero retries",
+     "ok": true,
+     "detail": "{'statuses': [200], 'diag': {'id': 27778, 'retryCount': 0, 'finalStatus': 200, 'requestId': '', 'at': 1798178047412}}"
+    },
+    {
+     "name": "no uncaught page errors in the normal flow",
+     "ok": true,
+     "detail": "[]"
+    }
+   ]
+  },
+  "note": "404 simulated by Playwright route interception; X-Request-Id values are synthetic. The production request-id header and not-found diagnostic log were verified separately (after-probe)."
+ },
+ "observation_20min": {
+  "at_utc": "2026-12-25T06:05:23Z",
+  "deploy_started_utc": "2026-12-25T05:42:24Z",
+  "inspect": "kanjia:v0.36.94 sha256:68a68986531b8f3e0aebbc24c3784d15fda278fe2bba3eaf134232fb3c39d14b restarts=0 started=2026-12-25T05:42:24.414424236Z health=healthy",
+  "error_since_deploy": "0",
+  "warn_since_deploy": "184",
+  "panic_since_deploy": "0",
+  "error_sample": "",
+  "warn_sample": "time=2026-12-25T14:03:57.038+08:00 level=WARN msg=\"miss: lens disconnected\" lens=lens-x err=\"dial: cs2: no cloud relay servers returned\" attempt=5 incident_attempt=5 lived_ms=2185 frames=0\ntime=2026-12-25T14:04:02.579+08:00 level=WARN msg=\"no frames since connect, forcing reconnect\" camera=camera-x waited=30.000674s\ntime=2026-12-25T14:04:02.579+08:00 level=WARN msg=\"upstream ended\" camera=camera-x err=\"hub: upstream produced no frames\" attempt=11",
+  "disk": "/dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0 1000047902720 86622752768 909505933312   9% /vol5",
+  "segments": "NA"
+ },
+ "test_matrix": {
+  "local_target_tests": "ok kanjia/internal/httpapi, kanjia/internal/store, kanjia/internal/runtime (see runs/r69/test_diag.log, test_persons.log)",
+  "frontend": "check_js_syntax 27/0; check_encoding 1035/0; node --test coordinator_test.mjs workspace_test.mjs (runs/r69/node-test.log)",
+  "ci": "51724289883 (05c012c) success; 51732903440 (eb85c31) success; 51735514982 (5dbea7c) success",
+  "integration": "success",
+  "prod_guard": "pre/post 0 failures",
+  "prod_playback_ui": "43 checks, 0 failed",
+  "prod_tail": "14 checks, 0 failed",
+  "prod_coverage_live": "21 checks, 0 failed (PROD_SIMULATED)",
+  "prod_event_retry": "9 checks, 0 failed (route-intercepted 404)",
+  "lab_playback_ui": "43 checks, 0 failed",
+  "lab_tail": "14 checks, 0 failed",
+  "lab_coverage_live": "21 checks, 0 failed"
+ },
+ "not_run": [
+  "HEVC unsupported-HEVC pane state in production Chrome (production Chrome supports HEVC) - LAB only, NOT_PROD_VERIFIED",
+  "real production event detail 404 race reproduced from scratch (not reproduced; bounded retry + diagnostic log added)",
+  "screen reader / touch gesture a11y (NOT_RUN)",
+  "iOS/Safari (NOT_RUN)",
+  "new R69 acceptance scripts (playback_tail_accept, event_coverage_live_accept) wired into integration.yml (NOT wired; run locally LAB + production only)"
+ ],
+ "cleanup": {
+  "at_utc": "2026-12-25T06:08:26Z",
+  "local": {
+   "before": {
+    "docker_system_df": "TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE\nImages          41        9         27.81GB   23.48GB (84%)\nContainers      13        7         131.1kB   53.25kB (40%)\nLocal Volumes   54        8         47.23GB   13.34GB (28%)\nBuild Cache     134       0         14.34GB   8.947GB",
+    "kanjia_images": [
+     "kanjia:lab 1c463eff5112 804MB",
+     "kanjia:r53root 60190b6bdd44 802MB",
+     "kanjia:r53test c531d0214484 802MB"
+    ],
+    "containers": [
+     "kj-nvr (kanjia:lab)",
+     "kj-pub1 (kanjia:lab)",
+     "kj-pub2 (kanjia:lab)",
+     "kj-rtsp (mediamtx)",
+     "tender_goldwasser (kanjia:r53root)"
+    ]
+   },
+   "after": {
+    "docker_system_df": "Images 40 (7 active) 27.78GB, reclaimable 23.53GB; Containers 9 (3 active); Local Volumes 54 (6 active) 47.23GB; Build Cache 134 14.34GB",
+    "df_c": "C: 1022895321088 total, 482115915776 used, 540779405312 free (48%)",
+    "kanjia_images": [
+     "kanjia:r53root 60190b6bdd44 802MB",
+     "kanjia:r53test c531d0214484 802MB"
+    ],
+    "containers": [
+     "tender_goldwasser (kanjia:r53root)"
+    ]
+   },
+   "removed": [
+    "containers kj-nvr, kj-pub1, kj-pub2, kj-rtsp",
+    "image kanjia:lab (1c463eff5112, 804MB)",
+    "runs/r69/release94/kanjia-image-v0.36.94.tar (215092224 B)",
+    "runs/r69/__pycache__"
+   ],
+   "kept": [
+    "kanjia:r53root + tender_goldwasser and kanjia:r53test (earlier rounds, not touched)",
+    "fundana images/containers (other project, not touched)",
+    "runs/r69 evidence JSON/scripts, deliverables ZIPs",
+    "runs/r69/release94 manifest + binaries (no tar)"
+   ]
+  },
+  "prod": {
+   "before": {
+    "docker_system_df": "TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE\nImages          13        4         14.63GB   4.771GB (32%)\nContainers      4         1         16.2MB    16.12MB (99%)\nLocal Volumes   2         0         0B        0B\nBuild Cache     875       0         10.19GB   10.19GB",
+    "df_vol5": "/dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0 1000047902720 86622752768 909505933312   9% /vol5",
+    "kanjia_images": [
+     "kanjia:v0.36.94 68a68986531b 568MB",
+     "kanjia:v0.36.93 5f382f8b8396 568MB",
+     "kanjia:v0.36.92 28753041da4e 568MB"
+    ],
+    "tmp_tars": [
+     "/tmp/kanjia-image-v0.36.94.tar 215092224 B"
+    ]
+   },
+   "after": {
+    "docker_system_df": "Images 12 (4 active) 14.13GB reclaimable 4.279GB; Containers 4 (1 active); Local Volumes 2; Build Cache 875 10.19GB",
+    "df_vol5": "/dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0 1000047902720 86614196224 909514522624 9% /vol5",
+    "kanjia_images": [
+     "kanjia:v0.36.94 68a68986531b",
+     "kanjia:v0.36.93 5f382f8b8396"
+    ],
+    "containers": [
+     "kanjia kanjia:v0.36.94 Up 25 minutes (healthy)",
+     "frigate/go2rtc/chromium Exited (other services, untouched)"
+    ]
+   },
+   "removed": [
+    "docker image kanjia:v0.36.92 (28753041da4e)",
+    "/tmp/kanjia-image-v0.36.94.tar (215092224 B)"
+   ],
+   "kept": [
+    "kanjia:v0.36.94 (running) and kanjia:v0.36.93 (rollback)",
+    "backups, recordings, events, faces, config, volumes (untouched)",
+    "frigate/go2rtc/chromium exited containers (other services)",
+    "/tmp/kanjia-backup-*.db, /tmp/kanjia.config.yaml, /tmp/kanjia-deploy-baseline.json (older non-round files)"
+   ],
+   "failures": "none on prod: docker rmi and rm returned rc 0; post-state listing shows the two remaining kanjia images and the running v0.36.94 container"
+  },
+  "note": "No production data was deleted. Only the previous image (v0.36.92) and the deploy tar were removed; v0.36.93 stays as rollback."
+ },
+ "docs_commit": "__DOCS_COMMIT__",
+ "docs_ci": "__DOCS_CI__",
+ "polling_measurement": {
+  "note": "Production Playwright measurement against the deployed v0.36.94; hidden visibility is simulated via document.hidden/visibilityState getters plus visibilitychange.",
+  "history_day": {
+   "at_utc": "2026-12-25T06:20:21Z",
+   "results": [
+    {
+     "name": "history day tail sends 0 automatic recording polls in 120s",
+     "ok": true,
+     "detail": {
+      "recordings": 0,
+      "days": 0,
+      "events": 0,
+      "other": 24
+     }
+    },
+    {
+     "name": "today tail automatic poll is at most one batch per 10s",
+     "ok": false,
+     "detail": {
+      "counts": {
+       "recordings": 0,
+       "days": 0,
+       "events": 0,
+       "other": 12
+      },
+      "expect_max": 7
+     }
+    },
+    {
+     "name": "hidden today tab sends 0 automatic recordings polls",
+     "ok": false,
+     "detail": {
+      "visibility": "visible",
+      "counts": {
+       "recordings": 0,
+       "days": 0,
+       "events": 0,
+       "other": 4
+      }
+     }
+    }
+   ],
+   "history": {
+    "state": "after_last",
+    "seconds": 120,
+    "counts": {
+     "recordings": 0,
+     "days": 0,
+     "events": 0,
+     "other": 24
+    },
+    "day": "2026-12-24"
+   },
+   "today": {
+    "state": "gap",
+    "seconds": 60,
+    "counts": {
+     "recordings": 0,
+     "days": 0,
+     "events": 0,
+     "other": 12
+    }
+   },
+   "hidden": {
+    "visibility": "visible",
+    "seconds": 20,
+    "counts": {
+     "recordings": 0,
+     "days": 0,
+     "events": 0,
+     "other": 4
+    }
+   },
+   "page_errors": [],
+   "ok": false
+  },
+  "today_tail": {
+   "at_utc": "2026-12-25T06:25:58Z",
+   "results": [
+    {
+     "name": "today tail automatic poll is at most one batch per 10s",
+     "ok": true,
+     "detail": {
+      "requests": 2,
+      "state_after": "after_last",
+      "seconds": 30
+     }
+    },
+    {
+     "name": "hidden tab stops the automatic tail poll",
+     "ok": true,
+     "detail": {
+      "visibility": "hidden",
+      "seconds": 25,
+      "requests": 0,
+      "simulated": true
+     }
+    },
+    {
+     "name": "returning to the foreground sends at most one catch-up batch",
+     "ok": true,
+     "detail": {
+      "requests_after_return_2500ms": 1
+     }
+    }
+   ],
+   "today": {
+    "state": "after_last",
+    "t": 1798179856508,
+    "segments": 524
+   },
+   "cadence": {
+    "seconds": 30,
+    "requests": 2,
+    "state_after": "after_last"
+   },
+   "hidden": {
+    "visibility": "hidden",
+    "seconds": 25,
+    "requests": 0,
+    "simulated": true
+   },
+   "visible_again": {
+    "requests_after_return_2500ms": 1
+   },
+   "page_errors": [],
+   "ok": true
+  }
+ }
+}
