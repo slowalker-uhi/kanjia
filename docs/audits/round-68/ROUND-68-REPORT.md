@@ -118,15 +118,15 @@
 - `runs/r68/deliverables/KANJIA-UI-ROUND-68-v0.36.93.zip`
 - `runs/r68/deliverables/CODE-REVIEW-PACK-ROUND-68.zip`
 
-文档提交：`__DOCS_COMMIT__`；docs CI：`__DOCS_CI__`。
+文档提交：`d7878907083907d66ebc42e96ab43887894fdc30`；docs CI：`51711010782`。
 
 ## NEW SESSION HANDOFF
 
 ### 1. 仓库与提交
 
 - 仓库 `https://github.com/slowalker-uhi/kanjia`，分支 `main`。
-- 最新产品 tag `v0.36.93` → commit `e499b0ac1506f9ab114b052b7eb8653d64adb945`；上一 tag `v0.36.92` → `61bfa0d`；文档提交 `__DOCS_COMMIT__`（CI `__DOCS_CI__`）。
-- 本轮提交（旧→新）：5b8ae04（request id + 404 诊断）、3666395（live tail + HEVC 能力门）、16c4bc9（事件详情 404 一次有界重试）、589e1b7（验收脚本）、61bfa0d（docs v0.36.92，tag）、e499b0a（live tail 时段带秒，tag v0.36.93）、accbff8（integration 增 event retry 步骤）、aafc22b（live tail 脚本重读段）、09dd8a3（retry 计数只算目标事件）。
+- 最新产品 tag `v0.36.93` → commit `e499b0ac1506f9ab114b052b7eb8653d64adb945`；上一 tag `v0.36.92` → `61bfa0d`；文档提交 `d7878907083907d66ebc42e96ab43887894fdc30`（CI `51711010782`）。
+- 本轮提交（旧→新）：5b8ae04（request id + 404 诊断）、3666395（live tail + HEVC 能力门）、16c4bc9（事件详情 404 一次有界重试）、589e1b7（验收脚本）、61bfa0d（docs v0.36.92，tag）、e499b0a（live tail 时段带秒，tag v0.36.93）、accbff8（integration 增 event retry 步骤）、aafc22b（live tail 脚本重读段）、09dd8a3（retry 计数只算目标事件）、0f6291d（列表待轮询轮询不再计入详情请求数）。
 - 开工基线：`55b7fbc`（R67 收尾 docs commit）。
 
 ### 2. 生产
@@ -140,7 +140,7 @@
 
 - Release v0.36.93：run 51702239688 success，publishedAt 2026-12-25T01:34:28Z，7 资产（tar `sha256:f5109ca64981ab85a05410fa0fae8597ff6a260ec161dd62a1e963e9ee34e912` 215,078,400 B；kanjiad `sha256:98447e6d0f983ac3fd48ca16f3e6c9d171c130b084a21a306fa53a55666f8670` 22,549,968 B；helper `sha256:da464fcb…e088f`；manifest identity `in_image_binary 1e4ee0255cc6dc0ba5720e009678f94e8ad137c0afddcd9d818bf8475ddae02b`）。
 - Release v0.36.92：run 51701041838 success。
-- CI：51701037429 / 51702234471 / 51702824396 / 51703694512 / 51704161584 全部 success。
+- CI：51701037429 / 51702234471 / 51702824396 / 51703694512 / 51704161584 / 51706914672 全部 success。
 - Integration 51704465864（09dd8a3）：wall failure（`event detail retry acceptance` 计到 5 次详情请求，期望 4：事件列表 `pollTick` 每 2.5s 读待轮询事件详情，被同一计数）；修 0f6291d 后重跑。
 - Integration 51706914651（0f6291d）：success（wall=success，continuity=success）。
 

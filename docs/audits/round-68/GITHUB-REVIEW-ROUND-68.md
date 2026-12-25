@@ -3,7 +3,7 @@
 - 审阅时间：2026-12-25（Asia/Shanghai）；开工基线 2026-12-25T00:37Z 前后
 - 仓库：`https://github.com/slowalker-uhi/kanjia`（public，default branch `main`）
 - 开工基线：`HEAD = origin/main = 55b7fbc`（`docs: record round 67 docs commit and CI run`）；上一 tag `v0.36.91`（`213f244`）；生产运行 `v0.36.91`（`213f244`，镜像 `sha256:f9ac31db…`），与 GitHub tag 一致。
-- 收尾：产品 tag `v0.36.93` → `e499b0ac1506f9ab114b052b7eb8653d64adb945`；`HEAD = origin/main = 0f6291d`（文档提交 `__DOCS_COMMIT__` 另计）；生产运行 v0.36.93（`e499b0a`）。
+- 收尾：产品 tag `v0.36.93` → `e499b0ac1506f9ab114b052b7eb8653d64adb945`；`HEAD = origin/main = 0f6291d`（文档提交 `d7878907083907d66ebc42e96ab43887894fdc30` 另计）；生产运行 v0.36.93（`e499b0a`）。
 
 ## 一、本轮提交（旧 → 新，均已 push）
 
@@ -86,4 +86,4 @@
 - HEVC「编码不支持」状态只在 LAB 验证（NOT_PROD_VERIFIED）。
 - 生产 `record_mode=ai_targets` 下 30–100s 空隙（KJ-R65-009，待所有者确认）。
 
-文档提交：`__DOCS_COMMIT__`；docs CI：`__DOCS_CI__`。
+文档提交：`d7878907083907d66ebc42e96ab43887894fdc30`；docs CI：`51711010782`。
