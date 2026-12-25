@@ -35,6 +35,11 @@ DETAIL_RE = re.compile(r'/api/events/\d+$')
 # The event list polls detail rows of other events (events.js pollTick); only
 # requests for the event under test belong to this counter.
 TARGET_RE = None
+# The list also polls the event under test while its snapshot or clip is still
+# pending (THUMB_POLL_MS = 2500 in events.js). That is a second, unrelated
+# reader of the same URL, so the list answers are made terminal for this run:
+# no pending rows, no list poll, only the detail reads counted below.
+LIST_RE = re.compile(r'/api/events\?')
 
 
 def main():
@@ -108,6 +113,22 @@ def main():
                     route.continue_()
 
             page.route(TARGET_RE, handler)
+
+            def quiet_list(route):
+                try:
+                    resp = route.fetch()
+                    data = json.loads(resp.text())
+                    for e in data.get('events') or []:
+                        if e.get('thumb_state') == 'pending':
+                            e['thumb_state'] = 'unavailable'
+                        if e.get('clip_state') == 'pending':
+                            e['clip_state'] = 'none'
+                    route.fulfill(status=resp.status, content_type='application/json',
+                                  body=json.dumps(data, ensure_ascii=False))
+                except Exception:
+                    route.continue_()
+
+            page.route(LIST_RE, quiet_list)
             page.goto(base + '/#/events?id=%d' % ev_id, wait_until='domcontentloaded')
             return page, errs, state, label
 
@@ -141,10 +162,12 @@ def main():
         check('the failure offers a 重试 button', btn.count() == 1, btn.count())
         snap(page, 'detail-unavailable')
         if btn.count() == 1:
+            before = state['n']
             btn.first.click()
             page.wait_for_timeout(2000)
             check('重试 sends the read again (2 more requests: one auto retry + one manual)',
-                  state['n'] == 4, {'requests': state['n']})
+                  state['n'] == 4 and state['n'] == before + 2,
+                  {'requests': state['n'], 'before_click': before, 'after_click': state['n'] - before})
         check('no uncaught page errors in the 404 flow', not errs, errs[:2])
         page.close()
 
