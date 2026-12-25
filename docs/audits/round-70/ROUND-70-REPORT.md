@@ -44,7 +44,7 @@
 | ci | 51799703763 | e2874e2 | success（14:28:10Z → 14:36:38Z） |
 | release | 51800824102 | e2874e2 | success（7 资产，publishedAt 2026-12-25T14:40:38Z） |
 | ci | 51801948923 | 3c1fda2 | success（14:46:24Z → 14:53:40Z） |
-| ci（docs） | DOCS_CI_RUN | DOCS_COMMIT | success（docs 提交后回填） |
+| ci（docs） | 51808983409 | 39de182 | success（15:43:06Z → 15:51:10Z） |
 | integration | — | — | **NOT RUN**（本轮仅前端静态资源，未手动/定时触发 integration） |
 
 - Release 资产（v0.37.0，7 项）：`kanjia-image-v0.37.0.tar` 215,126,528 B `sha256:6e59e9d5c1ad1719dd5659e64e62382c24a88411bcf6a1416fcbc6c310479ab5`；`kanjiad-linux-amd64` 22,768,368 B `sha256:daa3fb6b12a19c303ab56acb0f96641664ea83448db90a9dc6cf43741156fc27`；`kanjia-media-core-linux-amd64` 1,026,336 B `sha256:da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f`；`kanjia-image-v0.37.0.manifest.json` 897 B `sha256:b5da5750749095a719afa3da64701b912ea2b090410081fbdeb6a5453d76285e`；3 个 `.sha256` 文件（83 / 86 / 96 B）。
@@ -71,7 +71,7 @@
 | 验收 | 结果 | 说明 |
 | --- | --- | --- |
 | `check_js_syntax` | PASS | 32 files，0 problems |
-| `check_encoding` | PASS | 1,036 files，0 problems |
+| `check_encoding` | PASS | 1,036 files，0 problems（本轮代码）；写入本轮审计文档后复跑 1,041 files，0 problems |
 | `check_frontend_assets`（新增） | PASS | 179 tokens / 9 stylesheets（本地运行；未入 CI，见 KJ-R70-009） |
 | `check_js_imports` | PASS | 31 files / 207 exports，0 problems |
 | `check_secrets` | PASS | 1,067 items，no findings |
@@ -88,7 +88,7 @@
 
 ## 八、巡检发现与遗留
 
-- **开工前生产只读基线**（v0.36.94，2026-12-25T10:54:04Z，`runs/r70/prod-inspect-before.json`）：容器已运行约 5.2 h（started 05:42:24Z）；日志自启动共 2,086 行（INFO 1,055 / WARN 1,031），**ERROR 0、panic 0**；WARN 主体为 camera-4 一路非录像镜头（`policy_idle / record_off`）每 30 s 拨号重连的 `dial: cs2: no cloud relay servers returned`（5 个 attempt 各 127 条）与验收/探针产生的 401/404（KJ-R69-006 延续）；15 条 `event detail not found` 诊断均为 `visible_read=false visible_write=true`（05:48:52Z–05:50:03Z，KJ-R67-007 / KJ-R68-008 观察）；SQLite `quick_check=ok`、27 表、`size-wal` 93,561,112 B（93.56 MB）、`size_db` 18,415,616 B；counts cameras 5 / lenses 6 / segments 6,998 / events 28,067 / persons 3 / faces 33 / labels 3 / alerts 65 / users 1；磁盘 9%、data 65 G；相机页 3 路非录像镜头 `GET /api/preview` 503 破图（3 图 × 4 视口）；3 个 Exited 旧容器（frigate / go2rtc / chromium）未动。
+- **开工前生产只读基线**（v0.36.94，2026-12-25T10:54:04Z，`runs/r70/prod-inspect-before.json`）：容器已运行约 5.2 h（started 05:42:24Z）；日志自启动共 2,086 行（INFO 1,055 / WARN 1,031），**ERROR 0、panic 0**；WARN 主体为 camera-4 一路非录像镜头（`policy_idle / record_off`）每 30 s 拨号重连的 `dial: cs2: no cloud relay servers returned`（5 个 attempt 各 127 条）与验收/探针产生的 401/404（KJ-R69-006 延续）；17 条 `event detail not found` 诊断（15 条 `visible_read=false visible_write=true`，2 条 `visible_read=false visible_write=false`，05:48:52Z–05:55:12Z，KJ-R67-007 / KJ-R68-008 观察）；SQLite `quick_check=ok`、27 表、`size-wal` 93,561,112 B（93.56 MB）、`size_db` 18,415,616 B；counts cameras 5 / lenses 6 / segments 6,998 / events 28,067 / persons 3 / faces 33 / labels 3 / alerts 65 / users 1；磁盘 9%、data 65 G；相机页 3 路非录像镜头 `GET /api/preview` 503 破图（3 图 × 4 视口）；3 个 Exited 旧容器（frigate / go2rtc / chromium）未动。
 - **部署后**（15 分钟观测）：ERROR 0；WARN 仅既有离线相机（`27cb7f85…`，与部署前一致）与 2 条 `decode: dropped concealment frames count=1`；新录像段 16.51 s ffprobe ok；retention 删除 4 段已解释；`/api/health` uptime 766 s、health ok。
 - **本轮新问题（KJ-R70-001..013）** 见 `AUDIT-ROUND-70.md` 第二节：P1 改密字段、P1 ONVIF 明文、P2 `#sClipInv`、P2 设置页 4 px 溢出、P2 未定义 CSS 变量/浅色图表重绘、P2 相机页 503 破图（均已修复并验证）；P3 移动端触控目标（28–32 px 按钮、38×22 开关 < 44 px）、P3 导出抽屉「跨度」文案、P3 `check_frontend_assets.py` 未接 CI/gate；观察类：计划内自重启（非缺陷）、Release 二进制与镜像内二进制差 192 B、CSP Report-Only、`share.html` 未采集。
 - **历史未决沿用**：KJ-R69-006（P2，OBSERVING，policy_idle 镜头 30 s 重连，本轮未改连接策略）；KJ-R67-007 / KJ-R68-008（事件详情偶发 404，OBSERVING，本轮未复现）；KJ-R68-009（告警评估读过期段结尾 [存疑]，OBSERVING，本轮未见同类）；KJ-R65-009（`record_mode=ai_targets` 段间空隙，OBSERVED 待所有者确认）；KJ-R65-010（LAB 断源重连 ~60 s，OBSERVING）。
@@ -104,13 +104,13 @@
 | 文件 | 大小 | 说明 |
 | --- | --- | --- |
 | `docs/audits/round-70/ROUND-70-REPORT.md` | 本文件 | 主报告 + 唯一 NEW SESSION HANDOFF |
-| `docs/audits/round-70/AUDIT-ROUND-70.md` | 19,417 B | 登记册（沿用历史 + KJ-R70-001..013） |
-| `docs/audits/round-70/UI-UX-ROUND-70.md` | 14,065 B | UI/UX 审计（覆盖矩阵、设计令牌、双主题、三层信息、无障碍、截图与溢出） |
-| `docs/audits/round-70/GITHUB-REVIEW-ROUND-70.md` | 8,182 B | GitHub 审阅（提交、compare/tag、Release 资产、CI、一致性） |
-| `docs/audits/round-70/ui-redesign-design-system-round-70.json` | 20,194 B | 小体积脱敏证据（before/after/verify/release/deploy/cleanup/zip-meta） |
+| `docs/audits/round-70/AUDIT-ROUND-70.md` | 19,514 B | 登记册（沿用历史 + KJ-R70-001..013） |
+| `docs/audits/round-70/UI-UX-ROUND-70.md` | 14,145 B | UI/UX 审计（覆盖矩阵、设计令牌、双主题、三层信息、无障碍、截图与溢出） |
+| `docs/audits/round-70/GITHUB-REVIEW-ROUND-70.md` | 8,256 B | GitHub 审阅（提交、compare/tag、Release 资产、CI、一致性） |
+| `docs/audits/round-70/ui-redesign-design-system-round-70.json` | 20,840 B | 小体积脱敏证据（before/after/verify/release/deploy/cleanup/zip-meta） |
 | `docs/audits/round-70/KANJIA-UI-ROUND-70-v0.37.0.zip` | 25,240,502 B | 截图包，sha256 `e7ace879…b7e7`（不入库） |
 
-文档提交：`DOCS_COMMIT`；docs CI：`DOCS_CI_RUN`（success）。回填提交见 `git log -2`。
+文档提交：`39de1829a0972eb98d4b1096f34e88a09d8d6b52`；docs CI：`51808983409`（success）。回填提交见 `git log -2`。
 
 - 未生成 `CODE-REVIEW-PACK-ROUND-70.zip`（可选项）：`v0.37.0` 固定提交的源码快照可由 `git archive v0.37.0`（或 `git diff v0.36.94..v0.37.0`）重建；本轮审阅所需信息已由本目录 4 份报告与证据 JSON 覆盖，避免在审计目录保留一个只重复公开仓库内容的 3.7 MB 包。
 
@@ -120,7 +120,7 @@
 
 - 仓库 `https://github.com/slowalker-uhi/kanjia`，分支 `main`。
 - 最新产品 tag `v0.37.0` → `e2874e2425eb60856606b506dc5b4aa9b58734dd`；产品提交 `8e9336bb1d4e72bbd573733017fdd1f134d5a3f0`（feat(web): rebuild the app shell and views on a modular design system）；发布文档提交（tag）`e2874e2`；发布后回填 `3c1fda24fd1d8a23b92d05ddbc34429437ac5122`（docs: backfill the v0.37.0 release notes asset table）；上一 tag `v0.36.94` → `eb85c31d896723fdd850d2eba2eae8594c8395d8`；开工 main = `9cb58b1`（R69 docs 收尾）。
-- 本轮提交（旧 → 新）：`8e9336b`（前端重构）、`e2874e2`（release notes / CHANGELOG / README / feature map；tag v0.37.0）、`3c1fda2`（release notes 资产表回填）；docs 提交 `DOCS_COMMIT`（5 个入库文件 + 删除 `docs/audits/round-69/`，docs CI `DOCS_CI_RUN` success）；回填提交为 `git log -1`（`docs: record round 70 docs commit and CI run`）。实际 HEAD 以 `git log -1` / `git status` 为准，工作树应干净。
+- 本轮提交（旧 → 新）：`8e9336b`（前端重构）、`e2874e2`（release notes / CHANGELOG / README / feature map；tag v0.37.0）、`3c1fda2`（release notes 资产表回填）；docs 提交 `39de182`（5 个入库文件 + 删除 `docs/audits/round-69/`，docs CI `51808983409` success）；回填提交为 `git log -1`（`docs: record round 70 docs commit and CI run`）。实际 HEAD 以 `git log -1` / `git status` 为准，工作树应干净。
 
 ### 2. 生产
 
@@ -133,7 +133,7 @@
 ### 3. CI / Release / Integration
 
 - Release v0.37.0：run `51800824102` success，publishedAt `2026-12-25T14:40:38Z`，7 资产（tar `sha256:6e59e9d5…79ab5` 215,126,528 B；kanjiad `sha256:daa3fb6b…6fc27` 22,768,368 B；helper `sha256:da464fcb…e088f` 1,026,336 B；manifest `sha256:b5da5750…285e` 897 B；3 个 `.sha256`）；manifest `in_image_binary 3f24b9fe…` 与生产一致，`runner_image_id sha256:3caf831c…`。
-- CI：`51799703763`（e2874e2）success、`51801948923`（3c1fda2）success、docs CI `DOCS_CI_RUN`（success）；回填提交的 CI 见 Actions 最新一条 `ci`。
+- CI：`51799703763`（e2874e2）success、`51801948923`（3c1fda2）success、docs CI `51808983409`（39de182）success；回填提交的 CI 见 Actions 最新一条 `ci`。
 - Integration：本轮 **NOT RUN**（仅前端静态资源改动；integration 为手动/定时工作流，本轮未触发）。
 - 待观察：发布资产二进制 `daa3fb6b…` 与镜像内 `3f24b9fe…` 差 192 B（KJ-R70-011，observation，非阻塞）。
 

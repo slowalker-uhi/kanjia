@@ -3,7 +3,7 @@
 - 审阅时间：2026-12-25（Asia/Shanghai）
 - 仓库：`https://github.com/slowalker-uhi/kanjia`（public，default branch `main`）
 - 开工基线：`HEAD = origin/main = 9cb58b1`（`docs: keep the round 69 handoff robust to the trailing docs commits`）；上一 tag `v0.36.94` → `eb85c31d896723fdd850d2eba2eae8594c8395d8`；开工生产运行 v0.36.94（`eb85c31`，镜像 `sha256:68a68986…`），与 GitHub tag 一致。
-- 收尾：产品 tag `v0.37.0` → `e2874e2425eb60856606b506dc5b4aa9b58734dd`；产品 commit `8e9336bb1d4e72bbd573733017fdd1f134d5a3f0`；发布后回填 `3c1fda24fd1d8a23b92d05ddbc34429437ac5122`；docs 提交 `DOCS_COMMIT`（docs CI `DOCS_CI_RUN`）；生产运行 v0.37.0（`e2874e2`，镜像 `sha256:c6022e7f…2fe0`）。
+- 收尾：产品 tag `v0.37.0` → `e2874e2425eb60856606b506dc5b4aa9b58734dd`；产品 commit `8e9336bb1d4e72bbd573733017fdd1f134d5a3f0`；发布后回填 `3c1fda24fd1d8a23b92d05ddbc34429437ac5122`；docs 提交 `39de182`（docs CI `51808983409`）；生产运行 v0.37.0（`e2874e2`，镜像 `sha256:c6022e7f…2fe0`）。
 - 数据来源：`gh release view v0.37.0`、`gh api .../compare/v0.36.94...v0.37.0`、`gh run list`（2026-12-25 抓取，见 `runs/r70/gh/` 与 `runs/r70/release-evidence.json`）。
 
 ## 一、本轮提交（旧 → 新，均已 push）
@@ -13,8 +13,8 @@
 | 8e9336b | feat(product) | feat(web): rebuild the app shell and views on a modular design system |
 | e2874e2 | docs（tag `v0.37.0`） | docs: round 70 release notes, changelog, readme and feature map |
 | 3c1fda2 | docs | docs: backfill the v0.37.0 release notes asset table |
-| DOCS_COMMIT | docs | docs: record round 70 reports, evidence and screenshot pack（含删除 `docs/audits/round-69/`） |
-| DOCS2_COMMIT | docs | docs: record round 70 docs commit and CI run（回填 `docs_commit` / `docs_ci`） |
+| 39de182 | docs | docs: record round 70 reports, evidence and screenshot pack（含删除 `docs/audits/round-69/`） |
+| 回填提交（`git log -1`） | docs | docs: record round 70 docs commit and CI run（回填 `docs_commit` / `docs_ci`） |
 
 - 全部使用 Conventional Commits；product / docs 分开提交。
 - 产品提交正文说明：8 模块样式与单一令牌、6 项顶栏与手机「更多」Sheet、运维并入设置、设置拆 5 子模块、各视图重写、改密载荷与 ONVIF 口令框修复、短片占用异步位置、开关宽度修复、非录像镜头预览门控。
@@ -49,7 +49,7 @@
 | ci | 51799703763 | e2874e2 | success（14:28:10Z → 14:36:38Z） |
 | release | 51800824102 | e2874e2 | success（7 资产；14:37:09Z → 14:40:41Z） |
 | ci | 51801948923 | 3c1fda2 | success（14:46:24Z → 14:53:40Z） |
-| ci（docs） | DOCS_CI_RUN | DOCS_COMMIT | success |
+| ci（docs） | 51808983409 | 39de182 | success（15:43:06Z → 15:51:10Z） |
 | integration | — | — | NOT RUN（本轮仅前端改动，未触发） |
 
 - 部署：镜像 `sha256:c6022e7f24cc30478598b479cfc6206bb7d4da685d75ca5ff3f1a0fe2df22fe0`（`kanjia:v0.37.0`），首次 started `2026-12-25T14:43:55.849600359Z`，healthy；15:14:06Z 计划内 scheduled-refresh 自重启（restarts=1，非缺陷）；`deploy_guard` pre/post 0 failures；部署前一致性备份 `bk-20261225-224246-v0.36.94` restore-ready。
@@ -75,7 +75,7 @@
 - KJ-R70-008（P3）：回放导出抽屉「跨度」请求窗口与有效时长（整段对齐）口径不同，文案未说明；OPEN/DEFERRED。
 - KJ-R70-009（P3）：`scripts/check_frontend_assets.py` 未接入 `scripts/gate.sh` / `ci.yml`；OPEN。
 - KJ-R69-006（P2，OBSERVING）：非录像策略镜头（`policy_idle`）仍按 30 s 拨号重连，cs2 中继失败刷 WARN；无录像损失；本轮未改连接策略。
-- KJ-R67-007 / KJ-R68-008（OBSERVING）：生产偶发事件详情 404 本轮未复现（开工前 15 条诊断 `visible_read=false visible_write=true`）。
+- KJ-R67-007 / KJ-R68-008（OBSERVING）：生产偶发事件详情 404 本轮未复现（开工前 17 条诊断：15 条 `visible_read=false visible_write=true`、2 条 `visible_write=false`）。
 - KJ-R68-009（P3，[存疑]）、KJ-R65-009（待所有者确认）、KJ-R65-010（OBSERVING）沿用。
 - 观察：KJ-R70-010 planned self-restart；KJ-R70-011 192 B 二进制差异；KJ-R70-012 CSP Report-Only；KJ-R70-013 `share.html` 未采集（NOT_RUN）。
 - 未验证：Safari / Firefox 与真实移动设备、屏幕阅读器/触摸手势、自动对比度采样、integration 工作流（NOT_RUN）、CSP 强制模式。

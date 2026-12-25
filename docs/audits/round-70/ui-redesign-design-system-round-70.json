@@ -561,6 +561,7 @@
   "share.html 页面截图（唯一看板 token 哈希不可取回，未改业务状态）",
   "CSP 强制模式（当前 Content-Security-Policy-Report-Only）"
  ],
- "docs_commit": null,
- "docs_ci": null
+ "docs_commit": "39de1829a0972eb98d4b1096f34e88a09d8d6b52",
+ "docs_ci": "51808983409",
+ "docs_ci_conclusion": "success"
 }

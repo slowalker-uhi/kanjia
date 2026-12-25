@@ -3,7 +3,7 @@
 - 生成时间：2026-12-25（Asia/Shanghai）
 - 产品版本：v0.37.0（产品 commit `8e9336bb1d4e72bbd573733017fdd1f134d5a3f0`；tag `v0.37.0` → `e2874e24…`）；基线 v0.36.94（`eb85c31d…`）
 - 说明：沿用 R53–R69 历史登记册；本轮只把有代码/测试/运行证据的条目升级为 FIXED；未验证的写 NOT_RUN / NOT_PROD_VERIFIED / PARTIAL。新增 KJ-R70-001..013（含观察类 OBSERVATION 与 NOT_RUN）。
-- 证据：`ui-redesign-design-system-round-70.json`（脱敏后 20,194 B）
+- 证据：`ui-redesign-design-system-round-70.json`（脱敏后 20,840 B）
 
 ## 一、历史问题状态（沿用并更新）
 
@@ -66,7 +66,7 @@
 | KJ-R67-004 | 前录跳转后事件上下文丢失 | FIXED（6623694） | 沿用 |
 | KJ-R67-005 | 镜头名双重编码乱码 | FIXED（36e0212） | 沿用 |
 | KJ-R67-006 | 浅色主题 pane 标题对比度 1.03；日期 API 失败清空日期条 | FIXED（8bad10e） | 沿用；本轮浅色主题 108 张 AFTER 复验 |
-| KJ-R67-007 | 生产偶发 `GET /api/events/{id}` 404 | OBSERVING（根因未定位） | 沿用；开工前基线 15 条诊断均 `visible_read=false visible_write=true`（05:48:52Z–05:50:03Z），部署后 13 分钟无新 404；本轮未复现 |
+| KJ-R67-007 | 生产偶发 `GET /api/events/{id}` 404 | OBSERVING（根因未定位） | 沿用；开工前基线 17 条诊断（15 条 `visible_read=false visible_write=true`、2 条 `visible_read=false visible_write=false`，05:48:52Z–05:55:12Z），部署后 13 分钟无新 404；本轮未复现 |
 | KJ-R67-008 | 回放游标晚于最后一段时显示「该镜头当天没有录像」 | FIXED（v0.36.92；v0.36.93 时间带秒） | 沿用；本轮回放页重写，交互验收通过 |
 | KJ-R67-009 | LAB ai_targets 下 events 实验 3 项失败 | 配置性，非产品缺陷 | 沿用 |
 | KJ-R67-010 | 无 HEVC 解码器浏览器显示「读取失败」 | FIXED（v0.36.92）+ LAB 验证 / 生产 NOT_PROD_VERIFIED | 沿用 |
@@ -110,11 +110,11 @@
 ## 三、本轮验证证据摘要
 
 - **生产验收**（v0.37.0，镜像 `sha256:c6022e7f…2fe0`，首次 started 2026-12-25T14:43:55Z，当前 started 15:14:07Z，restarts=1）：AFTER 108/108 ok（`overflow 0 / console 0 / pageerror 0 / http 0`，15:11:03Z–15:15:56Z）；交互 28/28（15:21:36Z–15:24:44Z）；`deploy_guard` pre / post 各 0 failures；部署后 13 分钟观测（14:56:47Z）ERROR 0、panic 0、health ok、新段 16.51 s ffprobe ok、retention 删除 4 段已解释、关键 API 200。
-- **BEFORE 基线**（v0.36.94，10:54:04Z）：running 5.2 h，ERROR 0、panic 0、WARN 1,031（主体为 camera-4 `policy_idle` 重连 5×127 条）；15 条事件 404 诊断 `visible_read=false visible_write=true`；`size-wal` 93,561,112 B；SQLite `quick_check=ok`；相机页 3 路非录像镜头 `/api/preview` 503（12 failed request / 12 console error）。
+- **BEFORE 基线**（v0.36.94，10:54:04Z）：running 5.2 h，ERROR 0、panic 0、WARN 1,031（主体为 camera-4 `policy_idle` 重连 5×127 条）；17 条事件 404 诊断（15 条 `visible_read=false visible_write=true`、2 条 `visible_write=false`）；`size-wal` 93,561,112 B；SQLite `quick_check=ok`；相机页 3 路非录像镜头 `/api/preview` 503（12 failed request / 12 console error）。
 - **本地静态门禁**：`check_js_syntax` PASS 32 files 0 problems；`check_encoding` PASS 1,036 files 0 problems；`check_frontend_assets` PASS 179 tokens / 9 stylesheets；`check_js_imports` PASS 31 files / 207 exports 0 problems；`check_secrets` PASS 1,067 items no findings；Go build/vet/test PASS（docker `golang:1.26-bookworm`，`internal/web` ok、`internal/httpapi` ok 39.533 s）。
 - **页面与交互审计（`runs/r70/verify/results.json`）**：8 矩阵（dark/light × 4 视口）× 24 页 = 192/192 通过、overflow 非零 0；每矩阵 4 个重定向（ops/sync）通过；交互 desktop 23 项 + mobile 390 13 项 + mobile 320 13 项全通过。
 - **负向审计与复验**：首轮 16 failures 全为 4 px 溢出 → 修复 `components.css:211` → `reverify` `pass=true, failures=[]`；`rootcause-switch.json` 14 例（修复前 8 例 doc=4 → 修复后 0）；`fix-check.json` 60 行 `doc/body=0`。
-- **CI / Release**：CI `51799703763`（e2874e2）success；Release `51800824102` success（7 资产，publishedAt 14:40:38Z）；CI `51801948923`（3c1fda2）success；docs CI `DOCS_CI_RUN` success；Integration **NOT RUN**。
+- **CI / Release**：CI `51799703763`（e2874e2）success；Release `51800824102` success（7 资产，publishedAt 14:40:38Z）；CI `51801948923`（3c1fda2）success；docs CI `51808983409` success；Integration **NOT RUN**。
 - **生产 WARN 归因**（部署后 13 分钟）：既有离线相机 `27cb7f85…` 的 `cs2: no cloud relay servers returned` / `no frames since connect`（与部署前一致，KJ-R69-006）+ 2 条 `decode: dropped concealment frames count=1`；无新类型。
 - **未运行 / 未验证**：Safari / Firefox 与真实移动设备；屏幕阅读器/触摸手势；`share.html` 生产截图；integration 工作流；CSP 强制模式；HEVC `unsupported` 态（NOT_PROD_VERIFIED，沿用）。
 
