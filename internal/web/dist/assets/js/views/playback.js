@@ -824,7 +824,7 @@ export async function render(root, query = {}) {
         // indexed one is the live tail, not "no recording today".
         const prev = a.prev;
         p.setState(PANE.AFTER_LAST, prev
-          ? `当天录像已到已索引的最后一段（${fmtHM(prev.start_ms)}–${fmtHM(prev.end_ms)}），正在等待新录像`
+          ? `当天录像已到已索引的最后一段（${fmtHMS(prev.start_ms)}–${fmtHMS(prev.end_ms)}），正在等待新录像`
           : "当天录像已到已索引的最后一段，正在等待新录像");
       } else if (a.state === PANE.GAP) {
         p.setState(PANE.GAP, `该时刻没有此镜头录像（空档约 ${fmtDur(a.gapMS || 0)}）`);
