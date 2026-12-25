@@ -693,3 +693,18 @@
 | 回放 live tail 状态 | coordinator.js `PANE.AFTER_LAST`（游标晚于最后一段） | 回放页 pane「已到录像末尾」+ 回到最后一段 / 刷新新段 | 可用 | LAB 验收 + 生产截图 |
 | HEVC 编码能力提示 | playback.js 建源前 `supportsHEVC()` 探测 + 720p 转码入口 | 回放页 pane「编码不支持」+ 改用 720p 转码播放 | 可用 | LAB（Chromium）+ 生产 Chrome |
 | 事件详情 404 有界重试 | 一次 404 自动重试；`X-Request-Id` 响应头；`event detail not found` 诊断日志 | 事件详情「事件暂时不可用，请稍后重试」+ 重试按钮 | 可用 | LAB 路由拦截验收 + 生产 |
+
+## Round 69（v0.36.94）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 历史日尾部「已到该日最后一段录像」+ 下一录像日 | coordinator.js `_effEnd` 按日界裁剪；workspace.js `tailPhase` / `segmentIndexDiff` | 回放页 pane 尾部文案 + 「下一录像日」按钮 | 可用 | LAB playback_tail_accept 14 项 + 生产截图 |
+| 今日尾部「等待新录像索引」与证据分类 | workspace.js `classifyTailEvidence`（gaps / lens-states） | 回放页 pane：最近已索引 / 最近成功刷新 / 证据 | 可用 | LAB + 生产截图 |
+| 当天首段之前「该日录像从 … 开始」 | coordinator.js `PANE.BEFORE_FIRST` | 回放页 pane + 「跳到首段」 | 可用 | LAB playback_tail_accept |
+| 刷新新段：单飞 / 按镜头结果 / 今日 10 秒轮询 | playback.js `refreshTailSegments`（AbortController、段差异、可见性） | 回放页 pane「刷新中… / 已有新段 / 暂无新段 / 刷新失败」 | 可用 | LAB + 生产 |
+| 事件详情原始录像写入中 / 未知 / 终态缺失 | events.js `rawWriting` / `covPhaseOf` / `covPlayable` | 事件详情「原始录像写入中，已保存 X / 目标窗口 Y」等 | 可用 | LAB event_coverage_live_accept（PROD_SIMULATED） |
+| 事件详情写入完成后同弹窗更新 + 刷新录像状态 | events.js `refreshCoverage` / `refreshDetailNow` / `fetchEventShared` | 事件详情「刷新录像状态」+ 最近检查 / 状态可能已过期 | 可用 | LAB + 生产 |
+| 请求取消不再记 500 | handlers_persons.go `writeErr` 分类（499/504/503） | 事件列表快速切换不闪「加载失败」 | 可用 | Go 单测 |
+| 404 诊断日志单只读事务 + 限频 | store/events_diag.go `DiagnoseEventLookup`、`missSampleLimiter` | — | 可用 | Go 单测 |
+| 证据脱敏工具 | scripts/redact_evidence.py（JSON/文本/ZIP） | — | 可用 | 15 条回归测试 |
+
