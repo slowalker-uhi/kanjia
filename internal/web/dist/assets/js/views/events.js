@@ -1,6 +1,6 @@
 // views/events.js — event browser: filters, infinite scroll, batch actions, detail.
 
-import { api, mediaURL, download } from "../api.js";
+import { api, mediaURL, download, ApiError } from "../api.js";
 import { S, lensList, lensName } from "../store.js";
 import { esc, fmtT, fmtHM, fmtHMS, fmtWhen, fmtDayLabel, fmtAgo, labelOf, colorOf, fmtDur, fmtB, dayKey, motionQualityOf, motionQualityLabel, MOTION_QUALITY_LABEL, MOTION_REASON_LABEL } from "../util.js";
 import { confirmDialog, modal, toast, empty, icon } from "../ui.js";
@@ -55,6 +55,50 @@ function thumbStateOf(e) {
   if (st === "ready" || st === "pending" || st === "unavailable" || st === "failed" || st === "missing") return st;
   // Legacy rows (or a live event without annotation): the path decides.
   return e && e.thumb_path ? "ready" : "unavailable";
+}
+// KJ-R69-C1: a canceled read (route change, closed modal, fast filter switch)
+// is not a failure; it must never flash "加载失败".
+function isCanceledError(e) {
+  return !!e && (e.code === "aborted" || e.name === "AbortError");
+}
+// Round 69 (KJ-R69-B): one GET /api/events/{id} in flight per id, shared by
+// the list's pending poll and the open detail. The detail attaches its own
+// abort signal: closing the modal releases its claim and aborts the request
+// when no list poll still holds it; another waiter keeps the same request.
+const eventInflight = new Map();
+function fetchEventShared(id, signal) {
+  const key = String(id);
+  if (signal && signal.aborted) return Promise.reject(new ApiError("请求已取消", 0, "aborted"));
+  let slot = eventInflight.get(key);
+  if (!slot) {
+    const ac = new AbortController();
+    const promise = api("/api/events/" + key, { signal: ac.signal });
+    slot = { ac, promise, waiters: 0 };
+    eventInflight.set(key, slot);
+    const done = () => { if (eventInflight.get(key) === slot) eventInflight.delete(key); };
+    promise.then(done, done);
+  }
+  slot.waiters++;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    slot.waiters--;
+    if (slot.waiters <= 0 && eventInflight.get(key) === slot) {
+      eventInflight.delete(key);
+      try { slot.ac.abort(); } catch (_) { /* ignore */ }
+    }
+  };
+  let onAbort = null;
+  const abortP = new Promise((_, reject) => {
+    if (!signal) return;
+    onAbort = () => { release(); reject(new ApiError("请求已取消", 0, "aborted")); };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  return Promise.race([slot.promise, abortP]).then(
+    (v) => { if (onAbort) signal.removeEventListener("abort", onAbort); release(); return v; },
+    (e) => { if (onAbort) signal.removeEventListener("abort", onAbort); release(); throw e; }
+  );
 }
 function thumbLabelOf(e) {
   return THUMB_LABEL[thumbStateOf(e)] || "快照状态未知";
@@ -433,7 +477,7 @@ export function render(root, query = {}, opts = {}) {
     }
     state.loading = true;
     try {
-      const d = await api("/api/events?" + queryString(state.offset));
+      const d = await api("/api/events?" + queryString(state.offset), routeSignal ? { signal: routeSignal } : {});
       // A newer filter/page request owns the list now; a slow older answer is
       // dropped instead of overwriting it.
       if (disposed || mySeq !== loadSeq) return false;
@@ -453,6 +497,9 @@ export function render(root, query = {}, opts = {}) {
       return true;
     } catch (e) {
       if (disposed || mySeq !== loadSeq) return false;
+      // C1 (KJ-R69): leaving the page aborts the read, and an expired session
+      // (401) is handled by api.js; neither is a list failure banner.
+      if (isCanceledError(e) || (e && e.status === 401)) return false;
       toast(e.message, "err");
       if (reset) grid.innerHTML = empty("加载失败");
       return false;
@@ -711,12 +758,48 @@ export function render(root, query = {}, opts = {}) {
     const c = e.coverage || {};
     return c.raw_evidence_level || "";
   }
-  // 跳转原始录像只对确实有可读原始素材的状态成立。
-  function rawKeptOf(e) {
+  // Round 69 (KJ-R69-B): "still writing" is its own state. A freshly created
+  // event can carry a raw snapshot that still says none/missing/blocked
+  // because the segment has not closed yet (KJ-R65-012); pending_tail_ms /
+  // coverage pending / raw writing all mean the index is not final, never 缺失.
+  function rawWriting(e) {
+    if (!e) return false;
+    if (rawStateOf(e) === "writing") return true;
+    const c = e.coverage && !e.coverage.historical ? e.coverage : null;
+    if (!c) return false;
+    return c.status === "pending" || (Number(c.pending_tail_ms) || 0) > 0;
+  }
+  // Coverage state vocabulary used for wording: writing | unknown | missing |
+  // full/partial (playable). missing is reserved for a definite terminal
+  // answer, never for a snapshot taken while the tail is still being written.
+  function covPhaseOf(e) {
+    if (!e) return "unknown";
+    const c = e.coverage && !e.coverage.historical ? e.coverage : null;
+    if (rawWriting(e)) return "writing";
+    if (c && (c.status === "full" || c.status === "partial")) return c.status;
     const st = rawStateOf(e);
-    if (st === "available" || st === "partial" || st === "writing") return true;
-    if (st === "unknown") return e.raw_status !== "none";
-    return false;
+    if (st === "unknown" || (c && c.status === "unknown")) return "unknown";
+    if (c && c.status === "none") return "missing";
+    if (st === "blocked" || st === "expired" || st === "missing") return "missing";
+    if (st === "available" || st === "partial") return "partial";
+    return "unknown";
+  }
+  // 跳转原始录像只对真实可信的可播放区间成立：有已保存区间（available_spans）
+  // 或服务端给出 first_available_ms 且覆盖状态为 full/partial。写入中、未知、
+  // 未索引的区间一律不提供入口（KJ-R69-B）。历史记录没有 coverage 时退回原始状态。
+  function covPlayable(e) {
+    if (!e) return false;
+    const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
+    if (!cov) {
+      const st = rawStateOf(e);
+      return st === "available" || st === "partial";
+    }
+    const spans = Array.isArray(cov.available_spans) ? cov.available_spans : [];
+    if (spans.some((sp) => sp && Number(sp[1]) > Number(sp[0]))) return true;
+    return (cov.status === "full" || cov.status === "partial") && Number(cov.first_available_ms) > 0;
+  }
+  function rawKeptOf(e) {
+    return covPlayable(e);
   }
   function rawLabel(e) {
     const st = rawStateOf(e);
@@ -837,7 +920,9 @@ export function render(root, query = {}, opts = {}) {
         const id = e.id;
         pollTries.set(id, (pollTries.get(id) || 0) + 1);
         let fresh = null;
-        try { fresh = await api("/api/events/" + id); } catch { fresh = null; }
+        // Shared single-flight with the open detail: if the detail refresh is
+        // already fetching this id, reuse that request instead of duplicating it.
+        try { fresh = await fetchEventShared(id, null); } catch { fresh = null; }
         if (disposed || !fresh) continue;
         const old = state.items.find((x) => x.id === id);
         if (!old) { pollTries.delete(id); continue; }
@@ -856,9 +941,9 @@ export function render(root, query = {}, opts = {}) {
   // 本次录像范围：策略要求的窗口（首次发现前 pre 秒 ~ 最后确认后 post 秒）与
   // 索引里实际可读区间的对照。历史事件没有锚点/策略时如实说明未知（KJ-R38-006）。
   function coverageLabel(c) {
-    if (c.status === "full") return "完整";
-    if (c.status === "partial") return "部分覆盖";
-    if (c.status === "none") return "没有可用录像";
+    if (c.status === "full") return "完整（可播放）";
+    if (c.status === "partial") return "部分覆盖（可播放）";
+    if (c.status === "none") return "终态缺失（没有可用录像）";
     if (c.status === "pending") return "写入中，尚待索引闭合";
     return "未知";
   }
@@ -871,8 +956,19 @@ export function render(root, query = {}, opts = {}) {
     camera_offline: "摄像头离线期间没有画面",
   };
 
-  function coverageGapText(g) {
-    const label = COVERAGE_GAP_LABEL[g.reason] || (g.kind === "pending" ? "收尾写入中" : "缺失");
+  // mode: "" (terminal answer) | "writing" | "unknown" — only the terminal
+  // answer is allowed to say 缺失.
+  function coverageGapText(g, mode) {
+    let label;
+    if (mode === "writing") {
+      const wl = { pre_roll_missing: "前录待写入", post_roll_missing: "收尾待写入", recording_gap: "录像尚未覆盖", writing_tail: "收尾写入中", camera_offline: "摄像头离线期间没有画面" };
+      label = wl[g.reason] || (g.kind === "pending" ? "收尾写入中" : "待写入");
+    } else if (mode === "unknown") {
+      const ul = { pre_roll_missing: "前录未确认", post_roll_missing: "收尾未确认", recording_gap: "录像区间未确认", writing_tail: "收尾写入中", camera_offline: "摄像头离线期间没有画面" };
+      label = ul[g.reason] || (g.kind === "pending" ? "收尾写入中" : "未确认");
+    } else {
+      label = COVERAGE_GAP_LABEL[g.reason] || (g.kind === "pending" ? "收尾写入中" : "缺失");
+    }
     const dur = fmtDur(Math.max(0, (g.to || 0) - (g.from || 0)));
     return `${label} ${fmtClockLabel(g.from)}–${fmtClockLabel(g.to)}（${dur}）`;
   }
@@ -969,21 +1065,26 @@ export function render(root, query = {}, opts = {}) {
     const rtext = reason && RAW_REASON_LABEL[reason] ? RAW_REASON_LABEL[reason] : "";
     const part = e.raw_status === "partial" && e.raw_coverage_ms ? `（覆盖约 ${fmtDur(e.raw_coverage_ms)}）` : "";
     const idxNote = rawEvidenceOf(e) === "index_only" ? "索引覆盖/文件可读，未逐段验证" : "";
+    // KJ-R69-B: while the segment is still closing the snapshot can still
+    // say none/missing/blocked (KJ-R65-012). Say "写入中" with the covered
+    // amount; never 缺失 / 最终未保存.
+    if (rawWriting(e)) {
+      const have = Number(cov && cov.covered_ms) || Number(e.raw_coverage_ms) || 0;
+      const want = Number(cov && cov.required_ms) || 0;
+      return `原始录像写入中，已保存 ${fmtDur(have)} / 目标窗口 ${want > 0 ? fmtDur(want) : "未知"}`;
+    }
     if (st === "available") return `原始录像已保存，覆盖事件本体${part}${idxNote ? "；" + idxNote : ""}${rtext ? "；" + rtext : ""}`;
     if (st === "partial") return `原始录像部分保存${part}${idxNote ? "；" + idxNote : ""}${rtext ? "；" + rtext : ""}`;
-    if (st === "writing") return "原始录像写入中";
+    // Unknown is its own answer: never dressed up as "no recording".
+    if (st === "unknown") return "原始录像状态未知（未验证）";
     if (st === "missing") return `原始录像缺失${rtext ? "（" + rtext + "）" : ""}`;
     if (st === "blocked") return `原始录像未保留（${rtext || "原因未知"}）`;
     if (st === "expired") return `原始录像已过期${rtext ? "（" + rtext + "）" : ""}`;
-    if (st === "unknown") {
-      if (e.raw_status === "none") return `索引中没有对应录像${rtext ? "（" + rtext + "）" : ""}`;
-      return `原始录像状态未知${rtext ? "（" + rtext + "）" : ""}`;
-    }
-    if (cov && cov.status === "unknown" && cov.reason) return `索引状态未知（${cov.reason}）`;
-    return "索引状态未知";
+    if (cov && cov.status === "unknown") return "索引状态未知（未验证）";
+    return "原始录像状态未知（未验证）";
   }
 
-  function coverageBlock(e) {
+  function coverageBlock(e, lastCheckAt) {
     const c = e.coverage;
     if (!c) return "";
     if (c.historical) {
@@ -992,7 +1093,14 @@ export function render(root, query = {}, opts = {}) {
         ${mediaCheckBlock(e)}</div>`;
     }
     const status = c.status || "unknown";
-    const statusKnown = status !== "unknown";
+    // KJ-R69-B: writing / unknown are not terminal answers. While the segment
+    // is still closing, the raw snapshot can still say none/missing/blocked
+    // (KJ-R65-012) — that snapshot is stale by construction, so no 缺失 /
+    // 未保存 / 未保留 wording in this block until a definite terminal state.
+    const writing = rawWriting(e);
+    const phase = covPhaseOf(e);
+    const unknown = !writing && phase === "unknown";
+    const statusKnown = !writing && !unknown && status !== "unknown";
     const missing = (c.missing || []).map(([a, b]) => `${fmtClockLabel(a)}–${fmtClockLabel(b)}`).join("、");
     const reqKnown = !!(c.required_from_ms && c.required_to_ms && c.required_ms > 0);
     const req = reqKnown
@@ -1000,19 +1108,42 @@ export function render(root, query = {}, opts = {}) {
       : "未知";
     const unrecoverable = c.unrecoverable_ms || 0;
     const pendingTail = c.pending_tail_ms || 0;
-    const gapTexts = (c.gaps || []).map(coverageGapText);
+    const gapMode = writing ? "writing" : (unknown ? "unknown" : "");
+    const gapTexts = (c.gaps || []).map((g) => coverageGapText(g, gapMode));
     const gapSummary = [];
-    if (unrecoverable > 0) gapSummary.push(`已缺失 ${fmtDur(unrecoverable)}`);
-    if (pendingTail > 0) gapSummary.push(`收尾写入中 ${fmtDur(pendingTail)}`);
-    const cover = statusKnown && reqKnown
-      ? `${esc(coverageLabel(c))}，约 ${fmtDur(c.covered_ms || 0)} / ${fmtDur(c.required_ms)}${gapSummary.length ? "（" + esc(gapSummary.join(" · ")) + "）" : ""}${c.segments ? `（${c.segments} 个录像段，重叠不重复计）` : ""}`
-      : esc(coverageLabel(c));
+    if (writing) {
+      if (unrecoverable > 0) gapSummary.push(`尚未覆盖 ${fmtDur(unrecoverable)}`);
+      if (pendingTail > 0) gapSummary.push(`收尾写入中 ${fmtDur(pendingTail)}`);
+    } else if (statusKnown) {
+      if (unrecoverable > 0) gapSummary.push(`已缺失 ${fmtDur(unrecoverable)}`);
+      if (pendingTail > 0) gapSummary.push(`收尾写入中 ${fmtDur(pendingTail)}`);
+    }
+    const coveredMs = Number(c.covered_ms) || Number(e.raw_coverage_ms) || 0;
+    const requiredMs = Number(c.required_ms) || 0;
+    const checkAt = lastCheckAt ? fmtHMS(lastCheckAt) : "";
+    let cover;
+    if (writing) {
+      cover = `原始录像写入中，已保存 ${fmtDur(coveredMs)} / 目标窗口 ${requiredMs > 0 ? fmtDur(requiredMs) : "未知"}` +
+        (gapSummary.length ? `（${gapSummary.join(" · ")}）` : "") +
+        (checkAt ? `；最近检查 ${checkAt}` : "");
+    } else if (statusKnown && reqKnown) {
+      cover = `${coverageLabel(c)}，约 ${fmtDur(coveredMs)} / ${fmtDur(requiredMs)}${gapSummary.length ? "（" + gapSummary.join(" · ") + "）" : ""}${c.segments ? `（${c.segments} 个录像段，重叠不重复计）` : ""}`;
+    } else if (unknown) {
+      cover = `未知（未验证）${checkAt ? `；最近检查 ${checkAt}` : ""}`;
+    } else {
+      cover = coverageLabel(c);
+    }
     const spans = (c.available_spans || []).slice(0, 4).map(([a, b]) => `${fmtClockLabel(a)}–${fmtClockLabel(b)}`).join("、");
     const preRequired = reqKnown && (Number(c.policy_pre_ms) || 0) > 0;
     const preState = c.pre_state || (c.pre_ok ? "satisfied" : ((Number(c.pre_missing_ms) || 0) > 0 ? "missing" : "unknown"));
     let preText = "未知";
     if (!preRequired) preText = "不要求前录";
-    else if (!statusKnown) preText = "未知";
+    else if (writing) {
+      if (preState === "satisfied") preText = "满足";
+      else if (preState === "pending") preText = `待写入 ${fmtDur(c.pre_pending_ms || 0)}`;
+      else if (preState === "missing") preText = "待写入（前录尚未闭合）";
+      else preText = "待写入";
+    } else if (unknown) preText = "未知";
     else if (preState === "satisfied") preText = "满足";
     else if (preState === "pending") preText = `待写入 ${fmtDur(c.pre_pending_ms || 0)}`;
     else if (preState === "missing") preText = `缺失 ${fmtDur(c.pre_missing_ms || 0)}`;
@@ -1026,6 +1157,20 @@ export function render(root, query = {}, opts = {}) {
     const postRequired = Number(c.policy_post_ms) > 0;
     let postText = "未知";
     if (!postRequired) postText = "不要求后录";
+    else if (writing) {
+      if (reqKnown) {
+        const postFrom = Number(lastConfirm) || 0;
+        const postTo = Number(c.required_to_ms) || 0;
+        let got = 0;
+        for (const sp of (c.available_spans || [])) {
+          const x = Math.max(Number(sp[0]) || 0, postFrom);
+          const y = Math.min(Number(sp[1]) || 0, postTo);
+          if (y > x) got += y - x;
+        }
+        const need = Math.max(0, postTo - postFrom);
+        postText = `要求 ${fmtDur(need)}，可用区间覆盖约 ${fmtDur(got)}` + (need > 0 && got >= need ? "（满足）" : "（写入中，尚未闭合）");
+      } else postText = "写入中";
+    } else if (unknown) postText = "未知";
     else if (reqKnown && statusKnown) {
       const postFrom = Number(lastConfirm) || 0;
       const postTo = Number(c.required_to_ms) || 0;
@@ -1044,10 +1189,12 @@ export function render(root, query = {}, opts = {}) {
     const anchorNote = c.anchor_reason || "";
     const preSeconds = Math.round((c.policy_pre_ms || 0) / 1000);
     const postSeconds = Math.round((c.policy_post_ms || 0) / 1000);
+    const detailWord = writing ? "写入" : (unknown ? "未确认" : "缺失");
+    const gapLabel = writing ? "写入/未覆盖" : (unknown ? "未确认区间" : "缺失/写入");
     return `<div class="ev-cover"><div class="section-title">本次录像范围</div>
       <dl class="kv">
         <dt>要求窗口</dt><dd>${esc(req)}</dd>
-        <dt>实际覆盖</dt><dd>${cover}</dd>
+        <dt>实际覆盖</dt><dd>${esc(cover)}</dd>
         <dt>首次有效发现</dt><dd>${firstSeen ? fmtT(firstSeen) : "—"}</dd>
         <dt>首次确认</dt><dd>${e.confirm_ms ? fmtT(e.confirm_ms) : (firstSeen ? "同首次发现（或未记录）" : "—")}</dd>
         <dt>最后确认</dt><dd>${lastConfirm ? fmtT(lastConfirm) : "—"}</dd>
@@ -1057,13 +1204,13 @@ export function render(root, query = {}, opts = {}) {
         ${spans ? `<dt>可用区间</dt><dd>${esc(spans)}</dd>` : ""}
       </dl>
       <details class="ev-cover-more">
-        <summary>技术细节（锚点来源、证据等级与缺失区间）</summary>
+        <summary>技术细节（锚点来源、证据等级与${detailWord}区间）</summary>
         <dl class="kv">
           <dt>锚点来源</dt><dd>${esc(anchorQualityText(c))}${anchorNote ? `：${esc(anchorNote)}` : ""}</dd>
           <dt>证据等级</dt><dd>${esc(evidence)}</dd>
-          ${gapTexts.length ? `<dt>缺失/写入</dt><dd>${esc(gapTexts.slice(0, 8).join("；"))}${(c.gap_details_truncated || (c.gaps || []).length > 8) ? "（仅显示前 8 处）" : ""}</dd>` : ""}
-          ${missing ? `<dt>缺失区间</dt><dd>${esc(missing)}${c.missing_truncated ? "（仅显示前 8 处）" : ""}</dd>` : ""}
-          ${c.reason ? `<dt>说明</dt><dd>${esc(c.reason)}</dd>` : ""}
+          ${gapTexts.length ? `<dt>${gapLabel}</dt><dd>${esc(gapTexts.slice(0, 8).join("；"))}${(c.gap_details_truncated || (c.gaps || []).length > 8) ? "（仅显示前 8 处）" : ""}</dd>` : ""}
+          ${missing && statusKnown ? `<dt>缺失区间</dt><dd>${esc(missing)}${c.missing_truncated ? "（仅显示前 8 处）" : ""}</dd>` : ""}
+          ${c.reason && !writing && !unknown ? `<dt>说明</dt><dd>${esc(c.reason)}</dd>` : ""}
         </dl>
       </details>
       ${mediaCheckBlock(e)}
@@ -1165,11 +1312,27 @@ export function render(root, query = {}, opts = {}) {
     const sel = $("evPerson");
     if (!sel) return;
     try {
-      const res = await api("/api/persons");
+      const res = await api("/api/persons", routeSignal ? { signal: routeSignal } : {});
+      // C1 (KJ-R69): a cancelled or stale persons read must not populate the
+      // filter; a person filter restored from saved state that no longer
+      // exists must not silently keep narrowing the list.
+      if (disposed || (routeSignal && routeSignal.aborted)) return;
       const rows = (res.persons || []).filter((p) => (p.face_count || 0) > 0);
       sel.insertAdjacentHTML("beforeend", rows
         .map((p) => `<option value="${p.id}">${esc(p.name)}</option>`)
         .join(""));
+      if (state.person && !rows.some((p) => String(p.id) === String(state.person))) {
+        state.person = 0;
+        state.personName = "";
+        const chip = $("evPersonChip");
+        if (chip) chip.classList.add("hide");
+        const pn = $("evPersonName");
+        if (pn) pn.textContent = "";
+        persist();
+        sel.value = "";
+        load(true);
+        return;
+      }
       sel.value = String(state.person || "");
     } catch {
       // Clicking a name on a card still filters, so a failed fetch is not fatal.
@@ -1207,6 +1370,8 @@ export function render(root, query = {}, opts = {}) {
       mcBusy: false, mcMsg: "",
       // Round 68 (KJ-R67-007): one bounded retry for a 404 on the detail read.
       retryCount: 0, retryTimer: 0, requestId: "", finalStatus: 0,
+      // Round 69 (KJ-R69-B): coverage freshness + manual refresh state.
+      lastOkAt: 0, lastCheckAt: 0, refreshBusy: false, pollErr: "",
     };
     const m = modal({
       title: "事件", html: `<div class="spin-row">加载中…</div>`, wide: true,
@@ -1228,7 +1393,10 @@ export function render(root, query = {}, opts = {}) {
       if (typeof stopCoverPoll === "function") stopCoverPoll();
     }
     function fetchDetail(signal) {
-      return api("/api/events/" + id, signal ? { signal } : {});
+      // Shared single-flight: the list pollTick may already be fetching this
+      // same id, so the detail refresh rides that request instead of issuing
+      // a duplicate (one GET /api/events/{id} per id at a time).
+      return fetchEventShared(id, signal || null);
     }
 
     // The clip player (also reused when a pending clip becomes ready while the
@@ -1271,14 +1439,27 @@ export function render(root, query = {}, opts = {}) {
       return (Number(c.pending_tail_ms) || 0) > 0 || c.status === "pending";
     }
     function needsDetailPoll(e) {
-      return !!e && (e.clip_state === "pending" || thumbStateOf(e) === "pending"
-        || coveragePending(e));
+      if (!e) return false;
+      const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
+      return e.clip_state === "pending" || thumbStateOf(e) === "pending"
+        || coveragePending(e) || rawStateOf(e) === "writing"
+        || (!!cov && cov.status === "unknown");
     }
     function covWrapHTML(e) {
+      // Round 69 (KJ-R69-B): the refresh entry is always reachable (coverage
+      // can change after the last poll), and a failed refresh keeps the last
+      // trustworthy result while flagging that it may be stale. A network/DB
+      // error never turns into "no recording" wording.
+      const stale = ctl.lastOkAt
+        ? `状态可能已过期（最后成功 ${fmtHMS(ctl.lastOkAt)}）`
+        : "状态可能已过期";
       const note = ctl.stopped
-        ? `<div class="hint" data-poll-note>${esc(ctl.stopped)} <button class="btn sm" data-cov-refresh>刷新</button></div>`
-        : "";
-      return coverageBlock(e) + note;
+        ? `<div class="hint" data-poll-note>${esc(ctl.stopped)}；${esc(stale)}</div>`
+        : (ctl.pollErr ? `<div class="hint" data-poll-note>${esc(stale)}</div>` : "");
+      const checkAt = ctl.lastCheckAt ? `最近检查 ${fmtHMS(ctl.lastCheckAt)}` : "";
+      return coverageBlock(e, ctl.lastCheckAt)
+        + `<div class="hint ev-cov-act" data-cov-refresh-row><button class="btn sm" data-cov-refresh${ctl.refreshBusy ? " disabled" : ""}>${ctl.refreshBusy ? "刷新中…" : "刷新录像状态"}</button> <span class="faint" data-last-check>${esc(checkAt)}</span></div>`
+        + note;
     }
     function bindCoverageNote() {
       const btn = m.body.querySelector("[data-cov-refresh]");
@@ -1300,6 +1481,8 @@ export function render(root, query = {}, opts = {}) {
       if (wrap) { wrap.innerHTML = covWrapHTML(e); bindCoverageNote(); }
       const raw = m.body.querySelector("[data-raw-val]");
       if (raw) raw.textContent = rawIndexText(e);
+      const mh = m.body.querySelector("[data-media-hint]");
+      if (mh) mh.innerHTML = mediaHintHTML(e);
       refreshJumpPre(e);
       refreshJumpBody(e);
     }
@@ -1313,6 +1496,10 @@ export function render(root, query = {}, opts = {}) {
     function preJumpInfo(e) {
       const cov = e && e.coverage && !e.coverage.historical ? e.coverage : null;
       if (!cov) return null;
+      // KJ-R69-B: never jump into an unindexed region. A pending/writing
+      // tail with no saved span gets no button; a server-confirmed saved
+      // pre-roll (pre_saved_ms + pre_saved_from_ms) still counts as saved.
+      if (!covPlayable(e) && !(Number(cov.pre_saved_ms) > 0 && Number(cov.pre_saved_from_ms) > 0)) return null;
       if (!(Number(cov.policy_pre_ms) > 0)) return null;
       const firstSeen = Number(cov.first_seen_ms) || Number(e.first_seen_ms) || 0;
       const reqFrom = Number(cov.required_from_ms) || 0;
@@ -1404,25 +1591,42 @@ export function render(root, query = {}, opts = {}) {
     }
 
     async function refreshDetailNow() {
-      if (ctl.closed) return;
+      if (ctl.closed || ctl.refreshBusy) return;
       stopPoll();
       const gen = ++ctl.timerGen;
       if (ctl.abort) { try { ctl.abort.abort(); } catch (_) { /* ignore */ } }
-      ctl.inFlight = true;
       const ac = new AbortController();
       ctl.abort = ac;
+      ctl.inFlight = true;
+      ctl.refreshBusy = true;
+      ctl.pollErr = "";
+      if (ctl.current) refreshCoverage(ctl.current);
       let fresh = null;
       let err = null;
       try { fresh = await fetchDetail(ac.signal); } catch (e) { err = e; }
-      if (ctl.abort === ac) ctl.abort = null;
-      ctl.inFlight = false;
+      // Only the request that still owns the slot may clear it: a newer
+      // refresh/loadInitial has already replaced ctl.abort and set inFlight.
+      if (ctl.abort === ac) { ctl.abort = null; ctl.inFlight = false; }
+      ctl.refreshBusy = false;
       if (ctl.closed || gen !== ctl.timerGen) return;
+      ctl.lastCheckAt = Date.now();
       if (err || !fresh) {
-        ctl.stopped = "刷新失败：" + ((err && err.message) || "请求失败");
+        if (isCanceledError(err)) {
+          if (ctl.current) refreshCoverage(ctl.current);
+          ensurePoll();
+          return;
+        }
+        const st = (err && err.status) || 0;
+        ctl.stopped = st === 404
+          ? "刷新失败：事件暂时不可用"
+          : "刷新失败：" + ((err && err.message) || "请求失败");
         if (ctl.current) refreshCoverage(ctl.current);
+        if (st !== 404) ensurePoll();
         return;
       }
       ctl.stopped = "";
+      ctl.pollErr = "";
+      ctl.lastOkAt = ctl.lastCheckAt;
       ctl.tries = 0;
       ctl.startedAt = Date.now();
       applyFresh(id, fresh);
@@ -1432,6 +1636,7 @@ export function render(root, query = {}, opts = {}) {
       ctl.current = fresh;
       refreshThumb(fresh);
       refreshCoverage(fresh);
+      refreshRetryInfo(fresh);
       refreshFoot(fresh);
       ensurePoll();
     }
@@ -1818,6 +2023,7 @@ export function render(root, query = {}, opts = {}) {
       const cov = e && e.coverage && !e.coverage.historical ? e.coverage : null;
       const start = Number(e && e.start_ms) || 0;
       if (!cov || !start) return null;
+      if (!covPlayable(e)) return null;
       const end = Math.max(start, Number(e.end_ms) || start);
       const spans = Array.isArray(cov.available_spans) ? cov.available_spans : null;
       let at = 0;
@@ -1883,6 +2089,7 @@ export function render(root, query = {}, opts = {}) {
       if (!ctl.startedAt) ctl.startedAt = now;
       if (ctl.tries >= ctl.pollLimit || now - ctl.startedAt >= ctl.pollMaxMS) {
         ctl.stopped = `尚未完成，最后检查时间 ${fmtHMS(now)}`;
+        ctl.lastCheckAt = now;
         if (ctl.current) refreshCoverage(ctl.current);
         return;
       }
@@ -1890,22 +2097,33 @@ export function render(root, query = {}, opts = {}) {
       const ac = new AbortController();
       ctl.abort = ac;
       let fresh = null;
-      try { fresh = await fetchDetail(ac.signal); } catch (_) { /* keep polling */ }
-      if (ctl.abort === ac) ctl.abort = null;
-      ctl.inFlight = false;
+      let err = null;
+      try { fresh = await fetchDetail(ac.signal); } catch (e) { err = e; }
+      if (ctl.abort === ac) { ctl.abort = null; ctl.inFlight = false; }
       if (ctl.closed || gen !== ctl.timerGen) return;
       ctl.tries++;
+      ctl.lastCheckAt = Date.now();
       if (fresh) {
+        ctl.lastOkAt = ctl.lastCheckAt;
+        ctl.stopped = "";
+        ctl.pollErr = "";
         applyFresh(id, fresh);
         const cur = ctl.current;
         // Only a real clip change (pending -> ready / failed) may rebuild the
-        // media element. Coverage, snapshot and info fields patch in place.
+        // media element. Coverage/raw changes patch in place, so the modal,
+        // the video and the scroll position stay intact.
         if (cur && clipSig(cur) !== clipSig(fresh)) { paint(fresh); return; }
         ctl.current = fresh;
         refreshThumb(fresh);
         refreshCoverage(fresh);
         refreshRetryInfo(fresh);
         refreshFoot(fresh);
+      } else if (err && !isCanceledError(err)) {
+        const st = err.status || 0;
+        ctl.pollErr = st === 404 ? "事件暂时不可用（刷新失败）" : "刷新失败：" + (err.message || "请求失败");
+        ctl.stopped = ctl.pollErr;
+        if (ctl.current) refreshCoverage(ctl.current);
+        if (st === 404 || st === 401 || st === 403) { stopPoll(); return; }
       }
       const cur = ctl.current;
       if (needsDetailPoll(cur)) {
@@ -1917,7 +2135,51 @@ export function render(root, query = {}, opts = {}) {
       }
     }
 
+    // Round 69 (KJ-R69-B): the hint under the coverage block is rebuilt in
+    // place on every coverage refresh, so it speaks the same layered language
+    // (writing / unknown / terminal) as the coverage block and never calls a
+    // still-writing recording "missing".
+    function mediaHintHTML(e) {
+      const clipReady = clipPlayable(e);
+      const clipPending = e.clip_state === "pending";
+      const clipErr = clipErrorText(e);
+      const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
+      const writing = rawWriting(e);
+      const phase = covPhaseOf(e);
+      const have = Number(cov && cov.covered_ms) || Number(e.raw_coverage_ms) || 0;
+      const want = Number(cov && cov.required_ms) || 0;
+      const wrote = `原始录像写入中，已保存 ${fmtDur(have)} / 目标窗口 ${want > 0 ? fmtDur(want) : "未知"}`;
+      if (clipReady) {
+        if (writing) return `<div class="hint">${esc(wrote)}；短片是独立保存的节选，完成后会更新回放入口。</div>`;
+        if (phase === "unknown") return '<div class="hint">短片是事件节选；原始录像状态未知（未验证），可稍后刷新录像状态。</div>';
+        if (phase === "missing" && e.raw_status === "none") {
+          return '<div class="hint">短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。</div>';
+        }
+        return '<div class="hint">短片是事件节选；完整上下文可用「跳转回放」查看原始录像。</div>';
+      }
+      if (clipPending) return '<div class="hint">短片正在生成，完成后会自动显示播放器…</div>';
+      if (e.clip_state === "failed") {
+        return `<div class="hint">短片生成失败${clipErr ? `：${esc(clipErr)}` : ""}。${ctl.retryBusy ? "正在重试…" : "可点下方「再次重试」。"}</div>`;
+      }
+      if (e.clip_state === "unavailable" || e.clip_state === "blocked" || e.clip_state === "missing") {
+        if (writing) return '<div class="hint">短片尚未就绪；原始录像写入中，索引尚未闭合，稍后会自动更新。</div>';
+        return `<div class="hint">${esc(clipLabel(e))}；当前无法恢复，可查看原始录像是否仍在。</div>`;
+      }
+      if (writing) return '<div class="hint">原始录像写入中，索引尚未闭合；稍后会自动更新。</div>';
+      if (phase === "unknown") return '<div class="hint">录像状态未知（未验证）：可稍后刷新录像状态。</div>';
+      return "";
+    }
     function paint(e) {
+      // Round 69 (KJ-R69-B): a paint can be triggered by a clip change or by
+      // a coverage/raw state change. Keep the scroll position of the detail
+      // body and the playback state of an already-playing clip across the
+      // innerHTML rebuild.
+      const bodyEl = m.body;
+      const prevScroll = bodyEl ? bodyEl.scrollTop : 0;
+      const oldV = bodyEl ? bodyEl.querySelector("#evClipVideo") : null;
+      const vState = oldV && oldV.currentSrc
+        ? { src: oldV.currentSrc, t: oldV.currentTime || 0, paused: oldV.paused, muted: oldV.muted }
+        : null;
       ctl.current = e;
       const dets = safeParse(e.detections);
       const dur = Math.max(1, e.end_ms - e.start_ms);
@@ -1926,24 +2188,13 @@ export function render(root, query = {}, opts = {}) {
       const clipReady = clipPlayable(e);
       const clipPending = e.clip_state === "pending";
       const rawKept = rawKeptOf(e);
-      const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
       const preStart = preStartOf(e);
       const hasPre = preStart > 0;
-      const covKnown = !!(cov && (cov.status === "full" || cov.status === "partial" || cov.status === "pending"));
       const clipInfo = clipPlayable(e)
         ? `${e.clip_width && e.clip_height ? `${e.clip_width}×${e.clip_height} · ` : ""}${(e.clip_codec || "").toUpperCase()}${e.clip_bytes ? ` · ${fmtB(e.clip_bytes)}` : ""}${e.clip_duration_ms ? ` · 实际时长 ${fmtDur(e.clip_duration_ms)}` : ""}${e.clip_actual_from_ms && e.clip_actual_to_ms ? ` · 实际覆盖 ${fmtHM(e.clip_actual_from_ms)}–${fmtHM(e.clip_actual_to_ms)}` : ""}`
         : "";
       const clipErr = clipErrorText(e);
-      const mediaHint = clipReady
-        ? (e.raw_status === "none"
-          ? '<div class="hint">短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。</div>'
-          : '<div class="hint">短片是事件节选；完整上下文可用「跳转回放」查看原始录像。</div>')
-        : (clipPending ? '<div class="hint">短片正在生成，完成后会自动显示播放器…</div>'
-          : (e.clip_state === "failed"
-            ? `<div class="hint">短片生成失败${clipErr ? `：${esc(clipErr)}` : ""}。${ctl.retryBusy ? "正在重试…" : "可点下方「再次重试」。"}</div>`
-            : ((e.clip_state === "unavailable" || e.clip_state === "blocked" || e.clip_state === "missing")
-              ? `<div class="hint">${esc(clipLabel(e))}；当前无法恢复，可查看原始录像是否仍在。</div>`
-              : (!covKnown && e.raw_status === "unknown" ? '<div class="hint">录像状态未知：点「跳转回放」后会在回放页说明能否播放。</div>' : ""))));
+      const mediaHint = `<div data-media-hint>${mediaHintHTML(e)}</div>`;
       const media = clipReady
         ? `<video id="evClipVideo" controls autoplay playsinline src="${mediaURL(`/api/events/${id}/clip`)}"></video>
            <div class="hint" id="evClipHint">${esc(clipInfo)}</div>
@@ -1998,6 +2249,21 @@ export function render(root, query = {}, opts = {}) {
         ${clipReady ? `<button class="btn" data-act="dl">下载短片</button>` : ""}
         <button class="btn danger" data-act="del">删除</button>`;
       attachVideo(m.body);
+      // Restore playback position when the same clip was rebuilt; a paused
+      // clip stays paused, a playing clip resumes from where it was.
+      const newV = m.body.querySelector("#evClipVideo");
+      if (newV && vState && (newV.src === vState.src || newV.currentSrc === vState.src)) {
+        newV.muted = vState.muted;
+        newV.autoplay = false;
+        const restore = () => {
+          try { if (vState.t > 0.2) newV.currentTime = vState.t; } catch (_) { /* ignore */ }
+          if (vState.paused) { try { newV.pause(); } catch (_) { /* ignore */ } }
+          else { const p = newV.play(); if (p && p.catch) p.catch(() => {}); }
+        };
+        if (newV.readyState >= 1) restore();
+        else newV.addEventListener("loadedmetadata", restore, { once: true });
+      }
+      if (bodyEl) bodyEl.scrollTop = prevScroll;
       bindThumbAct();
       bindCoverageNote();
 
@@ -2170,34 +2436,59 @@ export function render(root, query = {}, opts = {}) {
         };
       } catch (_) { /* ignore */ }
     }
-    async function fetchDetailOnce() {
+    async function fetchDetailOnce(signal) {
       try {
-        return await fetchDetail();
+        return await fetchDetail(signal);
       } catch (e) {
         ctl.requestId = (e && e.requestId) || ctl.requestId;
         throw e;
       }
     }
-    async function fetchDetailWithRetry() {
+    async function fetchDetailWithRetry(signal) {
       try {
-        return await fetchDetailOnce();
+        return await fetchDetailOnce(signal);
       } catch (e) {
-        if (ctl.closed || !e || e.status !== 404) throw e;
+        // Round 68 (KJ-R67-007): only a 404 is auto-retried, exactly once.
+        // A cancel (AbortError) or timeout (status 0) is never a 404.
+        if (ctl.closed || !e || e.status !== 404 || isCanceledError(e)) throw e;
         ctl.retryCount += 1;
-        await new Promise((res) => { ctl.retryTimer = setTimeout(res, 600); });
-        ctl.retryTimer = 0;
-        if (ctl.closed) throw e;
-        return await fetchDetailOnce();
+        await new Promise((res, rej) => {
+          const t = setTimeout(() => { ctl.retryTimer = 0; res(); }, 600);
+          ctl.retryTimer = t;
+          if (signal) {
+            if (signal.aborted) {
+              clearTimeout(t); ctl.retryTimer = 0;
+              rej(new ApiError("请求已取消", 0, "aborted"));
+              return;
+            }
+            signal.addEventListener("abort", () => {
+              clearTimeout(t); ctl.retryTimer = 0;
+              rej(new ApiError("请求已取消", 0, "aborted"));
+            }, { once: true });
+          }
+        });
+        if (ctl.closed || (signal && signal.aborted)) throw e;
+        return await fetchDetailOnce(signal);
       }
     }
     async function loadInitial() {
+      if (ctl.closed) return;
+      stopPoll();
+      const gen = ++ctl.timerGen;
+      if (ctl.abort) { try { ctl.abort.abort(); } catch (_) { /* ignore */ } }
+      const ac = new AbortController();
+      ctl.abort = ac;
       m.body.innerHTML = `<div class="spin-row">加载中…</div>`;
       ctl.retryCount = 0;
       ctl.requestId = "";
       ctl.finalStatus = 0;
+      ctl.stopped = "";
+      ctl.pollErr = "";
       try {
-        const e = await fetchDetailWithRetry();
-        if (ctl.closed) return;
+        const e = await fetchDetailWithRetry(ac.signal);
+        ctl.lastCheckAt = Date.now();
+        if (ctl.closed || gen !== ctl.timerGen) return;
+        ctl.lastOkAt = ctl.lastCheckAt;
         ctl.startedAt = Date.now();
         noteDetailDiag(200);
         paint(e);
@@ -2207,9 +2498,15 @@ export function render(root, query = {}, opts = {}) {
           if (tb && !tb.disabled) tb.focus();
         }
       } catch (e) {
-        if (ctl.closed) return;
+        ctl.lastCheckAt = Date.now();
+        if (ctl.closed || gen !== ctl.timerGen) return;
+        // C1 (KJ-R69): a cancelled read (fast event switch / page leave) or a
+        // 401 (session expired, api.js already handles the redirect) must not
+        // flash 加载失败 / 事件暂时不可用.
+        if (isCanceledError(e)) return;
         const st = (e && e.status) || 0;
         noteDetailDiag(st);
+        if (st === 401) return;
         const msg = st === 404 ? "事件暂时不可用，请稍后重试" : esc(e.message || "加载失败");
         const bits = [];
         if (ctl.retryCount) bits.push(`已自动重试 ${ctl.retryCount} 次`);
