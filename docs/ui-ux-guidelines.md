@@ -78,7 +78,7 @@
 
 ## 六、视觉一致性
 
-复用 `internal/web/dist/assets/css/tokens.css` 与 `app.css` 中已有的令牌和组件：
+复用 `internal/web/dist/assets/css/tokens.css` 与 `base.css` / `layout.css` / `components.css` 中已有的令牌和组件：
 
 - 颜色：主色、状态色（ok / warn / err）、中性灰阶只从令牌取，不写死十六进制。
 - 字体层级：页面标题 `h2`、卡片标题 `h3`、正文、辅助文字 `.sub` / `.dim`。

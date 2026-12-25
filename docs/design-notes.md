@@ -4,7 +4,7 @@ README 只留“怎么用”；这里保留每个里程碑为什么这么做、�
 
 ### 界面规范（UI-2）
 
-**令牌**。所有颜色、间距、圆角、字号、阴影、动效都在 `assets/css/tokens.css` 里，`app.css` 里一个原始色值都没有（验收脚本会数）。`--faint` 从 `#63707f` 提到 `#7d8b9c`，在 `--surface` 上对比度 5.18:1，正文小字终于过了 WCAG AA 的 4.5:1。
+**令牌**。所有颜色、间距、圆角、字号、阴影、动效都在 `assets/css/tokens.css` 里，其余样式文件里一个原始色值都没有（`scripts/check_frontend_assets.py` 会数）。`--faint` 从 `#63707f` 提到 `#7d8b9c`，在 `--surface` 上对比度 5.18:1，正文小字终于过了 WCAG AA 的 4.5:1。
 
 **组件收敛**。之前同时存在两套开关（`.switch` 38×22 带 `<i>`、`.sw` 34×20 用 `appearance:none`，视图里只用后者）和 102 处内联 `style=`。现在只有一套 `.sw`、一套 `.field`、一套 `.card`（`.card-head/.card-body/.card-foot/.card.flush`）、一套 `.table-wrap`（表头吸顶、斑马纹、`.num` 等宽数字）、一套 `.toolbar`。内联样式降到 28 处，剩下的全是动态宽度和颜色。
 

@@ -1,5 +1,29 @@
 # 变更记录
 
+## v0.37.0
+
+### 新增
+- 桌面顶栏收敛为 6 项（概览 / 实时 / 回放 / 事件 / 设备 / 设置），系统运维并入设置：`#/ops` 自动跳转到 `#/settings?sec=ops`（保留 `tab=media|disks|audit`）；`#/sync` 仍规范化到 `#/playback?mode=multi`。账号 Popover 含账号与安全、系统运维与诊断、关于与版本、退出登录。
+- 手机（≤720 px）48 px 顶栏 + 5 槽底栏（概览 / 实时 / 回放 / 事件 / 更多）；「更多」底部 Sheet 直达设备、设置、系统运维与诊断、外观主题切换、账号与安全、退出登录。
+- 样式从 `app.css` 拆为 8 个模块化样式表（`tokens` / `base` / `layout` / `components` / `v-monitor` / `v-events` / `v-playback` / `v-admin`），`tokens.css` 为唯一原始色值来源；`sw.js` 预缓存同步更新。
+- `ui.js` 新增 `drawer()` 与 `popover()`、`statusBadge()`、`emptyState()`；`theme.js` 广播 `kanjia:themechange`；`util.js` 新增 `getEventTypeColor()` 与图表调色板。
+- 概览 / 实时 / 回放 / 事件 / 设备 / 设置 / 运维按统一设计令牌与组件重做；回放新增「上一录像段 / 下一录像段」（`GET /api/recordings/neighbors`）与导出抽屉（`/api/export/plan` 预览）；事件详情改为三 Tab 抽屉（事件总览 / 封面工作台 / 诊断）；设备页新增镜头配置抽屉与预览占位；设置页拆为壳层 + 5 个领域子模块（storage / intelligence / media-integration / account / ops-maint）。
+- 分享页与离线页支持深浅主题；`manifest.webmanifest` 快捷方式改为 `#/playback?mode=multi`。
+- 新增 `scripts/check_frontend_assets.py` 静态检查（CSS 变量、原始色值、资源引用、`sw.js` 预缓存、`type="pass"` 陷阱）；`scripts/_m8_check.py` 适配新样式文件名；删除已失效的一次性迁移脚本 `scripts/_tokens_migrate.js`。
+
+### 修复
+- 设置→账号与安全「修改密码」：前端改发 `{old,new}`（原来 `{old_password,new_password}` 与 `POST /api/auth/password` 不匹配，始终 400）。
+- 添加设备的 ONVIF 口令框改为 `type="password"`（原来 `type="pass"` 会明文显示）。
+- 设置→录像与存储「短片占用」`#sClipInv` 在 `rec` 分区渲染后异步加载 `/api/maintenance/clips/inventory`，不再停在「正在核实…」（KJ-R42-007）。
+- 设置页开关 `.sw` 窄屏 4 px 溢出：`.field .sw input` 固定 38 px。
+- 相机页离线 / 停用 / 非录像镜头预览显示占位，不再请求返回 503 的预览接口。
+
+### 变更
+- README 版本号与发布说明同步到 v0.37.0；功能地图补 Round 70 入口变化；`docs/ui-ux-guidelines.md` 与 `docs/design-notes.md` 的样式表引用更新为 8 个模块。
+
+### 升级说明
+- 无数据库迁移、无后端接口与配置变更；前端资源路径变化，旧链接 `#/ops`、`#/sync` 兼容；回滚到 `kanjia:v0.36.94` 即可。
+
 ## v0.36.94
 
 ### 新增

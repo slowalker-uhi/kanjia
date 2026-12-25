@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.36.63`，前端 8 个路由 + 分享页；截图见 `docs/audits/round-49/KANJIA-UI-ROUND-49-v0.36.63.zip`（生产 BEFORE/AFTER）
+- 本版对应：`v0.37.0`，前端 6 项顶栏（概览 / 实时 / 回放 / 事件 / 设备 / 设置）+ 分享页，运维并入 `#/settings?sec=ops`；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）
 
 ## 1. 状态词表
 
@@ -35,13 +35,13 @@
 | --- | --- | --- | --- |
 | 概览 | `#/overview` | 今天的健康状态、存储余量、最近的动静 | 所有人 |
 | 实时 | `#/live` | 低延迟直播，单画面/宫格/全屏 | 所有人 |
-| 回放 | `#/playback` | 按日期与时间轴找录像、导出 | 所有人 |
-| 多镜头 | `#/sync` | 多路同屏对时回看 | 所有人 |
+| 回放 | `#/playback` | 按日期与时间轴找录像、导出（含多镜头模式 `#/playback?mode=multi`，`#/sync` 自动规范化） | 所有人 |
 | 事件 | `#/events` | 事件列表、切片、检测明细 | 所有人 |
-| 相机 | `#/cameras` | 设备与镜头配置、PTZ、检测开关 | 管理员 |
-| 运维 | `#/ops` | 审计日志、磁盘 | 管理员 |
-| 设置 | `#/settings?sec=…` | 13 个分区（见 §5） | 管理员 |
+| 设备 | `#/cameras` | 设备与镜头配置、PTZ、检测开关 | 管理员 |
+| 设置 | `#/settings?sec=…` | 15 个分区（见 §5），含运维 `sec=ops`（旧 `#/ops` 自动跳转） | 管理员 |
 | 分享页 | `/share.html?t=…` | 只读看板，无需登录 | 被分享者 |
+
+手机（≤720 px）底栏 5 槽：概览 / 实时 / 回放 / 事件 / 更多；「更多」底部 Sheet 含 设备、设置、系统运维与诊断、外观主题切换、账号与安全、退出登录。
 
 ## 4. 逐页功能
 
@@ -148,13 +148,15 @@
 | 原生源停止状态 | 同上（`src_last_ms` 超过 15 秒） | 可用 | 画质行显示「录像：原生源已停止」；「画质说明」显示最高原生能力与观察时间 | E2E（LAB） | `LAB/cameras-desktop.png` |
 | 双镜头摄像机单会话取流（米家 App 可同时观看） | `internal/source/misssource`（`StartMedia("both")`：`videoquality`+`videoquality2`，按包头 `0x1400000` 分流；单会话） | 可用 | 自动（无需操作；Kanjia 只占 1 个会话槽位，释放给米家 App） | 单测 + 生产验收（v0.36.55） | — |
 
-### 4.7 运维 `#/ops`
+### 4.7 运维 `#/settings?sec=ops`（旧 `#/ops` 自动跳转）
+
+> Round 70 起运维并入设置：`#/ops` 与 `#/settings?sec=ops` 打开同一个运维分区（媒体 / 磁盘 / 审计三个 Tab）。
 
 | 功能 | 后端 | 状态 | 入口 | 验证 | 截图 |
 | --- | --- | --- | --- | --- | --- |
 | 审计日志 | `GET /api/audit` | 可用 | 标签页 | E2E | `desktop/ops-audit.png` |
 | 磁盘与挂载 | `GET /api/system/disks` | 可用 | 标签页 | E2E | `desktop/ops-disks.png` |
-| 媒体健康（每镜头写入/关键帧/观看者） | `GET /api/cameras/health` | 入口缺失 | 只有概览摘要 | API | 见 KJ-UI-R12-020 |
+| 媒体健康（每镜头写入/关键帧/观看者） | `GET /api/cameras/health` | 可用 | 运维→媒体 Tab | E2E（Round 70） | `runs/r70/verify/shots/*-settings-ops.png` |
 
 ### 4.8 设置 `#/settings`
 
@@ -670,7 +672,7 @@
 | 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
 | --- | --- | --- | --- | --- |
 | 统一回放入口 | router.js / main.js 单一「回放」导航；views/sync.js 规范化到 #/playback?mode=multi | 导航「回放」；#/sync 旧链接 | 可用 | LAB 浏览器验收（playback_ui_accept 36 项） |
-| 紧凑回放布局 | app.css 单镜头预览高度上限、多镜头网格高度有界 | 回放页页头/控制条/日期条/时间轴首屏 | 可用 | LAB 1440/1024/390/320 溢出 0，预览 543px |
+| 紧凑回放布局 | 单镜头预览高度上限、多镜头网格高度有界（v0.36.90 时在 app.css；v0.37.0 起在 v-playback.css） | 回放页页头/控制条/日期条/时间轴首屏 | 可用 | LAB 1440/1024/390/320 溢出 0，预览 543px |
 | 有录像日期聚合 | GET /api/recordings/days（store/recording_days.go、httpapi/recording_days.go） | 回放页日期条 #wsDaysCard、全部日期弹层 | 可用 | Go 单测（store/httpapi）+ LAB |
 | 日期跳转与空状态 | stepRecordedDay/nearestRecordedDay/normalizeDayInput | 日期条前后按钮、日期输入、无录像日空状态与跳转 | 可用 | node --test workspace_test.mjs（22 通过） |
 
@@ -707,4 +709,29 @@
 | 请求取消不再记 500 | handlers_persons.go `writeErr` 分类（499/504/503） | 事件列表快速切换不闪「加载失败」 | 可用 | Go 单测 |
 | 404 诊断日志单只读事务 + 限频 | store/events_diag.go `DiagnoseEventLookup`、`missSampleLimiter` | — | 可用 | Go 单测 |
 | 证据脱敏工具 | scripts/redact_evidence.py（JSON/文本/ZIP） | — | 可用 | 15 条回归测试 |
+
+## Round 70（v0.37.0）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 6 项顶栏与账号 Popover | `index.html` `#nav` 6 项；`main.js` 账号 Popover（账号与安全 / 系统运维与诊断 / 关于与版本 / 退出登录）；`router.js` `TAB_TITLE` | 桌面顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 | 可用 | 验收 `nav_tabs` / `acct_popover`；192 项页面审计 |
+| 运维并入设置 + 旧链接兼容 | `router.js` `#/ops` → `#/settings?sec=ops`（保留 tab 参数）；`views/ops.js` 委托到设置壳 | 设置→运维与健康（媒体 / 磁盘 / 审计 3 Tab）；旧 `#/ops` | 可用 | 验收 `ops_redirect` / `ops_tab_*` |
+| 手机底栏 5 槽「更多」Sheet | `main.js` `#navMore` → `drawer()` 底部 Sheet；`.more-item` | 手机底栏：概览 / 实时 / 回放 / 事件 / 更多（设备、设置、运维、主题、账号、退出） | 可用 | 验收 `mobile-390` / `mobile-320` 交互 |
+| 8 个模块化样式表 + 令牌单一来源 | `tokens/base/layout/components/v-monitor/v-events/v-playback/v-admin.css`；`index.html` 顺序加载；`sw.js` 预缓存；`scripts/check_frontend_assets.py` | 全站外观；深浅主题 | 可用 | `check_frontend_assets` OK（179 tokens / 9 CSS） |
+| 抽屉与锚定浮层原语 | `ui.js` `drawer()` / `popover()` / `statusBadge()` / `emptyState()` | 事件详情、导出、镜头配置、设置等抽屉 | 可用 | 验收 `drawer_open` / `more_popover` / `export_drawer` |
+| 主题切换广播与画布重绘 | `theme.js` `kanjia:themechange`；`util.js` `getEventTypeColor()` / `themePalette().chart` | 顶栏主题按钮、账号 Popover、设置→外观 | 可用 | 验收 `theme_toggle.chart_changed` |
+| 概览工作台重构 | `/api/cameras/health`、`/api/events/stats`、`/api/alerts?open=1` | 健康横幅、4 张 KPI、摄像头清单、24h 图、最近事件；告警可在横幅确认 | 可用 | 验收 `overview_alert` |
+| 实时页统一控制条与媒体舞台 | `streams.js`（WS mux / MSE / HLS / WebRTC 保留） | 顶部宫格/筛选 + 全局画质 Popover；HUD、PTZ 摇杆、`.stream-pill` | 可用 | 192 项页面审计（live） |
+| 回放上一 / 下一录像段 | `GET /api/recordings/neighbors?lens=&t=` | 回放控制条「上一录像段 / 下一录像段」 | 可用 | 验收 `playback.prev_disabled/next_disabled` |
+| 回放导出抽屉与时间轴 Dock | `/api/export/plan`；`timeline.js` 重绘 | 「更多」Popover、导出抽屉、底部 Dock（时间轴/缺口/事件图例） | 可用 | 验收 `export_plan_requests` / `export_drawer` |
+| 事件详情抽屉（3 Tab）+ 底部批量条 | `GET /api/events/{id}` 等 | 抽屉：事件总览 / 封面工作台 / 诊断；选中后底部浮动条 | 可用 | 验收 `events.drawer_open` / `detail_tabs` |
+| 设备页镜头配置抽屉与预览占位 | `PUT/PATCH /api/cameras`、`/api/lenses/{id}`；`cameras.js` `placeholderHTML` | 设备卡 + 镜头抽屉；离线/停用/非录像镜头显示占位 | 可用 | 验收 `cameras.lens_drawer_open` / `onvif_pass_type` |
+| 设置页 5 个领域子模块（15 分区） | `views/settings/{storage,intelligence,media-integration,account,ops-maint}.js` | `#/settings?sec=…` 全部分区 | 可用 | 192 项页面审计覆盖 15 个设置分区 |
+| 分享页 / 离线页双主题 | `share.html` 预初始化 + `share.js` 读 `--ev-*`；`offline.html` 双主题 | `/share.html?t=…`、`offline.html` | 可用 | 192 项页面审计（share / offline） |
+| 设置页改密字段修复 | `POST /api/auth/password` 期望 `{old,new}` | 设置→账号与安全「修改密码」 | 可用 | 验收 `password_change` 200「密码已更新」 |
+| ONVIF 口令框类型修复 | `#fOnvifPass` `type="password" autocomplete="new-password"` | 设备→添加设备→RTSP/ONVIF | 可用 | 验收 `onvif_pass_type=password` |
+| 短片占用 `#sClipInv` 异步加载位置修复 | `GET /api/maintenance/clips/inventory`（KJ-R42-007） | 设置→录像与存储「短片占用」 | 可用 | 验收 `settings_rec_clip_inv` 已回填 |
+| 设置页开关 4 px 溢出修复 | `.field .sw input { width: 38px }` | 设置页各开关 | 可用 | `fix-check`：390/320 溢出 0，开关宽 38 |
+| 相机页 503 预览破图占位 | `cameras.js` `placeholderHTML()` | 设备页离线/停用/非录像镜头预览 | 可用 | 验收 `cameras` 无破图 |
+| 前端静态检查脚本 | `scripts/check_frontend_assets.py`；`scripts/_m8_check.py` 适配 | — | 可用 | 本地门禁 PASS |
 
