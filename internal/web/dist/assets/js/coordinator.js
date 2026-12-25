@@ -14,6 +14,13 @@ export const PANE = {
   PAUSED: "paused",
   GAP: "gap",
   NO_RECORDING: "no_recording",
+  // Round 68 (KJ-R67-008): the cursor is past the last indexed segment of a
+  // day that DOES have segments. This is the live tail while a segment is
+  // still open, and it must never be reported as "no recording today".
+  AFTER_LAST: "after_last",
+  // Round 68 (KJ-R67-010): the segment needs HEVC, the browser cannot decode it
+  // and the user pinned 原画. A capability state, not a read failure.
+  UNSUPPORTED: "unsupported",
   ERROR: "error",
   STALE: "stale",
 };
@@ -112,6 +119,7 @@ export class PlaybackCoordinator {
         const list = this.segmentsOf(lens);
         const hasAny = list.length > 0;
         const between = hasAny && !!this.nextSegment(lens, ms);
+        const afterLast = hasAny && !between && ms >= list[list.length - 1].end_ms;
         p.gen = gen;
         p.segId = null;
         p.seg = null;
@@ -120,6 +128,7 @@ export class PlaybackCoordinator {
         p.error = "";
         p.state = between ? PANE.GAP : PANE.NO_RECORDING;
         p.reason = between ? "gap" : "no_recording";
+        if (afterLast) { p.state = PANE.AFTER_LAST; p.reason = "after_last"; }
         const g = this.gapAround(lens, ms);
         out.push({ lens, gen, kind: "none", state: p.state, segment: null, mediaMS: 0, baseMS: ms, reason: p.reason, gapMS: g.gapMS, prev: g.prev, next: g.next });
         continue;

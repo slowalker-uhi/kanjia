@@ -227,12 +227,14 @@ export const AVAIL_LABEL = {
 
 // locateCounts summarizes per-pane states for the locate bar.
 export function locateCounts(states) {
-  const c = { total: 0, loading: 0, ready: 0, gap: 0, failed: 0 };
+  const c = { total: 0, loading: 0, ready: 0, gap: 0, failed: 0, tail: 0, unsupported: 0 };
   for (const st of states) {
     const s = typeof st === "string" ? st : (st && st.state);
     c.total++;
     if (s === "ready" || s === "playing" || s === "paused") c.ready++;
     else if (s === "gap" || s === "no_recording") c.gap++;
+    else if (s === "after_last") c.tail++;
+    else if (s === "unsupported") c.unsupported++;
     else if (s === "error" || s === "stale") c.failed++;
     else c.loading++;
   }
@@ -243,6 +245,9 @@ export function locateCounts(states) {
 // metadata (currentTime + the wall time of currentTime 0). No frame yet or no
 // playable segment are stated as such — never a fake 0 s.
 export function driftInfo({ state, baseMS, currentTime, clockMS, ready, threshold = 2000 }) {
+  // Round 68 (KJ-R67-008): the live tail is not a gap and not a failure.
+  if (state === "after_last") return { label: "已到录像末尾", kind: "none", delta: null };
+  if (state === "unsupported") return { label: "编码不支持", kind: "none", delta: null };
   if (state === "gap" || state === "no_recording" || state === "error") {
     return { label: "无可播片段", kind: "none", delta: null };
   }

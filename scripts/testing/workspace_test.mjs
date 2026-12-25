@@ -173,14 +173,26 @@ test("pickerItems states per lens; filtering by playable never hides states from
 
 test("locateCounts summarizes loading/ready/gap/failed states", () => {
   const c = locateCounts(["loading", "ready", "playing", "paused", "gap", "no_recording", "error", "stale", "idle"]);
-  assert.deepEqual(c, { total: 9, loading: 2, ready: 3, gap: 2, failed: 2 });
-  assert.deepEqual(locateCounts([]), { total: 0, loading: 0, ready: 0, gap: 0, failed: 0 });
+  assert.deepEqual(c, { total: 9, loading: 2, ready: 3, gap: 2, failed: 2, tail: 0, unsupported: 0 });
+  assert.deepEqual(locateCounts([]), { total: 0, loading: 0, ready: 0, gap: 0, failed: 0, tail: 0, unsupported: 0 });
+});
+
+test("locateCounts keeps the live tail and an unsupported codec out of loading/gap/failed", () => {
+  const c = locateCounts(["after_last", "unsupported", "ready", "after_last"]);
+  assert.equal(c.loading, 0);
+  assert.equal(c.gap, 0);
+  assert.equal(c.failed, 0);
+  assert.equal(c.tail, 2);
+  assert.equal(c.unsupported, 1);
+  assert.equal(c.ready, 1);
 });
 
 test("driftInfo reports pending/none before any fake 0s, then aligned/behind/ahead from real metadata", () => {
   const base = { baseMS: T0, clockMS: T0 + 30_000 };
   assert.equal(driftInfo({ ...base, state: "gap", ready: false, currentTime: null }).label, "无可播片段");
   assert.equal(driftInfo({ ...base, state: "no_recording", ready: false, currentTime: null }).label, "无可播片段");
+  assert.equal(driftInfo({ ...base, state: "after_last", ready: false, currentTime: null }).label, "已到录像末尾");
+  assert.equal(driftInfo({ ...base, state: "unsupported", ready: false, currentTime: null }).label, "编码不支持");
   assert.equal(driftInfo({ ...base, state: "error", ready: false, currentTime: null }).label, "无可播片段");
   assert.equal(driftInfo({ ...base, state: "loading", ready: false, currentTime: null }).label, "待首帧");
   assert.equal(driftInfo({ ...base, state: "playing", ready: true, currentTime: NaN }).label, "待首帧");

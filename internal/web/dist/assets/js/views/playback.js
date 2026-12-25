@@ -44,6 +44,8 @@ const STATE_TEXT = {
   [PANE.PAUSED]: "已暂停",
   [PANE.GAP]: "该时刻没有此镜头录像",
   [PANE.NO_RECORDING]: "该镜头当天没有录像",
+  [PANE.AFTER_LAST]: "已到录像末尾",
+  [PANE.UNSUPPORTED]: "编码不支持",
   [PANE.ERROR]: "读取失败",
   [PANE.STALE]: "状态过期",
 };
@@ -192,8 +194,12 @@ export async function render(root, query = {}) {
   let playHeight = (() => {
     const raw = localStorage.getItem("kanjia_play_height");
     if (raw != null && raw !== "" && Number.isFinite(Number(raw))) return Number(raw);
-    const c = Number(S.cfg && S.cfg.playback_height);
-    return Number.isFinite(c) && c >= 0 ? c : 720;
+    // Round 68: S.cfg is only filled after the settings view has loaded, so
+    // opening #/playback directly used to read Number(null) === 0 and ask for
+    // the original HEVC stream in a browser that cannot decode it.
+    const c = S.cfg ? S.cfg.playback_height : undefined;
+    const n = c == null || c === "" ? NaN : Number(c);
+    return Number.isFinite(n) && n >= 0 ? n : 720;
   })();
 
   // Events → playback context (anonymous, same-tab, user-bound, TTL).
@@ -350,6 +356,9 @@ export async function render(root, query = {}) {
           <div class="row tight" style="justify-content:center;margin-top:6px">
             <button class="btn sm sw-retry hide">重试此镜头</button>
             <button class="btn sm sw-nextseg hide">跳到下一段</button>
+            <button class="btn sm sw-tail hide">回到最后一段</button>
+            <button class="btn sm sw-refresh hide">刷新新段</button>
+            <button class="btn sm sw-hevc hide">改用 720p 转码播放</button>
             <button class="btn sm subtle sw-diag">查看诊断</button>
           </div>
         </div>
@@ -391,6 +400,9 @@ export async function render(root, query = {}) {
     const offText = figure.querySelector(".sw-off-text");
     const retry = figure.querySelector(".sw-retry");
     const nextseg = figure.querySelector(".sw-nextseg");
+    const tailBtn = figure.querySelector(".sw-tail");
+    const refreshBtn = figure.querySelector(".sw-refresh");
+    const hevcBtn = figure.querySelector(".sw-hevc");
     const cap = figure.querySelector('[data-role="cap"]');
     const clockEl = figure.querySelector('[data-role="clock"]');
 
@@ -408,9 +420,18 @@ export async function render(root, query = {}) {
         const g = coord.gapAround(l.id, clock);
         nextseg.classList.toggle("hide", !(state === PANE.GAP || state === PANE.ERROR) || !g.next);
         nextseg.onclick = g.next ? () => jumpTo(g.next.start_ms, { locate: true }) : null;
+        tailBtn.classList.toggle("hide", state !== PANE.AFTER_LAST);
+        refreshBtn.classList.toggle("hide", state !== PANE.AFTER_LAST);
+        hevcBtn.classList.toggle("hide", state !== PANE.UNSUPPORTED);
         delete figure.dataset.frame;
       }
       retry.onclick = () => jumpTo(clock, { locate: true });
+      tailBtn.onclick = () => {
+        const g = coord.gapAround(l.id, clock);
+        if (g.prev) jumpTo(g.prev.start_ms, { locate: true });
+      };
+      refreshBtn.onclick = () => { refreshTailSegments(true); };
+      hevcBtn.onclick = () => { useTranscodeForHEVC(); };
       // Focus-mode strip shows the other lenses' states; keep it current.
       const sb = $("wsStrip") && $("wsStrip").querySelector(`[data-lens="${CSS.escape(l.id)}"] .sw-strip-state`);
       if (sb) sb.textContent = STATE_TEXT[state] || state;
@@ -625,6 +646,8 @@ export async function render(root, query = {}) {
     let t, cls;
     if (c.loading) { t = `正在加载 ${c.loading} 路`; cls = "warn"; }
     else if (c.failed) { t = `失败 ${c.failed} 路`; cls = "err"; }
+    else if (c.unsupported) { t = `编码不支持 ${c.unsupported} 路`; cls = "warn"; }
+    else if (c.tail) { t = `已到录像末尾 ${c.tail} 路`; cls = ""; }
     else if (c.gap) { t = `空档/无录像 ${c.gap} 路`; cls = c.ready ? "ok" : ""; }
     else { t = `已就绪 ${c.ready} 路`; cls = "ok"; }
     loc.textContent = t;
@@ -644,6 +667,8 @@ export async function render(root, query = {}) {
     if (c.loading) parts.push(`正在加载 ${c.loading} 路`);
     parts.push(`已就绪 ${c.ready} 路`);
     if (c.gap) parts.push(`空档/无录像 ${c.gap} 路`);
+    if (c.tail) parts.push(`已到录像末尾 ${c.tail} 路`);
+    if (c.unsupported) parts.push(`编码不支持 ${c.unsupported} 路`);
     if (c.failed) parts.push(`失败 ${c.failed} 路`);
     $("wsLocCounts").textContent = parts.join(" · ");
     $("wsLocPlay").disabled = c.ready === 0;
@@ -733,6 +758,55 @@ export async function render(root, query = {}) {
     return "该镜头当天没有录像";
   }
 
+  // Round 68 (KJ-R67-010): the browser cannot decode HEVC and the original
+  // stream was requested — switch this view to the 720p transcode instead.
+  function useTranscodeForHEVC() {
+    playHeight = 720;
+    try { localStorage.setItem("kanjia_play_height", "720"); } catch {}
+    const sel = $("wsQual");
+    if (sel) sel.value = "720";
+    toast("已切换到 720p 转码播放", "", 2600);
+    jumpTo(clock, { locate: true });
+  }
+
+  // Round 68 (KJ-R67-008): re-read the day's segment index while panes wait at
+  // the live tail, so a segment that closes shows up without a page reload.
+  let tailBusy = false;
+  let lastTailCheck = 0;
+  async function refreshTailSegments(manual) {
+    if (tailBusy || disposed) return;
+    tailBusy = true;
+    let changed = false;
+    try {
+      for (const l of activeLensObjs()) {
+        try {
+          const res = await api(`/api/recordings?lens=${encodeURIComponent(l.id)}&from=${from}&to=${to}&limit=2000`);
+          if (disposed) return;
+          const segs = (res && res.segments) || [];
+          const old = segmentsByLens.get(l.id) || [];
+          const oldLast = old.length ? old[old.length - 1].id : null;
+          const newLast = segs.length ? segs[segs.length - 1].id : null;
+          if (segs.length !== old.length || oldLast !== newLast) changed = true;
+          segmentsByLens.set(l.id, segs);
+          coord.setSegments(l.id, segs);
+        } catch (e) { /* keep the previous index */ }
+      }
+    } finally { tailBusy = false; }
+    if (disposed) return;
+    if (changed) {
+      const segs = segmentsByLens.get(ws.primary) || [];
+      const last = segs.length ? segs[segs.length - 1] : null;
+      if (last && !coord.segAt(ws.primary, clock) && clock >= last.start_ms) {
+        clock = Math.min(to - 1, Math.max(last.start_ms, last.end_ms - 1500));
+        ws = wsSetCursor(ws, clock);
+        coord.setClock(clock);
+      }
+      jumpTo(clock, { commit: false });
+    } else if (manual) {
+      toast("还没有新的录像段，稍后会继续检查", "", 2600);
+    }
+  }
+
   function applyAction(a) {
     const l = lenses.find((x) => x.id === a.lens) || { id: a.lens, name: a.lens };
     const p = panes.get(a.lens);
@@ -745,7 +819,14 @@ export async function render(root, query = {}) {
       try { p.video.pause(); p.video.removeAttribute("src"); p.video.load(); } catch {}
       p.srcKey = "";
       p.setCaption("");
-      if (a.state === PANE.GAP) {
+      if (a.state === PANE.AFTER_LAST) {
+        // KJ-R67-008: a day with segments whose cursor sits past the last
+        // indexed one is the live tail, not "no recording today".
+        const prev = a.prev;
+        p.setState(PANE.AFTER_LAST, prev
+          ? `当天录像已到已索引的最后一段（${fmtHM(prev.start_ms)}–${fmtHM(prev.end_ms)}），正在等待新录像`
+          : "当天录像已到已索引的最后一段，正在等待新录像");
+      } else if (a.state === PANE.GAP) {
         p.setState(PANE.GAP, `该时刻没有此镜头录像（空档约 ${fmtDur(a.gapMS || 0)}）`);
       } else {
         p.setState(PANE.NO_RECORDING, filterReason(a.reason));
@@ -756,6 +837,18 @@ export async function render(root, query = {}) {
     const offsetMS = a.mediaMS;
     const offsetSec = offsetMS / 1000;
     const transcoded = seg.codec !== "h264";
+    if (transcoded && !playHeight && !supportsHEVC(p.video)) {
+      // KJ-R67-010: this browser cannot decode HEVC and the original stream
+      // was requested. Name the cause instead of letting <video> fail with
+      // MEDIA_ERR_SRC_NOT_SUPPORTED ("读取失败").
+      clearGuard(p);
+      p.pending = null;
+      p.srcKey = "";
+      try { p.video.pause(); p.video.removeAttribute("src"); p.video.load(); } catch {}
+      p.setCaption("");
+      p.setState(PANE.UNSUPPORTED, "当前浏览器不支持 HEVC 编码，请换用支持 HEVC 的浏览器，或在画质中选择 720p 转码");
+      return;
+    }
     const url = transcoded ? segURL(a.lens, seg, offsetSec) : segURL(a.lens, seg, 0);
     const seekSec = transcoded ? 0 : offsetSec;
     const baseMS = transcoded ? seg.start_ms + offsetMS : seg.start_ms;
@@ -918,7 +1011,7 @@ export async function render(root, query = {}) {
       const ps = coord.panes.get(lens);
       if (!ps) continue;
       const segNow = coord.segAt(lens, clock);
-      if ((p.state === PANE.GAP || p.state === PANE.NO_RECORDING || p.state === PANE.IDLE) && segNow) {
+      if ((p.state === PANE.GAP || p.state === PANE.NO_RECORDING || p.state === PANE.AFTER_LAST || p.state === PANE.IDLE) && segNow) {
         replan = true;
         break;
       }
@@ -939,6 +1032,16 @@ export async function render(root, query = {}) {
       coord.setClock(clock);
       const actions = coord.plan(clock);
       for (const a of actions) applyAction(a);
+    }
+
+    // Live tail: while a pane waits for a segment to close, poll the index
+    // every 10 s (no reload, no extra requests while everything plays).
+    if (now - lastTailCheck > 10000) {
+      lastTailCheck = now;
+      for (const lens of activeLenses(ws)) {
+        const p = panes.get(lens);
+        if (p && p.state === PANE.AFTER_LAST) { refreshTailSegments(false); break; }
+      }
     }
 
     paintClock();

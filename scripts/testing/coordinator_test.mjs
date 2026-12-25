@@ -78,12 +78,39 @@ test("a lens with no segment at all reports no_recording, not a hidden black blo
   assert.equal(a[0].next, null);
 });
 
-test("a lens whose only segment is in the past reports no_recording once past the end", () => {
+test("a lens whose only segment is in the past reports after_last once past the end", () => {
   const { c, from } = wall(["l1"]);
   c.setSegments("l1", [seg("old", from - 120_000, from - 60_000)]);
   const a = c.plan(from + 10_000);
-  assert.equal(a[0].state, PANE.NO_RECORDING);
+  assert.equal(a[0].state, PANE.AFTER_LAST);
+  assert.equal(a[0].reason, "after_last");
   assert.equal(a[0].prev.id, "old");
+});
+
+test("after_last is only the tail: a later segment or an earlier gap is not after_last", () => {
+  const { c, from, to } = wall(["l1"]);
+  c.setSegments("l1", [seg("a", from + 60_000, from + 120_000), seg("b", from + 300_000, from + 360_000)]);
+  // between a and b: a real gap with a known next segment
+  const gap = c.plan(from + 200_000);
+  assert.equal(gap[0].state, PANE.GAP);
+  assert.equal(gap[0].reason, "gap");
+  assert.equal(gap[0].next.id, "b");
+  // past the last indexed segment: live tail
+  const tail = c.plan(from + 400_000);
+  assert.equal(tail[0].state, PANE.AFTER_LAST);
+  assert.equal(tail[0].reason, "after_last");
+  assert.equal(tail[0].next, null);
+  assert.equal(tail[0].prev.id, "b");
+  // exactly at the end of the last segment segAt still covers it (last end
+  // is inclusive), so that point loads the segment instead of being a tail
+  const edge = c.plan(from + 360_000);
+  assert.equal(edge[0].state, PANE.LOADING);
+  const justPast = c.plan(from + 360_001);
+  assert.equal(justPast[0].state, PANE.AFTER_LAST);
+  // before the first segment the day still has a known next one: a gap
+  const early = c.plan(from + 1_000);
+  assert.equal(early[0].state, PANE.GAP);
+  assert.ok(to > from);
 });
 
 test("half-open segment boundaries keep adjacent segments from double-covering", () => {
