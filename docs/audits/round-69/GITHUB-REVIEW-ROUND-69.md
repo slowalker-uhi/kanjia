@@ -3,7 +3,7 @@
 - 审阅时间：2026-12-25（Asia/Shanghai）
 - 仓库：`https://github.com/slowalker-uhi/kanjia`（public，default branch `main`）
 - 开工基线：`HEAD = origin/main = bb6962c`（`docs: record round 68 docs commit and CI run`）；上一 tag `v0.36.93`（`e499b0a`）；生产运行 `v0.36.93`（`e499b0a`，镜像 `sha256:5f382f8b…`），与 GitHub tag 一致。
-- 收尾：产品 tag `v0.36.94` → `eb85c31d896723fdd850d2eba2eae8594c8395d8`；`HEAD = origin/main = 5dbea7c`（文档提交另计）；生产运行 v0.36.94（`eb85c31`，镜像 `sha256:68a68986…d14b`）。
+- 收尾：产品 tag `v0.36.94` → `eb85c31d896723fdd850d2eba2eae8594c8395d8`；`HEAD = origin/main = 7e2fd38`（docs 提交；docs CI 51740215043）；生产运行 v0.36.94（`eb85c31`，镜像 `sha256:68a68986…d14b`）。
 
 ## 一、本轮提交（旧 → 新，均已 push）
 

@@ -1885,8 +1885,8 @@
   },
   "note": "No production data was deleted. Only the previous image (v0.36.92) and the deploy tar were removed; v0.36.93 stays as rollback."
  },
- "docs_commit": "__DOCS_COMMIT__",
- "docs_ci": "__DOCS_CI__",
+ "docs_commit": "7e2fd386073a8a9d38347c7d953bc98e8678ee7f",
+ "docs_ci": "51740215043",
  "polling_measurement": {
   "note": "Production Playwright measurement against the deployed v0.36.94; hidden visibility is simulated via document.hidden/visibilityState getters plus visibilitychange.",
   "history_day": {
