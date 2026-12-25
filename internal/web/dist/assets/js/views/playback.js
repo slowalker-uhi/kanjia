@@ -14,7 +14,7 @@ import { S, lensList } from "../store.js";
 import { esc, fmtB, fmtHM, fmtHMS, fmtT, fmtDur, dayStart, dayKey, pad, labelOf } from "../util.js";
 import { toast, icon, modal, confirmDialog } from "../ui.js";
 import { gapKindLabel, gapEvidenceLabel, gapConfidenceLabel } from "../lensstate.js";
-import { snapshot, supportsHEVC } from "../player.js";
+import { snapshot, hevcSupport, codecFamily } from "../player.js";
 import { PlaybackCoordinator, PANE, isReadyState } from "../coordinator.js";
 import { navigate } from "../router.js";
 import { readEventSource, clearEventSource } from "../evctx.js";
@@ -28,6 +28,7 @@ import {
   activeLenses, effectiveLayout, pickerItems, filterPicker, locateCounts, driftInfo,
   recordedDayKeys, dayStatsOf, pickRecordedDay, stepRecordedDay, nearestRecordedDay, normalizeDayInput,
   loadSaved, saveState,
+  TAIL_PHASE, tailPhase, segmentIndexDiff, classifyTailEvidence,
 } from "../workspace.js";
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
@@ -44,6 +45,7 @@ const STATE_TEXT = {
   [PANE.PAUSED]: "已暂停",
   [PANE.GAP]: "该时刻没有此镜头录像",
   [PANE.NO_RECORDING]: "该镜头当天没有录像",
+  [PANE.BEFORE_FIRST]: "首段录像之前",
   [PANE.AFTER_LAST]: "已到录像末尾",
   [PANE.UNSUPPORTED]: "编码不支持",
   [PANE.ERROR]: "读取失败",
@@ -189,6 +191,13 @@ export async function render(root, query = {}) {
   let daysScope = (() => {
     try { return localStorage.getItem("kanjia_days_scope") === "all" ? "all" : "workspace"; } catch { return "workspace"; }
   })();
+  let scopeDays = [];
+  let scopeDaysKey = "";
+  let scopeDaysLoaded = false;
+  let scopeDaysError = false;
+  let scopeDaysSeq = 0;
+  let scopeDaysAbort = null;
+  let landAtFirst = false;
 
   let muted = true;
   let playHeight = (() => {
@@ -357,8 +366,9 @@ export async function render(root, query = {}) {
             <button class="btn sm sw-retry hide">重试此镜头</button>
             <button class="btn sm sw-nextseg hide">跳到下一段</button>
             <button class="btn sm sw-tail hide">回到最后一段</button>
+            <button class="btn sm sw-nextday hide">下一录像日</button>
             <button class="btn sm sw-refresh hide">刷新新段</button>
-            <button class="btn sm sw-hevc hide">改用 720p 转码播放</button>
+            <button class="btn sm sw-hevc hide">本镜头改用 720p 转码</button>
             <button class="btn sm subtle sw-diag">查看诊断</button>
           </div>
         </div>
@@ -401,6 +411,7 @@ export async function render(root, query = {}) {
     const retry = figure.querySelector(".sw-retry");
     const nextseg = figure.querySelector(".sw-nextseg");
     const tailBtn = figure.querySelector(".sw-tail");
+    const nextday = figure.querySelector(".sw-nextday");
     const refreshBtn = figure.querySelector(".sw-refresh");
     const hevcBtn = figure.querySelector(".sw-hevc");
     const cap = figure.querySelector('[data-role="cap"]');
@@ -418,12 +429,18 @@ export async function render(root, query = {}) {
         offText.textContent = text || STATE_TEXT[state] || state;
         retry.classList.toggle("hide", state !== PANE.ERROR);
         const g = coord.gapAround(l.id, clock);
-        nextseg.classList.toggle("hide", !(state === PANE.GAP || state === PANE.ERROR) || !g.next);
+        const first = state === PANE.BEFORE_FIRST;
+        nextseg.textContent = first ? "跳到首段" : "跳到下一段";
+        nextseg.classList.toggle("hide", !(state === PANE.GAP || state === PANE.ERROR || first) || !g.next);
         nextseg.onclick = g.next ? () => jumpTo(g.next.start_ms, { locate: true }) : null;
-        tailBtn.classList.toggle("hide", state !== PANE.AFTER_LAST);
-        refreshBtn.classList.toggle("hide", state !== PANE.AFTER_LAST);
+        const tail = state === PANE.AFTER_LAST;
+        const phase = tail ? tailPhase(ws.day, todayKey()) : "";
+        tailBtn.classList.toggle("hide", !tail);
+        refreshBtn.classList.toggle("hide", !(tail && phase === TAIL_PHASE.TODAY_TAIL));
         hevcBtn.classList.toggle("hide", state !== PANE.UNSUPPORTED);
+        p.setTailButtons(tail && phase === TAIL_PHASE.HISTORICAL_END ? nextRecordedDay() : "");
         delete figure.dataset.frame;
+        if (tail) p.refreshTailNote();
       }
       retry.onclick = () => jumpTo(clock, { locate: true });
       tailBtn.onclick = () => {
@@ -431,14 +448,29 @@ export async function render(root, query = {}) {
         if (g.prev) jumpTo(g.prev.start_ms, { locate: true });
       };
       refreshBtn.onclick = () => { refreshTailSegments(true); };
-      hevcBtn.onclick = () => { useTranscodeForHEVC(); };
+      hevcBtn.onclick = () => { useTranscodeForHEVC(l.id); };
       // Focus-mode strip shows the other lenses' states; keep it current.
       const sb = $("wsStrip") && $("wsStrip").querySelector(`[data-lens="${CSS.escape(l.id)}"] .sw-strip-state`);
       if (sb) sb.textContent = STATE_TEXT[state] || state;
       if (statesOpen) renderStates();
       updateStatus();
+      if (state === PANE.AFTER_LAST) {
+        scheduleTailPoll();
+        if (ws.day === todayKey()) loadTailStates();
+      }
     }
     p.setState = setState;
+    p.setTailButtons = (nd) => {
+      nextday.classList.toggle("hide", !nd);
+      nextday.title = nd ? `跳到 ${nd} 的第一段录像` : "";
+      nextday.onclick = nd ? () => goNextRecordedDay(nd) : null;
+    };
+    p.refreshTailNote = () => {
+      if (p.state === PANE.AFTER_LAST) offText.textContent = tailTextFor(l.id);
+      const busy = (tailMeta.get(l.id) || {}).status === "checking";
+      refreshBtn.textContent = busy ? "刷新中…" : "刷新新段";
+      refreshBtn.disabled = !!busy;
+    };
     p.setCaption = (t) => { cap.textContent = t || ""; };
     p.setClock = (ms) => {
       if (!clockEl) return;
@@ -534,7 +566,7 @@ export async function render(root, query = {}) {
     updateConsole();
     commit();
     // Single mode shows only the primary lens, so its gap bands must follow.
-    if (ws.mode === "single") { loadGaps(); refreshDaysScope(); }
+    if (ws.mode === "single") { resetTailState(); loadGaps(); refreshDaysScope(); }
   }
 
   function focusPane(id) {
@@ -548,7 +580,7 @@ export async function render(root, query = {}) {
     }
     renderPanes();
     commit();
-    if (ws.mode === "single") { loadGaps(); refreshDaysScope(); }
+    if (ws.mode === "single") { resetTailState(); loadGaps(); refreshDaysScope(); }
   }
 
   function renderStrip(main) {
@@ -741,70 +773,365 @@ export async function render(root, query = {}) {
   }
 
   // ---------------- media plumbing ----------------
-  function segURL(lens, seg, offsetSec) {
+  function segURL(lens, seg, offsetSec, height) {
+    const h = height == null ? playHeight : height;
     const base = mediaURL("/media/" + seg.id);
-    if (seg.codec === "h264") return base;
-    if (!playHeight) return base;
-    return base + "&codec=h264&h=" + playHeight + "&from=" + Math.max(0, offsetSec).toFixed(2);
+    if (codecFamily(seg.codec) === "h264") return base;
+    if (!h) return base;
+    return base + "&codec=h264&h=" + h + "&from=" + Math.max(0, offsetSec).toFixed(2);
   }
 
   function clearGuard(p) {
     if (p.guard) { clearTimeout(p.guard); p.guard = 0; }
   }
 
-  function filterReason(reason) {
+  function filterReason(reason, lens) {
     if (reason === "policy_idle") return "该时刻没有保存录像：按智能录像规则未触发（策略结果）";
     if (reason === "schedule") return "该时刻处于录像计划之外，没有保存录像";
+    // A day that has segments must never be reported as "this lens has no
+    // recording today" just because the cursor sits outside a segment.
+    if (lens && coord.segmentsOf(lens).length) return "该时刻没有此镜头录像";
     return "该镜头当天没有录像";
   }
 
-  // Round 68 (KJ-R67-010): the browser cannot decode HEVC and the original
-  // stream was requested — switch this view to the 720p transcode instead.
-  function useTranscodeForHEVC() {
-    playHeight = 720;
-    try { localStorage.setItem("kanjia_play_height", "720"); } catch {}
-    const sel = $("wsQual");
-    if (sel) sel.value = "720";
-    toast("已切换到 720p 转码播放", "", 2600);
-    jumpTo(clock, { locate: true });
+  // ---------------- live tail (Round 69 A1/A2) ----------------
+  const TAIL_POLL_MS = 10000;
+  let tailBusy = false;
+  let tailAbort = null;
+  let tailSeq = 0;
+  let tailTimer = 0;
+  let tailMeta = new Map();   // lens -> {status, lastSuccessMS, lastAttemptMS, error, newCount}
+  let tailStates = new Map(); // lens -> {states, at} from /api/diagnostics/lens-states
+  let tailStatesAbort = null;
+  let tailStatesSeq = 0;
+  let tailStatesAt = 0;
+
+  function tailMetaOf(lens) {
+    let m = tailMeta.get(lens);
+    if (!m) {
+      m = { status: "idle", lastSuccessMS: 0, lastAttemptMS: 0, error: "", newCount: 0 };
+      tailMeta.set(lens, m);
+    }
+    return m;
   }
 
-  // Round 68 (KJ-R67-008): re-read the day's segment index while panes wait at
-  // the live tail, so a segment that closes shows up without a page reload.
-  let tailBusy = false;
-  let lastTailCheck = 0;
-  async function refreshTailSegments(manual) {
-    if (tailBusy || disposed) return;
-    tailBusy = true;
-    let changed = false;
-    try {
-      for (const l of activeLensObjs()) {
-        try {
-          const res = await api(`/api/recordings?lens=${encodeURIComponent(l.id)}&from=${from}&to=${to}&limit=2000`);
-          if (disposed) return;
-          const segs = (res && res.segments) || [];
-          const old = segmentsByLens.get(l.id) || [];
-          const oldLast = old.length ? old[old.length - 1].id : null;
-          const newLast = segs.length ? segs[segs.length - 1].id : null;
-          if (segs.length !== old.length || oldLast !== newLast) changed = true;
-          segmentsByLens.set(l.id, segs);
-          coord.setSegments(l.id, segs);
-        } catch (e) { /* keep the previous index */ }
-      }
-    } finally { tailBusy = false; }
-    if (disposed) return;
-    if (changed) {
-      const segs = segmentsByLens.get(ws.primary) || [];
-      const last = segs.length ? segs[segs.length - 1] : null;
-      if (last && !coord.segAt(ws.primary, clock) && clock >= last.start_ms) {
-        clock = Math.min(to - 1, Math.max(last.start_ms, last.end_ms - 1500));
-        ws = wsSetCursor(ws, clock);
-        coord.setClock(clock);
-      }
-      jumpTo(clock, { commit: false });
-    } else if (manual) {
-      toast("还没有新的录像段，稍后会继续检查", "", 2600);
+  function tailEvidenceFor(lens) {
+    const list = coord.segmentsOf(lens);
+    const last = list.length ? list[list.length - 1] : null;
+    const st = tailStates.get(lens);
+    return classifyTailEvidence({
+      gaps: gapsByLens.get(lens) || [],
+      states: st ? st.states : [],
+      lastEndMS: last ? last.end_ms : 0,
+      nowMS: Date.now(),
+    });
+  }
+
+  // tailTextFor is the single wording source for the two different tails: a
+  // historical day is finished (never "waiting"), today waits for the index.
+  function tailTextFor(lens) {
+    const list = coord.segmentsOf(lens);
+    const last = list.length ? list[list.length - 1] : null;
+    const range = last ? "（" + fmtHMS(last.start_ms) + "–" + fmtHMS(last.end_ms) + "）" : "";
+    if (tailPhase(ws.day, todayKey()) !== TAIL_PHASE.TODAY_TAIL) {
+      return "已到该日最后一段录像" + range;
     }
+    const meta = tailMetaOf(lens);
+    const parts = ["今日录像已到已索引的最后一段" + range, "等待新录像索引", tailEvidenceFor(lens).text];
+    if (last) parts.push("最近已索引 " + fmtHMS(last.end_ms));
+    parts.push("最近成功刷新 " + (meta.lastSuccessMS ? fmtHMS(meta.lastSuccessMS) : "尚未刷新"));
+    if (meta.status === "checking") parts.push("刷新中…");
+    else if (meta.status === "new") parts.push("已有新段");
+    else if (meta.status === "none") parts.push("暂无新段");
+    else if (meta.status === "error") parts.push("刷新失败（" + (meta.error || "请求失败") + "），保留旧数据");
+    return parts.join(" · ");
+  }
+
+  function uncoveredText(lens, state, a) {
+    if (state === PANE.AFTER_LAST) return tailTextFor(lens);
+    if (state === PANE.BEFORE_FIRST) {
+      const next = a && a.next;
+      return next ? "该日录像从 " + fmtHMS(next.start_ms) + " 开始" : "该日录像还没有开始";
+    }
+    if (state === PANE.GAP) return "该时刻没有此镜头录像（空档约 " + fmtDur((a && a.gapMS) || 0) + "）";
+    return filterReason(a && a.reason, lens);
+  }
+
+  function tailNeedsPoll() {
+    if (disposed) return false;
+    if (ws.day !== todayKey()) return false;
+    if (document.visibilityState !== "visible") return false;
+    return activeLenses(ws).some((id) => {
+      const p = panes.get(id);
+      return p && p.state === PANE.AFTER_LAST;
+    });
+  }
+
+  function scheduleTailPoll() {
+    if (tailTimer || disposed) return;
+    if (!tailNeedsPoll()) return;
+    tailTimer = setTimeout(() => {
+      tailTimer = 0;
+      if (disposed || !tailNeedsPoll()) return;
+      refreshTailSegments(false);
+    }, TAIL_POLL_MS);
+  }
+
+  function stopTailPoll() {
+    if (tailTimer) { clearTimeout(tailTimer); tailTimer = 0; }
+  }
+
+  function cancelTailRefresh() {
+    tailSeq++;
+    if (tailAbort) { try { tailAbort.abort(); } catch {} tailAbort = null; }
+    tailBusy = false;
+    stopTailPoll();
+  }
+
+  function resetTailState() {
+    cancelTailRefresh();
+    tailMeta = new Map();
+    tailStates = new Map();
+    tailStatesSeq++;
+    if (tailStatesAbort) { try { tailStatesAbort.abort(); } catch {} tailStatesAbort = null; }
+    tailStatesAt = 0;
+  }
+
+  function paintTailNotes() {
+    for (const [id, p] of panes) {
+      if (p.state !== PANE.AFTER_LAST) continue;
+      p.refreshTailNote();
+    }
+  }
+
+  function paintTailControls() {
+    for (const [id, p] of panes) {
+      if (p.state !== PANE.AFTER_LAST) continue;
+      const phase = tailPhase(ws.day, todayKey());
+      p.setTailButtons(phase === TAIL_PHASE.HISTORICAL_END ? nextRecordedDay() : "");
+      p.refreshTailNote();
+    }
+  }
+
+  // Round 69 (A1): the "下一录像日" action keeps the active lens scope and the
+  // event source context, and only targets a day the server proved to have
+  // recordings (never a future day).
+  function goNextRecordedDay(nd) {
+    const d = normDay(nd);
+    if (!d || d <= ws.day || d >= todayKey()) return;
+    setDay(d, { landAtFirst: true });
+  }
+
+  function nextRecordedDay() {
+    if (!scopeDaysLoaded || scopeDaysError) return "";
+    if (scopeDaysKey !== currentScopeKey()) return "";
+    const keys = recordedDayKeys(scopeDays);
+    if (!keys.length) return "";
+    // The scoped list is bounded: if the current day is older than the oldest
+    // loaded day, a closer recorded day may exist in the unloaded range — do
+    // not guess.
+    if (ws.day < keys[0]) return "";
+    const today = todayKey();
+    const later = keys.filter((k) => k > ws.day && k < today);
+    return later.length ? later[0] : "";
+  }
+
+  async function loadTailStates(force) {
+    if (disposed || ws.day !== todayKey()) return;
+    const ids = activeLenses(ws).filter((id) => {
+      const p = panes.get(id);
+      return p && p.state === PANE.AFTER_LAST;
+    });
+    if (!ids.length) return;
+    if (tailStatesAbort && !tailStatesAbort.signal.aborted) return; // one in flight
+    const now = Date.now();
+    if (!force && now - tailStatesAt < 15000 && ids.every((id) => tailStates.has(id))) return;
+    if (tailStatesAbort) { try { tailStatesAbort.abort(); } catch {} }
+    tailStatesAbort = new AbortController();
+    const sig = tailStatesAbort.signal;
+    const my = ++tailStatesSeq;
+    const dayAtStart = ws.day;
+    await Promise.all(ids.map(async (id) => {
+      try {
+        // ListLensStateEvents orders at_ms ASC LIMIT n: ask only for the tail
+        // window so a busy day cannot push the current state out of the page.
+        const list = coord.segmentsOf(id);
+        const last = list.length ? list[list.length - 1] : null;
+        const since = Math.max(from, (last ? last.end_ms : from) - 10 * 60 * 1000);
+        const until = Math.min(to, Date.now() + 60 * 1000);
+        const res = await api.lensStates(id, since, Math.max(since + 1, until), 100, { signal: sig, timeout: 15000 });
+        if (disposed || my !== tailStatesSeq || ws.day !== dayAtStart) return;
+        tailStates.set(id, { states: (res && res.states) || [], at: Date.now() });
+      } catch (e) { /* keep the evidence we already had; never infer a cause */ }
+    }));
+    if (my !== tailStatesSeq) return;
+    tailStatesAbort = null;
+    if (disposed) return;
+    tailStatesAt = Date.now();
+    paintTailNotes();
+  }
+
+  // Round 68 (KJ-R67-010) / Round 69 (C3): the browser cannot decode HEVC and
+  // the original stream was requested — switch THIS pane to the 720p
+  // transcode. Other panes keep their own stream and are not reopened.
+  function useTranscodeForHEVC(lens) {
+    const id = lens || ws.primary;
+    const p = panes.get(id);
+    if (!p) return;
+    p.forceHeight = 720;
+    toast("已把本镜头设为 720p 转码播放（其它镜头画质不变）", "", 2800);
+    const a = coord.planLens(id, clock);
+    if (a) applyAction(a);
+    paintClock();
+    paintTimeline();
+    updateConsole();
+  }
+
+  // Round 69 (A2): re-read the day's segment index while today's tail waits.
+  // Single-flight, abortable, generation-checked; it only ever touches the
+  // segments map and the panes that are waiting at the tail.
+  async function refreshTailSegments(manual) {
+    if (disposed) return;
+    if (tailBusy) {
+      if (manual) toast("正在刷新新段…", "", 1600);
+      else scheduleTailPoll();
+      return;
+    }
+    if (ws.day !== todayKey()) {
+      if (manual) toast("历史日期不会自动刷新新段", "", 2200);
+      return;
+    }
+    if (!manual && document.visibilityState !== "visible") return;
+    const active = activeLenses(ws);
+    if (!active.length) return;
+    const my = ++tailSeq;
+    tailAbort = new AbortController();
+    const sig = tailAbort.signal;
+    const dayAtStart = ws.day;
+    const scopeAtStart = active.join("|");
+    tailBusy = true;
+    for (const id of active) tailMetaOf(id).status = "checking";
+    paintTailNotes();
+    const results = new Map();
+    try {
+      await Promise.all(active.map(async (id) => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const res = await api("/api/recordings?lens=" + encodeURIComponent(id) + "&from=" + from + "&to=" + to + "&limit=2000", { signal: sig, timeout: 20000 });
+            results.set(id, { ok: true, segs: (res && res.segments) || [] });
+            return;
+          } catch (e) {
+            if (e && e.code === "aborted") return;
+            if (attempt === 1) results.set(id, { ok: false, err: e });
+          }
+        }
+      }));
+    } finally {
+      if (tailSeq === my) { tailBusy = false; tailAbort = null; }
+    }
+    if (disposed || my !== tailSeq) return;
+    if (ws.day !== dayAtStart || ws.day !== todayKey() || activeLenses(ws).join("|") !== scopeAtStart) {
+      for (const id of active) {
+        const m = tailMetaOf(id);
+        if (m.status === "checking") m.status = "idle";
+      }
+      paintTailNotes();
+      return;
+    }
+    const now = Date.now();
+    let changed = false;
+    let failed = 0;
+    const failedNames = [];
+    for (const id of active) {
+      const r = results.get(id);
+      const m = tailMetaOf(id);
+      if (m.status === "checking") m.status = "idle";
+      if (!r) continue;
+      m.lastAttemptMS = now;
+      if (!r.ok) {
+        failed++;
+        const l = lenses.find((x) => x.id === id) || { id, name: id };
+        failedNames.push(l.name || id);
+        m.status = "error";
+        m.error = (r.err && r.err.message) || "请求失败";
+        continue;
+      }
+      const old = segmentsByLens.get(id) || [];
+      const diff = segmentIndexDiff(old, r.segs);
+      if (diff.changed) {
+        changed = true;
+        segmentsByLens.set(id, r.segs);
+        coord.setSegments(id, r.segs);
+        m.newCount = (diff.added || 0) + (diff.modified || 0);
+      }
+      m.status = diff.changed ? "new" : "none";
+      m.error = "";
+      m.lastSuccessMS = now;
+    }
+    if (changed) {
+      updateTodayDayCount(failed === 0 && active.every((id) => !dayErrors.has(id)));
+      loadGaps();
+      loadScopeDays(true);
+    }
+    paintTailNotes();
+    if (changed && (manual || playing)) advanceTailPanes();
+    if (manual) {
+      if (failed && changed) toast("已有新段；部分镜头刷新失败：" + failedNames.join("、") + "（保留旧数据）", "warn", 3600);
+      else if (failed) toast("刷新失败：" + failedNames.join("、") + "（保留旧数据）", "err", 3600);
+      else if (changed) toast("已有新段", "", 2400);
+      else toast("暂无新段", "", 2400);
+    }
+    if (changed || failed) loadTailStates();
+    scheduleTailPoll();
+  }
+
+  // advanceTailPanes continues only the panes that were waiting at the tail,
+  // and only when the user is waiting (playing) or asked for the refresh. It
+  // never calls jumpTo() for the whole wall, so playing panes are not reopened.
+  function advanceTailPanes() {
+    const active = activeLenses(ws);
+    const tails = active.filter((id) => {
+      const p = panes.get(id);
+      return p && p.state === PANE.AFTER_LAST;
+    });
+    if (!tails.length) return;
+    const othersBusy = active.some((id) => {
+      if (tails.includes(id)) return false;
+      const p = panes.get(id);
+      return p && isReadyState(p.state);
+    });
+    const lead = tails.includes(ws.primary) ? ws.primary : tails[0];
+    const list = coord.segmentsOf(lead);
+    if (!list.length) return;
+    let target = null;
+    if (coord.segAt(lead, clock)) target = clock;
+    else {
+      const next = list.find((s) => s.start_ms > clock);
+      const last = list[list.length - 1];
+      if (next) target = next.start_ms;
+      else if (clock >= last.start_ms) target = Math.max(last.start_ms, Math.min(to - 1, last.end_ms - 1500));
+    }
+    if (target == null) return;
+    const moved = Math.abs(target - clock) > 1;
+    if (moved && othersBusy) {
+      // Another pane is actively playing: do not pull the master clock away
+      // from it. The tail pane keeps the "已有新段" note.
+      paintTailNotes();
+      return;
+    }
+    if (moved) {
+      clock = Math.min(Math.max(target, from), to - 1);
+      ws = wsSetCursor(ws, clock);
+      coord.setClock(clock);
+    }
+    for (const id of tails) {
+      const a = coord.planLens(id, clock);
+      if (a) applyAction(a);
+    }
+    paintClock();
+    paintTimeline();
+    updateConsole();
+    if (moved) commit();
   }
 
   function applyAction(a) {
@@ -819,28 +1146,21 @@ export async function render(root, query = {}) {
       try { p.video.pause(); p.video.removeAttribute("src"); p.video.load(); } catch {}
       p.srcKey = "";
       p.setCaption("");
-      if (a.state === PANE.AFTER_LAST) {
-        // KJ-R67-008: a day with segments whose cursor sits past the last
-        // indexed one is the live tail, not "no recording today".
-        const prev = a.prev;
-        p.setState(PANE.AFTER_LAST, prev
-          ? `当天录像已到已索引的最后一段（${fmtHMS(prev.start_ms)}–${fmtHMS(prev.end_ms)}），正在等待新录像`
-          : "当天录像已到已索引的最后一段，正在等待新录像");
-      } else if (a.state === PANE.GAP) {
-        p.setState(PANE.GAP, `该时刻没有此镜头录像（空档约 ${fmtDur(a.gapMS || 0)}）`);
-      } else {
-        p.setState(PANE.NO_RECORDING, filterReason(a.reason));
-      }
+      // Round 69 (A1): one wording source per uncovered state — historical
+      // end, today's live tail, before-first, inter-segment gap, no recording.
+      p.setState(a.state, uncoveredText(a.lens, a.state, a));
       return;
     }
     const seg = a.segment;
     const offsetMS = a.mediaMS;
     const offsetSec = offsetMS / 1000;
-    const transcoded = seg.codec !== "h264";
-    if (transcoded && !playHeight && !supportsHEVC(p.video)) {
-      // KJ-R67-010: this browser cannot decode HEVC and the original stream
-      // was requested. Name the cause instead of letting <video> fail with
-      // MEDIA_ERR_SRC_NOT_SUPPORTED ("读取失败").
+    const family = codecFamily(seg.codec);
+    const transcoded = family !== "h264";
+    const height = p.forceHeight != null ? p.forceHeight : playHeight;
+    if (transcoded && !height && family === "hevc" && hevcSupport(p.video) === "unsupported") {
+      // KJ-R67-010 + Round 69 (C3): only a HEVC-family stream on a browser
+      // that answered "unsupported" is a capability state. "unknown" tries the
+      // stream and reports an ordinary read failure if it does not play.
       clearGuard(p);
       p.pending = null;
       p.srcKey = "";
@@ -849,7 +1169,7 @@ export async function render(root, query = {}) {
       p.setState(PANE.UNSUPPORTED, "当前浏览器不支持 HEVC 编码，请换用支持 HEVC 的浏览器，或在画质中选择 720p 转码");
       return;
     }
-    const url = transcoded ? segURL(a.lens, seg, offsetSec) : segURL(a.lens, seg, 0);
+    const url = transcoded ? segURL(a.lens, seg, offsetSec, height) : segURL(a.lens, seg, 0, height);
     const seekSec = transcoded ? 0 : offsetSec;
     const baseMS = transcoded ? seg.start_ms + offsetMS : seg.start_ms;
     const key = `${url}|${Math.floor(offsetSec)}`;
@@ -965,7 +1285,10 @@ export async function render(root, query = {}) {
     if (!playing) return;
     const dt = Math.max(0, now - lastTick);
     lastTick = now;
-    clock = Math.min(to - 1, clock + dt * speed);
+    // Round 69 (A1): let the wall clock reach the day's exclusive end so a
+    // historical day whose last segment crosses midnight still lands on the
+    // day-end tail (coordinator.segAt treats ms >= to as outside the day).
+    clock = Math.min(to, clock + dt * speed);
     coord.setClock(clock);
 
     // Drift correction: only a pane whose wall clock is off gets moved.
@@ -978,9 +1301,9 @@ export async function render(root, query = {}) {
       const seg = coord.segAt(d.lens, clock);
       if (seg) {
         if (ps) ps.baseMS = seg.start_ms;
-        if (seg.codec !== "h264") {
+        if (codecFamily(seg.codec) !== "h264") {
           const offsetSec = Math.max(0, (clock - seg.start_ms) / 1000);
-          const url = segURL(d.lens, seg, offsetSec);
+          const url = segURL(d.lens, seg, offsetSec, p.forceHeight != null ? p.forceHeight : playHeight);
           clearGuard(p);
           p.pending = { gen: ps ? ps.gen : 0, seg, baseMS: seg.start_ms, seekSec: 0, lens: d.lens };
           p.srcKey = `${url}|${Math.floor(offsetSec)}`;
@@ -993,27 +1316,25 @@ export async function render(root, query = {}) {
           try { p.video.currentTime = Math.max(0, (clock - seg.start_ms) / 1000); } catch {}
         }
       } else {
-        const g = coord.gapAround(d.lens, clock);
-        p.pending = null;
-        clearGuard(p);
-        try { p.video.pause(); p.video.removeAttribute("src"); p.video.load(); } catch {}
-        p.srcKey = "";
-        if (g.next) p.setState(PANE.GAP, `该时刻没有此镜头录像（空档约 ${fmtDur(g.gapMS)}）`);
-        else p.setState(PANE.NO_RECORDING, filterReason("no_recording"));
+        const a = coord.planLens(d.lens, clock);
+        if (a) applyAction(a);
       }
     }
 
-    // Segment end / gap crossing: re-plan the wall at the master clock.
-    let replan = false;
+    // Segment end / gap crossing: re-plan the wall at the master clock. A pane
+    // that simply becomes covered again (new segment, before-first) is
+    // re-planned on its own so the other panes keep their media.
+    let replanAll = false;
     for (const lens of activeLenses(ws)) {
       const p = panes.get(lens);
       if (!p) continue;
       const ps = coord.panes.get(lens);
       if (!ps) continue;
       const segNow = coord.segAt(lens, clock);
-      if ((p.state === PANE.GAP || p.state === PANE.NO_RECORDING || p.state === PANE.AFTER_LAST || p.state === PANE.IDLE) && segNow) {
-        replan = true;
-        break;
+      if ((p.state === PANE.GAP || p.state === PANE.NO_RECORDING || p.state === PANE.AFTER_LAST || p.state === PANE.BEFORE_FIRST || p.state === PANE.IDLE) && segNow) {
+        const a = coord.planLens(lens, clock);
+        if (a) applyAction(a);
+        continue;
       }
       if ((p.state === PANE.PLAYING || p.state === PANE.READY) && ps.seg) {
         const dur = (ps.seg.end_ms - ps.seg.start_ms) / 1000;
@@ -1022,26 +1343,16 @@ export async function render(root, query = {}) {
           const after = Math.max(clock, ps.seg.end_ms + 1);
           if (next && next.start_ms - after <= 5000) clock = next.start_ms;
           else clock = after;
-          clock = Math.min(to - 1, clock);
-          replan = true;
+          clock = Math.min(to, clock);
+          replanAll = true;
           break;
         }
       }
     }
-    if (replan) {
+    if (replanAll) {
       coord.setClock(clock);
       const actions = coord.plan(clock);
       for (const a of actions) applyAction(a);
-    }
-
-    // Live tail: while a pane waits for a segment to close, poll the index
-    // every 10 s (no reload, no extra requests while everything plays).
-    if (now - lastTailCheck > 10000) {
-      lastTailCheck = now;
-      for (const lens of activeLenses(ws)) {
-        const p = panes.get(lens);
-        if (p && p.state === PANE.AFTER_LAST) { refreshTailSegments(false); break; }
-      }
     }
 
     paintClock();
@@ -1282,6 +1593,8 @@ export async function render(root, query = {}) {
     gapsByLens = next;
     renderGapUI();
     paintTimeline();
+    paintTailNotes();
+    loadTailStates();
   }
 
   function activeGapRows() {
@@ -1510,6 +1823,7 @@ export async function render(root, query = {}) {
       tag.classList.remove("hide");
       tag.textContent = "统计范围：" + daysScopeLabel();
     }
+    paintTailControls();
   }
 
   function updateDayEmpty() {
@@ -1569,6 +1883,7 @@ export async function render(root, query = {}) {
       daysNextBefore = (res && res.next_before) || "";
       daysLoaded = true;
       daysError = "";
+      syncScopeDays();
     } catch (e) {
       if (e && e.code === "aborted") return;
       if (disposed || my !== daysSeq) return;
@@ -1582,6 +1897,76 @@ export async function render(root, query = {}) {
 
   function refreshDaysScope() {
     if (daysScope === "workspace") loadDays();
+    else loadScopeDays(true);
+  }
+
+  function currentScopeKey() {
+    return ws.mode === "single" ? "lens:" + ws.primary : "lenses:" + ws.lenses.join(",");
+  }
+
+  function syncScopeDays() {
+    if (daysScope === "workspace" && daysLoaded && !daysError) {
+      scopeDays = dayList.slice();
+      scopeDaysKey = currentScopeKey();
+      scopeDaysLoaded = true;
+      scopeDaysError = false;
+    }
+  }
+
+  // loadScopeDays keeps the scoped day list used by "下一录像日". When the date
+  // strip already uses the workspace scope the list is reused; otherwise a
+  // scoped request is made. A failure leaves the button hidden, never guessed.
+  async function loadScopeDays(force) {
+    if (daysScope === "workspace") { syncScopeDays(); paintTailControls(); return; }
+    const key = currentScopeKey();
+    if (!force && scopeDaysLoaded && scopeDaysKey === key) { paintTailControls(); return; }
+    const my = ++scopeDaysSeq;
+    if (scopeDaysAbort) { try { scopeDaysAbort.abort(); } catch {} }
+    scopeDaysAbort = new AbortController();
+    const sig = scopeDaysAbort.signal;
+    const params = { limit: 60 };
+    if (ws.mode === "single") params.lens = ws.primary; else params.lenses = ws.lenses.slice();
+    try {
+      const res = await recordingDays(params, { signal: sig, timeout: 20000 });
+      if (disposed || my !== scopeDaysSeq) return;
+      scopeDays = (res && Array.isArray(res.days)) ? res.days.filter((d) => d && normDay(d.day)) : [];
+      scopeDaysKey = key;
+      scopeDaysLoaded = true;
+      scopeDaysError = false;
+    } catch (e) {
+      if (e && e.code === "aborted") return;
+      if (disposed || my !== scopeDaysSeq) return;
+      scopeDays = [];
+      scopeDaysKey = "";
+      scopeDaysLoaded = false;
+      scopeDaysError = true;
+    }
+    paintTailControls();
+  }
+
+  function updateTodayDayCount(allOk) {
+    if (ws.day !== todayKey()) return;
+    if (daysScope === "workspace" && allOk) {
+      const active = activeLenses(ws);
+      let count = 0;
+      let lensCount = 0;
+      for (const id of active) {
+        const n = (segmentsByLens.get(id) || []).length;
+        count += n;
+        if (n > 0) lensCount++;
+      }
+      const idx = dayList.findIndex((d) => d && d.day === ws.day);
+      if (idx >= 0) {
+        dayList = dayList.map((d, i) => (i === idx ? { ...d, segment_count: count, lens_count: lensCount } : d));
+        syncScopeDays();
+        renderDays();
+        paintTailControls();
+        return;
+      }
+    }
+    // Unknown scope counts (or the day is not in the list yet): ask the server
+    // instead of inventing a segment count.
+    loadDays();
   }
 
   function openDaysModal() {
@@ -1632,6 +2017,7 @@ export async function render(root, query = {}) {
   async function loadDay() {
     const my = ++loadGen;
     if (loadAbort) { try { loadAbort.abort(); } catch {} }
+    resetTailState();
     loadAbort = new AbortController();
     const sig = loadAbort.signal;
     from = dayStart(ws.day);
@@ -1680,7 +2066,17 @@ export async function render(root, query = {}) {
     coord.setEvents([...evs.values()]);
     // Opening a day without an explicit time starts at the primary lens's first
     // recording instead of 00:00 (where most days have no footage at all).
-    if (clock === from) {
+    if (landAtFirst) {
+      // "下一录像日" lands on the first playable position of the day, across
+      // the active lenses, without changing the lens selection.
+      landAtFirst = false;
+      let first = Infinity;
+      for (const l of act) {
+        const ss = segmentsByLens.get(l.id) || [];
+        if (ss.length) first = Math.min(first, ss[0].start_ms);
+      }
+      if (Number.isFinite(first)) { clock = first; ws = wsSetCursor(ws, clock); }
+    } else if (clock === from) {
       const segs = segmentsByLens.get(ws.primary) || [];
       if (segs.length) { clock = segs[0].start_ms; ws = wsSetCursor(ws, clock); }
     }
@@ -1696,12 +2092,14 @@ export async function render(root, query = {}) {
     loadGaps();
   }
 
-  function setDay(nd) {
+  function setDay(nd, opts = {}) {
     const d = normDay(nd);
     if (!d || d === ws.day) return;
+    if (opts.landAtFirst) landAtFirst = true;
     ws = wsSetDay(ws, d);
     clock = ws.cursorMS;
     coord.setClock(clock);
+    resetTailState();
     commit();
     loadDay();
   }
@@ -1729,6 +2127,7 @@ export async function render(root, query = {}) {
   function applyLenses(ids) {
     ws = wsSetLenses(ws, ids, allIds);
     focusLens = ws.focused;
+    resetTailState();
     const active = activeLensObjs();
     coord.setLenses(active.map((l) => l.id));
     for (const l of active) coord.setSegments(l.id, segmentsByLens.get(l.id) || []);
@@ -1743,6 +2142,7 @@ export async function render(root, query = {}) {
     if (!WS_MODES.includes(mode) || ws.mode === mode) return;
     ws = wsSetMode(ws, mode);
     focusLens = ws.focused;
+    resetTailState();
     const active = activeLensObjs();
     coord.setLenses(active.map((l) => l.id));
     for (const l of active) coord.setSegments(l.id, segmentsByLens.get(l.id) || []);
@@ -1878,12 +2278,15 @@ export async function render(root, query = {}) {
     if (!QUALITIES.includes(h)) h = 720;
     if (h === 0) {
       const v = document.createElement("video");
-      if (!supportsHEVC(v)) {
+      if (hevcSupport(v) === "unsupported") {
         toast("当前浏览器不支持 HEVC 原画直放，已保持 720p 转码", "warn", 3200);
         h = 720;
       }
     }
     playHeight = h;
+    // An explicit quality choice applies to the whole page again: per-pane
+    // 720p overrides from the capability button are cleared.
+    for (const p of panes.values()) p.forceHeight = null;
     try { localStorage.setItem("kanjia_play_height", String(h)); } catch {}
     e.target.value = String(h);
     jumpTo(clock, { locate: false });
@@ -1948,7 +2351,18 @@ export async function render(root, query = {}) {
   $("wsLocPlay").onclick = () => setPlaying(true);
   $("wsLocStates").onclick = () => { statesOpen = !statesOpen; renderStates(); };
 
-  const onVis = () => { if (document.hidden && playing) setPlaying(false); };
+  const onVis = () => {
+    if (document.hidden) {
+      stopTailPoll();
+      cancelTailRefresh();
+      if (playing) setPlaying(false);
+      return;
+    }
+    // Back in the foreground: at most one controlled catch-up check, only for
+    // today's tail.
+    if (tailNeedsPoll()) refreshTailSegments(false);
+    scheduleTailPoll();
+  };
   document.addEventListener("visibilitychange", onVis);
   // Shortcuts listen on document: clicking a video/background moves focus to
   // <body>, so a listener on the view root would silently stop working.
@@ -2038,6 +2452,7 @@ export async function render(root, query = {}) {
   paintClock();
   paintTimeline();
   await loadDays();
+  await loadScopeDays();
   if (!disposed && !explicitDay) {
     const latest = pickRecordedDay(dayList, todayKey());
     if (latest && latest !== ws.day) {
@@ -2052,6 +2467,10 @@ export async function render(root, query = {}) {
   return () => {
     disposed = true;
     loadGen++;
+    stopTailPoll();
+    cancelTailRefresh();
+    if (tailStatesAbort) { try { tailStatesAbort.abort(); } catch {} }
+    if (scopeDaysAbort) { try { scopeDaysAbort.abort(); } catch {} }
     if (loadAbort) { try { loadAbort.abort(); } catch {} }
     if (gapsAbort) { try { gapsAbort.abort(); } catch {} }
     if (daysAbort) { try { daysAbort.abort(); } catch {} }

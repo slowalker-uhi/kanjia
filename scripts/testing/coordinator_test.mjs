@@ -107,10 +107,58 @@ test("after_last is only the tail: a later segment or an earlier gap is not afte
   assert.equal(edge[0].state, PANE.LOADING);
   const justPast = c.plan(from + 360_001);
   assert.equal(justPast[0].state, PANE.AFTER_LAST);
-  // before the first segment the day still has a known next one: a gap
+  // before the first segment the day has a known next one: before_first, not
+  // an inter-segment gap and not "no recording today"
   const early = c.plan(from + 1_000);
-  assert.equal(early[0].state, PANE.GAP);
+  assert.equal(early[0].state, PANE.BEFORE_FIRST);
+  assert.equal(early[0].reason, "before_first");
+  assert.equal(early[0].next.id, "a");
+  assert.equal(early[0].prev, null);
   assert.ok(to > from);
+});
+
+test("before_first, gap and after_last are three different uncovered states", () => {
+  const { c, from } = wall(["l1"]);
+  c.setSegments("l1", [seg("a", from + 60_000, from + 120_000), seg("b", from + 300_000, from + 360_000)]);
+  const before = c.plan(from + 1_000);
+  assert.equal(before[0].state, PANE.BEFORE_FIRST);
+  assert.equal(before[0].reason, "before_first");
+  assert.equal(before[0].next.id, "a");
+  const gap = c.plan(from + 200_000);
+  assert.equal(gap[0].state, PANE.GAP);
+  assert.equal(gap[0].reason, "gap");
+  assert.equal(gap[0].prev.id, "a");
+  assert.equal(gap[0].next.id, "b");
+  const after = c.plan(from + 400_000);
+  assert.equal(after[0].state, PANE.AFTER_LAST);
+  assert.equal(after[0].reason, "after_last");
+  assert.equal(after[0].prev.id, "b");
+  // The same cursor on a day with no segments at all stays no_recording.
+  c.setSegments("l1", []);
+  const none = c.plan(from + 1_000);
+  assert.equal(none[0].state, PANE.NO_RECORDING);
+  assert.equal(none[0].reason, "no_recording");
+});
+
+test("planLens re-plans one pane without touching the others", () => {
+  const { c, from } = wall(["l1", "l2"]);
+  const acts = c.plan(from + 10_000);
+  for (const a of acts) { c.apply(a); c.markLoaded(a.lens, a.gen, true); }
+  const genBefore = Object.fromEntries(c.snapshot().map((p) => [p.lens, p.gen]));
+  // l1 gets a new tail segment; l2 keeps playing its own segment.
+  c.setSegments("l1", [seg("l1-a", from, from + 60_000), seg("l1-b", from + 300_000, from + 360_000)]);
+  const a = c.planLens("l1", from + 400_000);
+  assert.equal(a.state, PANE.AFTER_LAST);
+  assert.ok(a.gen > genBefore.l1);
+  const snap = Object.fromEntries(c.snapshot().map((p) => [p.lens, p]));
+  assert.equal(snap.l1.state, PANE.AFTER_LAST);
+  assert.equal(snap.l2.gen, genBefore.l2, "the other pane's generation is untouched");
+  assert.equal(snap.l2.state, PANE.PLAYING);
+  // Now l1's new segment covers the cursor: planLens loads it alone.
+  const b = c.planLens("l1", from + 320_000);
+  assert.equal(b.kind, "load");
+  assert.equal(b.segment.id, "l1-b");
+  assert.equal(c.planLens("nope", 0), null);
 });
 
 test("half-open segment boundaries keep adjacent segments from double-covering", () => {
@@ -228,4 +276,20 @@ test("empty selection and empty segment lists are safe", () => {
   assert.deepEqual(c.segmentsOf("x"), []);
   assert.equal(c.segAt("x", 1), null);
   assert.equal(c.wallMS("x", 1), null);
+});
+
+test("a segment crossing midnight is clipped to the day window (Round 69)", () => {
+  const from = 1_000_000, to = from + 60_000;
+  const c = new PlaybackCoordinator({ lenses: ["l1"], from, to });
+  const cross = seg("x", to - 39_000, to + 23_000, "h264");
+  c.setSegments("l1", [seg("a", from, from + 20_000), cross]);
+  assert.equal(c.segAt("l1", to - 1), cross, "still covered at the last millisecond of the day");
+  assert.equal(c.segAt("l1", to), null, "the day end is outside the day");
+  const a = c.plan(to);
+  assert.equal(a[0].state, PANE.AFTER_LAST);
+  assert.equal(a[0].prev.id, "x", "the crossing segment is the day's last one");
+  const g = c.gapAround("l1", to);
+  assert.equal(g.prev.id, "x");
+  assert.equal(g.next, null);
+  assert.equal(g.gapMS, 0);
 });

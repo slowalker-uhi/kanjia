@@ -232,7 +232,7 @@ export function locateCounts(states) {
     const s = typeof st === "string" ? st : (st && st.state);
     c.total++;
     if (s === "ready" || s === "playing" || s === "paused") c.ready++;
-    else if (s === "gap" || s === "no_recording") c.gap++;
+    else if (s === "gap" || s === "no_recording" || s === "before_first") c.gap++;
     else if (s === "after_last") c.tail++;
     else if (s === "unsupported") c.unsupported++;
     else if (s === "error" || s === "stale") c.failed++;
@@ -248,7 +248,7 @@ export function driftInfo({ state, baseMS, currentTime, clockMS, ready, threshol
   // Round 68 (KJ-R67-008): the live tail is not a gap and not a failure.
   if (state === "after_last") return { label: "已到录像末尾", kind: "none", delta: null };
   if (state === "unsupported") return { label: "编码不支持", kind: "none", delta: null };
-  if (state === "gap" || state === "no_recording" || state === "error") {
+  if (state === "gap" || state === "no_recording" || state === "before_first" || state === "error") {
     return { label: "无可播片段", kind: "none", delta: null };
   }
   if (!ready || !Number.isFinite(currentTime)) return { label: "待首帧", kind: "pending", delta: null };
@@ -366,4 +366,144 @@ export function normalizeDayInput(value, nowDay) {
   const dt = new Date(y, mo - 1, da, 12);
   if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== da) return "";
   return d > today ? today : d;
+}
+
+// ---- Round 69: tail phases, segment-index diffs and tail evidence --------
+// Pure helpers for the unified playback tail (A1/A2). They have no DOM and no
+// network so the decisions below are unit-tested in workspace_test.mjs.
+
+export const TAIL_PHASE = {
+  HISTORICAL_END: "historical_end",
+  TODAY_TAIL: "today_tail",
+};
+
+// tailPhase separates a finished historical day from today's live tail: only
+// today may say "waiting for a new indexed segment"; a historical day must
+// never claim that something is still coming.
+export function tailPhase(day, nowDay) {
+  const d = normDay(day);
+  if (!d) return "";
+  const today = normDay(nowDay) || dayKeyOf(Date.now());
+  if (d === today) return TAIL_PHASE.TODAY_TAIL;
+  return d < today ? TAIL_PHASE.HISTORICAL_END : "";
+}
+
+// segmentIndexDiff compares two segment lists by id — not by length or by the
+// last id alone. A same-id end_ms change (a segment extended or corrected), an
+// added segment and a removed segment are each reported.
+export function segmentIndexDiff(a, b) {
+  const oldList = Array.isArray(a) ? a : [];
+  const newList = Array.isArray(b) ? b : [];
+  const oldById = new Map();
+  for (const s of oldList) if (s && s.id != null) oldById.set(String(s.id), s);
+  const newById = new Map();
+  for (const s of newList) if (s && s.id != null) newById.set(String(s.id), s);
+  let added = 0;
+  let removed = 0;
+  let modified = 0;
+  for (const [id, s] of newById) {
+    const o = oldById.get(id);
+    if (!o) { added++; continue; }
+    if (Number(o.start_ms) !== Number(s.start_ms) || Number(o.end_ms) !== Number(s.end_ms) ||
+        String(o.codec || "") !== String(s.codec || "")) modified++;
+  }
+  for (const id of oldById.keys()) if (!newById.has(id)) removed++;
+  const lengthChanged = oldList.length !== newList.length;
+  return { changed: added + removed + modified > 0 || lengthChanged, added, removed, modified };
+}
+
+export const TAIL_EVIDENCE = {
+  POLICY_IDLE: "policy_idle",
+  OFFLINE: "offline",
+  RECONNECTING: "source_reconnecting",
+  NO_FRAMES: "no_source_frames",
+  SCHEDULED_PAUSE: "scheduled_pause",
+  INDEXING: "indexing_pending",
+  STORAGE_GUARD: "storage_guard",
+  CAPACITY_PAUSED: "capacity_paused",
+  NONE: "none",
+};
+
+export const TAIL_EVIDENCE_TEXT = {
+  [TAIL_EVIDENCE.POLICY_IDLE]: "按录像策略未触发，未改任何录像模式",
+  [TAIL_EVIDENCE.OFFLINE]: "摄像头离线或断流",
+  [TAIL_EVIDENCE.RECONNECTING]: "视频源重连中，暂未收到新录像",
+  [TAIL_EVIDENCE.NO_FRAMES]: "没有收到视频帧（断流）",
+  [TAIL_EVIDENCE.SCHEDULED_PAUSE]: "当前处于录像计划暂停时段",
+  [TAIL_EVIDENCE.INDEXING]: "录像仍在写入，索引待更新",
+  [TAIL_EVIDENCE.STORAGE_GUARD]: "存储保护暂停录像",
+  [TAIL_EVIDENCE.CAPACITY_PAUSED]: "容量保护暂停录像",
+  [TAIL_EVIDENCE.NONE]: "暂未发现新录像",
+};
+
+export function tailEvidenceText(kind) {
+  return TAIL_EVIDENCE_TEXT[kind] || TAIL_EVIDENCE_TEXT[TAIL_EVIDENCE.NONE];
+}
+
+const GAP_KIND_EVIDENCE = {
+  policy_idle: TAIL_EVIDENCE.POLICY_IDLE,
+  camera_offline: TAIL_EVIDENCE.OFFLINE,
+  camera_offline_overlap: TAIL_EVIDENCE.OFFLINE,
+  source_reconnecting: TAIL_EVIDENCE.RECONNECTING,
+  no_source_frames: TAIL_EVIDENCE.NO_FRAMES,
+  scheduled_pause: TAIL_EVIDENCE.SCHEDULED_PAUSE,
+  index_gap: TAIL_EVIDENCE.INDEXING,
+  storage_guard: TAIL_EVIDENCE.STORAGE_GUARD,
+  capacity_paused: TAIL_EVIDENCE.CAPACITY_PAUSED,
+};
+
+const STATE_EVIDENCE = {
+  policy_idle: TAIL_EVIDENCE.POLICY_IDLE,
+  disabled: TAIL_EVIDENCE.POLICY_IDLE,
+  source_reconnecting: TAIL_EVIDENCE.RECONNECTING,
+  no_source_frames: TAIL_EVIDENCE.NO_FRAMES,
+  scheduled_pause: TAIL_EVIDENCE.SCHEDULED_PAUSE,
+  storage_guard: TAIL_EVIDENCE.STORAGE_GUARD,
+  capacity_paused: TAIL_EVIDENCE.CAPACITY_PAUSED,
+};
+
+// classifyTailEvidence maps the evidence the server already recorded (gap
+// spans from /api/recordings/gaps and lens-state rows from
+// /api/diagnostics/lens-states) onto the "why is there no new indexed segment"
+// vocabulary of today's tail. No evidence → "暂未发现新录像"; it never guesses
+// a device fault.
+export function classifyTailEvidence({ gaps = [], states = [], lastEndMS = 0, nowMS = 0 } = {}) {
+  const from = Number(lastEndMS) || 0;
+  const now = Number(nowMS) || 0;
+  // 1) Lens state rows around the last indexed segment end (newest wins). A
+  //    row from the 10 minutes before the end still describes the state the
+  //    lens was already in when the index stopped growing (same lookback the
+  //    gaps API uses).
+  const lookback = from - 10 * 60 * 1000;
+  let latest = null;
+  for (const ev of states || []) {
+    if (!ev) continue;
+    const at = Number(ev.at_ms) || 0;
+    if (at < lookback) continue;
+    if (now && at > now + 60000) continue;
+    if (!latest || at >= (Number(latest.at_ms) || 0)) latest = ev;
+  }
+  if (latest) {
+    const kind = STATE_EVIDENCE[latest.state];
+    if (kind) return { kind, text: tailEvidenceText(kind) };
+    if (latest.state === "recording" || latest.state === "keyframe_wait") {
+      const lf = Number(latest.last_frame_ms) || 0;
+      if (lf >= from) return { kind: TAIL_EVIDENCE.INDEXING, text: tailEvidenceText(TAIL_EVIDENCE.INDEXING) };
+    }
+  }
+  // 2) The gap span that starts at / after the last indexed end.
+  let span = null;
+  for (const g of gaps || []) {
+    if (!g) continue;
+    const gs = Number(g.start_ms) || 0;
+    const ge = Number(g.end_ms) || 0;
+    if (ge <= from) continue;
+    if (gs + 1000 < from) continue; // the tail gap, not an older one
+    if (!span || gs > (Number(span.start_ms) || 0)) span = g;
+  }
+  if (span) {
+    const kind = GAP_KIND_EVIDENCE[span.kind];
+    if (kind) return { kind, text: tailEvidenceText(kind) };
+  }
+  return { kind: TAIL_EVIDENCE.NONE, text: tailEvidenceText(TAIL_EVIDENCE.NONE) };
 }

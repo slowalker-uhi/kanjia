@@ -7,9 +7,39 @@ const HEVC_MIME = 'video/mp4; codecs="hvc1.1.6.L153.90"';
 const AVC_MIME = 'video/mp4; codecs="avc1.640032"'; // high@5.0 - matches the libx264 encoder
 const AVC_AAC_MIME = 'video/mp4; codecs="avc1.640032, mp4a.40.2"'; // same, plus the AAC track
 
+// Round 69 (C3): codec capability is three-valued. "unknown" means the browser
+// could not answer (canPlayType missing or throwing) and must be treated as
+// "try the stream", never as "unsupported". Only the HEVC family may use the
+// HEVC gate: vp9/av1 and unknown aliases are not HEVC.
+export function codecFamily(codec) {
+  const c = String(codec == null ? "" : codec).trim().toLowerCase();
+  if (!c) return "unknown";
+  if (c === "h264" || c === "avc" || c === "avc1" || c.startsWith("avc1")) return "h264";
+  if (c === "hevc" || c === "h265" || c === "h.265" || c === "hvc1" || c === "hev1" ||
+      c.startsWith("hvc1") || c.startsWith("hev1")) return "hevc";
+  return "other";
+}
+
+// hevcSupport reports what the <video> element actually answered:
+//   "supported"    canPlayType said "probably" / "maybe"
+//   "unsupported"  canPlayType said "" for both HEVC MIME strings
+//   "unknown"      canPlayType is unavailable or threw — do not guess
+export function hevcSupport(video) {
+  try {
+    const v = video || document.createElement("video");
+    if (!v || typeof v.canPlayType !== "function") return "unknown";
+    const a = v.canPlayType(HEVC_MIME);
+    const b = v.canPlayType('video/mp4; codecs="hev1.1.6.L153.90"');
+    if (a === "probably" || a === "maybe" || b === "probably" || b === "maybe") return "supported";
+    if (a === "" && b === "") return "unsupported";
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 export function supportsHEVC(video) {
-  const v = video || document.createElement("video");
-  return !!(v.canPlayType(HEVC_MIME) || v.canPlayType('video/mp4; codecs="hev1.1.6.L153.90"'));
+  return hevcSupport(video) === "supported";
 }
 
 export function supportsMSE() {

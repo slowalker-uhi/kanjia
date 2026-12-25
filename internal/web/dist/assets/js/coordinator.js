@@ -14,6 +14,10 @@ export const PANE = {
   PAUSED: "paused",
   GAP: "gap",
   NO_RECORDING: "no_recording",
+  // Round 69 (A1): the day DOES have segments, but the cursor sits before the
+  // first one. That is "the recording starts at HH:MM:SS", not an inter-segment
+  // gap and not "this lens has no recording today".
+  BEFORE_FIRST: "before_first",
   // Round 68 (KJ-R67-008): the cursor is past the last indexed segment of a
   // day that DOES have segments. This is the live tail while a segment is
   // still open, and it must never be reported as "no recording today".
@@ -71,13 +75,22 @@ export class PlaybackCoordinator {
 
   segmentsOf(lens) { return this.segments.get(lens) || []; }
 
+  // Round 69 (A1): a segment may run past the day window (continuous
+  // recording crosses midnight). Inside this day it only covers up to `to`,
+  // and `to` itself is outside the day. Without this clamp the historical
+  // day-end tail was unreachable (the clock stopped at to-1 inside the last
+  // segment) and 回到最后一段 picked the second-to-last segment.
+  _effEnd(s) { return this.to ? Math.min(s.end_ms, this.to) : s.end_ms; }
+
   // segAt returns the segment covering ms (half-open [start,end), end inclusive
   // only for the last one) or null.
   segAt(lens, ms) {
+    if (this.to && ms >= this.to) return null;
     const list = this.segmentsOf(lens);
     for (let i = 0; i < list.length; i++) {
       const s = list[i];
-      if (ms >= s.start_ms && (ms < s.end_ms || (i === list.length - 1 && ms <= s.end_ms))) return s;
+      const end = this._effEnd(s);
+      if (ms >= s.start_ms && (ms < end || (i === list.length - 1 && ms <= end))) return s;
     }
     return null;
   }
@@ -88,7 +101,7 @@ export class PlaybackCoordinator {
 
   prevSegment(lens, ms) {
     const list = this.segmentsOf(lens);
-    for (let i = list.length - 1; i >= 0; i--) if (list[i].end_ms <= ms) return list[i];
+    for (let i = list.length - 1; i >= 0; i--) if (this._effEnd(list[i]) <= ms) return list[i];
     return null;
   }
 
@@ -96,7 +109,7 @@ export class PlaybackCoordinator {
   gapAround(lens, ms) {
     const prev = this.prevSegment(lens, ms);
     const next = this.segmentsOf(lens).find((s) => s.start_ms > ms) || null;
-    const gFrom = prev ? prev.end_ms : this.from;
+    const gFrom = prev ? this._effEnd(prev) : this.from;
     const gTo = next ? next.start_ms : this.to;
     return { prev, next, gapMS: Math.max(0, gTo - Math.max(ms, gFrom)) };
   }
@@ -116,21 +129,16 @@ export class PlaybackCoordinator {
       const p = this.panes.get(lens) || this._blank(lens);
       const seg = this.segAt(lens, ms);
       if (!seg) {
-        const list = this.segmentsOf(lens);
-        const hasAny = list.length > 0;
-        const between = hasAny && !!this.nextSegment(lens, ms);
-        const afterLast = hasAny && !between && ms >= list[list.length - 1].end_ms;
+        const u = this._uncovered(lens, ms);
         p.gen = gen;
         p.segId = null;
         p.seg = null;
         p.baseMS = ms;
         p.mediaMS = 0;
         p.error = "";
-        p.state = between ? PANE.GAP : PANE.NO_RECORDING;
-        p.reason = between ? "gap" : "no_recording";
-        if (afterLast) { p.state = PANE.AFTER_LAST; p.reason = "after_last"; }
-        const g = this.gapAround(lens, ms);
-        out.push({ lens, gen, kind: "none", state: p.state, segment: null, mediaMS: 0, baseMS: ms, reason: p.reason, gapMS: g.gapMS, prev: g.prev, next: g.next });
+        p.state = u.state;
+        p.reason = u.reason;
+        out.push({ lens, gen, kind: "none", state: p.state, segment: null, mediaMS: 0, baseMS: ms, reason: p.reason, gapMS: u.gapMS, prev: u.prev, next: u.next });
         continue;
       }
       const mediaMS = Math.max(0, ms - seg.start_ms);
@@ -146,6 +154,64 @@ export class PlaybackCoordinator {
       out.push({ lens, gen, kind: same ? "seek" : "load", state: PANE.LOADING, segment: seg, mediaMS, baseMS: seg.start_ms, reason: same ? "same_segment" : "new_segment", gapMS: 0, prev: null, next: null });
     }
     return out;
+  }
+
+  // _uncovered classifies a cursor that no segment covers. Round 69 (A1) splits
+  // the old GAP bucket into three honest states:
+  //   BEFORE_FIRST  day has segments, cursor before the first (next, no prev)
+  //   GAP           between two known segments (prev and next)
+  //   AFTER_LAST    past the last indexed segment of a day that has segments
+  //   NO_RECORDING  the day has no segments at all
+  _uncovered(lens, ms) {
+    const list = this.segmentsOf(lens);
+    const hasAny = list.length > 0;
+    const g = this.gapAround(lens, ms);
+    let state = PANE.NO_RECORDING;
+    let reason = "no_recording";
+    if (hasAny && !g.next && ms >= this._effEnd(list[list.length - 1])) {
+      state = PANE.AFTER_LAST;
+      reason = "after_last";
+    } else if (hasAny && g.next && !g.prev) {
+      state = PANE.BEFORE_FIRST;
+      reason = "before_first";
+    } else if (hasAny && g.next) {
+      state = PANE.GAP;
+      reason = "gap";
+    }
+    return { state, reason, gapMS: g.gapMS, prev: g.prev, next: g.next };
+  }
+
+  // planLens re-evaluates ONE pane after its segment list changed (a tail
+  // refresh, a correction) without touching the other panes or their
+  // generation: an unaffected pane keeps playing and is never reopened.
+  planLens(lens, ms) {
+    const p = this.panes.get(lens);
+    if (!p) return null;
+    const gen = ++this.gen;
+    const seg = this.segAt(lens, ms);
+    if (!seg) {
+      const u = this._uncovered(lens, ms);
+      p.gen = gen;
+      p.segId = null;
+      p.seg = null;
+      p.baseMS = ms;
+      p.mediaMS = 0;
+      p.error = "";
+      p.state = u.state;
+      p.reason = u.reason;
+      return { lens, gen, kind: "none", state: p.state, segment: null, mediaMS: 0, baseMS: ms, reason: p.reason, gapMS: u.gapMS, prev: u.prev, next: u.next };
+    }
+    const mediaMS = Math.max(0, ms - seg.start_ms);
+    const same = p.segId === seg.id && (p.state === PANE.READY || p.state === PANE.PLAYING || p.state === PANE.PAUSED || p.state === PANE.LOADING);
+    p.gen = gen;
+    p.segId = seg.id;
+    p.seg = seg;
+    p.baseMS = seg.start_ms;
+    p.mediaMS = mediaMS;
+    p.error = "";
+    p.reason = same ? "seek" : "";
+    p.state = PANE.LOADING;
+    return { lens, gen, kind: same ? "seek" : "load", state: PANE.LOADING, segment: seg, mediaMS, baseMS: seg.start_ms, reason: same ? "same_segment" : "new_segment", gapMS: 0, prev: null, next: null };
   }
 
   // planAt re-evaluates where a pane that fell behind should be without

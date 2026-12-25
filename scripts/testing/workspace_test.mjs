@@ -12,6 +12,7 @@ import {
   effectiveLayout, lensAvailability, pickerItems, filterPicker, AVAIL_LABEL,
   locateCounts, driftInfo,
   recordedDayKeys, dayStatsOf, pickRecordedDay, stepRecordedDay, nearestRecordedDay, normalizeDayInput,
+  TAIL_PHASE, tailPhase, segmentIndexDiff, classifyTailEvidence, TAIL_EVIDENCE, tailEvidenceText,
 } from "../../internal/web/dist/assets/js/workspace.js";
 
 const DAY = "2026-12-20";
@@ -272,4 +273,96 @@ test("normalizeDayInput clamps a future date to today and rejects garbage", () =
   assert.equal(normalizeDayInput("2026-13-40", TODAY), "");
   assert.equal(normalizeDayInput("2026-02-30", TODAY), "");
   assert.equal(normalizeDayInput(null, TODAY), "");
+});
+
+// ---------------- Round 69: tail phases, index diff and tail evidence ----------------
+test("tailPhase separates a finished historical day from today's live tail", () => {
+  assert.equal(tailPhase("2026-12-24", TODAY), TAIL_PHASE.TODAY_TAIL);
+  assert.equal(tailPhase("2026-12-22", TODAY), TAIL_PHASE.HISTORICAL_END);
+  assert.equal(tailPhase("2026-12-28", TODAY), ""); // a future day is neither
+  assert.equal(tailPhase("nope", TODAY), "");
+});
+
+test("segmentIndexDiff detects end_ms edits, additions and removals by id", () => {
+  const a = [
+    { id: "s1", start_ms: 0, end_ms: 60_000, codec: "hevc" },
+    { id: "s2", start_ms: 120_000, end_ms: 180_000, codec: "hevc" },
+  ];
+  // Same ids and length, but s2 was extended: the old length+last-id check missed this.
+  const extended = [
+    { id: "s1", start_ms: 0, end_ms: 60_000, codec: "hevc" },
+    { id: "s2", start_ms: 120_000, end_ms: 200_000, codec: "hevc" },
+  ];
+  const d1 = segmentIndexDiff(a, extended);
+  assert.equal(d1.changed, true);
+  assert.equal(d1.modified, 1);
+  assert.equal(d1.added, 0);
+  assert.equal(d1.removed, 0);
+  // A new segment appears at the tail.
+  const added = [...a, { id: "s3", start_ms: 240_000, end_ms: 300_000, codec: "hevc" }];
+  const d2 = segmentIndexDiff(a, added);
+  assert.equal(d2.changed, true);
+  assert.equal(d2.added, 1);
+  // A segment was deleted.
+  const d3 = segmentIndexDiff(a, [a[0]]);
+  assert.equal(d3.changed, true);
+  assert.equal(d3.removed, 1);
+  // Identical lists (even re-ordered) are not a change.
+  assert.equal(segmentIndexDiff(a, [a[1], a[0]]).changed, false);
+  assert.equal(segmentIndexDiff([], []).changed, false);
+});
+
+test("classifyTailEvidence only reports server-recorded evidence and never guesses", () => {
+  const lastEnd = T0 + 60_000;
+  const none = classifyTailEvidence({ gaps: [], states: [], lastEndMS: lastEnd, nowMS: lastEnd + 30_000 });
+  assert.equal(none.kind, TAIL_EVIDENCE.NONE);
+  assert.equal(none.text, "暂未发现新录像");
+  assert.equal(tailEvidenceText(TAIL_EVIDENCE.NONE), "暂未发现新录像");
+  // A lens-state row after the last indexed end.
+  const idle = classifyTailEvidence({
+    gaps: [], states: [{ state: "policy_idle", at_ms: lastEnd + 5_000 }], lastEndMS: lastEnd, nowMS: lastEnd + 30_000,
+  });
+  assert.equal(idle.kind, TAIL_EVIDENCE.POLICY_IDLE);
+  assert.match(idle.text, /按录像策略未触发/);
+  assert.match(idle.text, /未改任何录像模式/);
+  // Still recording and sending frames → the index is simply behind.
+  const writing = classifyTailEvidence({
+    gaps: [], states: [{ state: "recording", at_ms: lastEnd + 1_000, last_frame_ms: lastEnd + 2_000 }], lastEndMS: lastEnd, nowMS: lastEnd + 30_000,
+  });
+  assert.equal(writing.kind, TAIL_EVIDENCE.INDEXING);
+  // A stale "recording" row whose last frame is older than the index proves nothing.
+  const stale = classifyTailEvidence({
+    gaps: [], states: [{ state: "recording", at_ms: lastEnd + 1_000, last_frame_ms: lastEnd - 60_000 }], lastEndMS: lastEnd, nowMS: lastEnd + 30_000,
+  });
+  assert.equal(stale.kind, TAIL_EVIDENCE.NONE);
+  // The tail gap span: camera offline overlap is reported as offline/stream loss.
+  const offline = classifyTailEvidence({
+    gaps: [{ start_ms: lastEnd, end_ms: lastEnd + 30_000, kind: "camera_offline_overlap" }],
+    states: [], lastEndMS: lastEnd, nowMS: lastEnd + 30_000,
+  });
+  assert.equal(offline.kind, TAIL_EVIDENCE.OFFLINE);
+  // A gap that ended before the last indexed segment is not the tail gap.
+  const oldGap = classifyTailEvidence({
+    gaps: [{ start_ms: T0 - 600_000, end_ms: T0 - 300_000, kind: "no_source_frames" }],
+    states: [], lastEndMS: lastEnd, nowMS: lastEnd + 30_000,
+  });
+  assert.equal(oldGap.kind, TAIL_EVIDENCE.NONE);
+  // A row inside the 10-minute lookback still describes the state the lens
+  // was already in when the index stopped growing.
+  const before = classifyTailEvidence({
+    gaps: [], states: [{ state: "no_source_frames", at_ms: lastEnd - 5_000 }], lastEndMS: lastEnd, nowMS: lastEnd + 30_000,
+  });
+  assert.equal(before.kind, TAIL_EVIDENCE.NO_FRAMES);
+  // Rows older than the lookback are history, not current evidence.
+  const oldRow = classifyTailEvidence({
+    gaps: [], states: [{ state: "no_source_frames", at_ms: lastEnd - 15 * 60_000 }], lastEndMS: lastEnd, nowMS: lastEnd + 30_000,
+  });
+  assert.equal(oldRow.kind, TAIL_EVIDENCE.NONE);
+});
+
+test("locateCounts and driftInfo treat before_first as uncovered, never as loading", () => {
+  const c = locateCounts(["before_first", "gap", "no_recording"]);
+  assert.equal(c.loading, 0);
+  assert.equal(c.gap, 3);
+  assert.equal(driftInfo({ baseMS: T0, clockMS: T0, state: "before_first", ready: false, currentTime: null }).label, "无可播片段");
 });

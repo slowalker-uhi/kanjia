@@ -1432,3 +1432,10 @@ kbd{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--dim);
 /* Round 67: the media area stays dark in light theme; give the pane caption a
    light strip so the lens name (var(--text)) is readable instead of dark-on-dark. */
 :root[data-theme="light"] .sync-pane figcaption{background:var(--surface-2);color:var(--dim)}
+
+/* Round 69: the tail status line carries the last indexed time, the last
+   successful refresh and the evidence text; let it wrap inside the pane and
+   scroll on short viewports instead of being clipped or widening the page. */
+.sw-off{overflow:auto}
+.sw-off .sw-off-text{max-width:100%;overflow-wrap:anywhere;line-height:1.5}
+.sw-off .row{flex-wrap:wrap}

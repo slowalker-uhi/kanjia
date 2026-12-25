@@ -120,7 +120,7 @@ def main():
         return 2
 
     results = []
-    JS = '() => {\n  const p = document.querySelector(\'.sync-pane\');\n  if (!p) return {state: \'\', stateText: \'\', offText: \'\', tailVisible: false, refreshVisible: false, hevcVisible: false, src: \'\'};\n  const vis = (sel) => { const el = p.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== \'hidden\'; };\n  const v = p.querySelector(\'video\');\n  return {\n    state: p.dataset.state || \'\',\n    stateText: ((p.querySelector(\'[data-role="state"]\') || {}).textContent || \'\').trim(),\n    offText: ((p.querySelector(\'.sw-off-text\') || {}).textContent || \'\').trim(),\n    tailVisible: vis(\'.sw-tail\'),\n    refreshVisible: vis(\'.sw-refresh\'),\n    hevcVisible: vis(\'.sw-hevc\'),\n    src: v ? (v.currentSrc || v.src || \'\') : \'\',\n  };\n}'
+    JS = '() => {\n  const p = document.querySelector(\'.sync-pane\');\n  if (!p) return {state: \'\', stateText: \'\', offText: \'\', tailVisible: false, refreshVisible: false, hevcVisible: false, src: \'\'};\n  const vis = (sel) => { const el = p.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== \'hidden\'; };\n  const v = p.querySelector(\'video\');\n  return {\n    state: p.dataset.state || \'\',\n    stateText: ((p.querySelector(\'[data-role="state"]\') || {}).textContent || \'\').trim(),\n    offText: ((p.querySelector(\'.sw-off-text\') || {}).textContent || \'\').trim(),\n    tailVisible: vis(\'.sw-tail\'),\n    refreshVisible: vis(\'.sw-refresh\'),\n    nextdayVisible: vis(\'.sw-nextday\'),\n    hevcVisible: vis(\'.sw-hevc\'),\n    src: v ? (v.currentSrc || v.src || \'\') : \'\',\n  };\n}'
     diag = {"console_errors": [], "page_errors": [], "screenshots": [], "final_hash": ""}
 
     def check(name, ok, detail=""):
@@ -355,6 +355,10 @@ def main():
 
         # 9) desktop preview height is bounded and the timeline entry is visible
         page.set_viewport_size({"width": 1440, "height": 900})
+        # Mark the video element that belongs to the previous route: after the
+        # hash change the workspace rebuilds its pane, and a wait that matches
+        # the old element would pass before the new day has even loaded.
+        page.evaluate("() => { document.querySelectorAll('.sync-pane video').forEach(v => v.setAttribute('data-r69-stale', '1')); }")
         page.evaluate("location.hash = '#/playback?lens=' + encodeURIComponent(%s) + '&day=' + %s + '&t=' + %d"
                       % (json.dumps(lens), json.dumps(latest), play_t_ms))
         page.wait_for_selector(".sw-all:not(.hide), .sw-focus:not(.hide)", timeout=15000)
@@ -386,7 +390,7 @@ def main():
             try:
                 page.wait_for_function(
                     "() => { const v = document.querySelector('.sync-pane video'); "
-                    "return !!v && v.readyState >= 1; }", timeout=12000)
+                    "return !!v && !v.hasAttribute('data-r69-stale') && v.readyState >= 1; }", timeout=45000)
             except Exception:
                 pass
             time.sleep(0.5)
@@ -513,10 +517,16 @@ def main():
                 "() => { const p = document.querySelector('.sync-pane'); return !!p && !!p.dataset.state && "
                 "p.dataset.state !== 'loading'; }", timeout=20000)
             tail = page.evaluate(JS)
-            check("live tail past the last indexed segment has its own state",
+            # Round 69: today's tail waits for the index and says so, shows the
+            # last indexed time + last successful refresh, and never claims
+            # "no recording today" nor the old "正在等待新录像" wording.
+            check("today live tail has its own state and waiting wording",
                   tail["state"] == "after_last" and "已到录像末尾" in tail["stateText"] and
-                  "当天没有录像" not in tail["offText"], tail)
-            check("live tail offers 回到最后一段 and 刷新新段",
+                  "等待新录像索引" in tail["offText"] and
+                  "最近已索引" in tail["offText"] and "最近成功刷新" in tail["offText"] and
+                  "当天没有录像" not in tail["offText"] and
+                  "正在等待新录像" not in tail["offText"], tail)
+            check("today live tail offers 回到最后一段 and 刷新新段",
                   tail["tailVisible"] and tail["refreshVisible"], tail)
             tail_back = {}
             if tail["tailVisible"]:
@@ -536,6 +546,55 @@ def main():
             check("回到最后一段 lands inside the last segment",
                   in_last and tail_back.get("state") in ("loading", "ready", "playing", "paused"),
                   {"tail": tail, "back": tail_back, "tback": tback, "in_seg": in_seg})
+
+            # Round 69 (A1): a finished historical day says "已到该日最后一段录像"
+            # and never claims to be waiting for new recordings; its refresh
+            # button is hidden. "下一录像日" only appears when the scoped day
+            # list has a later recorded day before today.
+            try:
+                days_res = api(args.base, token, "/api/recordings/days?lens=%s&limit=30" % urllib.request.quote(lens))
+                hist_days = [str(d.get("day") or "") for d in (days_res.get("days") or [])
+                             if str(d.get("day") or "") and str(d.get("day")) < today]
+                hist_day = hist_days[0] if hist_days else ""
+                if not hist_day:
+                    check("historical tail says the day is finished, not waiting", True,
+                          "NOT_RUN: no recorded day before today for this lens")
+                else:
+                    h0 = int(time.mktime(time.strptime(hist_day, "%Y-%m-%d")) * 1000)
+                    rec_h = api(args.base, token, "/api/recordings?lens=%s&from=%d&to=%d&limit=2000" % (
+                        urllib.request.quote(lens), h0, h0 + 86400000))
+                    segs_h = sorted((rec_h.get("segments") or []), key=lambda s: int(s.get("start_ms") or 0))
+                    h_last_end = int(segs_h[-1].get("end_ms") or 0) if segs_h else 0
+                    h_day_end = h0 + 86400000
+                    h_tail_ms = min(h_last_end + 2000, h_day_end - 1000)
+                    # Round 69: continuous recording can leave the last segment of a
+                    # day running past midnight. In the day view that segment covers
+                    # up to the day boundary, so the historical tail is reached by
+                    # playing to the boundary (the wall clock reaches `to`), not by a
+                    # cursor that is already past the last segment.
+                    crossing = h_last_end >= h_day_end
+                    page.goto(base + "/#/playback?lens=" + urllib.request.quote(lens) + "&day=" + hist_day +
+                              "&t=" + str(h_tail_ms), wait_until="domcontentloaded")
+                    page.wait_for_selector("#wsGridCard", timeout=30000)
+                    page.wait_for_function(
+                        "() => { const p = document.querySelector('.sync-pane'); return !!p && !!p.dataset.state && "
+                        "p.dataset.state !== 'loading'; }", timeout=20000)
+                    if crossing:
+                        page.click("#wsPlay")
+                        page.wait_for_function(
+                            "() => { const p = document.querySelector('.sync-pane'); "
+                            "return !!p && p.dataset.state === 'after_last'; }", timeout=25000)
+                    htail = page.evaluate(JS)
+                    check("historical tail says the day is finished, not waiting",
+                          htail["state"] == "after_last" and
+                          "已到该日最后一段录像" in htail["offText"] and
+                          "等待新录像" not in htail["offText"] and
+                          "当天没有录像" not in htail["offText"], htail)
+                    check("historical tail keeps 回到最后一段 and hides 刷新新段",
+                          htail["tailVisible"] and not htail["refreshVisible"], htail)
+            except Exception as e:
+                check("historical tail says the day is finished, not waiting", False,
+                      str(e).splitlines()[0][:200])
         except Exception as e:
             check("live tail past the last indexed segment has its own state", False, str(e).splitlines()[0][:200])
 
@@ -579,7 +638,7 @@ def main():
                 else:
                     check("HEVC without a decoder shows 编码不支持, not 读取失败",
                           hs["state"] == "unsupported" and "当前浏览器不支持 HEVC" in hs["offText"], hs)
-                    check("HEVC unsupported pane offers 改用 720p 转码播放", hs["hevcVisible"], hs)
+                    check("HEVC unsupported pane offers 本镜头改用 720p 转码", hs["hevcVisible"], hs)
                     if hs["hevcVisible"]:
                         page.click(".sync-pane .sw-hevc")
                         page.wait_for_function(
