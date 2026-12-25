@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -22,10 +23,20 @@ type faceSourcePayload struct {
 	CandidateID int64 `json:"candidate_id"`
 }
 
+// handleListPersons lists the person library. KJ-R65-011: every error used to
+// become a 500 with the raw driver text, so a page switch that canceled the
+// request looked like a server fault. writeErr classifies it: context.Canceled
+// answers 499 (client closed, kept out of the error count), a busy or closing
+// store answers 503 with Retry-After, and only a real database failure stays a
+// 500 with a generic body. The cause still reaches the access log via SetError.
 func (s *Server) handleListPersons(w http.ResponseWriter, r *http.Request) {
 	people, err := s.d.Store.ListPersons(r.Context())
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "list persons failed", "message": err.Error()})
+		if errors.Is(err, context.DeadlineExceeded) {
+			writeErr(w, apiError{Status: http.StatusGatewayTimeout, Code: "timeout", Msg: "list persons timed out"})
+			return
+		}
+		writeErr(w, err)
 		return
 	}
 	if people == nil {
