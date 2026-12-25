@@ -32,6 +32,9 @@ def login(base, user, password):
 
 
 DETAIL_RE = re.compile(r'/api/events/\d+$')
+# The event list polls detail rows of other events (events.js pollTick); only
+# requests for the event under test belong to this counter.
+TARGET_RE = None
 
 
 def main():
@@ -61,6 +64,8 @@ def main():
         return 2
     ev = max(evs, key=lambda e: int(e.get('id') or 0))
     ev_id = int(ev['id'])
+    global TARGET_RE
+    TARGET_RE = re.compile(r'/api/events/%d$' % ev_id)
 
     results = []
 
@@ -102,7 +107,7 @@ def main():
                 else:
                     route.continue_()
 
-            page.route(DETAIL_RE, handler)
+            page.route(TARGET_RE, handler)
             page.goto(base + '/#/events?id=%d' % ev_id, wait_until='domcontentloaded')
             return page, errs, state, label
 
@@ -148,7 +153,7 @@ def main():
         errs = []
         page.on('pageerror', lambda e: errs.append(str(e)[:200]))
         seen = []
-        page.on('response', lambda r: seen.append(r.status) if DETAIL_RE.search(r.url) else None)
+        page.on('response', lambda r: seen.append(r.status) if TARGET_RE.search(r.url) else None)
         page.goto(base + '/#/events?id=%d' % ev_id, wait_until='domcontentloaded')
         page.wait_for_selector('#modalHost .modal-card .modal-foot [data-act="handled"]', timeout=args.timeout * 1000)
         diag = page.evaluate('() => window.__evDetailDiag || null')
