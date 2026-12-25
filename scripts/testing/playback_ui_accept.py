@@ -526,10 +526,16 @@ def main():
                 tail_back["hash"] = page.evaluate("() => location.hash")
             m = re.search(r"[?&]t=(\d+)", str(tail_back.get("hash", "")))
             tback = int(m.group(1)) if m else 0
-            in_last = bool(segs_t) and int(segs_t[-1]["start_ms"]) <= tback <= int(segs_t[-1]["end_ms"])
+            # Re-read the segment list after the jump: a new segment can be indexed
+            # between the first read and the click (observed on production).
+            rec_t2 = api(args.base, token, "/api/recordings?lens=%s&from=%d&to=%d&limit=2000" % (
+                urllib.request.quote(lens), d0, d0 + 86400000))
+            segs_t2 = rec_t2.get("segments") or []
+            in_seg = any(int(s.get("start_ms") or 0) <= tback < int(s.get("end_ms") or 0) for s in segs_t2)
+            in_last = in_seg and tback >= int(segs_t2[-1]["start_ms"]) if segs_t2 else False
             check("回到最后一段 lands inside the last segment",
                   in_last and tail_back.get("state") in ("loading", "ready", "playing", "paused"),
-                  {"tail": tail, "back": tail_back})
+                  {"tail": tail, "back": tail_back, "tback": tback, "in_seg": in_seg})
         except Exception as e:
             check("live tail past the last indexed segment has its own state", False, str(e).splitlines()[0][:200])
 
