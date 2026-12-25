@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"kanjia/internal/store"
@@ -44,20 +45,56 @@ func (s *Server) handleGetEvent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, ev)
 }
 
+// missSampleLimiter bounds how often a detail 404 runs the database sample
+// (KJ-R69-003): the log line is always written, the sample is limited so a
+// 404 storm cannot turn into one transaction per request.
+type missSampleLimiter struct {
+	mu      sync.Mutex
+	count   int
+	resetMS int64
+}
+
+const (
+	missSampleWindowMS = int64(60_000)
+	missSampleLimit    = 30
+)
+
+func (l *missSampleLimiter) allow(nowMS int64) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.resetMS == 0 || nowMS >= l.resetMS {
+		l.resetMS = nowMS + missSampleWindowMS
+		l.count = 0
+	}
+	if l.count >= missSampleLimit {
+		return false
+	}
+	l.count++
+	return true
+}
+
 // logEventDetailMiss writes the one diagnostic line for a detail 404. It
 // carries no credentials and no event content: the id, the request id, and
-// the row visibility of the two database handles at that moment.
+// what one short read snapshot (plus, when the write gate is free, the write
+// handle) could see at that moment.
 func (s *Server) logEventDetailMiss(r *http.Request, id int64) {
+	rid := requestIDFrom(r.Context())
+	if !s.missSample.allow(time.Now().UnixMilli()) {
+		s.d.Log.Log(context.Background(), slog.LevelWarn, "event detail not found",
+			"rid", rid, "event_id", id, "diag", "rate_limited")
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
 	defer cancel()
 	d := s.d.Store.DiagnoseEventLookup(ctx, id)
 	s.d.Log.Log(ctx, slog.LevelWarn, "event detail not found",
-		"rid", requestIDFrom(r.Context()),
+		"rid", rid,
 		"event_id", id,
 		"max_id", d.MaxID,
-		"events", d.Count,
 		"visible_read", d.VisibleRead,
 		"visible_write", d.VisibleWrite,
+		"write_checked", d.WriteChecked,
+		"read_tx", d.ReadTxOK,
 		"read_err", d.ReadErr,
 		"write_err", d.WriteErr,
 	)

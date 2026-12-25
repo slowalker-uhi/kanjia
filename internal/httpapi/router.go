@@ -55,6 +55,9 @@ type Server struct {
 	// verifier (KJ-R57-001). Results are never persisted.
 	mediaOnce sync.Once
 	mediaV    *mediaverify.Verifier
+
+	// missSample rate limits the detail-404 database sample (KJ-R69-003).
+	missSample missSampleLimiter
 }
 
 // New builds the full HTTP handler with routes mounted and middleware applied.
