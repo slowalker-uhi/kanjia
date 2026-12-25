@@ -1,0 +1,704 @@
+{
+ "round": 71,
+ "phase": "initial read-only production inspection (no production writes)",
+ "collected_at_utc": "2026-12-25T16:17:37Z",
+ "collected_at_cst": "2026-12-26T00:17:37+08:00",
+ "extra_queries_at_utc": "2026-12-25T16:24:27Z",
+ "extra_queries_at_cst": "2026-12-26T00:24:27+08:00",
+ "observation_window": {
+  "deploy_first_started_utc": "2026-12-25T14:43:55Z",
+  "deploy_first_started_cst": "2026-12-25T22:43:55+08:00",
+  "planned_restart_utc": "2026-12-25T15:14:06Z",
+  "planned_restart_started_utc": "2026-12-25T15:14:07Z",
+  "planned_restart_cst": "2026-12-25T23:14:06+08:00",
+  "logs_read_through_utc": "2026-12-25T16:19:10Z",
+  "logs_read_through_cst": "2026-12-26T00:19:10+08:00",
+  "since_deploy_minutes": 94,
+  "since_restart_minutes": 64,
+  "note": "Task text assumed ~4h+ since deploy; actual elapsed at inspection was ~1h34m since first start and ~1h03m since the planned restart. Report uses the real window."
+ },
+ "version": {
+  "version": "v0.37.0",
+  "commit": "e2874e2",
+  "tag_commit": "e2874e2425eb60856606b506dc5b4aa9b58734dd",
+  "product_commit": "8e9336bb1d4e72bbd573733017fdd1f134d5a3f0",
+  "image": "kanjia:v0.37.0",
+  "image_id": "sha256:c6022e7f24cc30478598b479cfc6206bb7d4da685d75ca5ff3f1a0fe2df22fe0",
+  "go": "go1.26.12",
+  "os": "linux",
+  "arch": "amd64"
+ },
+ "container": {
+  "name": "kanjia",
+  "status": "running",
+  "health": "healthy",
+  "restart_count": 1,
+  "started_at": "2026-12-25T15:14:07.492971948Z",
+  "finished_at": "2026-12-25T15:14:07.434291678Z",
+  "exit_code": 0,
+  "oom_killed": false,
+  "network_mode": "host",
+  "restart_policy": "unless-stopped",
+  "compose_working_dir": "DATA/docker",
+  "healthcheck": "compose healthcheck exec curl /api/health every 30s, exitCode 0 observed (docker events)",
+  "restart_cause": "planned: xiaomi access token refreshed (expires_in_h=72) -> restarting to apply changes reason=\"scheduled refresh\"; previous stop was planned gap_s=1; matches KJ-R70-010",
+  "docker_ps_a": [
+   "kanjia: running (healthy) - the only running kanjia instance",
+   "frigate: Exited (143) 3 weeks ago (old, not ours)",
+   "go2rtc: Exited (0) 3 weeks ago (old, not ours)",
+   "chromium: Exited (0) 40 hours ago (old, not ours)"
+  ],
+  "kanjia_images": [
+   "kanjia:v0.37.0 c6022e7f24cc 568MB (running)",
+   "kanjia:v0.36.94 68a68986531b 568MB (rollback, retained)"
+  ],
+  "docker_system_df": {
+   "images": 12,
+   "images_active": 4,
+   "images_size": "14.13GB",
+   "containers": 4,
+   "containers_active": 1,
+   "volumes": 2,
+   "build_cache": "10.19GB (875 entries)"
+  }
+ },
+ "logs": {
+  "source": "docker logs --since 2026-12-25T14:43:55Z --timestamps kanjia (same container retains logs across restart; first line 14:43:56.201Z)",
+  "since_deploy": {
+   "lines": 1009,
+   "first_ts": "2026-12-25T14:43:56.201183873Z",
+   "last_ts": "2026-12-25T16:19:10.039824331Z",
+   "levels": {
+    "INFO": 615,
+    "WARN": 394,
+    "ERROR": 0,
+    "DEBUG": 0
+   },
+   "panic": 0,
+   "http_5xx": 0,
+   "http_status": {
+    "401": 3,
+    "404": 3
+   },
+   "keywords_zero": [
+    "timeout",
+    "stuck",
+    "busy",
+    "corrupt",
+    "no space",
+    "broken pipe",
+    "reset by peer",
+    "refused",
+    "error"
+   ],
+   "warn_fingerprints": [
+    {
+     "fp": "miss: lens disconnected lens=L5 err=\"dial: cs2: no cloud relay servers returned\"",
+     "count": 210,
+     "first": "2026-12-25T14:44:08Z",
+     "last": "2026-12-25T16:18:07Z",
+     "new_vs_r70": false,
+     "note": "KJ-R69-006, only L5 (offline camera C4)"
+    },
+    {
+     "fp": "live: ffmpeg output lens=L* reason=client err=\"signal: killed\" (msg empty or HEVC POC lines)",
+     "count": 85,
+     "first": "2026-12-25T15:03:57Z",
+     "last": "2026-12-25T15:35:48Z",
+     "new_vs_r70": true,
+     "note": "17 per lens x 5 lenses; viewer teardown windows 15:03-15:20 (R70 screenshots) and 15:33:26 / 15:35:48 (LAN browser); source internal/runtime/live.go:238-244 logs WARN when werr != nil"
+    },
+    {
+     "fp": "no frames since connect, forcing reconnect camera=C4",
+     "count": 42,
+     "first": "2026-12-25T14:44:36Z",
+     "last": "2026-12-25T16:18:09Z",
+     "new_vs_r70": false
+    },
+    {
+     "fp": "upstream ended camera=C4 err=\"hub: upstream produced no frames\"",
+     "count": 42,
+     "first": "2026-12-25T14:44:36Z",
+     "last": "2026-12-25T16:18:09Z",
+     "new_vs_r70": false
+    },
+    {
+     "fp": "http 404: GET /api/recordings/lenses (14:47:24Z), GET /api/share (15:02:06Z), GET /share/nope (15:02:07Z)",
+     "count": 3,
+     "new_vs_r70": "partly (R70 baseline had /api/recordings/lenses 404); /api/share and /share/nope are R70 verification probes"
+    },
+    {
+     "fp": "auth: validate failed path=/api/events/stream (1) + path=/api/system/info (2)",
+     "count": 3,
+     "first": "2026-12-25T15:14:10Z",
+     "last": "2026-12-25T15:33:00Z",
+     "new_vs_r70": true
+    },
+    {
+     "fp": "http 401: GET /api/events/stream (1, 15:14:10Z) + GET /api/system/info (2, 15:33:00Z) err=\"invalid or expired token\"",
+     "count": 3,
+     "new_vs_r70": true,
+     "note": "stale tokens from older browser sessions after maxSessions=20 trim / restart"
+    },
+    {
+     "fp": "decode: dropped concealment frames count=1",
+     "count": 5,
+     "first": "2026-12-25T14:44:15Z",
+     "last": "2026-12-25T15:14:22Z",
+     "new_vs_r70": false,
+     "note": "R70 baseline had 2"
+    },
+    {
+     "fp": "counts err=\"store: count: context canceled\"",
+     "count": 1,
+     "first": "2026-12-25T16:11:06Z",
+     "last": "2026-12-25T16:11:06Z",
+     "new_vs_r70": true,
+     "note": "client canceled /api/system/info; handler logs WARN at internal/httpapi/handlers_system.go:135-136"
+    }
+   ],
+   "info_notable": {
+    "retention removed segments": "15 lines, 1-3 per tick, days=10 (14:49:08Z..16:19:10Z) - expected",
+    "event clip": "50 lines, all status=ready (ms 15-18s, gaps=0)",
+    "motion event": 50,
+    "live session start/end": "85 pairs (R70 screenshots + 1 LAN viewer at 15:33:11 for 5 lenses, ended 15:33:26 after 15.2s)",
+    "camera started": 10,
+    "miss: connected": 8,
+    "xiaomi: access token refreshed": 1,
+    "restarting to apply changes": 1,
+    "previous stop was planned": 2,
+    "storage: recordings volume verified": 2,
+    "miss: camera has no lan address, using the cloud path": "C4 42, C3 2, C5 2"
+   }
+  },
+  "since_restart": {
+   "lines": 588,
+   "first_ts": "2026-12-25T15:14:07.873945921Z",
+   "last_ts": "2026-12-25T16:19:10.039824331Z",
+   "levels": {
+    "INFO": 342,
+    "WARN": 246,
+    "ERROR": 0
+   },
+   "panic": 0,
+   "http_status": {
+    "401": 3
+   },
+   "warn_breakdown": {
+    "miss: lens disconnected": 140,
+    "live: ffmpeg output": 40,
+    "no frames since connect": 28,
+    "upstream ended": 28,
+    "auth: validate failed": 3,
+    "http": 3,
+    "decode: dropped concealment frames": 3,
+    "counts": 1
+   }
+  },
+  "baseline_r70_after13m": {
+   "at_utc": "2026-12-25T14:56:47Z",
+   "error_count": 0,
+   "panic": 0,
+   "warn": "offline camera C4 reconnect (KJ-R69-006) + 2 decode concealment frames + 1 http 404 /api/recordings/lenses"
+  }
+ },
+ "api": {
+  "at_utc": "2026-12-25T16:17:37Z",
+  "all_checked_status_200": [
+   "login",
+   "/api/health",
+   "/api/version",
+   "/api/system/info",
+   "/api/system/disks",
+   "/api/cameras",
+   "/api/cameras/health",
+   "/api/diagnostics/lens-states",
+   "/api/alerts?open=1",
+   "/api/storage",
+   "/api/settings",
+   "/api/faces/status",
+   "/api/ai/status",
+   "/api/events?limit=5",
+   "/api/maintenance/clips/inventory",
+   "/api/recordings/days (per lens)",
+   "/api/recordings/neighbors (per lens)"
+  ],
+  "health": {
+   "ok": true,
+   "uptime_s": 3808,
+   "last_restart": {
+    "at": "2026-12-25T23:14:06+08:00",
+    "gap_s": 1,
+    "planned": true,
+    "reason": "scheduled refresh",
+    "version": "v0.37.0"
+   }
+  },
+  "cameras": {
+   "count": 5,
+   "lenses": 6,
+   "C1": {
+    "lens": "L1",
+    "online": true,
+    "running": true,
+    "stalled": false,
+    "frames": 133240,
+    "video_age_ms": 50,
+    "record": true,
+    "segments_24h": 259,
+    "segment_errors": 0
+   },
+   "C2": {
+    "lenses": [
+     "L2",
+     "L3"
+    ],
+    "online": true,
+    "running": true,
+    "stalled": false,
+    "frames": 304439,
+    "video_age_ms": 57,
+    "record": true,
+    "segments_24h": [
+     701,
+     408
+    ],
+    "segment_errors": 0
+   },
+   "C3": {
+    "lens": "L4",
+    "online": true,
+    "running": true,
+    "stalled": false,
+    "record": false
+   },
+   "C4": {
+    "lens": "L5",
+    "online": false,
+    "running": true,
+    "stalled": true,
+    "generation": 27,
+    "reconnects": 27,
+    "frames": 0,
+    "record": false
+   },
+   "C5": {
+    "lens": "L6",
+    "online": true,
+    "running": true,
+    "stalled": false,
+    "record": false
+   },
+   "record_modes_effective": "ai_targets for all 6 lenses (recording: L1, L2, L3; 3 non-recording policy_idle)"
+  },
+  "alerts_open": [
+   {
+    "id": 65,
+    "kind": "camera_offline",
+    "subject": "C4",
+    "first_ms": 1798106172711,
+    "first_utc": "2026-12-24T09:56:12Z",
+    "last_ms": 1798215848926,
+    "count": 3639,
+    "ack_ms": 0,
+    "resolved_ms": 0,
+    "note": "same alert as R70 baseline (was count 2984/3625)"
+   }
+  ],
+  "storage": {
+   "segments": 7156,
+   "bytes": 30990845608,
+   "newest_ms": 1798215435657,
+   "oldest_ms": 1797078413048,
+   "oldest_utc": "2026-12-12T12:26:53Z",
+   "bytes_24h": 2994970350,
+   "count_24h": 1368,
+   "days_left": 385.67,
+   "recording_enabled": 3,
+   "capacity_paused": false,
+   "clips": {
+    "total": 26355,
+    "bytes": 18524849994,
+    "pending": 0,
+    "failed": 789,
+    "recoverable": 789,
+    "unavailable": 102,
+    "legacy": 17585
+   }
+  },
+  "faces": {
+   "enabled": true,
+   "ready": true,
+   "persons": 3,
+   "faces": 33,
+   "faces_usable": 33,
+   "faces_stale": 14,
+   "faces_quarantined": 14,
+   "faces_legacy": 14,
+   "model_fp_state": "legacy",
+   "queue": "all 0",
+   "worker": "loop=true running=false (idle)"
+  },
+  "ai": {
+   "enabled": true,
+   "ready": true,
+   "runtime": "1.32.0",
+   "provider": "cpu",
+   "threads": 2,
+   "infer_fail": 0,
+   "pending": 0,
+   "in_flight": 0,
+   "latency_ms": [
+    35,
+    43,
+    54
+   ],
+   "lenses": "3 recording lenses infer_ok == infer_start (69/587/1030)"
+  },
+  "lens_states": "L1,L2,L3 stream_available/idle_by_mode mode=ai_targets; L4,L5,L6 policy_idle/record_off; at_ms 1798098132007 = last transition (by design, endpoint returns transition trail)",
+  "recordings_days": "15 days returned (descending, today 2026-12-26 first); per lens L1 15, L2 15, L3 14, L4 0 days",
+  "recordings_gaps": "L1 last 24h: 0 spans returned",
+  "static_assets": {
+   "index.html": 200,
+   "sw.js": 200,
+   "manifest.webmanifest": 200,
+   "tokens.css": 200,
+   "main.js": 200,
+   "offline.html": 200,
+   "share.html": 200,
+   "api/health": 200
+  }
+ },
+ "db": {
+  "quick_check": "ok",
+  "journal_mode": "wal",
+  "foreign_key_check": 0,
+  "tables": 27,
+  "sizes": {
+   "db": 19447808,
+   "wal": 93561112,
+   "shm": 32768
+  },
+  "wal_note": "WAL size identical to R70 baseline (93,561,112 B); no abnormal growth",
+  "counts": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 7156,
+   "events": 28321,
+   "persons": 3,
+   "faces": 33,
+   "face_labels": 3,
+   "alerts": 65,
+   "users": 1
+  },
+  "storage_identity": {
+   "root": "DATA/recordings",
+   "fstype": "btrfs",
+   "mount_point": "DATA",
+   "updated_ms": 1796871142419,
+   "note": "首次记录"
+  },
+  "segments": {
+   "open": 0,
+   "with_error": 0,
+   "bad_span_or_null": 0,
+   "negative_bytes": 0,
+   "older_than_10d": 1551,
+   "older_than_10d_oldest_utc": "2026-12-12T12:26:53Z",
+   "older_than_10d_note": "kept because events (event_retain_days=30) protect their windows; retention removes only unprotected 1-3 per 5min tick",
+   "last_hour": {
+    "count": 39,
+    "bytes": 66488970
+   },
+   "by_lens": {
+    "L2": {
+     "count": 2692,
+     "max_end_ms": 1798214847859,
+     "age_s_at_probe": 606.8,
+     "errors": 0,
+     "bytes": 12002412208
+    },
+    "L3": {
+     "count": 2471,
+     "max_end_ms": 1798215435657,
+     "age_s_at_probe": 19.0,
+     "errors": 0,
+     "bytes": 10956826228
+    },
+    "L1": {
+     "count": 1993,
+     "max_end_ms": 1798214421071,
+     "age_s_at_probe": 1033.6,
+     "errors": 0,
+     "bytes": 8031607172
+    }
+   },
+   "latest_ffprobe": [
+    {
+     "lens": "L3",
+     "file": "20261226/002354.mp4",
+     "duration": "18.268229",
+     "size": 1780539
+    },
+    {
+     "lens": "L3",
+     "file": "20261226/002214.mp4",
+     "duration": "15.477833",
+     "size": 1626805
+    },
+    {
+     "lens": "L3",
+     "file": "20261226/002014.mp4",
+     "duration": "18.915875",
+     "size": 1893105
+    },
+    {
+     "lens": "L2",
+     "file": "20261226/002006.mp4",
+     "duration": "18.621209",
+     "size": 1720191
+    },
+    {
+     "lens": "L3",
+     "file": "20261226/001802.mp4",
+     "duration": "16.330083",
+     "size": 1755912
+    },
+    {
+     "lens": "L3",
+     "file": "20261226/001657.mp4",
+     "duration": "18.358771",
+     "size": 1731517
+    }
+   ]
+  },
+  "events_24h": [
+   {
+    "lens": "L2",
+    "type": "motion",
+    "count": 655
+   },
+   {
+    "lens": "L3",
+    "type": "motion",
+    "count": 387
+   },
+   {
+    "lens": "L1",
+    "type": "motion",
+    "count": 226
+   },
+   {
+    "lens": "L1",
+    "type": "person",
+    "count": 49
+   },
+   {
+    "lens": "L2",
+    "type": "vehicle",
+    "count": 36
+   },
+   {
+    "lens": "L3",
+    "type": "person",
+    "count": 24
+   },
+   {
+    "lens": "L2",
+    "type": "person",
+    "count": 15
+   },
+   {
+    "lens": "L1",
+    "type": "pet",
+    "count": 10
+   }
+  ],
+  "lens_state_events_24h": {
+   "L2": {
+    "recording": 683,
+    "stream_available": 691
+   },
+   "L3": {
+    "recording": 400,
+    "stream_available": 415
+   },
+   "L1": {
+    "recording": 251,
+    "stream_available": 258
+   },
+   "no_source_frames_last_utc": "2026-12-25T11:35:36Z (before deploy)",
+   "policy_idle": "5 each for L4,L5,L6 (last 15:14:13Z at restart)"
+  },
+  "clip_lifecycle": {
+   "by_status": {
+    "empty_legacy": 18178,
+    "ready": 9119,
+    "recoverable": 789,
+    "partial": 139,
+    "unavailable": 102
+   },
+   "recoverable_errors": {
+    "restart": 772,
+    "shutdown": 14,
+    "no_anchor": 3
+   },
+   "recoverable_updated_at_deploy_start": 36,
+   "recoverable_since_deploy": 0,
+   "note": "753 -> 789 (+36) is RecoverPendingClips at deploy startup (internal/runtime/runtime.go:420-422); not a defect"
+  },
+  "alerts_recent": "id 65 open (camera_offline C4), older ids 64..58 resolved"
+ },
+ "resources": {
+  "docker_stats": {
+   "cpu_pct": 90.7,
+   "mem": "1.633GiB / 15.35GiB",
+   "mem_pct": 10.64,
+   "pids": 185,
+   "block_io": "724MB / 675MB",
+   "net_io": "0B / 0B"
+  },
+  "cgroup_mem_bytes": 2013171712,
+  "container_procs": {
+   "total": 4,
+   "kanjiad": {
+    "pid": 1,
+    "fds": 40,
+    "threads": 35,
+    "rss_kb": 916576
+   },
+   "ffmpeg": 3,
+   "ffprobe": 0,
+   "ffmpeg_detail": "3 procs, fds 3, threads 50, rss_kb 295448/292608/301664 (first argv exactly ffmpeg)"
+  },
+  "host": {
+   "uptime": "26 days 13:04",
+   "loadavg": "1.45 1.55 1.55",
+   "mem_total_mb": 15716,
+   "mem_used_mb": 11286,
+   "mem_available_mb": 4430
+  },
+  "disk": {
+   "/vol5": "932G size, 82G used, 846G avail, 9%",
+   "/vol6 (container overlay)": "239G size, 174G used, 63G avail, 74%",
+   "/": "63G size, 15G used, 25%",
+   "inodes": "ok"
+  },
+  "data_du": {
+   "data": "65G",
+   "backups": "905M"
+  },
+  "dmesg_journal_oom": "none found",
+  "latest_backup": "bk-20261225-224246-v0.36.94 (pre-deploy, restore-ready)"
+ },
+ "github": {
+  "runs_latest10": "all success; 51810284995 ci 278b8ce (16:04:16Z), 51810174617 ci d1327d7 (16:00:20Z), 51808983409 ci 39de182, 51801948923 ci 3c1fda2, 51800824102 release e2874e2, 51799703763 ci e2874e2, older 4 success",
+  "releases_latest": "v0.37.0 (2026-12-25T14:40:38Z), v0.36.94 (05:38:38Z), v0.36.93, v0.36.92, v0.36.91",
+  "new_failures": "none"
+ },
+ "findings": [
+  {
+   "id": "KJ-R71-001",
+   "severity": "P3",
+   "level": "生产确认",
+   "type": "observation",
+   "title": "live: ffmpeg output WARN on viewer teardown (reason=client, err=\"signal: killed\")",
+   "evidence": "85 WARN lines (5 lenses x 17), 15:03:57Z-15:35:48Z; all reason=client err=\"signal: killed\"; windows match R70 screenshot sessions and one LAN viewer session (15:33:11Z-15:33:26Z, dur 15.2s); no user-visible failure",
+   "root_cause": "internal/runtime/live.go:238-244 logs Warn whenever ffmpeg stderr is non-empty or Wait() returns an error; killing the viewer ffmpeg on client disconnect yields signal: killed and HEVC POC stderr lines",
+   "impact": "log noise only (no functional impact); could drown real errors",
+   "status": "OPEN (observation, no fix this round; optional: suppress/降级 when endReason==\"client\")"
+  },
+  {
+   "id": "KJ-R71-002",
+   "severity": "P3",
+   "level": "生产确认",
+   "type": "observation",
+   "title": "stale-token 401 after planned restart / session trim (3x auth validate failed + 3x http 401)",
+   "evidence": "15:14:10Z GET /api/events/stream 401 (old screenshot browser token right after restart); 15:33:00Z 2x GET /api/system/info 401 from LAN browser; at 15:33:11Z live sessions for 5 lenses started (user re-logged in), ended 15:33:26Z; no 5xx",
+   "root_cause": "tokens are DB-backed and survive restart; maxSessions=20 trims oldest session on each new login (internal/auth/service.go:43, 395-401); R70 capture scripts logged in many times -> older browser tokens trimmed",
+   "impact": "old browser tab sees 401 once and must re-login; expected by design",
+   "status": "OBSERVING (no defect)"
+  },
+  {
+   "id": "KJ-R71-003",
+   "severity": "P3",
+   "level": "生产确认",
+   "type": "observation",
+   "title": "WARN \"counts err=store: count: context canceled\" when client cancels /api/system/info",
+   "evidence": "1 line 16:11:06.837Z; same pattern existed in R70 evidence (auth validate failed path=/api/recordings err=store: find token: context canceled)",
+   "root_cause": "internal/httpapi/handlers_system.go:135-136 logs Warn(\"counts\", \"err\", err) without ignoring context.Canceled",
+   "impact": "log noise only; request cancellation is a normal client behavior",
+   "status": "OPEN (observation; optional: downgrade/skip when errors.Is(err, context.Canceled))"
+  },
+  {
+   "id": "KJ-R71-004",
+   "severity": "P3",
+   "level": "生产确认",
+   "type": "observation",
+   "title": "3x 404 from Round 70 verification probes (/api/recordings/lenses, /api/share, /share/nope)",
+   "evidence": "14:47:24Z, 15:02:06Z, 15:02:07Z; request times match R70 verify scripts; no other 4xx",
+   "root_cause": "R70 verification scripts probing unknown endpoints",
+   "impact": "none (test traffic)",
+   "status": "CLOSED as test noise"
+  }
+ ],
+ "known_leftovers_observed": [
+  {
+   "id": "KJ-R69-006",
+   "status": "continues (P2, OBSERVING)",
+   "observation": "only C4/L5 (offline camera, no LAN address, cloud path cs2 relay returns no servers) keeps retrying: 210 disconnect WARN + 42 no-frames + 42 upstream-ended in 94 min; generation 27, reconnects 27, stalled true, frames 0; alert id 65 open since 2026-12-24T09:56:12Z count 3639; the other two non-recording lenses (C3/L4, C5/L6) connected via cs2 p2p/relay (2 'no lan address' INFO each at startup only); no recording loss (C4 record=false)",
+   "action": "no policy change (needs owner confirmation)"
+  },
+  {
+   "id": "KJ-R70-010",
+   "status": "observed once (expected)",
+   "observation": "15:14:06Z xiaomi access token refreshed -> restarting to apply changes reason=scheduled refresh; exit 0, oom false, restarts 1, gap_s 1, HTTP healthy; no new restart since"
+  },
+  {
+   "id": "KJ-R67-007/KJ-R68-008",
+   "status": "not reproduced this round (0 'event detail not found' lines)"
+  },
+  {
+   "id": "KJ-R68-009",
+   "status": "not observed"
+  },
+  {
+   "id": "KJ-R65-009",
+   "status": "expected ai_targets segment gaps; 0 error segments, all latest clips ready"
+  },
+  {
+   "id": "KJ-R70-011..013",
+   "status": "not re-checked this round (documentation/observation items; unchanged)"
+  }
+ ],
+ "verdict": {
+  "new_real_errors": 0,
+  "summary": "No ERROR, no panic, no 5xx, no DB/storage/recording defect found in the 94-minute window since deploy (64 min since planned restart). All findings are WARN-level noise/observations; the only repeating WARN is the known offline camera C4 (KJ-R69-006). No source changes made; no fix needed.",
+  "source_changes": [],
+  "gates_run": "NOT RUN (no source changes)"
+ },
+ "not_run": [
+  "Safari/Firefox and real mobile device UI checks",
+  "integration workflow trigger",
+  "CSP enforcement",
+  "share.html authenticated capture"
+ ],
+ "redaction": "camera/lens IDs are aliases C1-C5 / L1-L6; host=HOST; client IPs removed; host data volume paths mapped to DATA/...; no tokens/passwords; no camera names",
+ "delivery": {
+  "round": 71,
+  "audit_folder": "docs/audits/round-71/",
+  "files": [
+   "ROUND-71-REPORT.md",
+   "AUDIT-ROUND-71.md",
+   "UI-UX-ROUND-71.md",
+   "round-71-health-audit.json"
+  ],
+  "screenshot_zip": "NOT PRODUCED (no UI change, no deployment this round)",
+  "round70_folder_removed_locally": true,
+  "round70_tracked_files_in_git": true,
+  "docs_commit": "",
+  "docs_ci_run": "",
+  "docs_backfill_commit": "",
+  "docs_backfill_ci_run": ""
+ }
+}
