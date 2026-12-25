@@ -1,6 +1,6 @@
 # v0.37.0 — 前端现代化：统一工作台、6 项顶栏与模块化样式
 
-发布日 2026-12-25。版本 `v0.37.0`，commit `<sha>`。这一版重做整个 Web 前端（`internal/web/dist`）：8 个模块化样式表、统一的抽屉/浮层交互、6 项桌面顶栏与手机「更多」Sheet，并重写概览、实时、回放、事件、设备、设置各页面。只改前端静态资源与检查脚本，后端接口、数据库 schema 与配置项均未改动。
+发布日 2026-12-25。版本 `v0.37.0`，commit `e2874e2425eb60856606b506dc5b4aa9b58734dd`。这一版重做整个 Web 前端（`internal/web/dist`）：8 个模块化样式表、统一的抽屉/浮层交互、6 项桌面顶栏与手机「更多」Sheet，并重写概览、实时、回放、事件、设备、设置各页面。只改前端静态资源与检查脚本，后端接口、数据库 schema 与配置项均未改动。
 
 ## 一、本版重点
 
@@ -68,12 +68,12 @@
 
 | 资产 | 字节 | sha256 |
 | --- | --- | --- |
-| `kanjiad-linux-amd64` | （待 Release 回填） | （待回填） |
-| `kanjiad-linux-amd64.sha256` | （待 Release 回填） | — |
-| `kanjia-media-core-linux-amd64` | （待 Release 回填） | （待回填） |
-| `kanjia-media-core-linux-amd64.sha256` | （待 Release 回填） | — |
-| `kanjia-image-v0.37.0.tar` | （待 Release 回填） | （待回填） |
-| `kanjia-image-v0.37.0.tar.sha256` | （待 Release 回填） | — |
-| `kanjia-image-v0.37.0.manifest.json` | （待 Release 回填） | （待回填） |
+| `kanjiad-linux-amd64` | 22768368 | `daa3fb6b12a19c303ab56acb0f96641664ea83448db90a9dc6cf43741156fc27` |
+| `kanjiad-linux-amd64.sha256` | 86 | — |
+| `kanjia-media-core-linux-amd64` | 1026336 | `da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f` |
+| `kanjia-media-core-linux-amd64.sha256` | 96 | — |
+| `kanjia-image-v0.37.0.tar` | 215126528 | `6e59e9d5c1ad1719dd5659e64e62382c24a88411bcf6a1416fcbc6c310479ab5` |
+| `kanjia-image-v0.37.0.tar.sha256` | 83 | — |
+| `kanjia-image-v0.37.0.manifest.json` | 897 | `b5da5750749095a719afa3da64701b912ea2b090410081fbdeb6a5453d76285e` |
 
 验证：`sha256sum -c kanjiad-linux-amd64.sha256`，再运行 `./kanjiad -version`；镜像 `docker load -i kanjia-image-v0.37.0.tar` 后 `docker run --rm kanjia:v0.37.0 -version`。
