@@ -140,6 +140,9 @@ func logger(log *slog.Logger, trustProxy bool) func(http.Handler) http.Handler {
 				"ms", time.Since(start).Milliseconds(),
 				"ip", clientIP(r, trustProxy),
 			}
+			if rid := requestIDFrom(r.Context()); rid != "" {
+				args = append(args, "rid", rid)
+			}
 			if rec.err != nil {
 				args = append(args, "err", rec.err.Error())
 			}

@@ -296,6 +296,7 @@ func New(d Deps) http.Handler {
 
 	return chain(mux,
 		recoverer(d.Log),
+		withRequestID,
 		logger(d.Log, d.Cfg.HTTP.TrustProxy),
 		commonHeaders,
 	)
