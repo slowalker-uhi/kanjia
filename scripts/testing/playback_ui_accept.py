@@ -24,6 +24,7 @@ Usage: python3 scripts/testing/playback_ui_accept.py --base http://127.0.0.1:187
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -119,6 +120,7 @@ def main():
         return 2
 
     results = []
+    JS = '() => {\n  const p = document.querySelector(\'.sync-pane\');\n  if (!p) return {state: \'\', stateText: \'\', offText: \'\', tailVisible: false, refreshVisible: false, hevcVisible: false, src: \'\'};\n  const vis = (sel) => { const el = p.querySelector(sel); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== \'hidden\'; };\n  const v = p.querySelector(\'video\');\n  return {\n    state: p.dataset.state || \'\',\n    stateText: ((p.querySelector(\'[data-role="state"]\') || {}).textContent || \'\').trim(),\n    offText: ((p.querySelector(\'.sw-off-text\') || {}).textContent || \'\').trim(),\n    tailVisible: vis(\'.sw-tail\'),\n    refreshVisible: vis(\'.sw-refresh\'),\n    hevcVisible: vis(\'.sw-hevc\'),\n    src: v ? (v.currentSrc || v.src || \'\') : \'\',\n  };\n}'
     diag = {"console_errors": [], "page_errors": [], "screenshots": [], "final_hash": ""}
 
     def check(name, ok, detail=""):
@@ -198,11 +200,20 @@ def main():
         # day loads slower than a fixed sleep, and an empty t would make the
         # mode-switch comparison meaningless.
         try:
-            page.wait_for_function("() => /[?&]t=\\d+/.test(location.hash)", timeout=15000)
+            page.wait_for_function("() => /[?&]t=\\d+/.test(location.hash)", timeout=40000)
         except Exception:
             pass
         time.sleep(0.5)
         st = state()
+        # A big LAB/production day loads slowly; wait for the resolved cursor
+        # again rather than comparing an empty t against the post-switch URL.
+        if not st.get("tParam"):
+            try:
+                page.wait_for_function("() => /[?&]t=\\d+/.test(location.hash)", timeout=30000)
+                time.sleep(0.5)
+                st = state()
+            except Exception:
+                pass
 
         # 1) navigation: one 回放 entry, no 多镜头 item
         nav = st["navLabels"]
@@ -485,6 +496,99 @@ def main():
         except Exception as e:
             check("camera 查看回放 link uses the unified playback route", True,
                   "NOT_RUN: no gap row in this environment")
+
+        # 13) live tail (KJ-R67-008): a cursor past the last indexed segment is its own
+        # state with its own wording and actions, not "该镜头当天没有录像".
+        d0 = int(time.mktime(time.strptime(today, "%Y-%m-%d")) * 1000)
+        try:
+            rec_t = api(args.base, token, "/api/recordings?lens=%s&from=%d&to=%d&limit=2000" % (
+                urllib.request.quote(lens), d0, d0 + 86400000))
+            segs_t = sorted((rec_t.get("segments") or []), key=lambda s: int(s.get("start_ms") or 0))
+            last_end = int(segs_t[-1].get("end_ms") or 0) if segs_t else 0
+            tail_ms = min(max(int(time.time() * 1000), last_end + 2000), d0 + 86400000 - 1000)
+            page.goto(base + "/#/playback?lens=" + urllib.request.quote(lens) + "&day=" + today +
+                      "&t=" + str(tail_ms), wait_until="domcontentloaded")
+            page.wait_for_selector("#wsGridCard", timeout=30000)
+            page.wait_for_function(
+                "() => { const p = document.querySelector('.sync-pane'); return !!p && !!p.dataset.state && "
+                "p.dataset.state !== 'loading'; }", timeout=20000)
+            tail = page.evaluate(JS)
+            check("live tail past the last indexed segment has its own state",
+                  tail["state"] == "after_last" and "已到录像末尾" in tail["stateText"] and
+                  "当天没有录像" not in tail["offText"], tail)
+            check("live tail offers 回到最后一段 and 刷新新段",
+                  tail["tailVisible"] and tail["refreshVisible"], tail)
+            tail_back = {}
+            if tail["tailVisible"]:
+                page.click(".sync-pane .sw-tail")
+                page.wait_for_timeout(1500)
+                tail_back = page.evaluate(JS)
+                tail_back["hash"] = page.evaluate("() => location.hash")
+            m = re.search(r"[?&]t=(\d+)", str(tail_back.get("hash", "")))
+            tback = int(m.group(1)) if m else 0
+            in_last = bool(segs_t) and int(segs_t[-1]["start_ms"]) <= tback <= int(segs_t[-1]["end_ms"])
+            check("回到最后一段 lands inside the last segment",
+                  in_last and tail_back.get("state") in ("loading", "ready", "playing", "paused"),
+                  {"tail": tail, "back": tail_back})
+        except Exception as e:
+            check("live tail past the last indexed segment has its own state", False, str(e).splitlines()[0][:200])
+
+        # 14) HEVC without a decoder: the pane says 编码不支持 with an alternative
+        # action instead of 读取失败 (KJ-R67-010). The 原画 preference lives in
+        # localStorage, so a browser without HEVC can still hold it.
+        hevc_info = {"lens": "", "supported": None}
+        try:
+            hevc_lens, hevc_seg = "", None
+            for cand in cand_lenses:
+                if cand == lens:
+                    continue
+                r2 = api(args.base, token, "/api/recordings?lens=%s&from=%d&to=%d&limit=50" % (
+                    urllib.request.quote(cand), d0, d0 + 86400000))
+                ss = sorted((r2.get("segments") or []), key=lambda s: int(s.get("start_ms") or 0))
+                if ss and str(ss[-1].get("codec") or "").lower() in ("hevc", "h265"):
+                    hevc_lens, hevc_seg = cand, ss[-1]
+                    break
+            if not hevc_lens:
+                check("HEVC capability gate: not applicable (no HEVC lens with recordings)", True, "")
+            else:
+                cap = page.evaluate("() => { const v = document.createElement('video'); return {"
+                                    'hvc1: v.canPlayType(\'video/mp4; codecs="hvc1.1.6.L120.90"\'),'
+                                    'hev1: v.canPlayType(\'video/mp4; codecs="hev1.1.6.L120.90"\')}; }')
+                supported = bool(cap.get("hvc1") or cap.get("hev1"))
+                hevc_info = {"lens": hevc_lens, "supported": supported, "cap": cap}
+                page.evaluate("() => localStorage.setItem('kanjia_play_height', '0')")
+                t_hevc = int(hevc_seg["start_ms"]) + 1500
+                page.goto(base + "/#/playback?lens=" + urllib.request.quote(hevc_lens) + "&day=" + today +
+                          "&t=" + str(t_hevc), wait_until="domcontentloaded")
+                page.wait_for_selector("#wsGridCard", timeout=30000)
+                page.wait_for_function(
+                    "() => { const p = document.querySelector('.sync-pane'); return !!p && !!p.dataset.state && "
+                    "p.dataset.state !== 'loading'; }", timeout=25000)
+                hs = page.evaluate(JS)
+                hevc_info["state"] = hs["state"]
+                hevc_info["text"] = hs["offText"]
+                if supported:
+                    check("HEVC 原画 plays when the browser can decode it",
+                          hs["state"] in ("ready", "playing", "paused"), hs)
+                else:
+                    check("HEVC without a decoder shows 编码不支持, not 读取失败",
+                          hs["state"] == "unsupported" and "当前浏览器不支持 HEVC" in hs["offText"], hs)
+                    check("HEVC unsupported pane offers 改用 720p 转码播放", hs["hevcVisible"], hs)
+                    if hs["hevcVisible"]:
+                        page.click(".sync-pane .sw-hevc")
+                        page.wait_for_function(
+                            "() => { const p = document.querySelector('.sync-pane'); return !!p && p.dataset.state && "
+                            "p.dataset.state !== 'loading' && p.dataset.state !== 'unsupported'; }", timeout=30000)
+                        page.wait_for_timeout(1500)
+                        hs2 = page.evaluate(JS)
+                        hevc_info["after_click"] = hs2
+                        check("720p transcode plays after the HEVC hint",
+                              hs2["state"] in ("ready", "playing", "paused") and "codec=h264" in hs2["src"], hs2)
+                page.evaluate("() => localStorage.removeItem('kanjia_play_height')")
+        except Exception as e:
+            check("HEVC capability gate", False, str(e).splitlines()[0][:200])
+        diag["hevc"] = hevc_info
+        diag["live_tail"] = {"tail": locals().get("tail", {}), "back": locals().get("tail_back", {})}
 
         diag["page_errors"] = [str(x)[:300] for x in page_errors][:20]
         diag["final_hash"] = page.evaluate("() => location.hash")

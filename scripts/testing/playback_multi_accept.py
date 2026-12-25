@@ -28,6 +28,8 @@ from playwright.sync_api import sync_playwright
 STATE_WORDS = [
     "未加载", "加载中…", "已就绪", "播放中", "已暂停",
     "该时刻没有此镜头录像", "该镜头当天没有录像", "读取失败", "状态过期",
+    # Round 68: live tail and the HEVC capability gate are their own states.
+    "已到录像末尾", "编码不支持",
 ]
 VIEW_ONLY_TEXT = "该镜头当天没有录像"
 REQUIRED_SHOTS = [
@@ -485,8 +487,12 @@ def main():
             rec_states = [p["state"] for p in g["panes"]]
             ready_ok = all(p["state"] in ("ready", "playing", "paused")
                            for p in g["panes"] if p["lens"] not in undecodable)
-            undec_ok = all(p["state"] == "error" for p in g["panes"] if p["lens"] in undecodable)
-            check("4-way: recorded panes ready (HEVC panes may show a codec error without an HEVC decoder)",
+            # Round 68: without an HEVC decoder the pane is transcoded (ready) or
+            # says 编码不支持 when the user pinned 原画. An error state for it is a
+            # real failure now, not the expected outcome.
+            undec_ok = all(p["state"] in ("ready", "playing", "paused", "unsupported")
+                           for p in g["panes"] if p["lens"] in undecodable)
+            check("4-way: recorded panes ready (HEVC panes transcoded or marked unsupported)",
                   len(g["panes"]) == 4 and ready_ok and undec_ok,
                   "states=%s codecs=%s hevc_supported=%s" % (rec_states, codecs, hevc_supported))
             h4 = wait_hash(page4, lambda q: q.get("day") == day and q.get("lenses") == ",".join(ids4) and q.get("lens") == ids4[0] and q.get("mode") == "multi", 8)
@@ -544,9 +550,10 @@ def main():
                   "vo=%s" % [(p["lens"], p["state"], p["text"]) for p in vo_panes])
             rec_panes = [p for p in g["panes"] if p["lens"] in rec_ids]
             rec_ready = [p for p in rec_panes if p["state"] in ("ready", "playing", "paused")]
-            failed = [p for p in rec_panes if p["state"] == "error" and p["lens"] not in undecodable]
+            failed = [p for p in rec_panes if p["state"] == "error"]
+            undec_bad = [p for p in rec_panes if p["lens"] in undecodable and p["state"] not in ("ready", "playing", "paused", "unsupported")]
             check("6-way: recorded panes ready (>=2 real streams), none failed",
-                  len(rec_panes) == 4 and len(rec_ready) >= 2 and not failed
+                  len(rec_panes) == 4 and len(rec_ready) >= 2 and not failed and not undec_bad
                   and all(p["state"] not in ("loading", "idle") for p in rec_panes),
                   "states=%s undecodable=%s" % ([(p["lens"], p["state"], p["text"]) for p in rec_panes], undecodable))
             check("6-way: no pane left loading after settle",
