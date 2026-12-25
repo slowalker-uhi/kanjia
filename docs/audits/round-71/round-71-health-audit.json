@@ -696,9 +696,9 @@
   "screenshot_zip": "NOT PRODUCED (no UI change, no deployment this round)",
   "round70_folder_removed_locally": true,
   "round70_tracked_files_in_git": true,
-  "docs_commit": "",
-  "docs_ci_run": "",
-  "docs_backfill_commit": "",
-  "docs_backfill_ci_run": ""
+  "docs_commit": "4924f414d1f0c1131ec8cc3f04d7b1dd34dd4918",
+  "docs_ci_run": "51815679836",
+  "docs_backfill_commit": "see git log -1 (docs: record round 71 docs commit and CI run)",
+  "docs_backfill_ci_run": "see latest ci run for the backfill commit"
  }
 }

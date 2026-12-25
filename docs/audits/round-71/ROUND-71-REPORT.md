@@ -76,10 +76,10 @@
 | `docs/audits/round-71/ROUND-71-REPORT.md` | 本文件 | 主报告 + 唯一 `NEW SESSION HANDOFF` |
 | `docs/audits/round-71/AUDIT-ROUND-71.md` | 22,452 B | 统一登记册（沿用 R53–R70 历史 + 本轮 KJ-R71-001..004） |
 | `docs/audits/round-71/UI-UX-ROUND-71.md` | 4,692 B | UI/UX 审计（无 UI 变更；沿用 R70 AFTER 基线；开放 UI P3） |
-| `docs/audits/round-71/round-71-health-audit.json` | 21,916 B | 脱敏证据（由 `runs/r71/audit-initial.json` 生成；`redact_evidence.py check` leaks {}） |
+| `docs/audits/round-71/round-71-health-audit.json` | 22,069 B | 脱敏证据（由 `runs/r71/audit-initial.json` 生成；`redact_evidence.py check` leaks {}） |
 
 - 本轮**无截图 ZIP**（无 UI 变更、无部署）。
-- 文档提交：`__DOCS_COMMIT__`（`docs: record round 71 health audit and registry`）；docs CI：`__DOCS_CI__`（success）。回填提交：`__BACKFILL_COMMIT__`（`docs: record round 71 docs commit and CI run`）；回填 CI：`__BACKFILL_CI__`（success）。实际 HEAD 以 `git log -1` / `git status` 为准，工作树干净。
+- 文档提交：`4924f414d1f0c1131ec8cc3f04d7b1dd34dd4918`（`docs: record round 71 health audit and registry`）；docs CI：`51815679836`（success）。回填提交：见 `git log -1`（`docs: record round 71 docs commit and CI run`）；回填提交的 CI 见 Actions 最新 `ci` run。实际 HEAD 以 `git log -1` / `git status` 为准，工作树干净。
 - 源码门禁：**NOT RUN**（本轮无源码改动）。
 
 ## NEW SESSION HANDOFF
@@ -88,7 +88,7 @@
 
 - 仓库 `https://github.com/slowalker-uhi/kanjia`，分支 `main`。
 - 最新产品 tag `v0.37.0` → `e2874e2425eb60856606b506dc5b4aa9b58734dd`；产品提交 `8e9336bb1d4e72bbd573733017fdd1f134d5a3f0`（feat(web): rebuild the app shell and views on a modular design system）；上一 tag `v0.36.94` → `eb85c31d896723fdd850d2eba2eae8594c8395d8`（回滚基线）。
-- Round 71 开工 main HEAD = `278b8ce`（`docs: fix the round 70 evidence JSON size in the deliverable table`，R70 docs 收尾）；本轮**无源码/产品提交**，只有两个 docs 提交：`__DOCS_COMMIT__`（round-71 报告 + 删除 round-70 目录）与 `__BACKFILL_COMMIT__`（回填 docs commit / CI run）。
+- Round 71 开工 main HEAD = `278b8ce`（`docs: fix the round 70 evidence JSON size in the deliverable table`，R70 docs 收尾）；本轮**无源码/产品提交**，只有两个 docs 提交：`4924f414d1f0c1131ec8cc3f04d7b1dd34dd4918`（round-71 报告 + 删除 round-70 目录）与回填提交（见 `git log -1`，`docs: record round 71 docs commit and CI run`）。
 - 工作树应干净（`git status --short` 为空）；实际 HEAD 以 `git log -1` 为准。
 
 ### 2. 生产
@@ -103,7 +103,7 @@
 
 - Release v0.37.0：run `51800824102` success，publishedAt `2026-12-25T14:40:38Z`，7 资产（同 R70 报告）。
 - CI（R70 收尾）：`51810284995`（`278b8ce`）success、`51810174617`（`d1327d7`）success、`51808983409`（`39de182`）success、`51801948923`（`3c1fda2`）success、`51799703763`（`e2874e2`）success。
-- Round 71 docs CI：`__DOCS_CI__`（`__DOCS_COMMIT__`）success；`__BACKFILL_CI__`（`__BACKFILL_COMMIT__`）success。
+- Round 71 docs CI：`51815679836`（`4924f414d1f0c1131ec8cc3f04d7b1dd34dd4918`）success；回填提交的 CI 见 Actions 最新 `ci` run。
 - Integration：**NOT RUN**（本轮只读审查，未触发）。
 
 ### 4. 本轮变更路径与兼容约束

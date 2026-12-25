@@ -4,7 +4,7 @@
 - 产品版本：v0.37.0（产品 commit `8e9336bb1d4e72bbd573733017fdd1f134d5a3f0`；tag `v0.37.0` → `e2874e2425eb60856606b506dc5b4aa9b58734dd`）；基线/回滚 v0.36.94（`eb85c31d…`）
 - 轮次性质：**只读生产日常运转健康审查**。未改源码、未发版、未做生产写入、未跑代码门禁（无改动）。
 - 说明：沿用 R53–R70 历史登记册（含 R70 的 13 条）；本轮只新增 KJ-R71-001..004（全部 P3，无代码修改）；未验证项照写 NOT_RUN。
-- 证据：`round-71-health-audit.json`（脱敏后 21,916 B；`redact_evidence.py check` leaks {}）
+- 证据：`round-71-health-audit.json`（脱敏后 22,069 B；`redact_evidence.py check` leaks {}）
 
 ## 一、历史问题状态（沿用并更新）
 
