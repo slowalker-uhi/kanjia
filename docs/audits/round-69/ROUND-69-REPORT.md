@@ -95,7 +95,7 @@
 | `docs/audits/round-69/ROUND-69-REPORT.md` | 本文件 | 主报告 + 唯一 NEW SESSION HANDOFF |
 | `docs/audits/round-69/AUDIT-ROUND-69.md` | 15,868 B | 登记册（沿用 R53–R68 + KJ-R69-001..009） |
 | `docs/audits/round-69/UI-UX-ROUND-69.md` | 8,227 B | UI/UX 审计（覆盖矩阵、状态词表、信息层级、无障碍、脱敏） |
-| `docs/audits/round-69/GITHUB-REVIEW-ROUND-69.md` | 4,896 B | GitHub 审阅（提交、Release 资产、CI、一致性） |
+| `docs/audits/round-69/GITHUB-REVIEW-ROUND-69.md` | 6,790 B | GitHub 审阅（提交、Release 资产、CI、一致性） |
 | `docs/audits/round-69/ui-playback-tail-event-coverage-read-consistency-round-69.json` | 73,028 B | 证据 JSON（脱敏；含 `polling_measurement`） |
 | `docs/audits/round-69/KANJIA-UI-ROUND-69-v0.36.94.zip` | 7,005,475 B | 截图包，sha256 `6f176df7d08dd1f5575d494855d2f07f5164b988c3350009c05af2efa14c7370`（不入库） |
 | `docs/audits/round-69/CODE-REVIEW-PACK-ROUND-69.zip` | 395,344 B | 代码审阅包，sha256 `54f9b9f0eb2935f954c2d25c6ee6fcc6a05289d96928f0ea316254c1a1a11527`（不入库） |
