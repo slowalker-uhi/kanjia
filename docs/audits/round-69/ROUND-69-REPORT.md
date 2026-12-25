@@ -107,10 +107,10 @@
 ### 1. 仓库与提交
 
 - 仓库 `https://HOST/slowalker-uhi/kanjia`，分支 `main`。
-- 最新产品 tag `v0.36.94` → commit `eb85c31d896723fdd850d2eba2eae8594c8395d8`；上一 tag `v0.36.93` → `e499b0a`；`HEAD = origin/main = 5dbea7c`（`test(ui): accept the bounded-retry state when opening an event detail`）。
+- 最新产品 tag `v0.36.94` → commit `eb85c31d896723fdd850d2eba2eae8594c8395d8`；上一 tag `v0.36.93` → `e499b0a`；产品最后提交 `5dbea7c`；`HEAD = origin/main = 824f0dc`（docs finalize：回填 docs_commit/docs_ci 并删除 round-68 审计文件夹）。
 - 本轮提交（旧→新）：05c012c（证据脱敏）、b7e99c7（回放尾部按日分状态 + 刷新重做 + codec 三态）、aa0704e（事件原始录像生命周期）、dca1611（docs v0.36.94）、d604062（persons 取消 499）、eb85c31（404 诊断有界读快照，tag v0.36.94）、5dbea7c（事件详情验收容忍重试态）。
 - 开工基线：`bb6962c`（R68 收尾 docs commit）。
-- 未提交：本轮 docs 提交（`docs/audits/round-69/` 5 个入库文件）与收尾占位回填提交。
+- 本轮 docs 提交：`7e2fd38`（5 个入库文件，CI `51740215043` success）、`824f0dc`（回填 `docs_commit`/`docs_ci` 并删除 `docs/audits/round-68/`，CI `51741462168` success）；工作树干净。
 
 ### 2. 生产
 
