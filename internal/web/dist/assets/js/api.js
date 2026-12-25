@@ -109,7 +109,11 @@ export async function api(path, opts = {}) {
     // Prefer the human message whenever one is present so the toast never
     // shows a bare machine code like "enroll_failed".
     const msg = (data && (data.message || data.error)) || `HTTP ${res.status}`;
-    throw new ApiError(msg, res.status, (data && data.code) || "");
+    const err = new ApiError(msg, res.status, (data && data.code) || "");
+    // Round 68 (KJ-R67-007): the server tags every response with X-Request-Id
+    // so a failed request can be matched to its log line.
+    err.requestId = res.headers.get("x-request-id") || "";
+    throw err;
   }
   return data;
 }

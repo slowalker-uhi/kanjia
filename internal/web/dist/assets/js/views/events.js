@@ -1205,6 +1205,8 @@ export function render(root, query = {}, opts = {}) {
       thumbBusy: false, thumbAt: 0, thumbMsg: "", thumbCdTimer: null,
       pollLimit: 60, pollMaxMS: 300000,
       mcBusy: false, mcMsg: "",
+      // Round 68 (KJ-R67-007): one bounded retry for a 404 on the detail read.
+      retryCount: 0, retryTimer: 0, requestId: "", finalStatus: 0,
     };
     const m = modal({
       title: "事件", html: `<div class="spin-row">加载中…</div>`, wide: true,
@@ -1214,6 +1216,7 @@ export function render(root, query = {}, opts = {}) {
         stopPoll();
         clearThumbTimer();
         if (ctl.abort) { try { ctl.abort.abort(); } catch (_) { /* ignore */ } ctl.abort = null; }
+        if (ctl.retryTimer) { clearTimeout(ctl.retryTimer); ctl.retryTimer = 0; }
       },
     });
 
@@ -2155,20 +2158,72 @@ export function render(root, query = {}, opts = {}) {
       void errText;
     }
 
-    // initial load
-    try {
-      const e = await fetchDetail();
-      if (ctl.closed) return;
-      ctl.startedAt = Date.now();
-      paint(e);
-      if (opts.retry && (e.clip_state === "failed" || e.clip_state === "none")) doRetry();
-      if (opts.thumb) {
-        const tb = m.body.querySelector("#evThumbRetry") || m.body.querySelector("#evThumbRepresentative");
-        if (tb && !tb.disabled) tb.focus();
-      }
-    } catch (e) {
-      if (!ctl.closed) m.body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+    // Round 68 (KJ-R67-007): a detail read that answers 404 once can be a read
+    // that raced the event's commit. Retry exactly once after a short backoff,
+    // stop if the modal closed, and never spin: a second 404 is reported.
+    function noteDetailDiag(status) {
+      ctl.finalStatus = status;
+      try {
+        window.__evDetailDiag = {
+          id, retryCount: ctl.retryCount, finalStatus: ctl.finalStatus,
+          requestId: ctl.requestId, at: Date.now(),
+        };
+      } catch (_) { /* ignore */ }
     }
+    async function fetchDetailOnce() {
+      try {
+        return await fetchDetail();
+      } catch (e) {
+        ctl.requestId = (e && e.requestId) || ctl.requestId;
+        throw e;
+      }
+    }
+    async function fetchDetailWithRetry() {
+      try {
+        return await fetchDetailOnce();
+      } catch (e) {
+        if (ctl.closed || !e || e.status !== 404) throw e;
+        ctl.retryCount += 1;
+        await new Promise((res) => { ctl.retryTimer = setTimeout(res, 600); });
+        ctl.retryTimer = 0;
+        if (ctl.closed) throw e;
+        return await fetchDetailOnce();
+      }
+    }
+    async function loadInitial() {
+      m.body.innerHTML = `<div class="spin-row">加载中…</div>`;
+      ctl.retryCount = 0;
+      ctl.requestId = "";
+      ctl.finalStatus = 0;
+      try {
+        const e = await fetchDetailWithRetry();
+        if (ctl.closed) return;
+        ctl.startedAt = Date.now();
+        noteDetailDiag(200);
+        paint(e);
+        if (opts.retry && (e.clip_state === "failed" || e.clip_state === "none")) doRetry();
+        if (opts.thumb) {
+          const tb = m.body.querySelector("#evThumbRetry") || m.body.querySelector("#evThumbRepresentative");
+          if (tb && !tb.disabled) tb.focus();
+        }
+      } catch (e) {
+        if (ctl.closed) return;
+        const st = (e && e.status) || 0;
+        noteDetailDiag(st);
+        const msg = st === 404 ? "事件暂时不可用，请稍后重试" : esc(e.message || "加载失败");
+        const bits = [];
+        if (ctl.retryCount) bits.push(`已自动重试 ${ctl.retryCount} 次`);
+        if (ctl.requestId) bits.push(`请求 ${esc(ctl.requestId)}`);
+        m.body.innerHTML = `<div class="msg err">` +
+          `<div>${msg}</div>` +
+          `<div class="row tight" style="margin-top:8px"><button class="btn sm" data-act="ev-reload">重试</button></div>` +
+          (bits.length ? `<div class="faint fs-12" style="margin-top:6px">${bits.join(" · ")}</div>` : "") +
+          `</div>`;
+        const rb = m.body.querySelector('[data-act="ev-reload"]');
+        if (rb) rb.onclick = () => { loadInitial(); };
+      }
+    }
+    loadInitial();
   }
 
   function safeParse(s) {
