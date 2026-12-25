@@ -431,6 +431,7 @@ def main():
         else:
             ev_ok = True
             ev_detail = {}
+            detail_retries = []
             cov_events.sort(key=lambda e: int(e.get("start_ms") or 0), reverse=True)
             sample = next((e for e in cov_events if pre_jump_info(e)), cov_events[0])
 
@@ -447,7 +448,20 @@ def main():
                     loc.first.locator(".ev-sub").first.click()
                 else:
                     page.goto(base + "/#/events?id=%s" % ev_id, wait_until="domcontentloaded")
-                page.wait_for_selector('#modalHost .modal-card .modal-foot [data-act="handled"]', timeout=15000)
+                # Round 69: a transient 404 shows the bounded-retry state instead of
+                # the footer; click the manual retry once and record that it happened.
+                try:
+                    page.wait_for_function(
+                        "(sel) => { const m = document.querySelector(sel); if (!m) return false;"
+                        " if (m.querySelector('.modal-foot [data-act=\"handled\"]')) return true;"
+                        " const b = m.querySelector('.modal-body'); return !!(b && b.querySelector('[data-act=\"ev-reload\"]')); }",
+                        arg='#modalHost .modal-card', timeout=15000)
+                except Exception:
+                    pass
+                if page.locator('#modalHost .modal-card .modal-body [data-act="ev-reload"]').count() > 0:
+                    detail_retries.append(ev_id)
+                    page.locator('#modalHost .modal-card .modal-body [data-act="ev-reload"]').first.click()
+                page.wait_for_selector('#modalHost .modal-card .modal-foot [data-act="handled"]', timeout=20000)
                 page.wait_for_timeout(500)
 
             def jump_and_read(ev, info, act):
@@ -472,6 +486,7 @@ def main():
             body_flow = jump_and_read(sample, {"at": jv["expected_body_at"]}, "jump-body") if body_ok else None
             body_ok = body_ok and bool(body_flow) and body_flow["hash"].startswith("#/playback?") and len(body_flow["panes"]) >= 1
             ev_detail["body"] = {"text": body_txt, "ok": body_ok, "flow": body_flow}
+            ev_detail["detail_retries"] = list(detail_retries)
             ev_ok = ev_ok and body_ok
 
             pre_sample = next((e for e in pre_events if e.get("id") == sample.get("id")),
