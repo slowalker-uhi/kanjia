@@ -243,7 +243,7 @@
      "tail": false,
      "refresh": false,
      "hevc": false,
-     "src": "http://192.168.50.20:8600/media/21216?t=xx4ESFc12LqZhQppdxuRGNCVm_05FSpgH1fhnMkFsH8",
+     "src": "http://HOST/media/21216?t=REDACTED",
      "ready": 4,
      "err": 0,
      "w": 2560,
@@ -274,7 +274,7 @@
     "tail": false,
     "refresh": false,
     "hevc": false,
-    "src": "http://192.168.50.20:8600/media/21216?t=xx4ESFc12LqZhQppdxuRGNCVm_05FSpgH1fhnMkFsH8",
+    "src": "http://HOST/media/21216?t=REDACTED",
     "ready": 4,
     "err": 0,
     "w": 2560,
@@ -350,11 +350,11 @@
     "arch": "amd64"
    },
    "version_status": 200,
-   "request_id_header_on_version": "8f14400215501fdf",
+   "request_id_header_on_version": "camera-x",
    "event_detail": {
     "id": 27463,
     "status": 200,
-    "request_id": "a5f851c6abfe5434",
+    "request_id": "camera-x",
     "has_fields": [
      "anchor_quality",
      "anchor_reason",
@@ -380,13 +380,13 @@
    },
    "event_missing": {
     "status": 404,
-    "request_id": "1b3a01f6ebc881ae",
+    "request_id": "camera-x",
     "body": {
      "error": "not found",
      "code": "not_found"
     }
    },
-   "event_missing_rid": "1b3a01f6ebc881ae",
+   "event_missing_rid": "camera-x",
    "days_all": {
     "status": 200,
     "scope": "all",
@@ -474,7 +474,7 @@
      "tail": false,
      "refresh": false,
      "hevc": false,
-     "src": "http://192.168.50.20:8600/media/21233?t=l2xgzigKlHVFvM6vApznx-OYix-bTEJ_gKsdWAPNNGs&codec=h264&h=720&from=1.50",
+     "src": "http://HOST/media/21233?t=REDACTED&codec=h264&h=720&from=1.50",
      "ready": 4,
      "err": 0,
      "w": 1280,
@@ -511,7 +511,7 @@
     "tail": false,
     "refresh": false,
     "hevc": false,
-    "src": "http://192.168.50.20:8600/media/21233?t=l2xgzigKlHVFvM6vApznx-OYix-bTEJ_gKsdWAPNNGs&codec=h264&h=720&from=0.00",
+    "src": "http://HOST/media/21233?t=REDACTED&codec=h264&h=720&from=0.00",
     "ready": 4,
     "err": 0,
     "w": 1280,
@@ -581,7 +581,7 @@
    "not_run": [],
    "at": "2026-12-25T01:42:15Z",
    "extra": {
-    "lens": "14e50f073c83a0d2#1",
+    "lens": "lens-x",
     "lens_codec": "",
     "api_days": [
      "2026-12-25",
@@ -611,9 +611,9 @@
      "screenshots": [
       "final.png"
      ],
-     "final_hash": "#/playback?lens=14e50f073c83a0d2%232&day=2026-12-25&t=1798161183547",
+     "final_hash": "#/playback?lens=camera-x%232&day=2026-12-25&t=1798161183547",
      "hevc": {
-      "lens": "14e50f073c83a0d2#2",
+      "lens": "lens-x",
       "supported": true,
       "cap": {
        "hvc1": "probably",
@@ -639,8 +639,8 @@
        "tailVisible": false,
        "refreshVisible": false,
        "hevcVisible": false,
-       "src": "http://192.168.50.20:8600/media/21245?t=xnw4HocMt4R5K3NKVqXzr3JJjN0DA8DZ7Iwt90Qe_m4&codec=h264&h=720&from=0.00",
-       "hash": "#/playback?day=2026-12-25&mode=single&lens=14e50f073c83a0d2%231&lenses=14e50f073c83a0d2%231&t=1798162659603&layout=2"
+       "src": "http://HOST/media/21245?t=REDACTED&codec=h264&h=720&from=0.00",
+       "hash": "#/playback?day=2026-12-25&mode=single&lens=camera-x%231&lenses=camera-x%231&t=1798162659603&layout=2"
       }
      }
     }
@@ -709,12 +709,12 @@
     {
      "name": "single -> multi keeps the lens",
      "ok": true,
-     "detail": "{'pane': '14e50f073c83a0d2#1', 'lenses': '14e50f073c83a0d2#1'}"
+     "detail": "{'pane': 'lens-x', 'lenses': 'lens-x'}"
     },
     {
      "name": "multi mode is in the URL",
      "ok": true,
-     "detail": "#/playback?day=2026-12-25&mode=multi&lens=14e50f073c83a0d2%231&lenses=14e50f073c83a0d2%231&t=1798162875759&layout=2"
+     "detail": "#/playback?day=2026-12-25&mode=multi&lens=camera-x%231&lenses=camera-x%231&t=1798162875759&layout=2"
     },
     {
      "name": "multi -> single keeps the day",
@@ -739,7 +739,7 @@
     {
      "name": "#/sync normalises to #/playback with mode=multi",
      "ok": true,
-     "detail": "#/playback?day=2026-12-25&mode=multi&lens=14e50f073c83a0d2%231&lenses=14e50f073c83a0d2%231&t=1798162880759&layout=2"
+     "detail": "#/playback?day=2026-12-25&mode=multi&lens=camera-x%231&lenses=camera-x%231&t=1798162880759&layout=2"
     },
     {
      "name": "#/sync keeps day and time",
@@ -819,12 +819,12 @@
     {
      "name": "event detail jumps into playback at the event time",
      "ok": true,
-     "detail": "{'body': {'text': '从事件本体播放', 'ok': True, 'flow': {'expected': {'lens': '14e50f073c83a0d2#1', 't': 1798162664062, 'day': '2026-12-25'}, 'hash': '#/playback?day=2026-12-25&mode=single&lens=14e50f073c83a0d2%231&lenses=14e50"
+     "detail": "{'body': {'text': '从事件本体播放', 'ok': True, 'flow': {'expected': {'lens': 'lens-x', 't': 1798162664062, 'day': '2026-12-25'}, 'hash': '#/playback?day=2026-12-25&mode=single&lens=camera-x%231&lenses=14e50"
     },
     {
      "name": "camera 查看回放 link uses the unified playback route",
      "ok": true,
-     "detail": "['#/playback?lens=4f83d53103567a43%231&day=2026-12-25&t=1798162267545', '#/playback?lens=14e50f073c83a0d2%231&day=2026-12-25&t=1798157253444', '#/playback?lens=14e50f073c83a0d2%232&day=2026-12-25&t=1798161199203']"
+     "detail": "['#/playback?lens=camera-x%231&day=2026-12-25&t=1798162267545', '#/playback?lens=camera-x%231&day=2026-12-25&t=1798157253444', '#/playback?lens=camera-x%232&day=2026-12-25&t=1798161199203']"
     },
     {
      "name": "live tail past the last indexed segment has its own state",
@@ -844,7 +844,7 @@
     {
      "name": "HEVC 原画 plays when the browser can decode it",
      "ok": true,
-     "detail": "{'state': 'ready', 'stateText': '已就绪', 'offText': '转码加载中…', 'tailVisible': False, 'refreshVisible': False, 'hevcVisible': False, 'src': 'http://192.168.50.20:8600/media/21208?t=xnw4HocMt4R5K3NKVqXzr3JJjN0DA8DZ7Iwt90Qe_m4"
+     "detail": "{'state': 'ready', 'stateText': '已就绪', 'offText': '转码加载中…', 'tailVisible': False, 'refreshVisible': False, 'hevcVisible': False, 'src': 'http://HOST/media/21208?t=REDACTED"
     },
     {
      "name": "no uncaught page errors",
@@ -860,7 +860,7 @@
    "not_run": [],
    "at": "2026-12-25T01:14:44Z",
    "extra": {
-    "lens": "067d291cba3ae597#1",
+    "lens": "lens-x",
     "lens_codec": "h264",
     "api_days": [
      "2026-12-25",
@@ -880,9 +880,9 @@
      "screenshots": [
       "final.png"
      ],
-     "final_hash": "#/playback?day=2026-12-25&mode=single&lens=28f380ebe4433e77%231&lenses=28f380ebe4433e77%231&t=1798161169193&layout=2",
+     "final_hash": "#/playback?day=2026-12-25&mode=single&lens=camera-x%231&lenses=camera-x%231&t=1798161169193&layout=2",
      "hevc": {
-      "lens": "28f380ebe4433e77#1",
+      "lens": "lens-x",
       "supported": false,
       "cap": {
        "hvc1": "",
@@ -897,7 +897,7 @@
        "tailVisible": false,
        "refreshVisible": false,
        "hevcVisible": false,
-       "src": "http://127.0.0.1:18780/media/11021?t=vsLbWP-6cGqXTXpo8UjoK5ItDTzWINfzk8AhHUZjyoA&codec=h264&h=720&from=1.50"
+       "src": "http://HOST/media/11021?t=REDACTED&codec=h264&h=720&from=1.50"
       }
      },
      "live_tail": {
@@ -917,8 +917,8 @@
        "tailVisible": false,
        "refreshVisible": false,
        "hevcVisible": false,
-       "src": "http://127.0.0.1:18780/media/11031?t=vsLbWP-6cGqXTXpo8UjoK5ItDTzWINfzk8AhHUZjyoA",
-       "hash": "#/playback?day=2026-12-25&mode=single&lens=067d291cba3ae597%231&lenses=067d291cba3ae597%231&t=1798161170094&layout=2"
+       "src": "http://HOST/media/11031?t=REDACTED",
+       "hash": "#/playback?day=2026-12-25&mode=single&lens=camera-x%231&lenses=camera-x%231&t=1798161170094&layout=2"
       }
      }
     }
@@ -987,12 +987,12 @@
     {
      "name": "single -> multi keeps the lens",
      "ok": true,
-     "detail": "{'pane': '067d291cba3ae597#1', 'lenses': '067d291cba3ae597#1'}"
+     "detail": "{'pane': 'lens-x', 'lenses': 'lens-x'}"
     },
     {
      "name": "multi mode is in the URL",
      "ok": true,
-     "detail": "#/playback?day=2026-12-25&mode=multi&lens=067d291cba3ae597%231&lenses=067d291cba3ae597%231&t=1798161116376&layout=2"
+     "detail": "#/playback?day=2026-12-25&mode=multi&lens=camera-x%231&lenses=camera-x%231&t=1798161116376&layout=2"
     },
     {
      "name": "multi -> single keeps the day",
@@ -1017,7 +1017,7 @@
     {
      "name": "#/sync normalises to #/playback with mode=multi",
      "ok": true,
-     "detail": "#/playback?day=2026-12-25&lens=067d291cba3ae597%231&t=1798161121376&mode=multi"
+     "detail": "#/playback?day=2026-12-25&lens=camera-x%231&t=1798161121376&mode=multi"
     },
     {
      "name": "#/sync keeps day and time",
@@ -1102,7 +1102,7 @@
     {
      "name": "camera 查看回放 link uses the unified playback route",
      "ok": true,
-     "detail": "['#/playback?lens=067d291cba3ae597%231&day=2026-12-24&t=1798074860184', '#/playback?lens=265e64ecac46cb03%231&day=2026-12-24&t=1798074860184', '#/playback?lens=c659354cc2acafc2%231&day=2026-12-24&t=1798074860184']"
+     "detail": "['#/playback?lens=camera-x%231&day=2026-12-24&t=1798074860184', '#/playback?lens=camera-x%231&day=2026-12-24&t=1798074860184', '#/playback?lens=camera-x%231&day=2026-12-24&t=1798074860184']"
     },
     {
      "name": "live tail past the last indexed segment has its own state",
@@ -1132,7 +1132,7 @@
     {
      "name": "720p transcode plays after the HEVC hint",
      "ok": true,
-     "detail": "{'state': 'ready', 'stateText': '已就绪', 'offText': '转码加载中…', 'tailVisible': False, 'refreshVisible': False, 'hevcVisible': False, 'src': 'http://127.0.0.1:18780/media/11021?t=vsLbWP-6cGqXTXpo8UjoK5ItDTzWINfzk8AhHUZjyoA&co"
+     "detail": "{'state': 'ready', 'stateText': '已就绪', 'offText': '转码加载中…', 'tailVisible': False, 'refreshVisible': False, 'hevcVisible': False, 'src': 'http://HOST/media/11021?t=REDACTED&co"
     },
     {
      "name": "no uncaught page errors",
@@ -1262,8 +1262,8 @@
   "error_since_deploy": "1",
   "warn_since_deploy": "118",
   "panic_since_deploy": "0",
-  "error_sample": "time=2026-12-25T09:38:00.882+08:00 level=ERROR msg=http method=GET path=/api/persons status=500 bytes=82 ms=111 ip=192.168.50.210 rid=6ed73d5bf11f8609",
-  "warn_sample": "time=2026-12-25T09:56:44.045+08:00 level=WARN msg=\"alerts: segment end went backwards, ignoring the read\" lens=4f83d53103567a43#1 read_end_ms=1798162267545 seen_end_ms=1798163199181 read_age_ms=153649\ntime=2026-12-25T09:56:44.046+08:00 level=WARN msg=\"alerts: segment end went backwards, ignoring the read\" lens=14e50f073c83a0d2#1 read_end_ms=1798162675522 seen_end_ms=1798163664874 read_age_ms=112851\ntime=2026-12-25T09:56:44.047+08:00 level=WARN msg=\"alerts: segment end went backwards, ignoring the read\" lens=14e50f073c83a0d2#2 read_end_ms=1798161199203 seen_end_ms=1798163109573 read_age_ms=260483",
+  "error_sample": "time=2026-12-25T09:38:00.882+08:00 level=ERROR msg=http method=GET path=/api/persons status=500 bytes=82 ms=111 ip=IP rid=6ed73d5bf11f8609",
+  "warn_sample": "time=2026-12-25T09:56:44.045+08:00 level=WARN msg=\"alerts: segment end went backwards, ignoring the read\" lens=lens-x read_end_ms=1798162267545 seen_end_ms=1798163199181 read_age_ms=153649\ntime=2026-12-25T09:56:44.046+08:00 level=WARN msg=\"alerts: segment end went backwards, ignoring the read\" lens=lens-x read_end_ms=1798162675522 seen_end_ms=1798163664874 read_age_ms=112851\ntime=2026-12-25T09:56:44.047+08:00 level=WARN msg=\"alerts: segment end went backwards, ignoring the read\" lens=lens-x read_end_ms=1798161199203 seen_end_ms=1798163109573 read_age_ms=260483",
   "disk": "/dev/mapper/trim_fcd4c3a9_1461_493f_b506_d72c2167baad-0 1000047902720 86238654464 909887639552   9% /vol5",
   "segments": "NA"
  },

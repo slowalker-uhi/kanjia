@@ -1,7 +1,7 @@
 # GitHub 审阅 — Round 68
 
 - 审阅时间：2026-12-25（Asia/Shanghai）；开工基线 2026-12-25T00:37Z 前后
-- 仓库：`https://github.com/slowalker-uhi/kanjia`（public，default branch `main`）
+- 仓库：`https://HOST/slowalker-uhi/kanjia`（public，default branch `main`）
 - 开工基线：`HEAD = origin/main = 55b7fbc`（`docs: record round 67 docs commit and CI run`）；上一 tag `v0.36.91`（`213f244`）；生产运行 `v0.36.91`（`213f244`，镜像 `sha256:f9ac31db…`），与 GitHub tag 一致。
 - 收尾：产品 tag `v0.36.93` → `e499b0ac1506f9ab114b052b7eb8653d64adb945`；`HEAD = origin/main = 0f6291d`（文档提交 `d7878907083907d66ebc42e96ab43887894fdc30` 另计）；生产运行 v0.36.93（`e499b0a`）。
 
@@ -62,7 +62,7 @@
 | Integration | 51706914651 | 0f6291d | success（wall=success，continuity=success） |
 
 - 上一轮（R67）尾部：CI 51626098055（55b7fbc）success；integration 51618493331（bcf6c96）success。
-- Actions 说明（任务书 §8）：`go test ./...`、`-race`、Rust tests、JS syntax/encoding、Docker build、integration wall/continuity、Playwright LAB 验收都在 GitHub-hosted runner 跑；`integration.yml` wall job 本轮新增 `event detail retry acceptance` 步骤（`scripts/testing/event_detail_retry_accept.py --base http://127.0.0.1:18780 --out event-retry.json --shots-dir event-retry-shots`），artifact `integration-wall` 增 `event-retry.json` 与 `event-retry-shots/`；continuity job 沿用 R67 的 `coverage_prepare.py`（临时切 ai_targets 造真实 coverage 事件，结束后恢复）与 events LAB 20 分钟。未新增 self-hosted runner；workflow 不含生产凭据。
+- Actions 说明（任务书 §8）：`go test ./...`、`-race`、Rust tests、JS syntax/encoding、Docker build、integration wall/continuity、Playwright LAB 验收都在 GitHub-hosted runner 跑；`integration.yml` wall job 本轮新增 `event detail retry acceptance` 步骤（`scripts/testing/event_detail_retry_accept.py --base http://HOST --out event-retry.json --shots-dir event-retry-shots`），artifact `integration-wall` 增 `event-retry.json` 与 `event-retry-shots/`；continuity job 沿用 R67 的 `coverage_prepare.py`（临时切 ai_targets 造真实 coverage 事件，结束后恢复）与 events LAB 20 分钟。未新增 self-hosted runner；workflow 不含生产凭据。
 
 ## 五、文档与版本一致性核对
 

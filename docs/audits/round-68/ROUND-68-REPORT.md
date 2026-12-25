@@ -124,14 +124,14 @@
 
 ### 1. 仓库与提交
 
-- 仓库 `https://github.com/slowalker-uhi/kanjia`，分支 `main`。
+- 仓库 `https://HOST/slowalker-uhi/kanjia`，分支 `main`。
 - 最新产品 tag `v0.36.93` → commit `e499b0ac1506f9ab114b052b7eb8653d64adb945`；上一 tag `v0.36.92` → `61bfa0d`；文档提交 `d7878907083907d66ebc42e96ab43887894fdc30`（CI `51711010782`）。
 - 本轮提交（旧→新）：5b8ae04（request id + 404 诊断）、3666395（live tail + HEVC 能力门）、16c4bc9（事件详情 404 一次有界重试）、589e1b7（验收脚本）、61bfa0d（docs v0.36.92，tag）、e499b0a（live tail 时段带秒，tag v0.36.93）、accbff8（integration 增 event retry 步骤）、aafc22b（live tail 脚本重读段）、09dd8a3（retry 计数只算目标事件）、0f6291d（列表待轮询轮询不再计入详情请求数）。
 - 开工基线：`55b7fbc`（R67 收尾 docs commit）。
 
 ### 2. 生产
 
-- 主机 192.168.50.20（SSH 凭据在 `~/.kanjia/prod.env`：KANJIA_HOST/KANJIA_USER/KANJIA_SSH_PASS，不入库）；容器 `kanjia`，镜像 `kanjia:v0.36.93` `sha256:5f382f8b8396924e397ac9a3a8a55be5109cdebfda3faf24ea2155fe3a2df652`，started 2026-12-25T01:37:12Z，restarts 0，healthy；`/api/version` = v0.36.93 / e499b0a。
+- 主机 IP（SSH 凭据在 `~/.kanjia/prod.env`：KANJIA_HOST/KANJIA_USER/KANJIA_SSH_PASS，不入库）；容器 `kanjia`，镜像 `kanjia:v0.36.93` `sha256:5f382f8b8396924e397ac9a3a8a55be5109cdebfda3faf24ea2155fe3a2df652`，started 2026-12-25T01:37:12Z，restarts 0，healthy；`/api/version` = v0.36.93 / e499b0a。
 - 回滚：`kanjia:v0.36.92`（`sha256:28753041da4e01f94e88a195f55585199d1503ad2d58f4384927794e22faa24c`）在本地保留；部署前 SQLite 备份 `bk-20261225-093609-v0.36.92`（17,899,520 B，restore_ready）。
 - 核对：`docker inspect kanjia`、`GET /api/version`、响应头 `X-Request-Id`、日志 `event detail not found`。
 - 生产配置：`playback_height=720`、`live_height=720`、`live_codec=h264`；`record_mode=ai_targets`（KJ-R65-009）。
