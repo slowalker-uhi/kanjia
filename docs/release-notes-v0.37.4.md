@@ -1,6 +1,6 @@
 # v0.37.4 — 事件短片中断自愈与重剪，实时页 sink.put 死锁修复
 
-发布日 2026-12-27。版本 `v0.37.4`，commit `<sha>`。这一版修复两类问题：事件短片在进程重启/关机/查询失败时被静默留在 `pending`、事件页把中断误报成「短片生成失败」；以及实时页 720p 镜头因 `sink.put` 阻塞导致的音频断流死锁（`livePutWait` 等待期间继续推送音频、put 上限 15 s → 2 s）。不改数据库 schema、不新增配置项与接口；录像、回放、导出与 AI 路径未改。
+发布日 2026-12-27。版本 `v0.37.4`，commit `b681316424b838934ab35c6ada8b0bd5167a85f9`。这一版修复两类问题：事件短片在进程重启/关机/查询失败时被静默留在 `pending`、事件页把中断误报成「短片生成失败」；以及实时页 720p 镜头因 `sink.put` 阻塞导致的音频断流死锁（`livePutWait` 等待期间继续推送音频、put 上限 15 s → 2 s）。不改数据库 schema、不新增配置项与接口；录像、回放、导出与 AI 路径未改。
 
 ## 一、本版重点
 
@@ -75,12 +75,12 @@
 
 | 资产 | 字节 | sha256 |
 | --- | --- | --- |
-| `kanjiad-linux-amd64` | （待 Release 回填） | （待回填） |
-| `kanjiad-linux-amd64.sha256` | （待 Release 回填） | — |
-| `kanjia-media-core-linux-amd64` | （待 Release 回填） | （待回填） |
-| `kanjia-media-core-linux-amd64.sha256` | （待 Release 回填） | — |
-| `kanjia-image-v0.37.4.tar` | （待 Release 回填） | （待回填） |
-| `kanjia-image-v0.37.4.tar.sha256` | （待 Release 回填） | — |
-| `kanjia-image-v0.37.4.manifest.json` | （待 Release 回填） | （待回填） |
+| `kanjiad-linux-amd64` | 22842192 | `5e4c5bc11ad72c32525113cdce5e21529f9466d5cbdd52d1e483e7a3b1709343` |
+| `kanjiad-linux-amd64.sha256` | 86 | — |
+| `kanjia-media-core-linux-amd64` | 1026336 | `da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f` |
+| `kanjia-media-core-linux-amd64.sha256` | 96 | — |
+| `kanjia-image-v0.37.4.tar` | 215152128 | `16c607df020ec709b67ca3f4788f225b3cbd31de7255717d150a63369e8972c4` |
+| `kanjia-image-v0.37.4.tar.sha256` | 83 | — |
+| `kanjia-image-v0.37.4.manifest.json` | 897 | `f94a159d5543c553dc58d8719ca6c72a6d15f3881ccc628b1a245b823dd3b42f` |
 
 验证：`sha256sum -c kanjiad-linux-amd64.sha256`，再运行 `./kanjiad -version`；镜像 `docker load -i kanjia-image-v0.37.4.tar` 后 `docker run --rm kanjia:v0.37.4 -version`。
