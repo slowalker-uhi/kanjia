@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.37.0`，前端 6 项顶栏（概览 / 实时 / 回放 / 事件 / 设备 / 设置）+ 分享页，运维并入 `#/settings?sec=ops`；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）
+- 本版对应：`v0.37.1`（前端沿用 v0.37.0 的 6 项顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 + 分享页，运维并入 `#/settings?sec=ops`；新增按策略待机状态）；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）与 `docs/audits/round-71/`
 
 ## 1. 状态词表
 
@@ -735,3 +735,11 @@
 | 相机页 503 预览破图占位 | `cameras.js` `placeholderHTML()` | 设备页离线/停用/非录像镜头预览 | 可用 | 验收 `cameras` 无破图 |
 | 前端静态检查脚本 | `scripts/check_frontend_assets.py`；`scripts/_m8_check.py` 适配 | — | 可用 | 本地门禁 PASS |
 
+
+## Round 71（v0.37.1）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 按策略待机的相机停止拨号、实时预览按需连接 | runtime `cameraPolicyIdle` / 按需 opener；`camera_offline` 跳过并 resolve（KJ-R69-006） | 概览、实时、设置→运维的媒体健康 | 可用 | Go 单测 + 生产部署观察 |
+| 中性「按策略待机」状态 | `GET /api/cameras/health` 相机项新增 `policy_idle` | 概览健康横幅 / KPI / 摄像头清单；设置→运维媒体健康徽标「按策略待机」 | 可用 | `lensstate_test.mjs` + CI；生产 AFTER 截图另行采集 |
+| 观看端断开 / 取消请求日志降噪 | `liveOutputIsWarn`（reason=client → DEBUG）；counts context.Canceled → DEBUG（KJ-R71-001 / KJ-R71-003） | — | 可用 | Go 单测 + 生产日志观察 |

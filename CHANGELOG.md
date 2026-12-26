@@ -1,5 +1,20 @@
 # 变更记录
 
+## v0.37.1
+
+### 修复
+- 按策略待机的相机（启用镜头均不录像、不开检测）不再持续拨号重连：runtime 只保留按需 opener，观看端打开实时 / RTSP / WHEP 时按需建立上游、最后一个观看端离开后停止；`camera_offline` 告警跳过这类相机并关闭已有告警（KJ-R69-006）。
+- 观看端主动断开（`reason=client`）时 `live: ffmpeg output` 从 WARN 降为 DEBUG（KJ-R71-001）；客户端取消 `/api/system/info` 导致的 `counts ... context canceled` 从 WARN 降为 DEBUG（KJ-R71-003）；真实 ffmpeg / 数据库错误仍记 WARN。
+
+### 新增
+- 概览与设置→运维的媒体健康新增中性「按策略待机」状态（`GET /api/cameras/health` 相机项新增 `policy_idle`）：按策略不取流的相机显示为待机而不是离线故障；观看端连上后回到正常画面分支。
+
+### 变更
+- README 版本号与发布说明同步到 v0.37.1；功能地图新增 Round 71 条目。
+
+### 升级说明
+- 无数据库迁移；`/api/cameras/health` 仅新增 JSON 字段，旧客户端忽略；按策略待机相机 `online=false`、`running=false` 属预期。回滚到 `kanjia:v0.37.0` 即可。
+
 ## v0.37.0
 
 ### 新增
