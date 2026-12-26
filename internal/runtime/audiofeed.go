@@ -127,6 +127,17 @@ func resetTimer(t *time.Timer, d time.Duration) {
 // dropped under load; counting a fixed 960 per packet then makes the audio
 // timeline run slower than the video and the muxer waits for it forever.
 // Arrival time is the only clock we have, so use it.
+//
+// The upper bound is one second, not 100 ms (Round 73, KJ-R73-002): camera-2
+// pauses for ~0.5 s every ~4 s and its next packet arrives ~0.6 s later. A
+// 100 ms ceiling cut every pause to 100 ms, so the Ogg timeline ran ~12%
+// slower than the wall clock (measured 0.878-0.899 of real time in the LAB
+// feeder), the mp4 muxer waited for the audio that far behind, ffmpeg stopped
+// reading video stdin and the 48 frame sink filled after ~15 s. A one second
+// bound keeps a real pause on the timeline and still caps a stall that is not
+// audio at all (the recorder's addAudio uses the same 1 s ceiling).
+const opusMaxGapSamples = 48000
+
 func opusSamples(lastPTS, pts int64) int {
 	const def = 960
 	if lastPTS <= 0 || pts <= lastPTS {
@@ -136,8 +147,8 @@ func opusSamples(lastPTS, pts int64) int {
 	if n < 120 {
 		n = 120
 	}
-	if n > 4800 {
-		n = 4800 // 100 ms: longer than that is a stall, not audio
+	if n > opusMaxGapSamples {
+		n = opusMaxGapSamples
 	}
 	return n
 }

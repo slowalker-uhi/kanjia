@@ -1158,6 +1158,12 @@ Go 标准库的 `hash/crc32` 只有反射表，直接拿来用每一页的校验
 改法：`opusSamples(lastPTS, pts)` 用两包 PTS 的差换算采样数，夹在 120..4800 之间
 （100 ms 以上的间隔当成停顿，不让一页吞掉几秒）。改完 40 秒里分片从 1 涨到 13。
 
+**Round 73（KJ-R73-002）改了上界**：4800（100 ms）改成 `opusMaxGapSamples = 48000`（1 s）。
+camera-2 每 ~4 s 有 ~0.5 s 空窗（`audio_age` 峰 481 ms），100 ms 上界把每个空窗截成 100 ms，
+Ogg 时间线比墙钟慢 ~10%（LAB 实测 0.878–0.899）；转码 ffmpeg 的 mp4 muxer 等音频 → 不再读
+视频 stdin → 48 帧 sink 约 15 s 填满 → `livePutWait` 2 s 超时 `starved`。上界提到 1 s 后
+granule 比 0.999–1.000，sink 不再填满。数据见 `runs/r73/impl/batch4-notes.md`。
+
 ### close 不能无限等
 
 ffmpeg 一退出，pipe 的读端就没了，写端会阻塞在 `write(2)` 上。而 `close()` 里在等
