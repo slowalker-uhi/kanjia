@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.37.2`（前端沿用 v0.37.0 的 6 项顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 + 分享页，运维并入 `#/settings?sec=ops`；按策略待机状态、实时按需连接提示、WCAG AA 对比度与 44 px 触控热区）；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）、`docs/audits/round-71/` 与 `docs/audits/round-72/`
+- 本版对应：`v0.37.3`（前端沿用 v0.37.0 的 6 项顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 + 分享页，运维并入 `#/settings?sec=ops`；实时页转码降载与重连退避、跳过关键帧 3 秒收口、待机镜头 3 次重试上限 + 「重连」按钮）；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）、`docs/audits/round-71/`、`docs/audits/round-72/` 与 `docs/audits/round-73/`
 
 ## 1. 状态词表
 
@@ -757,3 +757,14 @@
 | 移动端 44 px 触控热区 | `@media (hover:none)` 热区扩展 / `min-height`（不占布局） | 全站 25 类控件（按钮、筛选、开关、选择框、日期条等） | 可用 | LAB 命中盒逐像素探测 390/320 全部 ≥44（KJ-R70-007） |
 | 前端门禁接入 | `gate.sh` 常驻 `frontend-assets`、`WITH_NODE=1` 跑 `frontend-tests`；`ci.yml` 两步 | — | 可用 | CI 门禁 + 本地 `gate.sh`（KJ-R70-009） |
 | PWA 缓存版本 | `sw.js` `CACHE_REV="r72-v1"`，`SHELL_ASSETS` 加 `share.css` | — | 可用 | 部署后 `/sw.js` 静态抽查 |
+
+
+## Round 73（v0.37.3）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 待机（`policy_idle`）镜头 3 次重试上限 + 「重连」按钮 | `lensstate.js` `LIVE_STANDBY_MAX_RETRIES=3` / `liveStandbyRetry` / `liveStandbyAttempt` / `liveTileConnectHint(stopped)`；`views/live.js` `gaveUp`、`data-role="retry"`、`paintStoppedTile` | 实时页分屏遮罩「已重试 3 次，仍未连接」+「重连」按钮；活跃镜头不设上限 | 可用 | `lensstate_test.mjs` + LAB 32 项 0 失败（4 次订阅后停止、点击重连 4→8、390/320 命中盒 239×44） |
+| 实时转码降载（live 专用 ultrafast） | `internal/runtime/encoder.go` `h264LiveArgs`；`live.go` / `live_shared.go` live 通道 | —（内部） | 可用 | Go 单测 + LAB 1.1 核配额 CPU 均值 112.7%→82.5%；1.25 核 skipped 47→0、重连 1→0、drops 49→0 |
+| 跳过关键帧 3 秒收口 + 流自行结束立即 `ended` | `live.go` `liveSkipBound=3s` / `liveFrameStepFor` / `reason=skipped`；`handlers_live_ws.go` 自行结束补发 `ended`；`newVideoSink` 深度 24→48 | 实时页自动重订（无新 UI 文案） | 可用 | Go 单测 + LAB 1.1 核 1 次 `reason=skipped`、1.1 s 后重订 |
+| 客户端重连退避 + `slow` 立即重订 | `livews.js` `recoverAttempt` / `_recover`（500–8000 ms + 抖动）/ `MUX_HUB.reconnects`；`onServerState("slow")` | —（内部） | 可用 | Node 单测 + LAB |
+| WS 控制队列（pong/state 不丢） | `handlers_live_ws.go` `wsCtlQueue=32`、`wsLive.ctl`、`wsSub.slow`；客户端 ping 超时 45 s | —（内部） | 可用 | Go 单测（控制队列、慢消费者、ended） |

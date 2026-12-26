@@ -1,5 +1,26 @@
 # 变更记录
 
+## v0.37.3
+
+### 新增
+- 待机（`policy_idle`）镜头实时连接失败时最多重试 3 次（初连 + 3 次重试，第 4 次进入重连即停止），停止后显示「已重试 3 次，仍未连接」与「重连」按钮；点击「重连」清零额度重新尝试（KJ-R73-001，`LIVE_STANDBY_MAX_RETRIES` / `liveStandbyRetry` / `liveStandbyAttempt`）。活跃镜头不设上限；`?lens=` 单人视图与已保存选择顺序不变。
+- 实时页转码降载：live 通道 H.264 编码改用 `-preset ultrafast`（回放/导出/WebRTC 仍 `veryfast`）；普通通道 `videoSink` 深度 24 → 48。
+
+### 修复
+- 实时页 720p 镜头反复黑屏重连（每 26–40 s，`live: skipped frames`、hub drops）：live 转码 ultrafast 降载 + `videoSink` 48 + 跳过关键帧 3 秒收口（`reason=skipped`，不再等客户端 12 s watchdog）；流自行结束时服务端立即下发 `ended`，客户端约 1 秒内重订（KJ-R73-002）。
+- 客户端 `_recover` 改为指数退避（500–8000 ms 带抖动）并累计 `MUX_HUB.reconnects`；服务端 `slow` 状态现在真正下发，收到即立即重订（KJ-R73-004）。
+- WS 控制消息（pong/state）改走独立队列（容量 32），128 项二进制队列满时不再丢 pong；客户端 ping 超时 25 s → 45 s（KJ-R73-004）。
+- 待机镜头在媒体状态 `UNAVAILABLE`（恢复中/恢复失败）时 `syncStreams` 直接停掉而不经过 `onState("reconnecting")`，`tile.fails` 到不了上限、画面在「恢复中 ↔ 画面恢复失败」间反复振荡：该路径也计一次失败并受 3 次上限约束（`fa242f0`）。
+
+### 变更
+- `lensstate.js` 新增 `LIVE_STANDBY_MAX_RETRIES` / `liveStandbyRetry` / `liveStandbyAttempt`；`liveTileConnectHint` 新增 `stopped` 分支（徽章「已停止」warn、遮罩「已重试 3 次，仍未连接」+「重连」按钮）。
+- `views/live.js` 新增 `gaveUp` 集合、`data-role="retry"` 按钮与 `paintStoppedTile`；`v-monitor.css` 在 `@media (hover:none)` 下给待机重连按钮 ≥44 px 触控热区。
+- 测试：Go 新增 `internal/runtime/live_skip_test.go`，`encoder_test.go` / `live_end_test.go` / `handlers_live_ws_test.go` 补用例；`lensstate_test.mjs` 新增断言（6 套件共 138 用例）。
+- README 版本号与发布说明同步到 v0.37.3；功能地图新增 Round 73 条目。
+
+### 升级说明
+- 无数据库迁移、无配置项与接口变更；纯后端实时管道与前端资源改动。回滚到 `kanjia:v0.37.2` 即可。
+
 ## v0.37.2
 
 ### 新增
