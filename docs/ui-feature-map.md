@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.37.1`（前端沿用 v0.37.0 的 6 项顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 + 分享页，运维并入 `#/settings?sec=ops`；新增按策略待机状态）；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）与 `docs/audits/round-71/`
+- 本版对应：`v0.37.2`（前端沿用 v0.37.0 的 6 项顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 + 分享页，运维并入 `#/settings?sec=ops`；按策略待机状态、实时按需连接提示、WCAG AA 对比度与 44 px 触控热区）；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）、`docs/audits/round-71/` 与 `docs/audits/round-72/`
 
 ## 1. 状态词表
 
@@ -743,3 +743,17 @@
 | 按策略待机的相机停止拨号、实时预览按需连接 | runtime `cameraPolicyIdle` / 按需 opener；`camera_offline` 跳过并 resolve（KJ-R69-006） | 概览、实时、设置→运维的媒体健康 | 可用 | Go 单测 + 生产部署观察 |
 | 中性「按策略待机」状态 | `GET /api/cameras/health` 相机项新增 `policy_idle` | 概览健康横幅 / KPI / 摄像头清单；设置→运维媒体健康徽标「按策略待机」 | 可用 | `lensstate_test.mjs` + CI；生产 AFTER 截图另行采集 |
 | 观看端断开 / 取消请求日志降噪 | `liveOutputIsWarn`（reason=client → DEBUG）；counts context.Canceled → DEBUG（KJ-R71-001 / KJ-R71-003） | — | 可用 | Go 单测 + 生产日志观察 |
+
+
+## Round 72（v0.37.2）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 概览「最近事件」紧凑横排 | 纯 CSS（`v-monitor.css` `.ov-recent-list .ov-ev-row` 强制 row、`::before` 关闭） | 概览右侧「最近事件」列表 | 可用 | LAB 浏览器验收（桌面 70 px 行高、缩略图在左）+ 生产 AFTER 截图另行采集 |
+| 概览 Hero / 状态带 / KPI 副行统一三段口径 | `overviewHealthyCopy(counts, totalLenses)`（`lensstate.js`） | 概览 Hero 标题、状态带、KPI 副行 | 可用 | `lensstate_test.mjs` 5 条断言 + LAB 构造 3 idle / 3 standby 页面验收 |
+| 实时预览待机镜头按需连接提示与活跃优先排序 | 只读 `GET /api/cameras/health` 的 `policy_idle`；`liveStandbyIDs` / `liveDefaultSelection` / `liveTileConnectHint` | 实时页分屏徽章与遮罩、默认选中顺序 | 可用 | `lensstate_test.mjs` 8 条断言 + LAB 实时页验收 |
+| 回放导出抽屉「请求范围」与「实际导出时长」 | `GET /api/export/plan` 既有字段（不改 plan） | 回放页导出抽屉脚注 | 可用 | LAB 无缺口 / 有缺口两种状态验收（KJ-R70-008） |
+| WCAG AA 对比度令牌 | `tokens.css` 新 solid / HUD 令牌与 `--faint` 调整 | 全站（按钮、徽章、状态带、HUD） | 可用 | `check_contrast.py` 63/63 对通过；`theme_test.mjs` 令牌对断言 |
+| 移动端 44 px 触控热区 | `@media (hover:none)` 热区扩展 / `min-height`（不占布局） | 全站 25 类控件（按钮、筛选、开关、选择框、日期条等） | 可用 | LAB 命中盒逐像素探测 390/320 全部 ≥44（KJ-R70-007） |
+| 前端门禁接入 | `gate.sh` 常驻 `frontend-assets`、`WITH_NODE=1` 跑 `frontend-tests`；`ci.yml` 两步 | — | 可用 | CI 门禁 + 本地 `gate.sh`（KJ-R70-009） |
+| PWA 缓存版本 | `sw.js` `CACHE_REV="r72-v1"`，`SHELL_ASSETS` 加 `share.css` | — | 可用 | 部署后 `/sw.js` 静态抽查 |

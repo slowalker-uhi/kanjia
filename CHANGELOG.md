@@ -1,5 +1,26 @@
 # 变更记录
 
+## v0.37.2
+
+### 新增
+- 实时预览墙：按策略待机的镜头显示「按策略待机 · 正在按需连接，首次连接约需十几秒」遮罩与重试次数；默认选中活跃优先（仍自动唤醒），首帧到达自动恢复「直播」（`lensstate.js` 新增 `liveStandbyIDs` / `liveDefaultSelection` / `liveTileConnectHint`）。
+- 回放导出抽屉同时展示「请求范围」与「按整段对齐后实际导出时长」；有缺口时另行说明（KJ-R70-008）。
+- `@media (hover:none)` 下把 25 类小于 44 px 的控件可点热区收口到 ≥44×44（KJ-R70-007）。
+
+### 修复
+- 概览「最近事件」恢复紧凑横排（桌面约 70 px 行高，缩略图在左、单色条）：修复 v0.37.1 中 `.ev-card` 纵向布局覆盖导致的缩略图上置与双色条回归。
+- 概览 Hero / 状态带 / KPI 副行统一为「有画面 / 等待目标 / 按策略待机」三段口径，idle 不再计入「有画面」（`overviewHealthyCopy`）。
+- 13 组低于 4.5:1 的颜色令牌对修复到 WCAG AA（暗/亮主题全部 ≥4.5:1，`check_contrast.py` 63/63 通过）。
+- `theme_test.mjs` 的 `block()` 容忍 `:root {` 的空白（KJ-R71-005）；`lensstate_test.mjs` 新增 13 条断言。
+
+### 变更
+- `scripts/gate.sh` 常驻 `frontend-assets`、`WITH_NODE=1` 跑 `frontend-tests`；`.github/workflows/ci.yml` 增加前端资源与前端测试两步（KJ-R70-009）。
+- `internal/web/dist/sw.js` 缓存版本 `r72-v1`，预缓存加入 `/assets/css/share.css`。
+- README 版本号与发布说明同步到 v0.37.2；功能地图新增 Round 72 条目。
+
+### 升级说明
+- 无数据库迁移、无后端接口与配置变更；仅前端资源与门禁变化。回滚到 `kanjia:v0.37.1` 即可。
+
 ## v0.37.1
 
 ### 修复
