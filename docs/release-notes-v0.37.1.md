@@ -1,6 +1,6 @@
 # v0.37.1 — 按策略待机的相机停止拨号，总览显示中性「按策略待机」
 
-发布日 2026-12-26。版本 `v0.37.1`，commit `<sha>`。这一版修复「按策略待机」相机（启用镜头既不录像也不开检测）仍持续拨号重连、刷 WARN 与误报离线告警的问题，并降噪两条高频正常日志；总览与运维媒体健康把这类相机显示为中性「按策略待机」而不是离线故障。不改数据库 schema、配置项与既有接口语义；`GET /api/cameras/health` 只新增一个布尔字段 `policy_idle`。
+发布日 2026-12-26。版本 `v0.37.1`，commit `64dadc1b24f0b83d8fc66b0f1e70162c12632364`。这一版修复「按策略待机」相机（启用镜头既不录像也不开检测）仍持续拨号重连、刷 WARN 与误报离线告警的问题，并降噪两条高频正常日志；总览与运维媒体健康把这类相机显示为中性「按策略待机」而不是离线故障。不改数据库 schema、配置项与既有接口语义；`GET /api/cameras/health` 只新增一个布尔字段 `policy_idle`。
 
 ## 一、本版重点
 
@@ -54,12 +54,12 @@
 
 | 资产 | 字节 | sha256 |
 | --- | --- | --- |
-| `kanjiad-linux-amd64` | （待 Release 回填） | （待回填） |
-| `kanjiad-linux-amd64.sha256` | （待 Release 回填） | — |
-| `kanjia-media-core-linux-amd64` | （待 Release 回填） | （待回填） |
-| `kanjia-media-core-linux-amd64.sha256` | （待 Release 回填） | — |
-| `kanjia-image-v0.37.1.tar` | （待 Release 回填） | （待回填） |
-| `kanjia-image-v0.37.1.tar.sha256` | （待 Release 回填） | — |
-| `kanjia-image-v0.37.1.manifest.json` | （待 Release 回填） | （待回填） |
+| `kanjiad-linux-amd64` | 22780656 | `a6e9d488d5a1ff6756c4a40d6b07aef84deb7f9d863c3917b671b7ab52b51141` |
+| `kanjiad-linux-amd64.sha256` | 86 | — |
+| `kanjia-media-core-linux-amd64` | 1026336 | `da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f` |
+| `kanjia-media-core-linux-amd64.sha256` | 96 | — |
+| `kanjia-image-v0.37.1.tar` | 215130624 | `4facbefeab218e70988161f621915ab0c7ebf80a7bd33be97ddd40576765ff23` |
+| `kanjia-image-v0.37.1.tar.sha256` | 83 | — |
+| `kanjia-image-v0.37.1.manifest.json` | 897 | `fdb999015e80572b1ebd5d6ab474947e5696ade215ffb941fa574c8de5ec53c1` |
 
 验证：`sha256sum -c kanjiad-linux-amd64.sha256`，再运行 `./kanjiad -version`；镜像 `docker load -i kanjia-image-v0.37.1.tar` 后 `docker run --rm kanjia:v0.37.1 -version`。
