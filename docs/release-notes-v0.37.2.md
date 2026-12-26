@@ -1,6 +1,6 @@
 # v0.37.2 — 对比度与触控达标，概览、实时与导出体验收口
 
-发布日 2026-12-26。版本 `v0.37.2`，commit `<sha>`。这一版全部是前端（`internal/web/dist` 嵌入资源）、前端测试与门禁：修复概览「最近事件」布局回归与口径不一致，实时预览给按策略待机的镜头补齐「按需连接」提示，导出抽屉写清请求范围与实际导出时长，并把 13 组对比度令牌与 25 类小于 44 px 的触控目标收口到无障碍基线。不改数据库 schema、后端接口与配置项；不新增页面或一级导航。
+发布日 2026-12-26。版本 `v0.37.2`，commit `af222f43550ee1597342ff4dc9e4388f1b879e85`。这一版全部是前端（`internal/web/dist` 嵌入资源）、前端测试与门禁：修复概览「最近事件」布局回归与口径不一致，实时预览给按策略待机的镜头补齐「按需连接」提示，导出抽屉写清请求范围与实际导出时长，并把 13 组对比度令牌与 25 类小于 44 px 的触控目标收口到无障碍基线。不改数据库 schema、后端接口与配置项；不新增页面或一级导航。
 
 ## 一、本版重点
 
@@ -70,12 +70,12 @@
 
 | 资产 | 字节 | sha256 |
 | --- | --- | --- |
-| `kanjiad-linux-amd64` | （待 Release 回填） | （待回填） |
-| `kanjiad-linux-amd64.sha256` | （待 Release 回填） | — |
-| `kanjia-media-core-linux-amd64` | （待 Release 回填） | （待回填） |
-| `kanjia-media-core-linux-amd64.sha256` | （待 Release 回填） | — |
-| `kanjia-image-v0.37.2.tar` | （待 Release 回填） | （待回填） |
-| `kanjia-image-v0.37.2.tar.sha256` | （待 Release 回填） | — |
-| `kanjia-image-v0.37.2.manifest.json` | （待 Release 回填） | （待回填） |
+| `kanjiad-linux-amd64` | 22801136 | `7fb3d7121be9c0ccf0b830b6df265fb7136551a058aa99cc6d2e5636706e5362` |
+| `kanjiad-linux-amd64.sha256` | 86 | — |
+| `kanjia-media-core-linux-amd64` | 1026336 | `da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f` |
+| `kanjia-media-core-linux-amd64.sha256` | 96 | — |
+| `kanjia-image-v0.37.2.tar` | 215137280 | `2ad8bcd0b3a895de5a8cfc6c2e8e37523a6bac4bd024dc8ad6359c4da0552dc4` |
+| `kanjia-image-v0.37.2.tar.sha256` | 83 | — |
+| `kanjia-image-v0.37.2.manifest.json` | 897 | `e1c050acb109a72ee3a9e12b633f21bfa89574dcd0c1ecd463740ea80e9370c1` |
 
 验证：`sha256sum -c kanjiad-linux-amd64.sha256`，再运行 `./kanjiad -version`；镜像 `docker load -i kanjia-image-v0.37.2.tar` 后 `docker run --rm kanjia:v0.37.2 -version`。
