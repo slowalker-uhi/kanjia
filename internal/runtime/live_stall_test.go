@@ -2,9 +2,10 @@ package runtime
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
+
+	"kanjia/internal/hub"
 )
 
 // blockingWriter accepts one write and then never returns, which is what an
@@ -27,10 +28,11 @@ func (b *blockingWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// TestAPutWithNoRoomGivesUp covers the escape hatch that makes the stall bound
-// real: once the queue is full and the encoder is not draining it, a put that
-// waited for room must return DeadlineExceeded instead of blocking the live loop
-// for as long as the client stays connected.
+// TestAPutWithNoRoomGivesUp covers the escape hatch that makes the bound
+// real: once the queue is full and the encoder is not draining it, a keyframe
+// wait must give up at its bound instead of blocking the live loop for as long
+// as the client stays connected. Since Round 73 (KJ-R73-002) that wait is
+// livePutWait, which keeps reading the subscription while it waits.
 func TestAPutWithNoRoomGivesUp(t *testing.T) {
 	w := newBlockingWriter()
 	sink := newVideoSink(w, false)
@@ -50,11 +52,14 @@ func TestAPutWithNoRoomGivesUp(t *testing.T) {
 		t.Fatal("the queue never filled, so this test proves nothing")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	err := sink.put(ctx, []byte{0xFF})
-	cancel()
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("put returned %v, want context.DeadlineExceeded after the bound", err)
+	start := time.Now()
+	res := livePutWait(context.Background(), sink, &fakeViewer{ch: make(chan hub.Event)},
+		nil, nil, "cam#1", []byte{0xFF}, 50*time.Millisecond, 0, newLivePutBuffer(0))
+	if res != livePutTimeout {
+		t.Fatalf("livePutWait = %v, want livePutTimeout after the bound", res)
+	}
+	if waited := time.Since(start); waited < 40*time.Millisecond || waited > 2*time.Second {
+		t.Fatalf("livePutWait waited %v, want about the 50 ms bound", waited)
 	}
 	close(w.release)
 }
