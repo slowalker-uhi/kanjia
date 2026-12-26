@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.37.4`（前端沿用 v0.37.0 的 6 项顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 + 分享页，运维并入 `#/settings?sec=ops`；事件短片「短片生成中断 · 原始可用」文案与 `eventclip.js`、启动后自动限速重剪、实时页 `sink.put` 死锁修复）；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）、`docs/audits/round-71/`、`docs/audits/round-72/` 与 `docs/audits/round-73/`
+- 本版对应：`v0.37.5`（前端沿用 v0.37.0 的 6 项顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 + 分享页，运维并入 `#/settings?sec=ops`；事件短片「短片生成中断 · 原始可用」文案与 `eventclip.js`、启动后自动限速重剪、实时页 `sink.put` 死锁修复与音频 Ogg 空窗上界 1 s 修复）；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）、`docs/audits/round-71/`、`docs/audits/round-72/` 与 `docs/audits/round-73/`
 
 ## 1. 状态词表
 
@@ -778,3 +778,9 @@
 | 启动后自动限速重剪 + backfill 日志 | `clips_backfill.go` `startupClipDrain`（200/批、≤10 轮、10 分钟预算、settle 后再排一次）、中断行优先 + 去重、`clip backfill` 每次扫描都打日志、每小时 limit 8→30；`EventsClipCandidates` 排除 `unavailable` | —（内部；事件短片状态自动从「中断」变「可播放」/「无可用源素材」） | 可用 | Go 单测 + LAB：重启后 ~112 s 自动重剪为 partial，日志 `clip backfill scanned=1 interrupted=1` / `clip startup drain`，0 ERROR |
 | 实时页 `sink.put` 死锁修复 | `live_put.go` `livePutWait` / `livePutBuffer` / `livePutQueueStepFor`；等待期间音频 `feed.push`、视频 120 帧有界缓冲；`livePutBound=2s`、`livePutWarnAfter=1s`；`videoSink.put` 删除 | —（内部；实时页不再因 put 阻塞进入「连接超时，正在重连…」） | 可用 | Go 单测（`live_put_test.go` 等）+ LAB 2.0 核：`viewer stalled` 均为 `waited=2s`、`audiofeed: idle` 0、hub drops 0、`viewer_sub_drops` 0 |
 | 实时管道可观测 | `audiofeed.go` `audiofeed: idle`（2 s / 5 s 限频）；`hub.Stats.ViewerSubDrops`（`viewer_sub_drops`）；`live: sink full, waiting for room`；keyframe wait 缓冲日志 | —（内部；`/api/system/info` 的 `live[]` 新增 `viewer_sub_drops`） | 可用 | Go 单测（`TestAudioFeedLogsWhenIdle`、`TestAudioFeedBurstsDoNotLogIdle`、`TestStatsSumsViewerSubscriberDrops`、`TestLivePutWaitLogsOnceWhenWaitingForRoom`） |
+
+## Round 73（v0.37.5）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 实时音频 Ogg 时间线保留真实空窗 | `audiofeed.go` `opusMaxGapSamples = 48000`（1 s），`opusSamples` 上界 4800 → 48000；超过 1 s 的异常停顿仍钳位 | —（内部；实时页 camera-2 两路不再每 ~15 s 因 `starved` 重连） | 可用 | Go 单测（`audiofeed_test.go` 500/560 ms 空窗、1 s 边界与上限、`TestOpusSamplesBoundCoversTheSourcePause`）+ LAB 3/3 + 生产部署后观察 |

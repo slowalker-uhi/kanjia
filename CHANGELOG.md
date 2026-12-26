@@ -1,5 +1,19 @@
 # 变更记录
 
+## v0.37.5
+
+### 修复
+- 实时页 camera-2 反复重连的根因（`opusSamples` 把音频空窗钳位在 100 ms → Ogg 时间线变慢 → ffmpeg muxer 等音频、停止读视频 stdin → 48 帧 sink 约 15 s 填满 → `starved`）：`opusMaxGapSamples = 48000`（1 s），保留 camera-2 每 ~4 s 的 ~0.5 s 音频空窗；LAB 实测 granule/wall 从 0.878–0.899 回到 0.999–1.000，45 s 内 sink 不再填满。
+- 测试：`audiofeed_test.go` 固定 500 ms / 560 ms 空窗、1 s 边界与 1 s 上限；`TestOpusSamplesBoundCoversTheSourcePause` 守住 `opusMaxGapSamples = 48000`。
+
+### 变更
+- `internal/runtime/audiofeed.go`：新增 `opusMaxGapSamples = 48000`，`opusSamples` 上界 4800 → 48000；`docs/design-notes.md` 记录根因与 LAB 数据。
+- README 版本号与发布说明同步到 v0.37.5；功能地图新增 Round 73（v0.37.5）条目。
+
+### 升级说明
+- 无数据库迁移、无配置项与接口变更；纯后端实时音频时间线修复。回滚到 `kanjia:v0.37.4` 即可。
+- v0.37.4 已含的事件短片中断自愈/自动重剪与 `sink.put` 死锁修复仍有效。
+
 ## v0.37.4
 
 ### 新增
