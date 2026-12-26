@@ -687,18 +687,25 @@
  "delivery": {
   "round": 71,
   "audit_folder": "docs/audits/round-71/",
+  "snapshot_note": "Body above is the 2026-12-25T16:17:37Z read-only snapshot (v0.37.0). Round 71 later delivered v0.37.1 (fix, release, deploy, BEFORE/AFTER screenshots); see round-71-v0.37.1-evidence.json for the final round state.",
   "files": [
    "ROUND-71-REPORT.md",
    "AUDIT-ROUND-71.md",
    "UI-UX-ROUND-71.md",
-   "round-71-health-audit.json"
+   "round-71-health-audit.json",
+   "round-71-v0.37.1-evidence.json",
+   "KANJIA-UI-ROUND-71-v0.37.1.zip"
   ],
-  "screenshot_zip": "NOT PRODUCED (no UI change, no deployment this round)",
+  "screenshot_zip": "docs/audits/round-71/KANJIA-UI-ROUND-71-v0.37.1.zip (33582017 B; gitignored, delivered to owner)",
   "round70_folder_removed_locally": true,
   "round70_tracked_files_in_git": true,
-  "docs_commit": "4924f414d1f0c1131ec8cc3f04d7b1dd34dd4918",
-  "docs_ci_run": "51815679836",
-  "docs_backfill_commit": "see git log -1 (docs: record round 71 docs commit and CI run)",
-  "docs_backfill_ci_run": "see latest ci run for the backfill commit"
+  "docs_commit_initial": "4924f414d1f0c1131ec8cc3f04d7b1dd34dd4918",
+  "docs_ci_run_initial": "51815679836",
+  "docs_backfill_commit_initial": "512d76abbf136daeb48d0e537a60d202a1c8cb96",
+  "docs_ci_run_initial_backfill": "51816612573",
+  "docs_commit_final": "",
+  "docs_ci_run_final": "",
+  "docs_backfill_commit_final": "",
+  "docs_backfill_ci_run_final": ""
  }
 }
