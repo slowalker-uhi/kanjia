@@ -1,5 +1,28 @@
 # 变更记录
 
+## v0.37.4
+
+### 新增
+- 事件短片「短片生成中断 · 原始可用」：新增 `eventclip.js`（`CLIP_INTERRUPTED_ERRORS` / `clipInterrupted` / `clipFailedWord` / `clipErrorText` / `clipLabel` / `clipStateText`）；`restart` / `shutdown` / `stale_pending` 的失败行显示「短片生成中断」，真失败仍显示「短片生成失败」；`CLIP_ERROR_LABEL` 补齐 `shutdown`、`stale_pending`、`publish_lookup_failed`。
+- 短片 pending 自愈（5 min）：`RecoverStalePendingClips` 把超过 5 分钟的 `pending/collecting/processing/queued` 改为 `recoverable/stale_pending`（启动时与每小时 housekeeping）。
+- 启动后自动限速重剪：`startupClipDrain` 分批（200/批、≤10 轮、10 分钟预算）优先重剪 `restart` / `shutdown` / `stale_pending` 行，settle 窗口（90 s + 20 s）后再排一次；每小时 backfill limit 8 → 30；每次真实扫描都打 `clip backfill` 日志（`scanned/interrupted/made/partial/failed/unavailable/pending/bytes/ms`）。
+- 实时页可观测：`audiofeed: idle`（断流 2 s、5 s 限频）、`live: sink full, waiting for room`、`live: keyframe wait buffer full` / `live: keyframe wait restarted at a keyframe`；`hub.Stats.ViewerSubDrops`（`/api/system/info` 的 `live[].viewer_sub_drops`）。
+
+### 修复
+- 实时页 720p 镜头反复重连的二轮根因（`sink.put` 阻塞主循环 → 不再读 `sub.Events()` → 音频断流 → ffmpeg `read(fd=3)` 阻塞 → sink 永不排空）：`livePutWait` 等待期间继续读事件并 `feed.push` 音频，视频按序进 120 帧有界缓冲；put 等待上限 15 s → 2 s（`livePutBound`），超时以 `reason=starved` 收口（`live: viewer stalled` 提前到 2 s）。
+- 短片任务不再静默丢失：`clipcapture.process()` 关机路径写 `recoverable/shutdown`、发布查询失败写 `recoverable/publish_lookup_failed`（带 gen 保护）；`GetEvent` 读连接 `ErrNotFound` 时回退写连接（同时缓解事件详情偶发 404）。
+- `EventsClipCandidates` 排除 `unavailable` 行（`clip_path=''` 的无源行不再永久留在自动候选集）；中断行优先 + 按 event id 去重（一次 pass 不重复扫同一行）。
+- 事件详情 404 缓解：`GetEvent` 在 `ErrNotFound` 时重查写连接（与 `FindToken` 同模式），两个句柄都 miss 才 404。
+
+### 变更
+- `internal/runtime/live_put.go`（新）：`livePutWait` / `livePutBuffer` / `livePutQueueStepFor`；`livePutBound=2s`、`livePutWarnAfter=1s`、`livePutQueueFrames=120`；删除 `videoSink.put`。
+- `internal/runtime/audiofeed.go`：`select` 循环 + 2 s idle WARN（5 s 限频）+ `audiofeed: closed` Info。
+- 测试：Go 新增 `live_put_test.go`、`viewer_sub_drops_test.go` 与 clip 相关测试；前端新增 `eventclip_test.mjs`，7 套 Node 测试 144 用例；CI 门禁通过。
+- README 版本号与发布说明同步到 v0.37.4；功能地图新增 Round 73（v0.37.4）条目。
+
+### 升级说明
+- 无数据库迁移、无配置项与接口变更；只更新 `clip_status` / `clip_error` 状态列。回滚到 `kanjia:v0.37.3` 即可。
+
 ## v0.37.3
 
 ### 新增
