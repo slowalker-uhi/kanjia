@@ -3,7 +3,7 @@
 - 轮次：Round 71（2026-12-25/26，Asia/Shanghai）
 - 性质：**只读生产健康审查（v0.37.0）→ 用户确认两项决策 → v0.37.1 修复、发布、飞牛生产部署 → 生产 BEFORE/AFTER 截图**。本轮有用户可见变更，属产品轮次。
 - 产品版本：**v0.37.1**（tag `v0.37.1` → `64dadc1b24f0b83d8fc66b0f1e70162c12632364`；回填提交 `c794024200e6c73a6a46da43f052102f68a94508`；产品提交 `469292e` / `ad1be3f` / `c41d57e`）；基线/回滚 **v0.37.0**（tag `e2874e2` → `e2874e2425eb60856606b506dc5b4aa9b58734dd`；产品提交 `8e9336b`；镜像 `kanjia:v0.37.0` `sha256:c6022e7f24cc…`）
-- 仓库：`slowalker-uhi/kanjia`；`main` HEAD（收尾）= `c794024`（= `origin/main`），工作树干净；本轮只新增 docs 提交（见第七节）
+- 仓库：`slowalker-uhi/kanjia`；发布/部署时 `main` HEAD = `c794024`（tag `v0.37.1` 资产回填，= 部署时 `origin/main`）；本轮随后只新增 docs 提交（见第七节）；实际 HEAD 以 `git log -1` 为准，工作树干净
 - 时间线（UTC）：12-25 14:43:55 部署 v0.37.0 → 15:14:06 计划内 scheduled refresh → 16:17:37 只读健康审查快照 → 12-26 04:12:30–04:17:26 BEFORE 生产截图（v0.37.0）→ 04:36–04:57 三个产品提交 → 05:14:45 release notes 提交 `64dadc1` → 05:28:00 Release v0.37.1 → 05:31:18 生产部署 v0.37.1 → 05:31:18–05:48:52 部署后观察（17.6 min）→ 05:51:17–05:56:14 AFTER 生产截图（v0.37.1）→ 06:00:07 截图 ZIP 构建
 - 结论：v0.37.1 修复 **KJ-R69-006（P2）**、**KJ-R71-001（P3）**、**KJ-R71-003（P3）**，并连带把按策略待机的相机在总览/运维页显示为中性「按策略待机」；发布、部署、观察（ERROR 0 / WARN 4 良性 / 5xx 0 / open 告警 0）与 108 张 AFTER 截图均通过；新增 **KJ-R71-005（P3，预存 node 测试失败，未修）**。
 
@@ -237,7 +237,7 @@
 | `docs/audits/round-71/round-71-v0.37.1-evidence.json` | 22,084 B | 是 | v0.37.1 修复/发布/部署/观察/截图/登记册变化脱敏证据（leaks {}） |
 | `docs/audits/round-71/KANJIA-UI-ROUND-71-v0.37.1.zip` | 33,582,017 B | 否（gitignore） | BEFORE/AFTER 生产截图包（392 entries / 382 PNG） |
 
-- 文档提交：`19719313f8de69ec41e6d90067d6705f258b3a5a`（`docs: update round 71 report for v0.37.1 fix, release and deploy`）；docs CI：`51907384965`（success）。回填提交：见 `git log -1`（`docs: record round 71 final docs commit and CI run`）；回填提交的 CI 见 Actions 最新 `ci` run。
+- 文档提交：`19719313f8de69ec41e6d90067d6705f258b3a5a`（`docs: update round 71 report for v0.37.1 fix, release and deploy`，CI `51907384965` success）→ `cb419587efc4f269df32271957d48f60b104c759`（`docs: record round 71 final docs commit and CI run`，CI `51908389347` success）→ 本次回填（见 `git log -1`；CI 见 Actions 最新 `ci` run）。
 - 源码门禁：本地 build/vet/test/race 与 JS/encoding/secrets 检查均通过（见 3.5）；CI 见 3.5；Integration NOT RUN。
 - 实际 HEAD 以 `git log -1` / `git status --short` 为准，工作树干净。
 
@@ -245,7 +245,7 @@
 
 ### 1. 仓库与提交
 
-- 仓库 `slowalker-uhi/kanjia`（GitHub），分支 `main`；`main` HEAD = `c794024200e6c73a6a46da43f052102f68a94508`（`docs: backfill the v0.37.1 release notes asset table`）= `origin/main`；工作树干净。
+- 仓库 `slowalker-uhi/kanjia`（GitHub），分支 `main`；发布/部署时 `main` HEAD = `c794024200e6c73a6a46da43f052102f68a94508`（`docs: backfill the v0.37.1 release notes asset table`）；Round 71 收尾 docs 提交见 `git log`（`docs: update round 71 report...`、`docs: record round 71 final docs commit and CI run` 及本次回填）；实际 HEAD = `git log -1`（= `origin/main`）；工作树干净，无未提交/未推送工作。
 - 最新产品 tag **`v0.37.1`** → `64dadc1b24f0b83d8fc66b0f1e70162c12632364`（`docs: round 71 release notes, changelog, readme and feature map`）；回填提交 `c794024200e6c73a6a46da43f052102f68a94508`。
 - v0.37.1 产品提交：`469292e03e755b92f3def53bf95e1028ea5449ec`（`fix(runtime): stop dialing policy-idle cameras (KJ-R69-006)`）、`ad1be3f9ec124b4e95428fb8a2c6b3f5e2c12f7a`（`fix(runtime,httpapi): quiet two noisy WARN lines (KJ-R71-001, KJ-R71-003)`）、`c41d57ed8484653931a6dfec9368ca691077a793`（`feat(web): show policy-idle cameras as standby instead of offline`）。
 - 上一 tag **`v0.37.0`** → `e2874e2425eb60856606b506dc5b4aa9b58734dd`（产品提交 `8e9336bb1d4e72bbd573733017fdd1f134d5a3f0`）= 回滚基线。
@@ -264,7 +264,7 @@
 
 - CI（v0.37.1）：`51897688133`（`ad1be3f`）success、`51899835490`（`c41d57e`）success、`51901620889`（`64dadc1`）success、`51903698906`（`c794024`）success；`469292e` 无单独 ci run（与 `ad1be3f` 同一分钟推送）。
 - Release v0.37.1：run `51902619631` success，publishedAt `2026-12-26T05:28:00Z`，7 资产（见 4.1 表；manifest `commit=64dadc1`、`in_image_binary=d1b35c75…`）；GitHub Release 正文与回填后的 `docs/release-notes-v0.37.1.md` 同步。
-- Round 71 初始 docs CI：`51815679836`（`4924f41`）、`51816612573`（`512d76a`）；v0.37.1 收尾 docs 提交 `1971931` CI `51907384965` success；回填提交 CI 见 `git log -1` / Actions 最新 `ci` run。
+- Round 71 初始 docs CI：`51815679836`（`4924f41`）、`51816612573`（`512d76a`）；v0.37.1 收尾 docs 提交 `1971931` CI `51907384965` success、`cb41958` CI `51908389347` success；本次回填 CI 见 `git log -1` / Actions 最新 `ci` run。
 - Integration：**NOT RUN**（v0.37.1 与初始只读阶段均未触发）。
 
 ### 4. 本轮变更路径与兼容约束
