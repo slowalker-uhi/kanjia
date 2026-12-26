@@ -1,6 +1,6 @@
 # v0.37.3 — 实时预览更稳：转码降载与重连退避，待机镜头重试有上限
 
-发布日 2026-12-26。版本 `v0.37.3`，commit `<sha>`。这一版修复实时页 720p 镜头反复黑屏重连：live 通道转码降载、普通通道 `videoSink` 加深、跳过关键帧 3 秒明确收口、客户端重连退避与立即重订、WS pong 不再丢；同时给按策略待机的镜头 3 次重试上限与手动「重连」按钮。不改数据库 schema、不新增配置项与接口；录像、回放、导出与 AI 路径未改。
+发布日 2026-12-26。版本 `v0.37.3`，commit `dc267a310deb7049cb101541f483347931586c64`。这一版修复实时页 720p 镜头反复黑屏重连：live 通道转码降载、普通通道 `videoSink` 加深、跳过关键帧 3 秒明确收口、客户端重连退避与立即重订、WS pong 不再丢；同时给按策略待机的镜头 3 次重试上限与手动「重连」按钮。不改数据库 schema、不新增配置项与接口；录像、回放、导出与 AI 路径未改。
 
 ## 一、本版重点
 
@@ -57,12 +57,12 @@
 
 | 资产 | 字节 | sha256 |
 | --- | --- | --- |
-| `kanjiad-linux-amd64` | （待 Release 回填） | （待回填） |
-| `kanjiad-linux-amd64.sha256` | （待 Release 回填） | — |
-| `kanjia-media-core-linux-amd64` | （待 Release 回填） | （待回填） |
-| `kanjia-media-core-linux-amd64.sha256` | （待 Release 回填） | — |
-| `kanjia-image-v0.37.3.tar` | （待 Release 回填） | （待回填） |
-| `kanjia-image-v0.37.3.tar.sha256` | （待 Release 回填） | — |
-| `kanjia-image-v0.37.3.manifest.json` | （待 Release 回填） | （待回填） |
+| `kanjiad-linux-amd64` | 22809328 | `ce650b7332855a048eb25c98ef782583081c788d62d9419dd6d16e704e60bb20` |
+| `kanjiad-linux-amd64.sha256` | 86 | — |
+| `kanjia-media-core-linux-amd64` | 1026336 | `da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f` |
+| `kanjia-media-core-linux-amd64.sha256` | 96 | — |
+| `kanjia-image-v0.37.3.tar` | 215141376 | `336f24c0e9109e271706fef433509c5f46e917ac35b7294b4e2e40ce5ea448e3` |
+| `kanjia-image-v0.37.3.tar.sha256` | 83 | — |
+| `kanjia-image-v0.37.3.manifest.json` | 897 | `1716a167cb2584e46898b7b6732cfa7d458b9f44f8017b6d1a8ce0571b3ce7a6` |
 
 验证：`sha256sum -c kanjiad-linux-amd64.sha256`，再运行 `./kanjiad -version`；镜像 `docker load -i kanjia-image-v0.37.3.tar` 后 `docker run --rm kanjia:v0.37.3 -version`。
