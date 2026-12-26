@@ -240,7 +240,13 @@ wait:
 		werr := cmd.Wait()
 		msg := strings.TrimSpace(tail.String())
 		if msg != "" || werr != nil {
-			r.log.Warn("live: ffmpeg output", "lens", lens, "reason", endReason, "err", werr, "msg", msg)
+			if liveOutputIsWarn(endReason, werr, msg) {
+				r.log.Warn("live: ffmpeg output", "lens", lens, "reason", endReason, "err", werr, "msg", msg)
+			} else {
+				// The viewer went away and we killed ffmpeg ourselves: keep
+				// the detail, but it is not a fault (KJ-R71-001).
+				r.log.Debug("live: ffmpeg output", "lens", lens, "reason", endReason, "err", werr, "msg", msg)
+			}
 		}
 		// The end line is what makes "six processes" auditable: a session that
 		// ends after 40 minutes with 300 MB is a viewer, one that ends in a
@@ -427,6 +433,18 @@ wait:
 			return nil
 		}
 	}
+}
+
+// liveOutputIsWarn reports whether the end-of-session ffmpeg output deserves a
+// WARN. A viewer-initiated end (endReason "client") kills ffmpeg ourselves, so
+// the "signal: killed" Wait returns and any last decoder line are the expected
+// end of a normal session, not a fault (KJ-R71-001). Every other end reason
+// keeps the WARN for a non-empty message or error.
+func liveOutputIsWarn(endReason string, werr error, msg string) bool {
+	if endReason == "client" {
+		return false
+	}
+	return msg != "" || werr != nil
 }
 
 // keepFrame reports whether a frame from the hub should be written to the

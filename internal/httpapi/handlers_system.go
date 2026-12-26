@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -133,7 +135,13 @@ func (s *Server) handleSystemInfo(w http.ResponseWriter, r *http.Request) {
 		info.Recordings.FreeByte = free
 	}
 	if st, err := s.d.Store.Counts(r.Context()); err != nil {
-		s.d.Log.Warn("counts", "err", err)
+		// A client that navigated away cancelled its own read: not a server
+		// fault (KJ-R71-003).
+		if errors.Is(err, context.Canceled) || errors.Is(r.Context().Err(), context.Canceled) {
+			s.d.Log.Debug("counts", "err", err)
+		} else {
+			s.d.Log.Warn("counts", "err", err)
+		}
 	} else {
 		info.Counts = countsInfo{
 			Cameras:  st.Cameras,
