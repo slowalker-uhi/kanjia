@@ -1,0 +1,2559 @@
+{
+ "round": 72,
+ "phase": "v0.37.2 frontend UX closure: UI review, fix, release, production deploy, BEFORE/AFTER screenshots",
+ "generated_at_utc": "2026-12-26T11:30:00Z",
+ "generated_at_cst": "2026-12-26T19:30:00+08:00",
+ "baseline": {
+  "version": "v0.37.1",
+  "tag_commit": "64dadc1b24f0b83d8fc66b0f1e70162c12632364",
+  "product_commit": "c41d57ed8484653931a6dfec9368ca691077a793",
+  "image": "kanjia:v0.37.1",
+  "image_id": "sha256:fe1f42759e6d86bdf08b2e98e72ba7c68b927dd441a7ff6d9578c5978f1a2c12",
+  "before_window_utc": [
+   "2026-12-26T07:36:37Z",
+   "2026-12-26T07:41:29Z"
+  ]
+ },
+ "decision": {
+  "D1": "option A: keep on-demand auto-wake in the live wall; default selection sorts active lenses first; standby tiles show an explicit on-demand hint"
+ },
+ "product_commits": [
+  {
+   "sha": "864bd41c421449be24f614802d3408df3b5a43e7",
+   "subject": "feat(web): WCAG AA contrast tokens, overview row fix and 44px touch targets",
+   "date_cst": "2026-12-26T17:26:45+08:00",
+   "files": 8,
+   "insertions": 241,
+   "deletions": 45
+  },
+  {
+   "sha": "aa06d4977f67912f5bf5766236ea4d5361061d60",
+   "subject": "feat(web): live standby on-demand hints, active-first default selection and unified overview/export copy",
+   "date_cst": "2026-12-26T17:26:55+08:00",
+   "files": 5,
+   "insertions": 289,
+   "deletions": 47
+  },
+  {
+   "sha": "1668fc9b7e55d6173ab90a789177404c80a177d3",
+   "subject": "test(web): fix theme block parser, add contrast/standby tests and wire frontend gates",
+   "date_cst": "2026-12-26T17:27:05+08:00",
+   "files": 4,
+   "insertions": 275,
+   "deletions": 4
+  }
+ ],
+ "release_docs_commits": {
+  "release_notes_commit": "af222f43550ee1597342ff4dc9e4388f1b879e85",
+  "release_notes_subject": "docs: round 72 release notes, changelog, readme and feature map",
+  "backfill_commit": "8be8b8af25220d34408dd96581416aa4c2097b33",
+  "backfill_subject": "docs: backfill the v0.37.2 release notes asset table",
+  "docs_updated": [
+   "CHANGELOG.md",
+   "README.md",
+   "docs/release-notes-v0.37.2.md",
+   "docs/ui-feature-map.md"
+  ]
+ },
+ "changes": {
+  "files_modified": [
+   "internal/web/dist/assets/css/components.css",
+   "internal/web/dist/assets/css/layout.css",
+   "internal/web/dist/assets/css/share.css",
+   "internal/web/dist/assets/css/tokens.css",
+   "internal/web/dist/assets/css/v-admin.css",
+   "internal/web/dist/assets/css/v-events.css",
+   "internal/web/dist/assets/css/v-monitor.css",
+   "internal/web/dist/assets/css/v-playback.css",
+   "internal/web/dist/assets/js/lensstate.js",
+   "internal/web/dist/assets/js/views/live.js",
+   "internal/web/dist/assets/js/views/overview.js",
+   "internal/web/dist/assets/js/views/playback.js",
+   "internal/web/dist/sw.js",
+   "scripts/testing/theme_test.mjs",
+   "scripts/testing/lensstate_test.mjs",
+   "scripts/gate.sh",
+   ".github/workflows/ci.yml"
+  ],
+  "highlights": [
+   "overview recent-event rows forced to a compact row layout (70 px desktop, 96x54 thumb left, single 3 px bar)",
+   "overviewHealthyCopy(): idle no longer counted as picture; Hero / band / KPI sub-row share the three-part wording",
+   "live standby: liveStandbyIDs / liveDefaultSelection / liveTileConnectHint; standby tiles show the on-demand hint, retry counter, auto-return to live on first frame; active-first default order",
+   "export drawer: actual export duration + always-visible requested range / aligned duration footnote + gap note",
+   "WCAG AA: solid/HUD tokens and --faint adjusted; 13 failing pairs fixed (63/63 pass)",
+   "touch targets: @media (hover:none) 25 control classes raised to >=44x44 without changing visual density",
+   "gates: gate.sh frontend-assets (always) + frontend-tests (WITH_NODE=1); ci.yml two steps; theme_test block() whitespace tolerant + WCAG AA token assertions",
+   "PWA: CACHE_REV=r72-v1, SHELL_ASSETS adds share.css"
+  ],
+  "compat": [
+   "no DB schema change",
+   "no backend Go code or API change",
+   "no config change",
+   "frontend reads existing /api/cameras/health policy_idle field (added in v0.37.1)",
+   "no new page or top-level navigation"
+  ]
+ },
+ "tests": {
+  "static": {
+   "check_js_syntax": "32 files, 0 problems",
+   "check_js_imports": "31 files / 211 exported, 0 problems",
+   "check_frontend_assets": "OK (186 CSS tokens, 9 stylesheets)",
+   "check_encoding": "1043 files, 0 problems"
+  },
+  "contrast": {
+   "current_pairs_before": {
+    "pass": 46,
+    "total": 63,
+    "fail": 17
+   },
+   "current_pairs_after": {
+    "pass": 63,
+    "total": 63,
+    "fail": 0,
+    "theme_failures": {
+     "dark": 0,
+     "light": 0,
+     "total": 0
+    }
+   },
+   "legacy_pairs_reference_only": {
+    "before": {
+     "pass": 0,
+     "total": 11
+    },
+    "after": {
+     "pass": 6,
+     "total": 11,
+     "note": "legacy pairs kept for comparison; 5 not in current usage"
+    }
+   },
+   "min_pair": {
+    "pair": "dot ok / surface",
+    "dark": 7.95,
+    "light": 5.02,
+    "min": 3.0,
+    "result": "PASS"
+   }
+  },
+  "node": {
+   "suites": 6,
+   "tests": 131,
+   "pass": 131,
+   "fail": 0,
+   "by_file": {
+    "lensstate_test": 68,
+    "player_test": 7,
+    "coordinator_test": 17,
+    "workbench_test": 6,
+    "workspace_test": 27,
+    "theme_test": 6
+   }
+  },
+  "go": "go build ./..., go vet ./..., go test -count=1 -p 2 ./internal/web/... ./internal/httpapi/... all ok (docker golang:1.26-bookworm)"
+ },
+ "lab_verification": {
+  "container": "kj-r72-lab (isolated, synthetic data, removed after run)",
+  "elapsed_s": 175.4,
+  "failures": 0,
+  "combinations": 8,
+  "page_visits": 176,
+  "overflow": 0,
+  "unexpected_console_errors": 0,
+  "pageerrors": 0,
+  "unexpected_http_ge_400": 0,
+  "hard_clipped": 0,
+  "expected_lab_only_failing_requests": 16,
+  "overview_recent_row": {
+   "1440_dark": "height 70px, flex row, thumb 96x54 left, before none, bar 3px",
+   "390_dark": "height 62px, flex row, thumb 80x46"
+  },
+  "touch": "29 controls x 2 viewports (390x844, 320x568): all >=43x43 except settings small select (not found on settings-rec)"
+ },
+ "gates": {
+  "local": [
+   "check_js_syntax",
+   "check_js_imports",
+   "check_frontend_assets",
+   "check_encoding",
+   "check_contrast 63/63",
+   "node --test 131/0",
+   "go build/vet/test"
+  ],
+  "ci": [
+   {
+    "id": 51930356328,
+    "sha": "af222f4",
+    "workflow": "ci",
+    "conclusion": "success"
+   },
+   {
+    "id": 51931611340,
+    "sha": "8be8b8a",
+    "workflow": "ci",
+    "conclusion": "success",
+    "note": "first attempt: docker job failed on Docker Hub 502 (golang:1.26-bookworm metadata HEAD), docs-only commit; gh run rerun --failed -> success at 2026-12-26T10:23:03Z"
+   }
+  ],
+  "integration": "NOT RUN"
+ },
+ "release": {
+  "tag": "v0.37.2",
+  "tag_commit": "af222f43550ee1597342ff4dc9e4388f1b879e85",
+  "product_commit": "1668fc9b7e55d6173ab90a789177404c80a177d3",
+  "release_run": 51931146125,
+  "release_run_conclusion": "success",
+  "published_at_utc": "2026-12-26T09:58:39Z",
+  "release_name": "v0.37.2 — 对比度与触控达标，概览、实时与导出体验收口",
+  "assets": [
+   {
+    "name": "kanjiad-linux-amd64",
+    "bytes": 22801136,
+    "sha256": "7fb3d7121be9c0ccf0b830b6df265fb7136551a058aa99cc6d2e5636706e5362"
+   },
+   {
+    "name": "kanjiad-linux-amd64.sha256",
+    "bytes": 86,
+    "sha256": "03ae634f081556e44eede9576c9538c83b35792c098ac153f7f5acfb560ff99e"
+   },
+   {
+    "name": "kanjia-media-core-linux-amd64",
+    "bytes": 1026336,
+    "sha256": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f"
+   },
+   {
+    "name": "kanjia-media-core-linux-amd64.sha256",
+    "bytes": 96,
+    "sha256": "0b43e2dcc2e9e75e8d603fdd173784914a7ca2703f31cc3bafb66478b0a80438"
+   },
+   {
+    "name": "kanjia-image-v0.37.2.tar",
+    "bytes": 215137280,
+    "sha256": "2ad8bcd0b3a895de5a8cfc6c2e8e37523a6bac4bd024dc8ad6359c4da0552dc4"
+   },
+   {
+    "name": "kanjia-image-v0.37.2.tar.sha256",
+    "bytes": 83,
+    "sha256": "d5f01f94a7205e1385eec69b1385484c6bfe1cdcc5e985795fee3faad2fce999"
+   },
+   {
+    "name": "kanjia-image-v0.37.2.manifest.json",
+    "bytes": 897,
+    "sha256": "e1c050acb109a72ee3a9e12b633f21bfa89574dcd0c1ecd463740ea80e9370c1"
+   }
+  ],
+  "manifest": {
+   "commit": "af222f43550ee1597342ff4dc9e4388f1b879e85",
+   "version": "kanjia v0.37.2 (af222f4) linux/amd64 go1.26.12",
+   "in_image_binary": "14d07fe415d52fb628e1cd79706c7af0e680318489bb6f935d0df402cac03226",
+   "in_image_rust_helper": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f",
+   "runner_image_id": "sha256:53d27e8bbfb8b9e8be59d4054b5f083ee30f6106c3c4eacb3c03707e9ca89a05",
+   "export": "export_seconds=84"
+  },
+  "identity_checks": {
+   "manifest_commit_is_tag_commit": true,
+   "release_binary_sha": "7fb3d7121be9c0ccf0b830b6df265fb7136551a058aa99cc6d2e5636706e5362",
+   "release_binary_bytes": 22801136,
+   "in_image_binary_sha": "14d07fe415d52fb628e1cd79706c7af0e680318489bb6f935d0df402cac03226",
+   "release_binary_matches_in_image": false,
+   "size_diff_bytes": 4288,
+   "in_image_binary_size": 22796848,
+   "rust_helper_matches_in_image": true,
+   "version_line_has_tag_and_commit": true,
+   "api_version": {
+    "version": "v0.37.2",
+    "commit": "af222f4",
+    "go": "go1.26.12",
+    "os": "linux",
+    "arch": "amd64"
+   }
+  }
+ },
+ "deploy": {
+  "before": {
+   "version": "v0.37.1",
+   "commit": "64dadc1",
+   "image_id": "sha256:fe1f42759e6d86bdf08b2e98e72ba7c68b927dd441a7ff6d9578c5978f1a2c12",
+   "env_tag": "KANJIA_TAG=v0.37.1"
+  },
+  "guard_pre": {
+   "failures": 0,
+   "backup": "bk-20261226-180117-v0.37.1 (20,971,520 B, restore_ready, age_ms 4116)",
+   "baseline_counts": {
+    "cameras": 5,
+    "lenses": 6,
+    "segments": 7667,
+    "events": 29222,
+    "persons": 3,
+    "faces": 34,
+    "labels": 3
+   }
+  },
+  "image_transfer": {
+   "tar_sha256": "2ad8bcd0b3a895de5a8cfc6c2e8e37523a6bac4bd024dc8ad6359c4da0552dc4",
+   "tar_bytes": 215137280,
+   "remote_sha_match": true
+  },
+  "prod_image_id": "sha256:7dccb6ec7d37e775a9cd71b242e5714ebf419c75c1c9bcff3db0a0cb46414c71",
+  "runner_image_id": "sha256:53d27e8bbfb8b9e8be59d4054b5f083ee30f6106c3c4eacb3c03707e9ca89a05",
+  "started_at_utc": "2026-12-26T10:02:36.662084974Z",
+  "after": {
+   "version": "v0.37.2",
+   "commit": "af222f4",
+   "container": "sha256:7dccb6ec7d37e775a9cd71b242e5714ebf419c75c1c9bcff3db0a0cb46414c71|running|healthy|0|2026-12-26T10:02:36.662084974Z|kanjia:v0.37.2",
+   "served_frontend": {
+    "index_references_tokens_css": true,
+    "tokens_has_accent_solid": true,
+    "tokens_has_hud_ok_ink": true,
+    "lensstate_has_live_tile_connect_hint": true,
+    "lensstate_has_live_standby_ids": true,
+    "lensstate_has_overview_healthy_copy": true,
+    "sw_has_cache_rev_r72": true,
+    "sw_has_share_css": true,
+    "playback_has_export_actual_copy": true,
+    "health_has_policy_idle_field": true,
+    "health_cameras_policy_idle": 3
+   }
+  },
+  "guard_post": {
+   "failures": 0,
+   "runs": 2,
+   "note": "10:03Z first and 10:19Z observation end"
+  },
+  "rollback": {
+   "image": "kanjia:v0.37.1",
+   "present": true,
+   "older": "kanjia:v0.37.0",
+   "command": "KANJIA_TAG=v0.37.1 docker compose up -d --no-build"
+  }
+ },
+ "observation": {
+  "window_utc": [
+   "2026-12-26T10:02:36Z",
+   "2026-12-26T10:19:23Z"
+  ],
+  "window_minutes": 16.78,
+  "logs_lines": 119,
+  "levels": {
+   "INFO": 114,
+   "WARN": 5,
+   "ERROR": 0
+  },
+  "panic": 0,
+  "http_5xx": 0,
+  "http_4xx": 1,
+  "warn_fingerprints": [
+   {
+    "fp": "decode: dropped concealment frames",
+    "count": 3
+   },
+   {
+    "fp": "auth: validate failed",
+    "count": 1
+   },
+   {
+    "fp": "http",
+    "count": 1
+   }
+  ],
+  "open_alerts": 0,
+  "segments_since_deploy_total": 27,
+  "ffprobe_newest_closed": "6/6 playable (HEVC 2560x1440 + opus, 16.2-29.1 s)",
+  "live_check": {
+   "lens": "camera-1/lens-1",
+   "status": 200,
+   "bytes_read": 393216,
+   "first_byte_s": 1.64,
+   "elapsed_s": 7.23,
+   "warn_live_ffmpeg_output": 0,
+   "debug_live_ffmpeg_output": 0
+  },
+  "see": "round-72-health-audit.json post_deploy_observation"
+ },
+ "screenshots": {
+  "before": {
+   "version": "v0.37.1",
+   "commit": "64dadc1",
+   "collected_start_utc": "2026-12-26T07:36:37Z",
+   "collected_end_utc": "2026-12-26T07:41:29Z",
+   "total": 108,
+   "ok": 108,
+   "errors": 0,
+   "by_viewport": {
+    "desktop": 30,
+    "mobile": 30,
+    "tablet": 24,
+    "mobile320": 24
+   },
+   "by_theme": {
+    "dark": 54,
+    "light": 54
+   },
+   "overflow_nonzero": [],
+   "body_overflow_nonzero": [],
+   "console_error_total": 6,
+   "pageerror_total": 0,
+   "http_error_total": 3,
+   "expected_http_total": 3,
+   "png_bytes": 9320104,
+   "dir_bytes": 9430437,
+   "blurred_total": 145,
+   "anomaly_cause": "event 29033 detail 404 (KJ-R72-002) + 4 known thumb 404",
+   "alerts_open": 0
+  },
+  "after": {
+   "version": "v0.37.2",
+   "commit": "af222f4",
+   "collected_start_utc": "2026-12-26T10:28:54Z",
+   "collected_end_utc": "2026-12-26T10:33:53Z",
+   "total": 108,
+   "ok": 108,
+   "errors": 0,
+   "by_viewport": {
+    "desktop": 30,
+    "mobile": 30,
+    "tablet": 24,
+    "mobile320": 24
+   },
+   "by_theme": {
+    "dark": 54,
+    "light": 54
+   },
+   "overflow_nonzero": [],
+   "body_overflow_nonzero": [],
+   "console_error_total": 0,
+   "pageerror_total": 0,
+   "http_error_total": 0,
+   "expected_http_total": 0,
+   "png_bytes": 9162512,
+   "dir_bytes": 9287502,
+   "blurred_total": 293,
+   "leaks": {
+    "summary": {},
+    "log": {},
+    "probe": {}
+   },
+   "problems": [],
+   "live_standby_badges": [
+    3,
+    3,
+    2,
+    3,
+    2,
+    3,
+    2,
+    3
+   ],
+   "live_hint_titles": [
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3
+   ]
+  },
+  "compare": {
+   "generated_at_utc": "2026-12-26T10:36:38Z",
+   "same_name_total": 108,
+   "changed": 104,
+   "unchanged": 4,
+   "unchanged_names": [
+    "offline-desktop-dark",
+    "offline-desktop-light",
+    "offline-mobile-dark",
+    "offline-mobile-light"
+   ],
+   "by_page": {
+    "cameras": {
+     "changed": 8,
+     "total": 8
+    },
+    "event-detail": {
+     "changed": 4,
+     "total": 4
+    },
+    "events": {
+     "changed": 8,
+     "total": 8
+    },
+    "live": {
+     "changed": 8,
+     "total": 8
+    },
+    "login": {
+     "changed": 4,
+     "total": 4
+    },
+    "overview": {
+     "changed": 8,
+     "total": 8
+    },
+    "playback": {
+     "changed": 8,
+     "total": 8
+    },
+    "playback-multi": {
+     "changed": 8,
+     "total": 8
+    },
+    "settings-about": {
+     "changed": 8,
+     "total": 8
+    },
+    "settings-acct": {
+     "changed": 8,
+     "total": 8
+    },
+    "settings-face": {
+     "changed": 8,
+     "total": 8
+    },
+    "settings-maint": {
+     "changed": 8,
+     "total": 8
+    },
+    "settings-ops": {
+     "changed": 8,
+     "total": 8
+    },
+    "settings-rec": {
+     "changed": 8,
+     "total": 8
+    },
+    "offline": {
+     "changed": 0,
+     "total": 4
+    }
+   },
+   "heading_diffs": 8,
+   "field_diffs_count": 117,
+   "pairs": 104,
+   "matrix_same_set": true,
+   "matrix_identical_to_r71": true,
+   "anomalies": {
+    "before": {
+     "overflow_nonzero": [],
+     "body_overflow_nonzero": [],
+     "console_error_total": 6,
+     "pageerror_total": 0,
+     "http_error_total": 3,
+     "expected_http_total": 3
+    },
+    "after": {
+     "overflow_nonzero": [],
+     "body_overflow_nonzero": [],
+     "console_error_total": 0,
+     "pageerror_total": 0,
+     "http_error_total": 0,
+     "expected_http_total": 0
+    }
+   }
+  },
+  "probe": {
+   "version": "v0.37.2",
+   "commit": "af222f4",
+   "collected_at_utc": "2026-12-26T10:34:46Z",
+   "cameras_health": {
+    "camera_count": 5,
+    "policy_idle_true": 3,
+    "policy_idle_false": 2,
+    "policy_idle_missing": 0,
+    "online_true": 2
+   },
+   "open_alerts": 0,
+   "contrast": {
+    "pairs_pass": 63,
+    "pairs_total": 63,
+    "pairs_fail": 0,
+    "theme_failures": {
+     "dark": 0,
+     "light": 0,
+     "total": 0
+    },
+    "min_pair": {
+     "pair": "dot ok / surface",
+     "dark": 7.95,
+     "light": 5.02,
+     "min": 3.0,
+     "result": "PASS"
+    },
+    "tokens_sha256": "4cf72532829c292a6e9ef33b2e754ca7cd31e478ac75cc912246d936f9c88b0f",
+    "tokens_sha256_local_match": true
+   },
+   "overview": {
+    "hero_class": "ov-hero tone-ok",
+    "hero_title": "3 路等待目标，3 路按策略待机",
+    "hero_badge": "全部健康",
+    "hero_summary": "3 路等待目标（按策略预缓冲，非故障） · 3 路按策略待机（未取流，非故障）",
+    "stat_sub": "0 路有画面 · 3 路等待目标 · 3 路按策略待机",
+    "band": {
+     "all": 6,
+     "picture": 0,
+     "stalled": 0,
+     "recovering": 0,
+     "recovery_failed": 0,
+     "offline": 0,
+     "unknown": 0,
+     "idle": 3,
+     "standby": 3
+    },
+    "lens_kpi": "3 / 6",
+    "standby_cards": 3,
+    "offline_cards": 0,
+    "picture_cards": 0,
+    "idle_cards": 3,
+    "lens_cards": [
+     {
+      "state": "idle",
+      "badge": "等待目标（策略）"
+     },
+     {
+      "state": "idle",
+      "badge": "等待目标（策略）"
+     },
+     {
+      "state": "idle",
+      "badge": "等待目标（策略）"
+     },
+     {
+      "state": "standby",
+      "badge": "按策略待机"
+     },
+     {
+      "state": "standby",
+      "badge": "按策略待机"
+     },
+     {
+      "state": "standby",
+      "badge": "按策略待机"
+     }
+    ],
+    "recent_row_1440_dark": {
+     "height": 70,
+     "flexDirection": "row",
+     "display": "flex",
+     "thumbW": 96,
+     "thumbH": 54,
+     "thumbRight": 956,
+     "bodyLeft": 968,
+     "thumbBeforeBody": true,
+     "rowBeforeDisplay": "none",
+     "barW": 3,
+     "rows": [
+      70,
+      71,
+      71,
+      71,
+      71,
+      71,
+      71,
+      71
+     ],
+     "recent_count": 8
+    },
+    "recent_row_1440_light": {
+     "height": 70,
+     "flexDirection": "row",
+     "display": "flex",
+     "thumbW": 96,
+     "thumbH": 54,
+     "thumbRight": 956,
+     "bodyLeft": 968,
+     "thumbBeforeBody": true,
+     "rowBeforeDisplay": "none",
+     "barW": 3,
+     "rows": [
+      70,
+      71,
+      71,
+      71,
+      71,
+      71,
+      71,
+      71
+     ],
+     "recent_count": 8
+    },
+    "recent_row_390_dark": {
+     "height": 62,
+     "flexDirection": "row",
+     "display": "flex",
+     "thumbW": 80,
+     "thumbH": 46,
+     "thumbRight": 105,
+     "bodyLeft": 113,
+     "thumbBeforeBody": true,
+     "rowBeforeDisplay": "none",
+     "barW": 3,
+     "rows": [
+      62,
+      63,
+      63,
+      63,
+      63,
+      63,
+      63,
+      63
+     ],
+     "recent_count": 8
+    },
+    "recent_row_320_dark": {
+     "height": 58,
+     "flexDirection": "row",
+     "display": "flex",
+     "thumbW": 68,
+     "thumbH": 40,
+     "thumbRight": 93,
+     "bodyLeft": 101,
+     "thumbBeforeBody": true,
+     "rowBeforeDisplay": "none",
+     "barW": 3,
+     "rows": [
+      58,
+      59,
+      59,
+      59,
+      59,
+      59,
+      59,
+      59
+     ],
+     "recent_count": 8
+    },
+    "hero_band_consistency": {
+     "overview": {
+      "hero_title": "3 路等待目标，3 路按策略待机",
+      "title_from_band": "3 路等待目标，3 路按策略待机",
+      "match": true,
+      "kpi_sub": "0 路有画面 · 3 路等待目标 · 3 路按策略待机",
+      "kpi_from_band": "0 路有画面 · 3 路等待目标 · 3 路按策略待机",
+      "kpi_match": true
+     },
+     "overview_light": {
+      "hero_title": "1 路有画面，2 路等待目标，3 路按策略待机",
+      "title_from_band": "1 路有画面，2 路等待目标，3 路按策略待机",
+      "match": true,
+      "kpi_sub": "1 路有画面 · 2 路等待目标 · 3 路按策略待机",
+      "kpi_from_band": "1 路有画面 · 2 路等待目标 · 3 路按策略待机",
+      "kpi_match": true
+     }
+    }
+   },
+   "module": {
+    "overviewHealthyCopy": {
+     "idle": {
+      "title": "3 路等待目标，3 路按策略待机",
+      "summary": "3 路等待目标（按策略预缓冲，非故障） · 3 路按策略待机（未取流，非故障）"
+     },
+     "mix": {
+      "title": "2 路有画面，1 路等待目标，3 路按策略待机",
+      "summary": "2 路有画面 · 1 路等待目标（按策略预缓冲，非故障） · 3 路按策略待机（未取流，非故障）"
+     },
+     "noStandby": {
+      "title": "3 / 3 路镜头状态健康",
+      "summary": "2 路有画面 · 1 路等待目标（按策略预缓冲，非故障）"
+     }
+    },
+    "defaultSelection": [
+     "a1",
+     "a2",
+     "a3",
+     "s1",
+     "s2",
+     "s3"
+    ],
+    "defaultSelection5": [
+     "a1",
+     "a2"
+    ],
+    "hintStandby": {
+     "badge": "按需连接",
+     "badgeClass": "badge warn dot",
+     "tone": "warn",
+     "overlay": true,
+     "title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+     "detail": ""
+    },
+    "hintRetry": {
+     "badge": "重连中",
+     "badgeClass": "badge warn dot",
+     "tone": "warn",
+     "overlay": true,
+     "title": "连接超时，正在重试（第 1 次）",
+     "detail": "按策略待机 · 首次连接约需十几秒"
+    },
+    "hintActive": {
+     "badge": "连接中",
+     "badgeClass": "badge",
+     "tone": "",
+     "overlay": true,
+     "title": "正在连接画面…",
+     "detail": ""
+    },
+    "hintLive": {
+     "badge": "直播",
+     "badgeClass": "badge ok dot",
+     "tone": "ok",
+     "overlay": false,
+     "title": "",
+     "detail": ""
+    }
+   },
+   "live": {
+    "default": {
+     "tiles": [
+      {
+       "lens": "camera-1/lens-1",
+       "tone": "",
+       "badge": "连接中",
+       "badge_warn": false,
+       "overlay_shown": true,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-2/lens-1",
+       "tone": "",
+       "badge": "连接中",
+       "badge_warn": false,
+       "overlay_shown": true,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-2/lens-2",
+       "tone": "",
+       "badge": "连接中",
+       "badge_warn": false,
+       "overlay_shown": true,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-3/lens-1",
+       "tone": "warn",
+       "badge": "按需连接",
+       "badge_warn": true,
+       "overlay_shown": true,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-4/lens-1",
+       "tone": "warn",
+       "badge": "按需连接",
+       "badge_warn": true,
+       "overlay_shown": true,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-5/lens-1",
+       "tone": "warn",
+       "badge": "按需连接",
+       "badge_warn": true,
+       "overlay_shown": true,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      }
+     ],
+     "order": [
+      "camera-1/lens-1",
+      "camera-2/lens-1",
+      "camera-2/lens-2",
+      "camera-3/lens-1",
+      "camera-4/lens-1",
+      "camera-5/lens-1"
+     ],
+     "expected_active_first_order": [
+      "camera-1/lens-1",
+      "camera-2/lens-1",
+      "camera-2/lens-2",
+      "camera-3/lens-1",
+      "camera-4/lens-1",
+      "camera-5/lens-1"
+     ],
+     "default_order_matches": true,
+     "active_first": true,
+     "standby_count": 3,
+     "active_count": 3,
+     "standby_tiles": [
+      {
+       "lens": "camera-3/lens-1",
+       "tone": "warn",
+       "badge": "按需连接",
+       "badge_warn": true,
+       "overlay_shown": true,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-4/lens-1",
+       "tone": "warn",
+       "badge": "按需连接",
+       "badge_warn": true,
+       "overlay_shown": true,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-5/lens-1",
+       "tone": "warn",
+       "badge": "按需连接",
+       "badge_warn": true,
+       "overlay_shown": true,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      }
+     ],
+     "active_tiles": [
+      {
+       "lens": "camera-1/lens-1",
+       "tone": "",
+       "badge": "连接中",
+       "badge_warn": false,
+       "overlay_shown": true,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-2/lens-1",
+       "tone": "",
+       "badge": "连接中",
+       "badge_warn": false,
+       "overlay_shown": true,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-2/lens-2",
+       "tone": "",
+       "badge": "连接中",
+       "badge_warn": false,
+       "overlay_shown": true,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      }
+     ],
+     "standby_hint_titles": 3,
+     "standby_retry_titles": 0,
+     "standby_badge_warn": 3,
+     "standby_err": 0,
+     "active_err": 0,
+     "aria_live_polite": 6
+    },
+    "default_later_6s": {
+     "tiles": [
+      {
+       "lens": "camera-1/lens-1",
+       "tone": "ok",
+       "badge": "直播",
+       "badge_warn": false,
+       "overlay_shown": false,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-2/lens-1",
+       "tone": "ok",
+       "badge": "直播",
+       "badge_warn": false,
+       "overlay_shown": false,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-2/lens-2",
+       "tone": "ok",
+       "badge": "直播",
+       "badge_warn": false,
+       "overlay_shown": false,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-3/lens-1",
+       "tone": "ok",
+       "badge": "直播",
+       "badge_warn": false,
+       "overlay_shown": false,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-4/lens-1",
+       "tone": "warn",
+       "badge": "按需连接",
+       "badge_warn": true,
+       "overlay_shown": true,
+       "overlay_title": "连接超时，正在重试（第 1 次）",
+       "overlay_detail": "按策略待机 · 首次连接约需十几秒",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-5/lens-1",
+       "tone": "ok",
+       "badge": "直播",
+       "badge_warn": false,
+       "overlay_shown": false,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      }
+     ],
+     "order": [
+      "camera-1/lens-1",
+      "camera-2/lens-1",
+      "camera-2/lens-2",
+      "camera-3/lens-1",
+      "camera-4/lens-1",
+      "camera-5/lens-1"
+     ],
+     "expected_active_first_order": [
+      "camera-1/lens-1",
+      "camera-2/lens-1",
+      "camera-2/lens-2",
+      "camera-3/lens-1",
+      "camera-4/lens-1",
+      "camera-5/lens-1"
+     ],
+     "default_order_matches": true,
+     "active_first": true,
+     "standby_count": 3,
+     "active_count": 3,
+     "standby_tiles": [
+      {
+       "lens": "camera-3/lens-1",
+       "tone": "ok",
+       "badge": "直播",
+       "badge_warn": false,
+       "overlay_shown": false,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-4/lens-1",
+       "tone": "warn",
+       "badge": "按需连接",
+       "badge_warn": true,
+       "overlay_shown": true,
+       "overlay_title": "连接超时，正在重试（第 1 次）",
+       "overlay_detail": "按策略待机 · 首次连接约需十几秒",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-5/lens-1",
+       "tone": "ok",
+       "badge": "直播",
+       "badge_warn": false,
+       "overlay_shown": false,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      }
+     ],
+     "active_tiles": [
+      {
+       "lens": "camera-1/lens-1",
+       "tone": "ok",
+       "badge": "直播",
+       "badge_warn": false,
+       "overlay_shown": false,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-2/lens-1",
+       "tone": "ok",
+       "badge": "直播",
+       "badge_warn": false,
+       "overlay_shown": false,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-2/lens-2",
+       "tone": "ok",
+       "badge": "直播",
+       "badge_warn": false,
+       "overlay_shown": false,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      }
+     ],
+     "standby_hint_titles": 2,
+     "standby_retry_titles": 1,
+     "standby_badge_warn": 1,
+     "standby_err": 0,
+     "active_err": 0,
+     "aria_live_polite": 6
+    },
+    "saved": {
+     "saved": [
+      "camera-3/lens-1",
+      "camera-1/lens-1"
+     ],
+     "order": [
+      "camera-3/lens-1",
+      "camera-1/lens-1"
+     ],
+     "order_unchanged": true,
+     "standby_hint_titles": 1,
+     "standby_badge_warn": 1,
+     "tiles": [
+      {
+       "lens": "camera-3/lens-1",
+       "tone": "warn",
+       "badge": "按需连接",
+       "badge_warn": true,
+       "overlay_shown": true,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      },
+      {
+       "lens": "camera-1/lens-1",
+       "tone": "",
+       "badge": "连接中",
+       "badge_warn": false,
+       "overlay_shown": true,
+       "overlay_title": "正在连接画面…",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      }
+     ]
+    },
+    "solo": {
+     "lens": "camera-3/lens-1",
+     "tile_count": 1,
+     "order": [
+      "camera-3/lens-1"
+     ],
+     "standby_hint_titles": 1,
+     "standby_badge_warn": 1,
+     "standby_err": 0,
+     "tiles": [
+      {
+       "lens": "camera-3/lens-1",
+       "tone": "warn",
+       "badge": "按需连接",
+       "badge_warn": true,
+       "overlay_shown": true,
+       "overlay_title": "按策略待机 · 正在按需连接，首次连接约需十几秒",
+       "overlay_detail": "",
+       "offline_live": "polite"
+      }
+     ]
+    }
+   },
+   "export": {
+    "opened": true,
+    "text": "录像段数 2 段 预计大小 3.49 MiB 实际导出时长 1:19 请求范围 18:32:36–18:37:36 · 按整段对齐后实际导出 1:19 含 1 处录像缺口，已自动跳过无录像区间",
+    "goDisabled": false,
+    "from": "18:32:36",
+    "to": "18:37:36",
+    "has_actual_label": true,
+    "has_range_footnote": true,
+    "has_aligned_duration": true,
+    "has_old_label": false,
+    "has_gap_note": true
+   },
+   "touch": {
+    "mobile390": [
+     {
+      "label": "topbar account",
+      "sel": ".acct-btn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".acct-btn",
+       "tag": "button",
+       "id": "acctBtn",
+       "cls": "acct-btn",
+       "text": "A admin",
+       "w": 44,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 338,
+       "right": 382,
+       "top": 9
+      }
+     },
+     {
+      "label": "topbar theme toggle",
+      "sel": "#themeBtn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#themeBtn",
+       "tag": "button",
+       "id": "themeBtn",
+       "cls": "btn ghost icon",
+       "text": "切换到浅色主题",
+       "w": 44,
+       "h": 40,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 290,
+       "right": 334,
+       "top": 6
+      }
+     },
+     {
+      "label": "status band chip",
+      "sel": ".ov-band-item",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ov-band-item",
+       "tag": "button",
+       "id": "",
+       "cls": "ov-band-item on",
+       "text": "6全部",
+       "w": 59,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 59,
+       "hitH": 43,
+       "left": 25,
+       "right": 84,
+       "top": 405
+      }
+     },
+     {
+      "label": "status band chip (last)",
+      "sel": ".ov-band-item",
+      "index": -1,
+      "found": true,
+      "m": {
+       "sel": ".ov-band-item",
+       "tag": "button",
+       "id": "",
+       "cls": "ov-band-item ",
+       "text": "3按策略待机",
+       "w": 95,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 95,
+       "hitH": 43,
+       "left": 270,
+       "right": 365,
+       "top": 405
+      }
+     },
+     {
+      "label": "hero action button",
+      "sel": ".ov-hero-actions .btn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ov-hero-actions .btn",
+       "tag": "a",
+       "id": "",
+       "cls": "btn primary",
+       "text": "实时预览",
+       "w": 162,
+       "h": 40,
+       "centerHit": true,
+       "hitW": 161,
+       "hitH": 43,
+       "left": 29,
+       "right": 191,
+       "top": 217
+      }
+     },
+     {
+      "label": "live tile ctl icon button",
+      "sel": "#lvGrid .tile.hud-open .ctl .btn.icon",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#lvGrid .tile.hud-open .ctl .btn.icon",
+       "tag": "button",
+       "id": "",
+       "cls": "btn sm icon",
+       "text": "取消静音",
+       "w": 44,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 57,
+       "right": 101,
+       "top": 396
+      }
+     },
+     {
+      "label": "live tile ctl text button",
+      "sel": "#lvGrid .tile.hud-open .ctl .btn:not(.icon)",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#lvGrid .tile.hud-open .ctl .btn:not(.icon)",
+       "tag": "button",
+       "id": "",
+       "cls": "btn sm",
+       "text": "低延迟",
+       "w": 56,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 55,
+       "hitH": 43,
+       "left": 198,
+       "right": 254,
+       "top": 396
+      }
+     },
+     {
+      "label": "live lens picker button",
+      "sel": "#lvPick",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#lvPick",
+       "tag": "button",
+       "id": "lvPick",
+       "cls": "btn ghost sm",
+       "text": "镜头6 路",
+       "w": 78,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 77,
+       "hitH": 43,
+       "left": 21,
+       "right": 99,
+       "top": 132
+      }
+     },
+     {
+      "label": "modal close button",
+      "sel": ".modal-head button[data-close]",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".modal-head button[data-close]",
+       "tag": "button",
+       "id": "",
+       "cls": "btn ghost icon sm",
+       "text": "关闭",
+       "w": 30,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 341,
+       "right": 371,
+       "top": 100
+      }
+     },
+     {
+      "label": "playback date nav prev",
+      "sel": "#wsPrevDay",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsPrevDay",
+       "tag": "button",
+       "id": "wsPrevDay",
+       "cls": "btn sm icon",
+       "text": "上一个有录像的日期",
+       "w": 44,
+       "h": 36,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 19,
+       "right": 63,
+       "top": 202
+      }
+     },
+     {
+      "label": "playback date trigger",
+      "sel": "#wsDateBtn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsDateBtn",
+       "tag": "button",
+       "id": "wsDateBtn",
+       "cls": "btn sm subtle ws-date-trigger",
+       "text": "2026-12-26",
+       "w": 208,
+       "h": 32,
+       "centerHit": true,
+       "hitW": 207,
+       "hitH": 43,
+       "left": 67,
+       "right": 275,
+       "top": 204
+      }
+     },
+     {
+      "label": "playback export button",
+      "sel": "#wsExport",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsExport",
+       "tag": "button",
+       "id": "wsExport",
+       "cls": "btn sm primary",
+       "text": "导出片段",
+       "w": 85,
+       "h": 32,
+       "centerHit": true,
+       "hitW": 85,
+       "hitH": 43,
+       "left": 236,
+       "right": 321,
+       "top": 165
+      }
+     },
+     {
+      "label": "playback play button",
+      "sel": "#wsPlay",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsPlay",
+       "tag": "button",
+       "id": "wsPlay",
+       "cls": "btn sm primary",
+       "text": "播放",
+       "w": 61,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 61,
+       "hitH": 43,
+       "left": 19,
+       "right": 80,
+       "top": 422
+      }
+     },
+     {
+      "label": "playback step-back icon",
+      "sel": "#wsBack",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsBack",
+       "tag": "button",
+       "id": "wsBack",
+       "cls": "btn sm icon",
+       "text": "后退 10 秒",
+       "w": 44,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 85,
+       "right": 129,
+       "top": 422
+      }
+     },
+     {
+      "label": "playback mute button",
+      "sel": "#wsMute",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsMute",
+       "tag": "button",
+       "id": "wsMute",
+       "cls": "btn sm subtle",
+       "text": "有声",
+       "w": 30,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 115,
+       "right": 145,
+       "top": 470
+      }
+     },
+     {
+      "label": "playback day strip day",
+      "sel": ".daystrip button",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".daystrip button",
+       "tag": "button",
+       "id": "",
+       "cls": "",
+       "text": "周日12/20127 段",
+       "w": 86,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 85,
+       "hitH": 43,
+       "left": 19,
+       "right": 105,
+       "top": 256
+      }
+     },
+     {
+      "label": "timeline zoom button",
+      "sel": "#wsZoom button",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsZoom button",
+       "tag": "button",
+       "id": "",
+       "cls": "on",
+       "text": "24h",
+       "w": 44,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 24,
+       "right": 68,
+       "top": 563
+      }
+     },
+     {
+      "label": "timeline events drawer button",
+      "sel": "#wsEventDrawerBtn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsEventDrawerBtn",
+       "tag": "button",
+       "id": "wsEventDrawerBtn",
+       "cls": "btn sm subtle",
+       "text": "当日事件 (219)",
+       "w": 113,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 113,
+       "hitH": 43,
+       "left": 21,
+       "right": 134,
+       "top": 616
+      }
+     },
+     {
+      "label": "drawer close button",
+      "sel": ".drawer-head button[data-close]",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".drawer-head button[data-close]",
+       "tag": "button",
+       "id": "",
+       "cls": "btn ghost icon sm",
+       "text": "关闭",
+       "w": 30,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 344,
+       "right": 374,
+       "top": 218
+      }
+     },
+     {
+      "label": "drawer primary button",
+      "sel": ".drawer-foot .btn.primary",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".drawer-foot .btn.primary",
+       "tag": "button",
+       "id": "wsExpGo",
+       "cls": "btn primary",
+       "text": "开始导出",
+       "w": 198,
+       "h": 40,
+       "centerHit": true,
+       "hitW": 197,
+       "hitH": 43,
+       "left": 176,
+       "right": 374,
+       "top": 792
+      }
+     },
+     {
+      "label": "event multi-select box",
+      "sel": ".ev-pick-wrap",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ev-pick-wrap",
+       "tag": "label",
+       "id": "",
+       "cls": "ev-pick-wrap",
+       "text": "",
+       "w": 44,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 329,
+       "right": 373,
+       "top": 400
+      }
+     },
+     {
+      "label": "events type segment chip",
+      "sel": ".ev-type-seg .chip-btn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ev-type-seg .chip-btn",
+       "tag": "button",
+       "id": "",
+       "cls": "chip-btn on",
+       "text": "全部",
+       "w": 48,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 47,
+       "hitH": 43,
+       "left": 24,
+       "right": 72,
+       "top": 290
+      }
+     },
+     {
+      "label": "events state band chip",
+      "sel": ".ev-band-item",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ev-band-item",
+       "tag": "button",
+       "id": "",
+       "cls": "ev-band-item ok ",
+       "text": "7628可播放",
+       "w": 98,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 98,
+       "hitH": 43,
+       "left": 12,
+       "right": 110,
+       "top": 400
+      }
+     },
+     {
+      "label": "event card quick action",
+      "sel": ".ev-main-acts .btn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ev-main-acts .btn",
+       "tag": "button",
+       "id": "",
+       "cls": "btn sm ",
+       "text": "回放",
+       "w": 67,
+       "h": 38,
+       "centerHit": true,
+       "hitW": 67,
+       "hitH": 43,
+       "left": 298,
+       "right": 365,
+       "top": 403
+      }
+     },
+     {
+      "label": "settings switch (label row)",
+      "sel": ".set-body .sw",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".set-body .sw",
+       "tag": "span",
+       "id": "",
+       "cls": "sw",
+       "text": "",
+       "w": 38,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 67,
+       "hitH": 57,
+       "left": 323,
+       "right": 361,
+       "top": 400
+      }
+     },
+     {
+      "label": "settings checkbox label",
+      "sel": ".set-body .chk",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".set-body .chk",
+       "tag": "label",
+       "id": "",
+       "cls": "chk",
+       "text": "人",
+       "w": 44,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 38,
+       "right": 82,
+       "top": 400
+      }
+     },
+     {
+      "label": "settings save button",
+      "sel": "#sSave",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#sSave",
+       "tag": "button",
+       "id": "sSave",
+       "cls": "btn primary",
+       "text": "保存",
+       "w": 74,
+       "h": 40,
+       "centerHit": true,
+       "hitW": 73,
+       "hitH": 43,
+       "left": 287,
+       "right": 361,
+       "top": 695
+      }
+     },
+     {
+      "label": "settings nav item",
+      "sel": ".set-nav button, .set-nav a",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".set-nav button, .set-nav a",
+       "tag": "a",
+       "id": "",
+       "cls": "on",
+       "text": "录像与存储",
+       "w": 109,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 109,
+       "hitH": 43,
+       "left": 21,
+       "right": 130,
+       "top": 149
+      }
+     }
+    ],
+    "mobile320": [
+     {
+      "label": "topbar account",
+      "sel": ".acct-btn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".acct-btn",
+       "tag": "button",
+       "id": "acctBtn",
+       "cls": "acct-btn",
+       "text": "A admin",
+       "w": 44,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 268,
+       "right": 312,
+       "top": 9
+      }
+     },
+     {
+      "label": "topbar theme toggle",
+      "sel": "#themeBtn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#themeBtn",
+       "tag": "button",
+       "id": "themeBtn",
+       "cls": "btn ghost icon",
+       "text": "切换到浅色主题",
+       "w": 44,
+       "h": 40,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 220,
+       "right": 264,
+       "top": 6
+      }
+     },
+     {
+      "label": "status band chip",
+      "sel": ".ov-band-item",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ov-band-item",
+       "tag": "button",
+       "id": "",
+       "cls": "ov-band-item on",
+       "text": "6全部",
+       "w": 59,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 59,
+       "hitH": 43,
+       "left": 25,
+       "right": 84,
+       "top": 267
+      }
+     },
+     {
+      "label": "status band chip (last)",
+      "sel": ".ov-band-item",
+      "index": -1,
+      "found": true,
+      "m": {
+       "sel": ".ov-band-item",
+       "tag": "button",
+       "id": "",
+       "cls": "ov-band-item ",
+       "text": "3按策略待机",
+       "w": 95,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 95,
+       "hitH": 43,
+       "left": 200,
+       "right": 295,
+       "top": 267
+      }
+     },
+     {
+      "label": "hero action button",
+      "sel": ".ov-hero-actions .btn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ov-hero-actions .btn",
+       "tag": "a",
+       "id": "",
+       "cls": "btn primary",
+       "text": "实时预览",
+       "w": 127,
+       "h": 40,
+       "centerHit": true,
+       "hitW": 127,
+       "hitH": 43,
+       "left": 29,
+       "right": 156,
+       "top": 264
+      }
+     },
+     {
+      "label": "live tile ctl icon button",
+      "sel": "#lvGrid .tile.hud-open .ctl .btn.icon",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#lvGrid .tile.hud-open .ctl .btn.icon",
+       "tag": "button",
+       "id": "",
+       "cls": "btn sm icon",
+       "text": "取消静音",
+       "w": 44,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 30,
+       "right": 74,
+       "top": 262
+      }
+     },
+     {
+      "label": "live tile ctl text button",
+      "sel": "#lvGrid .tile.hud-open .ctl .btn:not(.icon)",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#lvGrid .tile.hud-open .ctl .btn:not(.icon)",
+       "tag": "button",
+       "id": "",
+       "cls": "btn sm",
+       "text": "低延迟",
+       "w": 56,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 55,
+       "hitH": 43,
+       "left": 132,
+       "right": 188,
+       "top": 262
+      }
+     },
+     {
+      "label": "live lens picker button",
+      "sel": "#lvPick",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#lvPick",
+       "tag": "button",
+       "id": "lvPick",
+       "cls": "btn ghost sm",
+       "text": "镜头6 路",
+       "w": 78,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 77,
+       "hitH": 43,
+       "left": 21,
+       "right": 99,
+       "top": 132
+      }
+     },
+     {
+      "label": "modal close button",
+      "sel": ".modal-head button[data-close]",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".modal-head button[data-close]",
+       "tag": "button",
+       "id": "",
+       "cls": "btn ghost icon sm",
+       "text": "关闭",
+       "w": 30,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 271,
+       "right": 301,
+       "top": 17
+      }
+     },
+     {
+      "label": "playback date nav prev",
+      "sel": "#wsPrevDay",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsPrevDay",
+       "tag": "button",
+       "id": "wsPrevDay",
+       "cls": "btn sm icon",
+       "text": "上一个有录像的日期",
+       "w": 44,
+       "h": 36,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 19,
+       "right": 63,
+       "top": 202
+      }
+     },
+     {
+      "label": "playback date trigger",
+      "sel": "#wsDateBtn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsDateBtn",
+       "tag": "button",
+       "id": "wsDateBtn",
+       "cls": "btn sm subtle ws-date-trigger",
+       "text": "2026-12-26",
+       "w": 138,
+       "h": 32,
+       "centerHit": true,
+       "hitW": 137,
+       "hitH": 43,
+       "left": 67,
+       "right": 205,
+       "top": 204
+      }
+     },
+     {
+      "label": "playback export button",
+      "sel": "#wsExport",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsExport",
+       "tag": "button",
+       "id": "wsExport",
+       "cls": "btn sm primary",
+       "text": "导出片段",
+       "w": 44,
+       "h": 32,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 207,
+       "right": 251,
+       "top": 165
+      }
+     },
+     {
+      "label": "playback play button",
+      "sel": "#wsPlay",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsPlay",
+       "tag": "button",
+       "id": "wsPlay",
+       "cls": "btn sm primary",
+       "text": "播放",
+       "w": 61,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 61,
+       "hitH": 43,
+       "left": 19,
+       "right": 80,
+       "top": 262
+      }
+     },
+     {
+      "label": "playback step-back icon",
+      "sel": "#wsBack",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsBack",
+       "tag": "button",
+       "id": "wsBack",
+       "cls": "btn sm icon",
+       "text": "后退 10 秒",
+       "w": 44,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 85,
+       "right": 129,
+       "top": 262
+      }
+     },
+     {
+      "label": "playback mute button",
+      "sel": "#wsMute",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsMute",
+       "tag": "button",
+       "id": "wsMute",
+       "cls": "btn sm subtle",
+       "text": "有声",
+       "w": 30,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 98,
+       "right": 128,
+       "top": 262
+      }
+     },
+     {
+      "label": "playback day strip day",
+      "sel": ".daystrip button",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".daystrip button",
+       "tag": "button",
+       "id": "",
+       "cls": "",
+       "text": "周日12/20127 段",
+       "w": 84,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 83,
+       "hitH": 43,
+       "left": 19,
+       "right": 103,
+       "top": 256
+      }
+     },
+     {
+      "label": "timeline zoom button",
+      "sel": "#wsZoom button",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsZoom button",
+       "tag": "button",
+       "id": "",
+       "cls": "on",
+       "text": "24h",
+       "w": 44,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 24,
+       "right": 68,
+       "top": 287
+      }
+     },
+     {
+      "label": "timeline events drawer button",
+      "sel": "#wsEventDrawerBtn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#wsEventDrawerBtn",
+       "tag": "button",
+       "id": "wsEventDrawerBtn",
+       "cls": "btn sm subtle",
+       "text": "当日事件 (219)",
+       "w": 113,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 113,
+       "hitH": 43,
+       "left": 21,
+       "right": 134,
+       "top": 340
+      }
+     },
+     {
+      "label": "drawer close button",
+      "sel": ".drawer-head button[data-close]",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".drawer-head button[data-close]",
+       "tag": "button",
+       "id": "",
+       "cls": "btn ghost icon sm",
+       "text": "关闭",
+       "w": 30,
+       "h": 34,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 274,
+       "right": 304,
+       "top": 61
+      }
+     },
+     {
+      "label": "drawer primary button",
+      "sel": ".drawer-foot .btn.primary",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".drawer-foot .btn.primary",
+       "tag": "button",
+       "id": "wsExpGo",
+       "cls": "btn primary",
+       "text": "开始导出",
+       "w": 163,
+       "h": 40,
+       "centerHit": true,
+       "hitW": 163,
+       "hitH": 43,
+       "left": 141,
+       "right": 304,
+       "top": 516
+      }
+     },
+     {
+      "label": "event multi-select box",
+      "sel": ".ev-pick-wrap",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ev-pick-wrap",
+       "tag": "label",
+       "id": "",
+       "cls": "ev-pick-wrap",
+       "text": "",
+       "w": 44,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 259,
+       "right": 303,
+       "top": 262
+      }
+     },
+     {
+      "label": "events type segment chip",
+      "sel": ".ev-type-seg .chip-btn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ev-type-seg .chip-btn",
+       "tag": "button",
+       "id": "",
+       "cls": "chip-btn on",
+       "text": "全部",
+       "w": 48,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 47,
+       "hitH": 43,
+       "left": 24,
+       "right": 72,
+       "top": 262
+      }
+     },
+     {
+      "label": "events state band chip",
+      "sel": ".ev-band-item",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ev-band-item",
+       "tag": "button",
+       "id": "",
+       "cls": "ev-band-item ok ",
+       "text": "7627可播放",
+       "w": 98,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 98,
+       "hitH": 43,
+       "left": 12,
+       "right": 110,
+       "top": 262
+      }
+     },
+     {
+      "label": "event card quick action",
+      "sel": ".ev-main-acts .btn",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".ev-main-acts .btn",
+       "tag": "button",
+       "id": "",
+       "cls": "btn sm ",
+       "text": "回放",
+       "w": 274,
+       "h": 38,
+       "centerHit": true,
+       "hitW": 273,
+       "hitH": 43,
+       "left": 23,
+       "right": 297,
+       "top": 265
+      }
+     },
+     {
+      "label": "settings switch (label row)",
+      "sel": ".set-body .sw",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".set-body .sw",
+       "tag": "span",
+       "id": "",
+       "cls": "sw",
+       "text": "",
+       "w": 38,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 67,
+       "hitH": 57,
+       "left": 253,
+       "right": 291,
+       "top": 262
+      }
+     },
+     {
+      "label": "settings checkbox label",
+      "sel": ".set-body .chk",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".set-body .chk",
+       "tag": "label",
+       "id": "",
+       "cls": "chk",
+       "text": "人",
+       "w": 44,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 43,
+       "hitH": 43,
+       "left": 38,
+       "right": 82,
+       "top": 262
+      }
+     },
+     {
+      "label": "settings save button",
+      "sel": "#sSave",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": "#sSave",
+       "tag": "button",
+       "id": "sSave",
+       "cls": "btn primary",
+       "text": "保存",
+       "w": 74,
+       "h": 40,
+       "centerHit": true,
+       "hitW": 73,
+       "hitH": 43,
+       "left": 217,
+       "right": 291,
+       "top": 419
+      }
+     },
+     {
+      "label": "settings nav item",
+      "sel": ".set-nav button, .set-nav a",
+      "index": 0,
+      "found": true,
+      "m": {
+       "sel": ".set-nav button, .set-nav a",
+       "tag": "a",
+       "id": "",
+       "cls": "on",
+       "text": "录像与存储",
+       "w": 109,
+       "h": 44,
+       "centerHit": true,
+       "hitW": 109,
+       "hitH": 43,
+       "left": 21,
+       "right": 130,
+       "top": 170
+      }
+     }
+    ]
+   },
+   "overflow_390_320": {
+    "mobile390": {
+     "overview": {
+      "doc": 0,
+      "body": 0,
+      "overEls": [],
+      "hoverNone": true,
+      "theme": "dark"
+     },
+     "live": {
+      "doc": 0,
+      "body": 0,
+      "overEls": [],
+      "hoverNone": true,
+      "theme": "dark"
+     },
+     "playback": {
+      "doc": 0,
+      "body": 0,
+      "overEls": [],
+      "hoverNone": true,
+      "theme": "dark"
+     },
+     "events": {
+      "doc": 0,
+      "body": 0,
+      "overEls": [],
+      "hoverNone": true,
+      "theme": "dark"
+     },
+     "settings-rec": {
+      "doc": 0,
+      "body": 0,
+      "overEls": [],
+      "hoverNone": true,
+      "theme": "dark"
+     }
+    },
+    "mobile320": {
+     "overview": {
+      "doc": 0,
+      "body": 0,
+      "overEls": [],
+      "hoverNone": true,
+      "theme": "dark"
+     },
+     "live": {
+      "doc": 0,
+      "body": 0,
+      "overEls": [],
+      "hoverNone": true,
+      "theme": "dark"
+     },
+     "playback": {
+      "doc": 0,
+      "body": 0,
+      "overEls": [],
+      "hoverNone": true,
+      "theme": "dark"
+     },
+     "events": {
+      "doc": 0,
+      "body": 0,
+      "overEls": [],
+      "hoverNone": true,
+      "theme": "dark"
+     },
+     "settings-rec": {
+      "doc": 0,
+      "body": 0,
+      "overEls": [],
+      "hoverNone": true,
+      "theme": "dark"
+     }
+    }
+   },
+   "browser_events": {
+    "console_count": 0,
+    "console": [],
+    "pageerror_count": 0,
+    "pageerrors": [],
+    "http_error_count": 0,
+    "http_errors": []
+   }
+  },
+  "zip": {
+   "path": "docs/audits/round-72/KANJIA-UI-ROUND-72-v0.37.2.zip",
+   "bytes": 35804947,
+   "sha256": "72aa815ea1e48844013a280b8e9d41da57a3e81f07ec08ea797d68d57bf6ecea",
+   "entries": 434,
+   "pngs": 424,
+   "index_entries": 424,
+   "before_pngs": 108,
+   "after_pngs": 108,
+   "before_after_pngs": 208,
+   "before_after_pairs": 104,
+   "blurred_total": 293,
+   "redacted_all": true,
+   "leak_scan": {
+    "regex_hits": 0,
+    "secret_hits": 0
+   },
+   "problems": [],
+   "built_utc": "2026-12-26T10:37:19Z",
+   "verify_ok": true,
+   "verify_problems": [],
+   "sha256sums_members": 433,
+   "independent_verify": {
+    "ok": true,
+    "zip_sha256": "72aa815ea1e48844013a280b8e9d41da57a3e81f07ec08ea797d68d57bf6ecea",
+    "entries": 434,
+    "pngs": 424,
+    "index_entries": 424,
+    "index_missing": 0,
+    "orphan_png": 0,
+    "index_duplicates": 0,
+    "png_unreadable": 0,
+    "index_sha_mismatch": 0,
+    "index_dim_mismatch": 0,
+    "sha256sums_members": 433,
+    "sha256sums_missing": 0,
+    "sha256sums_extra": 0,
+    "sha256sums_bad": 0,
+    "leak_members_scanned": 9,
+    "leak_hits": {},
+    "phases": {
+     "before": 108,
+     "after": 108,
+     "before-after": 208
+    },
+    "versions": [
+     "v0.37.1",
+     "v0.37.2"
+    ],
+    "after_commits": [
+     "af222f4"
+    ],
+    "redacted_all": true
+   }
+  }
+ },
+ "registry_changes": {
+  "fixed_in_v0_37_2": [
+   "KJ-R70-007",
+   "KJ-R70-008",
+   "KJ-R70-009",
+   "KJ-R71-005",
+   "KJ-R72-004",
+   "KJ-R72-005",
+   "KJ-R72-006",
+   "KJ-R72-007",
+   "KJ-R72-008"
+  ],
+  "new_open": [
+   "KJ-R72-001",
+   "KJ-R72-002",
+   "KJ-R72-003",
+   "KJ-R72-009",
+   "KJ-R72-010"
+  ],
+  "reproduced": [
+   "KJ-R67-007",
+   "KJ-R68-008",
+   "KJ-R68-009",
+   "KJ-R71-002"
+  ]
+ },
+ "cleanup": {
+  "prod": {
+   "remote_tar_removed": true,
+   "old_image_removed": null,
+   "kept_images": [
+    "kanjia:v0.37.2",
+    "kanjia:v0.37.1",
+    "kanjia:v0.37.0"
+   ],
+   "docker_system_df": "Images 13 / 14.63 GB (unchanged), Build Cache 875 / 10.19 GB (not cleaned)"
+  },
+  "local": [
+   "runs/r72/release-deploy/release/kanjia-image-v0.37.2.tar (215,137,280 B) removed",
+   "runs/r72/release-deploy/__pycache__ removed",
+   "runs/r72/verify-local/data and bin removed; container kj-r72-lab removed"
+  ],
+  "audit_dir": "docs/audits/round-71/ removed locally after the owner received it (history in git; screenshot ZIP is gitignored and not recoverable)"
+ },
+ "not_run": [
+  "Integration workflow",
+  "Safari / Firefox and real mobile devices",
+  "screen reader reading order; real touch gestures; 200% zoom",
+  "CSP enforce mode (KJ-R70-012)",
+  "share.html production screenshot (KJ-R70-013)",
+  "camera-page alert strip root cause (KJ-R72-009) and device-page standby wording source (KJ-R72-010)"
+ ],
+ "redaction": "cameras camera-1..5 / lenses camera-N/lens-M; host=HOST; volume paths DATA/...; tokens/IPs/MACs removed; see scripts/redact_evidence.py check"
+}

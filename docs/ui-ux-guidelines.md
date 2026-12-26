@@ -103,6 +103,8 @@
 
 未经实测不得宣称"符合 WCAG"；报告里只能写"已检查的项目 + 未检查的项目"。
 
+门禁（Round 72 起）：对比度令牌由 `scripts/testing/theme_test.mjs` 的 WCAG AA 令牌对断言把守（完整对表用当轮 `runs/rNN/check_contrast.py` 计算）；移动端热区统一用 `--tap: 44px`，只在 `@media (hover:none)` 生效、不改变视觉尺寸。
+
 ## 八、截图基线（每轮固定动作）
 
 每轮必须采集真实运行界面的截图，不得用设计稿、静态假页或生成图代替。

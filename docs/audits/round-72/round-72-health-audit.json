@@ -1,0 +1,766 @@
+{
+ "round": 72,
+ "phase": "pre-work read-only production health baseline (v0.37.1) + post-deploy observation (v0.37.2)",
+ "source": "production",
+ "collected_at_utc": "2026-12-26T07:33:09Z",
+ "collected_at_cst": "2026-12-26T15:33:09+08:00",
+ "observation_window": {
+  "deploy_started_utc": "2026-12-26T05:31:18Z",
+  "deploy_started_cst": "2026-12-26T13:31:18+08:00",
+  "snapshot_utc": "2026-12-26T07:33:09Z",
+  "snapshot_cst": "2026-12-26T15:33:09+08:00",
+  "logs_first_ts_utc": "2026-12-26T05:31:18.480855402Z",
+  "logs_last_ts_utc": "2026-12-26T07:33:04.027384846Z",
+  "minutes": 121.9,
+  "human": "2h 01m",
+  "restart_count": 0
+ },
+ "version": {
+  "version": "v0.37.1",
+  "commit": "64dadc1",
+  "image": "kanjia:v0.37.1",
+  "image_id": "sha256:fe1f42759e6d86bdf08b2e98e72ba7c68b927dd441a7ff6d9578c5978f1a2c12",
+  "go": "go1.26.12",
+  "os": "linux",
+  "arch": "amd64"
+ },
+ "container": {
+  "name": "kanjia",
+  "status": "running",
+  "health": "healthy",
+  "restart_count": 0,
+  "started_at": "2026-12-26T05:31:18.054978059Z",
+  "oom_killed": false,
+  "network_mode": "host",
+  "restart_policy": "unless-stopped"
+ },
+ "logs": {
+  "source": "docker logs --since 2026-12-26T05:31:18Z --timestamps kanjia (bounded)",
+  "total_lines": 615,
+  "levels": {
+   "INFO": 583,
+   "WARN": 32,
+   "ERROR": 0,
+   "DEBUG": 0,
+   "OTHER": 0
+  },
+  "panic": 0,
+  "http_status": {
+   "401": 2
+  },
+  "http_404": 0,
+  "http_5xx": 0,
+  "keywords": {
+   "timeout": 0,
+   "stuck": 0,
+   "busy": 0,
+   "corrupt": 0,
+   "reconnect": 0,
+   "storage": 1,
+   "no space": 0,
+   "broken pipe": 0,
+   "context canceled": 0,
+   "refused": 0,
+   "reset by peer": 0,
+   "panic": 0,
+   "not found": 0,
+   "unauthorized": 0,
+   "forbidden": 0,
+   "failed": 2
+  },
+  "needles": {
+   "miss_lens_disconnected": 22,
+   "no_frames_since_connect": 0,
+   "upstream_ended_no_frames": 0,
+   "live_ffmpeg_output_client_warn": 0,
+   "live_ffmpeg_output_any_warn": 0,
+   "counts_context_canceled_warn": 0,
+   "live_session_end_info": 48,
+   "live_session_start_info": 96,
+   "auth_validate_failed": 2,
+   "http_401_lines": 2,
+   "http_404_lines": 0,
+   "http_5xx_lines": 0,
+   "panic": 0,
+   "first_admin_created": 0,
+   "scheduled_refresh": 1,
+   "retention_removed": 24
+  }
+ },
+ "warn_fingerprints": [
+  {
+   "label": "miss: lens disconnected lens=camera-4/lens-1 err=\"dial: cs2: no cloud relay servers returned\"",
+   "count": 22,
+   "first_utc": "2026-12-26T05:51:39.925272362Z",
+   "last_utc": "2026-12-26T07:13:03.963101577Z",
+   "attribution": "KJ-R72-001: policy_idle camera-4 dialed on demand, only while a live viewer is present (0 outside viewer windows)"
+  },
+  {
+   "label": "decode: dropped concealment frames",
+   "count": 3,
+   "first_utc": "2026-12-26T05:31:35.084811545Z",
+   "last_utc": "2026-12-26T05:31:38.431191118Z",
+   "attribution": "benign startup decode"
+  },
+  {
+   "label": "decode: queue full, waiting for a keyframe",
+   "count": 3,
+   "first_utc": "2026-12-26T05:35:15.475123178Z",
+   "last_utc": "2026-12-26T06:05:46.611407884Z",
+   "attribution": "benign decode queue"
+  },
+  {
+   "label": "auth: validate failed path=/api/system/info err=\"auth: invalid credentials\"",
+   "count": 2,
+   "first_utc": "2026-12-26T07:12:12.211574977Z",
+   "last_utc": "2026-12-26T07:12:12.223473022Z",
+   "attribution": "KJ-R71-002 pattern: stale/expired token 401 (same ms window as the http 401 line)"
+  },
+  {
+   "label": "http method=GET path=/api/system/info status=401 err=\"invalid or expired token\"",
+   "count": 2,
+   "first_utc": "2026-12-26T07:12:12.211627300Z",
+   "last_utc": "2026-12-26T07:12:12.223523187Z",
+   "attribution": "KJ-R71-002 pattern: same stale/expired token 401"
+  }
+ ],
+ "api": {
+  "endpoints_checked": 11,
+  "all_200": true,
+  "health": {
+   "last_restart": {
+    "at": "2026-12-25T23:14:06+08:00",
+    "gap_s": 51440,
+    "planned": true,
+    "reason": "scheduled refresh",
+    "version": "v0.37.0"
+   },
+   "ok": true,
+   "uptime_s": 7308
+  },
+  "cameras_health": [
+   {
+    "camera": "camera-1",
+    "online": true,
+    "policy_idle": false,
+    "running": true,
+    "record_subs": 1,
+    "reconnects": 0,
+    "stalled": false,
+    "last_error": ""
+   },
+   {
+    "camera": "camera-2",
+    "online": true,
+    "policy_idle": false,
+    "running": true,
+    "record_subs": 1,
+    "reconnects": 0,
+    "stalled": false,
+    "last_error": ""
+   },
+   {
+    "camera": "camera-3",
+    "online": false,
+    "policy_idle": true,
+    "running": false,
+    "record_subs": 0,
+    "reconnects": 0,
+    "stalled": false,
+    "last_error": ""
+   },
+   {
+    "camera": "camera-4",
+    "online": false,
+    "policy_idle": true,
+    "running": false,
+    "record_subs": 0,
+    "reconnects": 0,
+    "stalled": false,
+    "last_error": ""
+   },
+   {
+    "camera": "camera-5",
+    "online": false,
+    "policy_idle": true,
+    "running": false,
+    "record_subs": 0,
+    "reconnects": 0,
+    "stalled": false,
+    "last_error": ""
+   }
+  ],
+  "alerts_open": 0,
+  "lens_states_latest": [
+   {
+    "lens": "camera-1/lens-1",
+    "state": "recording",
+    "reason": "frames_flowing",
+    "mode": "ai_targets"
+   },
+   {
+    "lens": "camera-2/lens-1",
+    "state": "stream_available",
+    "reason": "idle_by_mode",
+    "mode": "ai_targets"
+   },
+   {
+    "lens": "camera-2/lens-2",
+    "state": "recording",
+    "reason": "frames_flowing",
+    "mode": "ai_targets"
+   },
+   {
+    "lens": "camera-3/lens-1",
+    "state": "policy_idle",
+    "reason": "record_off",
+    "mode": ""
+   },
+   {
+    "lens": "camera-4/lens-1",
+    "state": "policy_idle",
+    "reason": "record_off",
+    "mode": ""
+   },
+   {
+    "lens": "camera-5/lens-1",
+    "state": "policy_idle",
+    "reason": "record_off",
+    "mode": ""
+   }
+  ],
+  "ai_status": {
+   "enabled": true,
+   "ready": true,
+   "model_ready": true,
+   "runtime": "1.32.0",
+   "provider": "cpu",
+   "threads": 2,
+   "lenses": [
+    {
+     "lens": "camera-2/lens-1",
+     "infer_ok": 5524,
+     "infer_fail": 0,
+     "latency_ms": 66
+    },
+    {
+     "lens": "camera-2/lens-2",
+     "infer_ok": 217,
+     "infer_fail": 0,
+     "latency_ms": 54
+    },
+    {
+     "lens": "camera-1/lens-1",
+     "infer_ok": 62,
+     "infer_fail": 0,
+     "latency_ms": 62
+    }
+   ]
+  },
+  "faces_status": {
+   "enabled": true,
+   "ready": true,
+   "persons": 3,
+   "faces": 34,
+   "queue_pending": 0
+  },
+  "storage": {
+   "recordings_writable": true,
+   "recordings_free_bytes": 907079651328,
+   "recordings_total_bytes": 1000047902720,
+   "segments": 7513,
+   "bytes": 30646373375,
+   "count_24h": 1159,
+   "bytes_24h": 2424943263,
+   "days_left": 408.3,
+   "capacity_paused": false,
+   "clips_pending": 0,
+   "clips_failed": 789,
+   "clips_recoverable": 789
+  },
+  "disks_health_passed": true,
+  "disks_reallocated": 0,
+  "disks_pending_sectors": 1
+ },
+ "db": {
+  "quick_check": "ok",
+  "journal_mode": "wal",
+  "foreign_key_check": 0,
+  "tables": 27,
+  "size_db": 20598784,
+  "size_wal": 131872,
+  "size_shm": 163840,
+  "counts": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 7512,
+   "events": 29023,
+   "persons": 3,
+   "faces": 34,
+   "face_labels": 3,
+   "alerts": 65,
+   "users": 1
+  },
+  "segments_last_hour": {
+   "count": 41,
+   "bytes": 96050478
+  },
+  "error_segments_recent": 0,
+  "open_segments": 0,
+  "alerts_open_count": 0
+ },
+ "recordings": {
+  "segments_since_deploy": [
+   {
+    "lens": "camera-2/lens-1",
+    "count": 86,
+    "bytes": 214964237,
+    "last_end_ms": 1798270172537
+   },
+   {
+    "lens": "camera-2/lens-2",
+    "count": 4,
+    "bytes": 13175974,
+    "last_end_ms": 1798269215462
+   },
+   {
+    "lens": "camera-1/lens-1",
+    "count": 1,
+    "bytes": 1268963,
+    "last_end_ms": 1798267870521
+   }
+  ],
+  "ffprobe_playable": "6/6",
+  "ffprobe_rows": [
+   {
+    "lens": "camera-2/lens-1",
+    "id": 22768,
+    "duration_s": 19.992188,
+    "bytes": 2239177,
+    "playable": true,
+    "streams": [
+     [
+      "hevc",
+      2560,
+      1440
+     ],
+     [
+      "opus",
+      null,
+      null
+     ]
+    ]
+   },
+   {
+    "lens": "camera-2/lens-1",
+    "id": 22767,
+    "duration_s": 17.808646,
+    "bytes": 2231921,
+    "playable": true,
+    "streams": [
+     [
+      "hevc",
+      2560,
+      1440
+     ],
+     [
+      "opus",
+      null,
+      null
+     ]
+    ]
+   },
+   {
+    "lens": "camera-2/lens-2",
+    "id": 22758,
+    "duration_s": 15.963438,
+    "bytes": 2898098,
+    "playable": true,
+    "streams": [
+     [
+      "hevc",
+      2560,
+      1440
+     ],
+     [
+      "opus",
+      null,
+      null
+     ]
+    ]
+   },
+   {
+    "lens": "camera-2/lens-2",
+    "id": 22699,
+    "duration_s": 23.071458,
+    "bytes": 3864214,
+    "playable": true,
+    "streams": [
+     [
+      "hevc",
+      2560,
+      1440
+     ],
+     [
+      "opus",
+      null,
+      null
+     ]
+    ]
+   },
+   {
+    "lens": "camera-1/lens-1",
+    "id": 22743,
+    "duration_s": 15.544958,
+    "bytes": 1268963,
+    "playable": true,
+    "streams": [
+     [
+      "hevc",
+      2560,
+      1440
+     ],
+     [
+      "opus",
+      null,
+      null
+     ]
+    ]
+   },
+   {
+    "lens": "camera-1/lens-1",
+    "id": 22645,
+    "duration_s": 17.037167,
+    "bytes": 1442526,
+    "playable": true,
+    "streams": [
+     [
+      "hevc",
+      2560,
+      1440
+     ],
+     [
+      "opus",
+      null,
+      null
+     ]
+    ]
+   }
+  ]
+ },
+ "resources": {
+  "docker_stats_sample": "kanjia\t129.93%\t1.557GiB / 15.35GiB\t10.14%\t187\t0B / 0B\t1.19GB / 2.24GB",
+  "cgroup_mem_bytes": "2142089216",
+  "container_procs": [
+   "PROC pid=1 base=kanjiad fds=38 threads=37 rss_kb=838588",
+   "PROC pid=51 base=ffmpeg fds=3 threads=50 rss_kb=274572",
+   "PROC pid=52 base=ffmpeg fds=3 threads=50 rss_kb=285924",
+   "PROC pid=53 base=ffmpeg fds=3 threads=50 rss_kb=295368",
+   "SUMMARY total=4 ffmpeg=3 ffprobe=0 kanjiad=1"
+  ],
+  "host_time": [
+   "2026-12-26T07:33:12Z",
+   "2026-12-26T15:33:12+0800",
+   " 15:33:12 up 27 days,  4:20,  0 user,  load average: 0.82, 1.30, 1.54",
+   "Mem:           15716       11191         649          47        4326        4525",
+   "0.82 1.30 1.54 2/1809 2303021"
+  ],
+  "oom_lines": []
+ },
+ "github": {
+  "runs_latest5": [
+   {
+    "id": 51909362398,
+    "workflow": "ci",
+    "head": "71cef84",
+    "conclusion": "success"
+   },
+   {
+    "id": 51908389347,
+    "workflow": "ci",
+    "head": "cb41958",
+    "conclusion": "success"
+   },
+   {
+    "id": 51907384965,
+    "workflow": "ci",
+    "head": "1971931",
+    "conclusion": "success"
+   },
+   {
+    "id": 51903698906,
+    "workflow": "ci",
+    "head": "c794024",
+    "conclusion": "success"
+   },
+   {
+    "id": 51902619631,
+    "workflow": "release",
+    "head": "64dadc1",
+    "conclusion": "success"
+   }
+  ],
+  "all_success": true
+ },
+ "capture_window": {
+  "window_utc": [
+   "2026-12-26T07:33:09Z",
+   "2026-12-26T07:41:31Z"
+  ],
+  "total_lines": 301,
+  "levels": {
+   "INFO": 281,
+   "WARN": 20
+  },
+  "http_status": {
+   "401": 1,
+   "404": 7
+  },
+  "warn_fp": {
+   "miss: lens disconnected": 8,
+   "auth: validate failed": 1,
+   "http /api/events/29031/clip 401": 1,
+   "event detail not found": 1,
+   "http /api/events/29033 404": 1,
+   "http /api/events/29033/thumb 404": 4,
+   "alerts: segment end went backwards, ignoring the read": 2,
+   "http /api/events/29033/clip 404": 2
+  },
+  "anomalies": {
+   "console_errors": 6,
+   "http_errors_unexpected": 3,
+   "http_expected": 3,
+   "pageerror": 0,
+   "overflow": 0,
+   "cause": "event 29033 detail 404 (KJ-R72-002) + 4 known thumb 404; 2 stale-segment-end WARN (KJ-R72-003); 8 C4 on-demand dial WARN (KJ-R72-001); 1 token-race 401 (KJ-R71-002 pattern)",
+   "note": "all anomalies fall inside the BEFORE capture window; the 07:33:09Z baseline itself had ERROR 0 / panic 0 / 5xx 0 / open alerts 0"
+  }
+ },
+ "findings": [
+  {
+   "id": "KJ-R72-001",
+   "severity": "P3",
+   "evidence_level": "production confirmed",
+   "status": "OPEN (observation)",
+   "title": "policy_idle offline camera-4 dialed on demand only while a live viewer is present (22 WARN / 121.9 min; 0 outside viewer windows; 14 in 42 s during one live view)"
+  },
+  {
+   "id": "KJ-R72-002",
+   "severity": "P2",
+   "evidence_level": "production confirmed",
+   "status": "OPEN (reproduces KJ-R67-007 / KJ-R68-008)",
+   "title": "event detail 404 reproduced: event_id=29033 max_id=29032 visible_read=false visible_write=true; same-ms GET /api/events/29033 404; event created 07:38:12Z, clip ready 07:38:23Z, row exists now"
+  },
+  {
+   "id": "KJ-R72-003",
+   "severity": "P3",
+   "evidence_level": "production confirmed",
+   "status": "OPEN (reproduces KJ-R68-009)",
+   "title": "alerts: segment end went backwards x2 (07:39:58Z, 07:41:27Z, camera-2/lens-2; read_end_ms=1798269215462 seen_end_ms=1798270702372)"
+  },
+  {
+   "id": "KJ-R71-002 (recurrence)",
+   "severity": "P3",
+   "evidence_level": "production confirmed",
+   "status": "OBSERVING (known, not a defect)",
+   "title": "stale/expired token 401: 07:12:12Z x2 (baseline window) + 07:37:07Z x1 (BEFORE capture) + 10:02:42Z x1 (after deploy, /api/events/stream)"
+  }
+ ],
+ "verdict": {
+  "new_real_errors": 0,
+  "error_count": 0,
+  "warn_count": 32,
+  "panic": 0,
+  "http_5xx": 0,
+  "open_alerts": 0,
+  "restart_count": 0,
+  "health": "healthy",
+  "p0_p1_p2_new": 0,
+  "summary": "v0.37.1 healthy ~2h after deploy (121.9 min): running/healthy, RestartCount=0, ERROR 0 / panic 0 / 5xx 0, open alerts 0, DB quick_check ok, recordings progressing (41 segments in the last hour), ffprobe 6/6 playable, WAL checkpointed to ~129 KB, resources within budget, CI latest 5 runs success. All 32 WARN attributed; 3 new observations drafted (KJ-R72-001..003)."
+ },
+ "post_deploy_observation": {
+  "version": "v0.37.2",
+  "commit": "af222f4",
+  "window_utc": [
+   "2026-12-26T10:02:36Z",
+   "2026-12-26T10:19:23Z"
+  ],
+  "window_minutes": 16.78,
+  "logs": {
+   "n_lines": 119,
+   "levels": {
+    "INFO": 114,
+    "WARN": 5,
+    "ERROR": 0
+   },
+   "panic": 0,
+   "http_5xx": 0,
+   "http_4xx": 1,
+   "live_session_start": 2,
+   "live_session_end": 1,
+   "live_ffmpeg_output_warn": 0,
+   "counts_context_canceled_any": 0,
+   "miss_lens_disconnected": 0
+  },
+  "warn_fingerprints": [
+   {
+    "fp": "decode: dropped concealment frames",
+    "count": 3
+   },
+   {
+    "fp": "auth: validate failed",
+    "count": 1
+   },
+   {
+    "fp": "http",
+    "count": 1
+   }
+  ],
+  "baseline_warn_since_2026_12_26T05_31_18Z": 363,
+  "cameras_health": [
+   {
+    "camera": "camera-1",
+    "online": true,
+    "policy_idle": false,
+    "running": true,
+    "record_subs": 1,
+    "reconnects": 0
+   },
+   {
+    "camera": "camera-2",
+    "online": true,
+    "policy_idle": false,
+    "running": true,
+    "record_subs": 1,
+    "reconnects": 0
+   },
+   {
+    "camera": "camera-3",
+    "online": false,
+    "policy_idle": true,
+    "running": false,
+    "record_subs": 0,
+    "reconnects": 0
+   },
+   {
+    "camera": "camera-4",
+    "online": false,
+    "policy_idle": true,
+    "running": false,
+    "record_subs": 0,
+    "reconnects": 0
+   },
+   {
+    "camera": "camera-5",
+    "online": false,
+    "policy_idle": true,
+    "running": false,
+    "record_subs": 0,
+    "reconnects": 0
+   }
+  ],
+  "open_alerts": 0,
+  "counts": {
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 7697,
+   "events": 29257,
+   "users": 1
+  },
+  "db": {
+   "integrity": "ok",
+   "cameras": 5,
+   "lenses": 6,
+   "segments": 7697,
+   "events": 29257,
+   "persons": 3,
+   "faces": 34,
+   "face_labels": 3,
+   "lens_last_end_ms": {
+    "camera-2/lens-1": 1798280245283,
+    "camera-2/lens-2": 1798280260184,
+    "camera-1/lens-1": 1798280313407
+   }
+  },
+  "segments_since_deploy": [
+   {
+    "lens": "camera-2/lens-1",
+    "n": 3,
+    "last_end_ms": 1798280245283
+   },
+   {
+    "lens": "camera-2/lens-2",
+    "n": 5,
+    "last_end_ms": 1798280260184
+   },
+   {
+    "lens": "camera-1/lens-1",
+    "n": 19,
+    "last_end_ms": 1798280313407
+   }
+  ],
+  "segments_60m": [
+   {
+    "lens": "camera-2/lens-1",
+    "n": 15,
+    "closed_n": 15,
+    "last_end_ms": 1798280245283,
+    "last_end_utc": "2026-12-26T10:17:25Z"
+   },
+   {
+    "lens": "camera-2/lens-2",
+    "n": 22,
+    "closed_n": 22,
+    "last_end_ms": 1798280260184,
+    "last_end_utc": "2026-12-26T10:17:40Z"
+   },
+   {
+    "lens": "camera-1/lens-1",
+    "n": 67,
+    "closed_n": 67,
+    "last_end_ms": 1798280313407,
+    "last_end_utc": "2026-12-26T10:18:33Z"
+   }
+  ],
+  "live_check": {
+   "lens": "camera-1/lens-1",
+   "status": 200,
+   "bytes_read": 393216,
+   "first_byte_s": 1.64,
+   "elapsed_s": 7.23,
+   "warn_live_ffmpeg_output": 0,
+   "debug_live_ffmpeg_output": 0
+  },
+  "wal_bytes": {
+   "db": 20983808,
+   "wal": 19508232,
+   "shm": 65536
+  },
+  "baseline_wal_bytes": {
+   "db": 20598784,
+   "wal": 16990912,
+   "shm": 163840
+  },
+  "disk_free_gb": 845,
+  "resources": {
+   "cpu_pct": 99.6,
+   "mem_gib": 1.679,
+   "mem_pct": 10.94,
+   "pids": 185,
+   "ffmpeg": 3,
+   "load": [
+    1.47,
+    2.0,
+    1.87
+   ],
+   "restart_count": 0
+  }
+ },
+ "not_run": [
+  "Integration workflow",
+  "Safari / Firefox and real mobile devices",
+  "CSP enforce mode",
+  "share.html production screenshot"
+ ],
+ "redaction": "cameras camera-1..5 / lenses camera-N/lens-M; host=HOST; volume paths DATA/...; tokens/IPs/MACs removed; see scripts/redact_evidence.py check"
+}
