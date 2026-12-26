@@ -6,6 +6,7 @@ import { esc, fmtT, fmtHM, fmtHMS, fmtWhen, fmtDayLabel, fmtAgo, labelOf, colorO
 import { confirmDialog, drawer, toast, empty, emptyState, icon, statusBadge } from "../ui.js";
 import { navigate } from "../router.js";
 import { saveEventList, readEventList, saveEventSource } from "../evctx.js";
+import { clipLabel, clipStateText, clipErrorText, clipFailedWord } from "../eventclip.js";
 
 const PAGE = 60;
 // Round 70: the type capsule row. "zone" is a client-side group that asks the
@@ -671,7 +672,7 @@ export function render(root, query = {}, opts = {}) {
       clip = st === "partial" ? "短片可播（节选）" : "短片可播";
       clipCls = "ok";
     } else if (st === "pending") { clip = "短片生成中"; clipCls = "info"; }
-    else if (st === "failed") { clip = "短片生成失败"; clipCls = "warn"; }
+    else if (st === "failed") { clip = clipFailedWord(e); clipCls = "warn"; }
     else if (st === "missing" || st === "unavailable" || st === "blocked") { clip = "无可用短片"; clipCls = "err"; }
     else { clip = "未生成短片"; clipCls = ""; }
     const rs = rawStateOf(e);
@@ -864,46 +865,13 @@ export function render(root, query = {}, opts = {}) {
     return "原始录像状态未知（未验证）";
   }
 
-  function clipLabel(e) {
-    switch (e.clip_state) {
-      case "ready": return "短片可播放";
-      case "partial": return "短片可播放（节选）";
-      case "pending": return "短片生成中";
-      case "failed": return "短片生成失败，可重试";
-      case "unavailable": return "无可用原始素材，无法生成短片";
-      case "blocked": return "未开启录像，未生成短片";
-      case "missing": return "短片文件缺失";
-      default: return "暂无短片";
-    }
-  }
-
   function clipPlayable(e) {
     return e.clip_state === "ready" || e.clip_state === "partial";
   }
 
-  const CLIP_ERROR_LABEL = {
-    restart: "服务重启导致生成中断",
-    queue_full: "生成队列已满",
-    no_anchor: "原始录像段没有覆盖事件触发时刻",
-    no_source: "没有可用的原始录像素材",
-    cut_failed: "从原始录像截取短片失败",
-  };
-  function clipErrorText(e) {
-    if (!e.clip_error) return "";
-    return CLIP_ERROR_LABEL[e.clip_error] || e.clip_error;
-  }
-  function clipStateText(e) {
-    switch (e.clip_state) {
-      case "ready": return "可播放";
-      case "partial": return "可播放（节选）";
-      case "pending": return "正在生成";
-      case "failed": return "生成失败";
-      case "unavailable": return "无可用源素材";
-      case "blocked": return "未开启录像";
-      case "missing": return "短片文件缺失";
-      default: return "未生成短片";
-    }
-  }
+  // Round 73 (KJ-R73-001): clipLabel / clipStateText / clipErrorText live in
+  // eventclip.js so a Node test can import them (and the card's 「短片生成中断」
+  // word for restart/shutdown/stale_pending uses the same predicate).
 
   // Update one event in the list after a clip state change, keeping the band
   // counts and the active clip_state filter in sync without reloading the page.
@@ -2249,7 +2217,7 @@ export function render(root, query = {}, opts = {}) {
       }
       if (clipPending) return '<div class="hint">短片正在生成，完成后会自动显示播放器…</div>';
       if (e.clip_state === "failed") {
-        return `<div class="hint">短片生成失败${clipErr ? `：${esc(clipErr)}` : ""}。${ctl.retryBusy ? "正在重试…" : "可点下方「再次重试」。"}</div>`;
+        return `<div class="hint">${esc(clipFailedWord(e))}${clipErr ? `：${esc(clipErr)}` : ""}。${ctl.retryBusy ? "正在重试…" : "可点下方「再次重试」。"}</div>`;
       }
       if (e.clip_state === "unavailable" || e.clip_state === "blocked" || e.clip_state === "missing") {
         if (writing) return '<div class="hint">短片尚未就绪；原始录像写入中，索引尚未闭合，稍后会自动更新。</div>';

@@ -92,9 +92,10 @@ jobs:
       - name: frontend assets
         run: python3 scripts/check_frontend_assets.py
 
-      # Round 72 (KJ-R70-009): the six node --test suites that guard the
-      # lens state machine, player, playback coordinator, cover workbench,
-      # playback workspace and the theme/contrast invariants.
+      # Round 72 (KJ-R70-009): the node --test suites that guard the lens
+      # state machine, player, playback coordinator, cover workbench, playback
+      # workspace, theme/contrast invariants and event clip wording
+      # (eventclip, Round 73).
       - name: frontend tests
         run: >-
           node --test
@@ -104,6 +105,7 @@ jobs:
           scripts/testing/workbench_test.mjs
           scripts/testing/workspace_test.mjs
           scripts/testing/theme_test.mjs
+          scripts/testing/eventclip_test.mjs
 
       # A scan that cannot reach the vulnerability database is a failed scan, not
       # a clean one: no `|| true` here on purpose.

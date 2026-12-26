@@ -59,9 +59,9 @@ run govulncheck bash -c 'go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...'
 if [ "${WITH_NODE:-0}" = "1" ]; then
     run js-syntax python3 scripts/check_js_syntax.py
     run js-imports python3 scripts/check_js_imports.py
-    # Round 72 (KJ-R70-009): the six node --test suites (lensstate, player,
-    # coordinator, workbench, workspace, theme). A missing node is a SKIP,
-    # never a PASS — the caller decides whether to install node.
+    # Round 72 (KJ-R70-009): the node --test suites (lensstate, player,
+    # coordinator, workbench, workspace, theme, eventclip). A missing node is
+    # a SKIP, never a PASS — the caller decides whether to install node.
     if command -v node >/dev/null 2>&1; then
         run frontend-tests node --test \
             scripts/testing/lensstate_test.mjs \
@@ -69,7 +69,8 @@ if [ "${WITH_NODE:-0}" = "1" ]; then
             scripts/testing/coordinator_test.mjs \
             scripts/testing/workbench_test.mjs \
             scripts/testing/workspace_test.mjs \
-            scripts/testing/theme_test.mjs
+            scripts/testing/theme_test.mjs \
+            scripts/testing/eventclip_test.mjs
     else
         skipped frontend-tests "node not found in PATH (frontend unit tests not run)"
     fi
