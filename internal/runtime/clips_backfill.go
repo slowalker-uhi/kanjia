@@ -740,7 +740,12 @@ func (r *Runtime) startupClipDrainWithin(settle time.Duration) {
 	}
 	drain(clipBackfillStartupPasses)
 	if settle > 0 {
-		if wait := settle - time.Since(started) + time.Second; wait > 0 {
+		// Rows interrupted by this very restart end up to ~8 s after their
+		// trigger (motion/AI events end 6-8 s after start), so their end_ms
+		// passes the clipSettle cutoff that much later than the restart.
+		// Wait for the window plus that tail, then take one more drain when
+		// interrupted rows are waiting.
+		if wait := settle + 20*time.Second - time.Since(started); wait > 0 {
 			select {
 			case <-time.After(wait):
 			case <-r.ctx.Done():
