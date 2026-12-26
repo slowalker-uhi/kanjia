@@ -1,0 +1,187 @@
+{
+ "round": 73,
+ "phase": "Round 73 delivery: live stability (v0.37.3 -> v0.37.4 -> v0.37.5), standby retry cap (v0.37.3), event clip interrupted wording + self-heal + re-cut (v0.37.4); three releases, production deploys, acceptance, BEFORE/AFTER screenshots",
+ "generated_at_utc": "2026-12-26T19:30:00Z",
+ "generated_at_cst": "2026-12-27T03:30:00+08:00",
+ "baseline": {
+  "version": "v0.37.2",
+  "tag_commit": "af222f43550ee1597342ff4dc9e4388f1b879e85",
+  "product_commits": ["864bd41", "aa06d49", "1668fc9"],
+  "image": "kanjia:v0.37.2",
+  "image_id": "sha256:7dccb6ec7d37e775a9cd71b242e5714ebf419c75c1c9bcff3db0a0cb46414c71",
+  "before_window_utc": ["2026-12-26T12:15:39Z", "2026-12-26T12:20:33Z"]
+ },
+ "decisions": {
+  "D1_wording": "option A: restart/shutdown/stale_pending -> 短片生成中断 (only real failures stay 短片生成失败)",
+  "D2_reclip": "option A: automatic rate-limited re-cut after restart + manual 再次重试 kept",
+  "A_standby_live": "policy_idle standby lens: cap automatic retries at 3, then stop and show a 重连 button"
+ },
+ "product_commits": [
+  {"sha": "f4dea45", "batch": 1, "subject": "fix(live): cut CPU transcode load and recover cleanly from starved streams"},
+  {"sha": "2c4c8ff", "batch": 1, "subject": "feat(web): cap policy-idle live retries at 3 with a reconnect button"},
+  {"sha": "fa242f0", "batch": 1, "subject": "fix(web): count UNAVAILABLE stops toward the standby retry cap"},
+  {"sha": "d214514", "batch": 2, "subject": "fix(clip): persist shutdown/lookup failures and recover stale pending clips"},
+  {"sha": "72fa9f4", "batch": 2, "subject": "feat(clip): drain interrupted clips after restart and expose backfill logs"},
+  {"sha": "10d2f28", "batch": 2, "subject": "fix(web): show interrupted clips as 短片生成中断"},
+  {"sha": "a5daf30", "batch": 2, "subject": "fix(clip): catch restart-interrupted clips once the settle window passes"},
+  {"sha": "6a59e61", "batch": 2, "subject": "fix(clip): cover the event tail in the post-restart settle wait"},
+  {"sha": "2202c6b", "batch": 2, "subject": "fix(clip): keep each candidate once when the interrupted phase fills a pass"},
+  {"sha": "2ca1c70", "batch": 3, "subject": "fix(live): keep audio flowing while the video sink waits and bound the put wait"},
+  {"sha": "6f7e12f", "batch": 3, "subject": "test(live): cover the bounded keyframe wait, queue policy and idle audio feed"},
+  {"sha": "b4542b6", "batch": 3, "subject": "fix(live): raise the audiofeed idle threshold above the Ogg page cadence"},
+  {"sha": "6349bf7", "batch": 4, "subject": "fix(live): keep the audio timeline on gaps so the muxer stops throttling video"},
+  {"sha": "6d95763", "batch": 4, "subject": "test(live): cover the camera-2 source pause in opusSamples"}
+ ],
+ "release_docs_commits": {
+  "v0.37.3": {"release_commit": "dc267a310deb7049cb101541f483347931586c64", "backfill": "1888d449098f8f1956c481ef287c508e35529f3f"},
+  "v0.37.4": {"release_commit": "b681316424b838934ab35c6ada8b0bd5167a85f9", "backfill": "36c03cf4312fb4f71d2b2b467ae298929fa56c15"},
+  "v0.37.5": {"release_commit": "12a502c92c15c6135a48d9cc3185fd7e1860a138", "backfill": "ef51db45c93febc05d10fe5ed5c887bf6ec56b0c"}
+ },
+ "changes": {
+  "live_runtime": ["internal/runtime/encoder.go h264LiveArgs (live-only -preset ultrafast)", "internal/runtime/live.go liveSkipBound=3s, liveFrameStepFor, sink depth 24->48, livePutWait call, livePutBound=2s, livePutWarnAfter=1s", "internal/runtime/live_put.go new: livePutWait/livePutBuffer/livePutQueueStepFor, 120-frame queue", "internal/runtime/audiofeed.go audiofeed: idle 2s/5s; opusMaxGapSamples 48000 (was 4800)", "internal/runtime/live_shared.go h264LiveArgs", "internal/hub/hub.go Stats.ViewerSubDrops (viewer_sub_drops)"],
+  "live_httpapi": ["internal/httpapi/handlers_live_ws.go wsCtlQueue=32, wsLive.ctl, wsSub.slow, ended on self-end"],
+  "live_web": ["internal/web/dist/assets/js/livews.js recoverAttempt, exponential backoff 500-8000 ms + jitter, MUX_HUB.reconnects++, onServerState slow, ping timeout 45s", "internal/web/dist/assets/js/lensstate.js LIVE_STANDBY_MAX_RETRIES=3, liveStandbyRetry, liveStandbyAttempt, liveTileConnectHint stopped/retry", "internal/web/dist/assets/js/views/live.js gaveUp Set, paintStoppedTile, data-role=retry button, syncStreams filter", "internal/web/dist/assets/css/v-monitor.css @media (hover:none) .tile .offline .btn min 44px"],
+  "clip_runtime_store": ["internal/runtime/clipcapture.go Stopping -> recoverable/shutdown; publish lookup failure -> recoverable/publish_lookup_failed + WARN; stalePendingClipAge=5m", "internal/runtime/runtime.go RecoverStalePendingClips at start + hourly; startupClipDrain goroutine", "internal/runtime/clips_backfill.go startupClipDrain, interrupted-first phase, BackfillReport.Interrupted, clip backfill log every scanned pass, hourly limit 8->30, settle wait + 20s", "internal/store/events.go GetEvent wdb fallback on ErrNotFound, RecoverStalePendingClips, ClipInterruptedErrors, EventsClipCandidates excludes unavailable", "internal/store/events_diag.go unchanged"],
+  "clip_web": ["internal/web/dist/assets/js/eventclip.js new: CLIP_INTERRUPTED_ERRORS, clipInterrupted, clipFailedWord, clipErrorText, clipLabel, clipStateText", "internal/web/dist/assets/js/views/events.js imports eventclip.js, CLIP_ERROR_LABEL adds shutdown/stale_pending/publish_lookup_failed", "scripts/testing/eventclip_test.mjs 6 tests wired into ci.yml and gate.sh"]
+ },
+ "tests": {
+  "static": {"check_js_syntax": "33 files / 0 problems", "check_js_imports": "32 files / 220 names / 0 problems", "check_frontend_assets": "OK 186 CSS tokens / 9 stylesheets", "check_encoding": "1055 files / 0 problems", "check_secrets": "1086 items / no findings"},
+  "node": {"suites": 7, "tests": 144, "pass": 144, "fail": 0, "new_suite": "eventclip 6"},
+  "go": {"build": "ok", "vet": "ok", "packages": {"runtime_s": 21.910, "httpapi_s": 40.514, "hub_s": 18.231, "web_s": 0.005}, "race_runtime_s": 77.300, "new_tests": "live_put_test.go 11 + hub 1 + clip capture/store/backfill 12 + audiofeed tests"},
+  "lab": {
+   "stability_cpu125": {"before_cpu_mean_pct": 127.2, "after_cpu_mean_pct": 125.0, "before_skipped": "6 lines / 47 frames", "after_skipped": 0, "before_reconnects": 1, "after_reconnects": 0, "before_drops": 49, "after_drops": 0},
+   "stability_cpu110": {"before_cpu_mean_pct": 112.7, "after_cpu_mean_pct": 82.5, "after_cpu_reduction_pct": 27, "before_skipped_frames": 39, "after_skipped_frames": 3, "after_skipped_end": 1, "after_client_reconnect": 1, "before_drops": 116, "after_drops": 35},
+   "standby_mode": {"checks": 32, "failures": 0, "stopped_after_s": 36.1, "subscribes_before_stop": 4, "retry_click_next_subscribe": 5, "hit_box_390_320": "239x44", "overflow": 0},
+   "deadlock": {"before": "f0=65536 longest 100.4 s, 8 session ends all client, hub drops 341/230/341, no viewer_sub_drops field", "after": "20 sessions / 20 ends = client 15 + starved 5, sink full waiting for room 7, viewer stalled 5 waited=2s, audiofeed idle 0, f3_max 166824, hub drops 0, viewer_sub_drops 0", "not_reproduced": "production ~28 s loop not stably reproduced in LAB (smooth synthetic source)"},
+   "clip_lab": {"steps": "all PASS", "restart": "pending -> recoverable/shutdown -> card 短片生成中断 · 原始部分可用 -> drain re-cut partial 112.2 s after restart (57,336 B, 5,597 ms)", "logs": "clip backfill scanned=1 interrupted=1 ...; clip startup drain passes=1 29517 ms and passes=2 110782 ms; 0 ERROR; 5 WARN"},
+   "feeder_batch4": {"gap_clamp_100ms": "granule 0.896-0.899, 3/3 starved @17.88 s, sink full 48 @13.9 s, f0=65536 @14.6 s", "gap_noclamp_1s": "granule 0.999-1.000, 3/3 45 s stable, 0 skipped", "gap_clamp_24000": "granule 0.984, 2/3 skip", "smooth": "granule 0.999-1.000, 3/3 stable"}
+  }
+ },
+ "gates": {
+  "ci_runs": [
+   {"run": 51953892279, "sha": "2c4c8ff", "conclusion": "success", "note": "push covers f4dea45+2c4c8ff"},
+   {"run": 51954254289, "sha": "fa242f0", "conclusion": "success"},
+   {"run": 51957107501, "sha": "dc267a3", "conclusion": "success", "note": "v0.37.3 release commit"},
+   {"run": 51959277542, "sha": "1888d44", "conclusion": "success", "note": "v0.37.3 backfill"},
+   {"run": 51964599491, "sha": "10d2f28", "conclusion": "success", "note": "push covers d214514+72fa9f4+10d2f28"},
+   {"run": 51965063883, "sha": "a5daf30", "conclusion": "success"},
+   {"run": 51965839584, "sha": "6a59e61", "conclusion": "success"},
+   {"run": 51966513176, "sha": "2202c6b", "conclusion": "success"},
+   {"run": 51969859501, "sha": "6f7e12f", "conclusion": "success", "note": "push covers 2ca1c70+6f7e12f"},
+   {"run": 51973991306, "sha": "b4542b6", "conclusion": "success"},
+   {"run": 51976832976, "sha": "b681316", "conclusion": "success", "note": "v0.37.4 release commit"},
+   {"run": 51978657487, "sha": "36c03cf", "conclusion": "success", "note": "v0.37.4 backfill"},
+   {"run": 51986009948, "sha": "6d95763", "conclusion": "success", "note": "push covers 6349bf7+6d95763"},
+   {"run": 51987552421, "sha": "12a502c", "conclusion": "success", "note": "v0.37.5 release commit"},
+   {"run": 51989824153, "sha": "ef51db4", "conclusion": "success", "note": "v0.37.5 backfill"}
+  ],
+  "release_runs": {"v0.37.3": 51958181602, "v0.37.4": 51977936223, "v0.37.5": 51988972915},
+  "integration": "NOT RUN"
+ },
+ "releases": {
+  "v0.37.3": {
+   "tag_commit": "dc267a310deb7049cb101541f483347931586c64",
+   "published_at_utc": "2026-12-26T14:04:50Z",
+   "release_run": 51958181602,
+   "ci_run": 51957107501,
+   "backfill_commit": "1888d449098f8f1956c481ef287c508e35529f3f",
+   "backfill_ci_run": 51959277542,
+   "assets": [
+    {"name": "kanjiad-linux-amd64", "bytes": 22809328, "sha256": "ce650b7332855a048eb25c98ef782583081c788d62d9419dd6d16e704e60bb20"},
+    {"name": "kanjia-media-core-linux-amd64", "bytes": 1026336, "sha256": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f"},
+    {"name": "kanjia-image-v0.37.3.tar", "bytes": 215141376, "sha256": "336f24c0e9109e271706fef433509c5f46e917ac35b7294b4e2e40ce5ea448e3"},
+    {"name": "kanjia-image-v0.37.3.manifest.json", "bytes": 897, "sha256": "1716a167cb2584e46898b7b6732cfa7d458b9f44f8017b6d1a8ce0571b3ce7a6"}
+   ],
+   "manifest_in_image_binary": "b5e036d16831b6819a772999644ec5185d8d92333e226339bc9c02205fd22165",
+   "manifest_in_image_binary_bytes": 22805040,
+   "release_binary_bytes": 22809328,
+   "release_vs_in_image_diff_bytes": 4288,
+   "rust_helper_sha": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f",
+   "local_build": {"local_image": "sha256:a1cb271c9ed2", "local_in_image_binary": "a61ee81c", "diff_bytes": 40, "diff_range": "928-1015 GNU build-id note"},
+   "release_body_verify_equal": true,
+   "release_body_len": 5036
+  },
+  "v0.37.4": {
+   "tag_commit": "b681316424b838934ab35c6ada8b0bd5167a85f9",
+   "annotated_tag_object": "460f1e516cda97d2d556969055fffce4a8567a71",
+   "published_at_utc": "2026-12-26T16:52:34Z",
+   "release_run": 51977936223,
+   "ci_run": 51976832976,
+   "backfill_commit": "36c03cf4312fb4f71d2b2b467ae298929fa56c15",
+   "backfill_ci_run": 51978657487,
+   "assets": [
+    {"name": "kanjiad-linux-amd64", "bytes": 22842192, "sha256": "5e4c5bc11ad72c32525113cdce5e21529f9466d5cbdd52d1e483e7a3b1709343"},
+    {"name": "kanjia-media-core-linux-amd64", "bytes": 1026336, "sha256": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f"},
+    {"name": "kanjia-image-v0.37.4.tar", "bytes": 215152128, "sha256": "16c607df020ec709b67ca3f4788f225b3cbd31de7255717d150a63369e8972c4"},
+    {"name": "kanjia-image-v0.37.4.manifest.json", "bytes": 897, "sha256": "f94a159d5543c553dc58d8719ca6c72a6d15f3881ccc628b1a245b823dd3b42f"}
+   ],
+   "manifest_in_image_binary": "a42d97eacfaceddd75c4417e76ae1450c97b464ab49f369b45add85fbdef091d",
+   "manifest_in_image_binary_bytes": 22837904,
+   "release_binary_bytes": 22842192,
+   "release_vs_in_image_diff_bytes": 4288,
+   "rust_helper_sha": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f",
+   "local_build": {"local_image": "sha256:499c39ad0b20", "local_in_image_binary": "33849d6e", "diff_bytes": 40, "diff_range": "928-1015 GNU build-id note"},
+   "release_body_verify_equal": true,
+   "release_body_len": 8941
+  },
+  "v0.37.5": {
+   "tag_commit": "12a502c92c15c6135a48d9cc3185fd7e1860a138",
+   "annotated_tag_object": "471d493067de085135b383ceb721f9e2d1e46a36",
+   "published_at_utc": "2026-12-26T18:23:31Z",
+   "release_run": 51988972915,
+   "ci_run": 51987552421,
+   "backfill_commit": "ef51db45c93febc05d10fe5ed5c887bf6ec56b0c",
+   "backfill_ci_run": 51989824153,
+   "assets": [
+    {"name": "kanjiad-linux-amd64", "bytes": 22842192, "sha256": "701b6c710c3f2c7c42e9d2917c9594136a80325d634a7f9c024397f3ec4c8c86"},
+    {"name": "kanjia-media-core-linux-amd64", "bytes": 1026336, "sha256": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f"},
+    {"name": "kanjia-image-v0.37.5.tar", "bytes": 215152640, "sha256": "26f4be3f2ff849eae2287f5582904dbf2ed821ae3e2086f1f7295228569f8462"},
+    {"name": "kanjia-image-v0.37.5.manifest.json", "bytes": 897, "sha256": "165b72a2a71495aaed6b66d0252b946aa40aba2c58fc2b9c060ee510ffe1db88"}
+   ],
+   "manifest_in_image_binary": "b9be709c6087eace8fba34014fbbaa9a89e35fa7c1891886ce385c095cd7f383",
+   "manifest_in_image_binary_bytes": 22837904,
+   "release_binary_bytes": 22842192,
+   "release_vs_in_image_diff_bytes": 4288,
+   "rust_helper_sha": "da464fcb17fd0d5f025f2305faec2cae348768bfad23dfd53d15007c692e088f",
+   "local_build": {"local_image": "sha256:3bfbc998ce1a", "local_in_image_binary": "c645f785", "diff_bytes": 39, "diff_range": "928-1015 GNU build-id note", "build_settings_identical": true},
+   "release_body_verify_equal": true,
+   "release_body_len": 2878
+  }
+ },
+ "deploys": {
+  "v0.37.3": {"started_utc": "2026-12-26T14:07:58.496092812Z", "image_id": "sha256:e5b2f3d06bd34deed630c553217640068b790c225a6833e0055f90f905e4763a", "backup": "bk-20261226-220641-v0.37.2", "backup_bytes": 21438464, "guard_pre_failures": 0, "guard_post_failures": 0, "rollback": "v0.37.2"},
+  "v0.37.4": {"started_utc": "2026-12-26T16:57:53.91564576Z", "image_id": "sha256:c0bd264f5f60d30724e2b556b30f60bb0bda99b571ef1e1a838dd918f813a353", "backup": "bk-20261227-005639-v0.37.3", "backup_bytes": 21553152, "guard_pre_failures": 0, "guard_post_failures": 0, "rollback": "v0.37.3"},
+  "v0.37.5": {"started_utc": "2026-12-26T18:29:17.402774805Z", "image_id": "sha256:53d3aef4736c603801c6e6bba5bd4283a703b3862a3c15bfa7f10afa896d977c", "backup": "bk-20261227-022808-v0.37.4", "backup_bytes": 21790720, "guard_pre_failures": 0, "guard_post_failures": 0, "rollback": "v0.37.4"}
+ },
+ "observation": {
+  "v0.37.3": {"window": "2026-12-26T14:07:58Z-14:23:26Z", "minutes": 15.47, "logs": {"INFO": 283, "WARN": 29, "ERROR": 0}, "warn": {"camera-4 miss": 24, "decode concealment": 3, "viewer stalled waited=15s": 1, "ffmpeg output starved": 1}, "live": {"duration_s": 186.5, "camera2": "13 starts / 12 ends; client 8 / skipped 4; 0 starved", "hub_drops_camera2": 565, "camera4": "stopped at 36.07 s; retry click 180.28 s -> retry #1", "cpu_probe": "mean 192.1% / max 260.99% (12 cores)"}},
+  "v0.37.4": {"window": "2026-12-26T16:57:53Z-17:13:45Z", "minutes": 15.87, "logs": {"INFO": 278, "WARN": 71, "ERROR": 0}, "warn": {"viewer stalled waited=2s": 28, "ffmpeg output starved": 28, "camera-4 miss": 10, "decode concealment": 3, "decode queue full": 2}, "live": {"duration_s": 246.7, "camera2": "30 starts / 28 ends; all starved; sink full 29; audiofeed idle 0", "hub_drops_camera2": 58, "camera4": "stopped at 35.43 s; retry click 240.53 s -> retry #1"}},
+  "v0.37.5": {"window": "2026-12-26T18:29:17Z-18:44:17Z", "minutes": 15.0, "logs": {"INFO": 100, "WARN": 15, "ERROR": 0}, "warn": {"camera-4 miss": 10, "decode concealment": 3, "decode queue full": 2}, "live": {"duration_s": 306.6, "camera2": "camera-2/lens-1 and lens-2: 1 session each, 296.740 s, ended on page close reason=client", "camera1": "296.741 s client", "sink_full": 0, "viewer_stalled": 0, "skipped": 0, "audiofeed_idle": 0, "hub_drops_delta": 0, "viewer_sub_drops": 0, "ws_state_slow": 0, "camera4": "3 retries then stopped; retry click 300.38 s -> retry #1"}, "final": {"open_alerts": 0, "segments": 7882, "events": 29603, "wal_bytes": 3357832, "ffprobe": "6/6 playable", "counts": "cameras 5 / lenses 6 / persons 3 / faces 34 / labels 3", "cpu_pct": 80.89, "mem_gib": 1.668, "pids": 186, "restart_count": 0}}
+ },
+ "clip_acceptance": {
+  "before": {"at_utc": "2026-12-26T16:42:07Z", "version": "v0.37.3", "total": 29516, "playable": 27441, "generating": 0, "recoverable": 898, "unavailable": 110, "none": 1067, "recoverable_by_error": {"restart": 881, "shutdown": 14, "no_anchor": 3}, "interrupted": 895},
+  "after_early": {"at_utc": "2026-12-26T16:59:52Z", "version": "v0.37.4", "total": 29523, "playable": 28003, "recoverable": 35, "unavailable": 520, "none": 965, "recoverable_by_error": {"no_anchor": 35}, "interrupted": 0},
+  "after_15min": {"at_utc": "2026-12-26T17:13:54Z", "version": "v0.37.4", "total": 29534, "playable": 28014, "recoverable": 35, "unavailable": 520, "none": 965, "recoverable_by_error": {"no_anchor": 35}, "interrupted": 0},
+  "drain": {"passes": 5, "window_utc": ["2026-12-26T16:58:04Z", "2026-12-26T16:59:30Z"], "scanned": 1000, "interrupted": 895, "made": 543, "partial": 23, "failed": 35, "unavailable": 410, "pending": 0, "bytes": 1138789754, "ms": 110026},
+  "after_probe": {"at_utc": "2026-12-26T19:02:26Z", "version": "v0.37.5", "total": 29616, "playable": 28096, "recoverable": 35, "unavailable": 744, "none": 741, "recoverable_interrupted": 0, "recoverable_clip_error": {"no_anchor": 35}}
+ },
+ "screenshots": {
+  "before": {"version": "v0.37.2", "commit": "af222f4", "window_utc": ["2026-12-26T12:15:39Z", "2026-12-26T12:20:33Z"], "total": 108, "ok": 108, "errors": 0, "overflow": 0, "pageerror": 0, "console_errors": 28, "http_unexpected": 12, "http_expected": 16, "png_bytes": 8938401, "dir_bytes": 9081072, "blurred_media_sum": 145, "redacted_all": true, "alerts_open": 0},
+  "after": {"version": "v0.37.5", "commit": "12a502c", "window_utc": ["2026-12-26T18:52:56Z", "2026-12-26T19:01:35Z"], "total": 108, "ok": 108, "errors": 0, "overflow": 0, "pageerror": 0, "console_errors": 0, "http_unexpected": 0, "http_expected": 0, "png_bytes": 9598007, "dir_bytes": 9727406, "blurred_media_sum": 148, "redacted_all": true, "alerts_open": 0, "ui_version_badge": "v0.37.5"},
+  "compare": {"same_name_total": 108, "changed": 74, "unchanged": 34, "field_diffs": 126, "heading_diffs": 2, "pairs": 74, "before_after_pngs": 148, "by_page_changed": {"cameras": "8/8", "event-detail": "4/4", "events": "8/8", "live": "8/8", "overview": "8/8", "playback": "8/8", "playback-multi": "8/8", "settings-about": "8/8", "settings-acct": "4/8", "settings-face": "2/8", "settings-maint": "4/8", "settings-ops": "4/8", "login": "0/4", "offline": "0/4", "settings-rec": "0/8"}},
+  "probe_ui": {"at_utc": "2026-12-26T19:02:26Z", "version": "v0.37.5", "contrast_pairs": "63/63 PASS", "touch_mobile390": {"probes": 29, "below_44": 0, "min_hit": 43}, "touch_mobile320": {"probes": 29, "below_44": 0, "min_hit": 43}, "overflow_390_320": "0 for overview/live/playback/events/settings-rec", "browser_events": {"console": 0, "pageerror": 0, "http": 0}, "live": {"default_active_first": true, "standby_hint_titles": 3, "stopped_count": 1, "stopped_title": "已重试 3 次，仍未连接", "retry_visible": 1, "retry_click": "camera-4 -> 按需连接", "saved_order_unchanged": true, "solo_stopped": 1}, "events": {"cards": 47, "count_interrupted": 0, "count_failed": 0, "count_playable": 47, "clip_words": {"短片可播 · 原始可用": 47}}, "module": {"retryCap": 3, "wordInterrupted": "短片生成中断", "wordFailed": "短片生成失败", "interruptedErrors": ["restart", "shutdown", "stale_pending"]}},
+  "zip": {"path": "docs/audits/round-73/KANJIA-UI-ROUND-73-v0.37.5.zip", "bytes": 32696758, "sha256": "426b072c214bd0bb22778d530b57f784407eda377730a8126ec946ab768c7df6", "entries": 375, "pngs": 364, "index_entries": 364, "before_pngs": 108, "after_pngs": 108, "before_after_pngs": 148, "before_after_pairs": 74, "sha256sums_members": 374, "testzip_ok": true, "leak_hits": {}, "redacted_all": true, "blurred_total": 293, "built_utc": "2026-12-26T19:07:22Z", "independent_verify_ok": true}
+ },
+ "registry_changes": {
+  "new": ["KJ-R73-001", "KJ-R73-002", "KJ-R73-003", "KJ-R73-004", "KJ-R73-005", "KJ-R73-006", "KJ-R73-007", "KJ-R73-008", "KJ-R73-009", "KJ-R73-010", "KJ-R73-011", "KJ-R73-012"],
+  "updated_history": ["KJ-R67-007", "KJ-R68-008", "KJ-R68-009", "KJ-R72-001", "KJ-R72-002", "KJ-R72-003", "KJ-R72-004", "KJ-R72-005", "KJ-R72-006", "KJ-R72-007", "KJ-R72-008"],
+  "numbering_merge": "baseline draft KJ-R73-003 (event detail 404 amplification) merged into existing KJ-R72-002/KJ-R67-007/KJ-R68-008 (no new id); baseline draft KJ-R73-004 (unknown endpoints 404) -> KJ-R73-011; events-clip drafts 001..004 -> KJ-R73-006..009"
+ },
+ "cleanup": {
+  "production": "each release: /tmp/kanjia-image-v0.37.{3,4,5}.tar removed; old images kept (v0.37.5, v0.37.4, v0.37.3, v0.37.2, v0.37.1, v0.37.0); no prune",
+  "local": "release tar, local build tar, local temp image and __pycache__ removed; LAB containers/networks/images removed; runs/r73 evidence kept (gitignored)",
+  "audit_dir": "docs/audits/round-72/ removed (historical reports in git; ZIP was gitignored and owner received it); docs/audits/round-73/ has 6 files (3 md + 2 json + ZIP)"
+ },
+ "not_run": ["integration workflow", "F3 (-r 15 / lower source quality)", "VAAPI driver install", "active-lens retry cap", "LAB stable reproduction of the production ~28 s loop (NOT_REPRODUCED)", "Safari/Firefox and real mobile devices", "screen reader", "real touch gestures", "200% zoom", "CSP enforce mode", "share.html production screenshot"],
+ "redaction": "camera/lens/person names+ids -> camera-N / camera-N/lens-M; host/IP/MAC -> HOST/IP/MAC; media token -> REDACTED; volume paths -> DATA; 16-hex ids removed or shortened; numbers kept"
+}

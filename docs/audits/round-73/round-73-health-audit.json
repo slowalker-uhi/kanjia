@@ -1,0 +1,209 @@
+{
+ "round": 73,
+ "phase": "pre-work read-only production health baseline (v0.37.2) + post-deploy observations (v0.37.3, v0.37.4, v0.37.5)",
+ "source": "production",
+ "collected_at_utc": "2026-12-26T12:01:44Z",
+ "collected_at_cst": "2026-12-26T20:01:44+08:00",
+ "observation_window": {
+  "deploy_started_utc": "2026-12-26T10:02:36Z",
+  "snapshot_utc": "2026-12-26T12:01:44Z",
+  "minutes": 119.1,
+  "logs_first_ts_utc": "2026-12-26T10:02:36Z",
+  "logs_last_ts_utc": "2026-12-26T12:01:47Z",
+  "restart_count": 0
+ },
+ "version": {
+  "version": "v0.37.2",
+  "commit": "af222f4",
+  "image": "kanjia:v0.37.2",
+  "image_id": "sha256:7dccb6ec7d37e775a9cd71b242e5714ebf419c75c1c9bcff3db0a0cb46414c71",
+  "go": "go1.26.12",
+  "os": "linux",
+  "arch": "amd64"
+ },
+ "container": {
+  "name": "kanjia",
+  "status": "running",
+  "health": "healthy",
+  "restart_count": 0,
+  "started_at": "2026-12-26T10:02:36.662084974Z",
+  "oom_killed": false,
+  "network_mode": "host",
+  "restart_policy": "unless-stopped",
+  "last_restart": {
+   "at": "2026-12-25T23:14:06+08:00",
+   "planned": true,
+   "reason": "scheduled refresh",
+   "version": "v0.37.0"
+  },
+  "rollback_images_present": ["kanjia:v0.37.1", "kanjia:v0.37.0"]
+ },
+ "logs": {
+  "source": "docker logs --since 2026-12-26T10:02:36Z --timestamps kanjia (bounded)",
+  "total_lines": 1094,
+  "levels": {"INFO": 1019, "WARN": 74, "ERROR": 0, "OTHER": 1},
+  "http": {"401": 4, "404": 2, "5xx": 0},
+  "panic": 0,
+  "needles": {
+   "miss_lens_disconnected": 58,
+   "no_frames_since_connect": 0,
+   "upstream_ended": 0,
+   "live_ffmpeg_output_warn": 0,
+   "counts_context_canceled_warn": 0,
+   "live_session_start": 160,
+   "live_session_end": 80,
+   "live_session_end_all_client": true,
+   "live_keyframe_start": 80,
+   "low_bandwidth_lane": 30,
+   "live_skipped_frames": 10,
+   "decode_dropped_concealment": 3,
+   "decode_queue_full": 3,
+   "auth_validate_failed": 4,
+   "segment_end_backwards": 0,
+   "event_detail_not_found": 0,
+   "retention_removed": 5,
+   "panic": 0
+  }
+ },
+ "warn_fingerprints": [
+  {"fp": "miss: lens disconnected lens=camera-4/lens-1 err=\"dial: cs2: no cloud relay servers returned\"", "count": 56, "first_utc": "2026-12-26T10:27:11.243Z", "last_utc": "2026-12-26T11:57:43.392Z", "attribution": "policy_idle offline camera-4 dialed on demand while watched: 10:27-10:35 R72 AFTER capture 16 + 11:55:36-11:57:43 parallel session observation 40; 0 with no viewer -> KJ-R72-001 continuation + KJ-R73-001 evidence"},
+  {"fp": "decode: dropped concealment frames", "count": 3, "first_utc": "2026-12-26T10:02:47.129Z", "last_utc": "2026-12-26T10:02:49.878Z", "attribution": "benign startup decode"},
+  {"fp": "decode: queue full, waiting for a keyframe", "count": 3, "first_utc": "2026-12-26T10:22:33.192Z", "last_utc": "2026-12-26T11:13:42.791Z", "attribution": "benign decode queue"},
+  {"fp": "auth: validate failed path=/api/system/info", "count": 2, "first_utc": "2026-12-26T11:55:19.288Z", "last_utc": "2026-12-26T11:55:19.297Z", "attribution": "old token 401 (KJ-R71-002)"},
+  {"fp": "http GET /api/system/info status=401", "count": 2, "first_utc": "2026-12-26T11:55:19.288Z", "last_utc": "2026-12-26T11:55:19.297Z", "attribution": "old token 401 (KJ-R71-002)"},
+  {"fp": "auth: validate failed path=/api/events/stream", "count": 1, "first_utc": "2026-12-26T10:02:42.166Z", "last_utc": "2026-12-26T10:02:42.166Z", "attribution": "old page SSE reconnected with old token after deploy (KJ-R71-002)"},
+  {"fp": "http GET /api/events/stream status=401", "count": 1, "first_utc": "2026-12-26T10:02:42.166Z", "last_utc": "2026-12-26T10:02:42.166Z", "attribution": "same request as above"},
+  {"fp": "http GET /api/ai status=404 err=\"unknown endpoint\"", "count": 1, "first_utc": "2026-12-26T10:22:00.415Z", "last_utc": "2026-12-26T10:22:00.415Z", "attribution": "unknown endpoint -> KJ-R73-011"},
+  {"fp": "http GET /api/models status=404 err=\"unknown endpoint\"", "count": 1, "first_utc": "2026-12-26T10:22:00.435Z", "last_utc": "2026-12-26T10:22:00.435Z", "attribution": "unknown endpoint -> KJ-R73-011"},
+  {"fp": "miss: lens disconnected lens=camera-1/lens-1 err=\"miss: read media: cs2: read tcp ... read: connection reset by peer\"", "count": 1, "first_utc": "2026-12-26T10:24:23.737Z", "last_utc": "2026-12-26T10:24:23.737Z", "attribution": "camera-1 transient upstream reset, reconnected 1.5 s later (KJ-R73-003)"},
+  {"fp": "miss: lens disconnected lens=camera-1/lens-1 err=\"miss: read media: cs2: closed by peer (cs2+tcp)\"", "count": 1, "first_utc": "2026-12-26T11:55:26.018Z", "last_utc": "2026-12-26T11:55:26.018Z", "attribution": "camera-1 upstream closed after 91 min, reconnected 1.4 s later (KJ-R73-003)"},
+  {"fp": "auth: validate failed path=/api/events/29195/clip err=\"store: find token: context canceled\"", "count": 1, "first_utc": "2026-12-26T11:58:33.286Z", "last_utc": "2026-12-26T11:58:33.286Z", "attribution": "old token / canceled (KJ-R71-002)"},
+  {"fp": "http GET /api/events/29195/clip status=401", "count": 1, "first_utc": "2026-12-26T11:58:33.286Z", "last_utc": "2026-12-26T11:58:33.286Z", "attribution": "same request as above"}
+ ],
+ "api": {
+  "readonly_get_total": 11,
+  "all_200": true,
+  "health": {"ok": true, "uptime_s": 7154, "last_restart": "2026-12-25T23:14:06+08:00 planned scheduled refresh v0.37.0"},
+  "version": {"version": "v0.37.2", "commit": "af222f4"},
+  "counts": {"cameras": 5, "lenses": 6, "segments": 7799, "events": 29380, "users": 1},
+  "cameras_health": [
+   {"camera": "camera-1", "online": true, "policy_idle": false, "running": true, "record_subs": 1, "reconnects": 0, "stalled": false},
+   {"camera": "camera-2", "online": true, "policy_idle": false, "running": true, "record_subs": 1, "reconnects": 0, "stalled": false},
+   {"camera": "camera-3", "online": false, "policy_idle": true, "running": false, "record_subs": 0, "reconnects": 0, "stalled": false},
+   {"camera": "camera-4", "online": false, "policy_idle": true, "running": false, "record_subs": 0, "reconnects": 0, "stalled": false},
+   {"camera": "camera-5", "online": false, "policy_idle": true, "running": false, "record_subs": 0, "reconnects": 0, "stalled": false}
+  ],
+  "open_alerts": 0,
+  "lens_states": {"camera-1/lens-1": "recording/frames_flowing/ai_targets", "camera-2/lens-1": "stream_available/idle_by_mode", "camera-2/lens-2": "recording/frames_flowing", "camera-3/4/5": "policy_idle/record_off"},
+  "storage": {"free_bytes": 905908867072, "total_bytes": 1000047902720, "free_pct": 90.6, "segments": 7799, "bytes": 31170000000, "last_24h_segments": 1180, "last_24h_bytes": 2470000000, "days_left": 406.3, "capacity_paused": false, "clips_total": 27326},
+  "ai_status": {"enabled": true, "ready": true, "model_ready": true, "runtime": "1.32.0", "provider": "cpu", "threads": 2},
+  "faces_status": {"enabled": true, "ready": true, "persons": 3, "faces": 34},
+  "disks": {"count": 4, "health": "passed", "reallocated": 0, "pending_sectors": 0}
+ },
+ "db": {
+  "quick_check": "ok",
+  "journal_mode": "wal",
+  "foreign_key_check": 0,
+  "tables": 27,
+  "size_db_bytes": 21286912,
+  "wal_bytes": 4120032,
+  "shm_bytes": 65536,
+  "counts": {"cameras": 5, "lenses": 6, "segments": 7799, "events": 29380, "persons": 3, "faces": 34, "face_labels": 3, "alerts": 65, "users": 1},
+  "open_alerts": 0
+ },
+ "recordings": {
+  "last_1h": {"segments": 53, "bytes": 106030190},
+  "last_2h": {"segments": 136, "bytes": 306508494},
+  "since_deploy_by_lens": {
+   "camera-1/lens-1": {"segments": 62, "bytes": 154827225},
+   "camera-2/lens-1": {"segments": 34, "bytes": 62274218},
+   "camera-2/lens-2": {"segments": 39, "bytes": 86065702}
+  },
+  "open_segments": 0,
+  "error_segments_7d": 0,
+  "ffprobe": {"latest_checked": 6, "playable": 6, "codec": "hevc 2560x1440 + opus", "container": "mp4", "duration_s_range": [15.5, 17.1]}
+ },
+ "resources": {
+  "docker_stats": {"cpu_pct": 85.71, "mem_used_gib": 1.693, "mem_limit_gib": 15.35, "mem_pct": 11.03, "pids": 185},
+  "proc": {"kanjiad": 1, "ffmpeg": 3, "ffprobe": 0},
+  "host_load": [1.46, 2.06, 1.82],
+  "host_mem_available_mb": 4523,
+  "host_uptime_days": 27,
+  "disk_free_gb": 844,
+  "disk_used_pct": 10,
+  "oom": "none"
+ },
+ "github": {
+  "head": "5203ec0fbd5b7b7051dc87db525dfb7cb50104e1",
+  "branch": "main",
+  "recent_5_runs_all_success": true,
+  "latest_ci_run": {"id": 51937168821, "sha": "5203ec0", "conclusion": "success"}
+ },
+ "capture_window": {
+  "window_utc": ["2026-12-26T12:08:00Z", "2026-12-26T12:15:00Z"],
+  "logs": {"lines": 333, "WARN": 72, "INFO": 261},
+  "event_detail_not_found": {"count": 22, "max_id": 29382, "visible_read": false, "visible_write": true, "write_checked": true, "read_tx": true},
+  "http_4xx_paths": {"thumb": 25, "event": 22, "media": 5, "clip": 2},
+  "event_ids_404_but_in_db": ["29385", "29387", "29389", "29390", "29391", "29393", "29394", "29395", "29396"],
+  "recovered_after_utc": "2026-12-26T12:15:00Z",
+  "before_run1": {"ok": 107, "total": 108, "failed_shot": "event-detail-mobile-dark", "reason": "event detail 404 timeout"},
+  "before_run2": {"ok": 108, "total": 108, "window_utc": ["2026-12-26T12:15:39Z", "2026-12-26T12:20:33Z"]},
+  "verify_before": {"total": 108, "ok": 108, "errors": 0, "overflow_nonzero": [], "body_overflow_nonzero": [], "pageerror": 0, "console_errors": 28, "http_unexpected": 12, "http_expected": 16, "png_bytes": 8938401, "dir_bytes": 9081072, "blurred_media_sum": 145, "redacted_all": true, "ui_version_badge": "v0.37.2", "alerts_open": 0, "problems": ["console errors 28", "http errors 12", "per-shot anomaly present"]}
+ },
+ "findings": [
+  {"id": "KJ-R73-001", "title": "policy_idle standby lens dials without a retry cap (camera-4)", "severity": "P2", "status": "FIXED v0.37.3"},
+  {"id": "KJ-R73-002", "title": "live page camera-2 two 720p lenses reconnect every 26-40 s (three-round root cause)", "severity": "P1", "status": "FIXED v0.37.5"},
+  {"id": "KJ-R73-003", "title": "camera-1 upstream cs2 closed by peer after 91 min", "severity": "P3", "status": "OBSERVING"},
+  {"id": "KJ-R73-004", "title": "live client robustness (slow not immediate, pong drop, reconnects counter, fails reset)", "severity": "P3", "status": "FIXED v0.37.3"},
+  {"id": "KJ-R73-005", "title": "VAAPI unavailable, 720p live transcode on CPU libx264", "severity": "P2/P3", "status": "OPEN/DEFERRED"},
+  {"id": "KJ-R73-006", "title": "event clip wording: restart/shutdown misreported as failed", "severity": "P2", "status": "FIXED v0.37.4"},
+  {"id": "KJ-R73-007", "title": "clip tasks stuck in pending until restart (silent returns + GetEvent read lag)", "severity": "P2", "status": "FIXED v0.37.4"},
+  {"id": "KJ-R73-008", "title": "874 interrupted clips never reclaimed; backfill invisible", "severity": "P2", "status": "FIXED v0.37.4"},
+  {"id": "KJ-R73-009", "title": "no_anchor clips", "severity": "P3", "status": "OBSERVING"},
+  {"id": "KJ-R73-010", "title": "audio Ogg granule 100 ms clamp -> timeline 0.90x", "severity": "P1", "status": "FIXED v0.37.5"},
+  {"id": "KJ-R73-011", "title": "unknown endpoints /api/ai and /api/models 404", "severity": "P3", "status": "OPEN"},
+  {"id": "KJ-R73-012", "title": "sink.put blocking -> audio starvation deadlock", "severity": "P1", "status": "FIXED v0.37.4"}
+ ],
+ "verdict": "no P0/P1 new issue in the baseline; ERROR 0 / panic 0 / 5xx 0; WARN 74 all attributed; user-visible defect lines confirmed (standby unlimited retry, live camera-2 reconnect, event clip failed wording, event detail 404 amplification); registry KJ-R73-001..012",
+ "post_deploy_observation": {
+  "v0.37.3": {
+   "deploy_started_utc": "2026-12-26T14:07:58Z",
+   "image_id": "sha256:e5b2f3d06bd34deed630c553217640068b790c225a6833e0055f90f905e4763a",
+   "backup": "bk-20261226-220641-v0.37.2",
+   "window_minutes": 15.47,
+   "logs": {"lines": 312, "INFO": 283, "WARN": 29, "ERROR": 0, "panic": 0, "http_5xx": 0, "http_4xx": 0},
+   "warn_fingerprints": {"miss_lens_disconnected camera-4": 24, "decode dropped concealment frames": 3, "viewer stalled waited=15s": 1, "ffmpeg output reason=starved": 1},
+   "business": {"version": "v0.37.3", "commit": "dc267a3", "open_alerts": 0, "segments": 7835, "events": 29460, "wal_bytes": 11692592, "db_bytes": 21438464, "ffprobe_playable": "6/6"},
+   "resources": {"cpu_pct": 96.05, "mem_used_gib": 1.578, "mem_pct": 10.28, "pids": 184, "ffmpeg": 3, "load": [1.25, 1.46, 1.58]},
+   "live_observation": {"duration_s": 186.5, "camera2_starts": 13, "camera2_ends": 12, "end_reasons": {"client": 8, "skipped": 4}, "starved": 0, "skipped_frames": "12 lines / 17 frames", "hub_drops_camera2": [0, 565], "camera4": "4 attempts then stopped at 36.07 s, retry click at 180.28 s -> retry #1", "cpu_probe": {"mean_pct": 192.1, "max_pct": 260.99, "live_ffmpeg": 5, "all_ultrafast": true}},
+   "result": "standby retry cap + reconnect button PASS; live camera-2 still reconnects (client 8 / skipped 4), no starved in 180 s; CPU not saturated"
+  },
+  "v0.37.4": {
+   "deploy_started_utc": "2026-12-26T16:57:53Z",
+   "image_id": "sha256:c0bd264f5f60d30724e2b556b30f60bb0bda99b571ef1e1a838dd918f813a353",
+   "backup": "bk-20261227-005639-v0.37.3",
+   "window_minutes": 15.87,
+   "logs": {"lines": 349, "INFO": 278, "WARN": 71, "ERROR": 0, "panic": 0, "http_5xx": 0, "http_4xx": 0},
+   "warn_fingerprints": {"viewer stalled waited=2s": 28, "ffmpeg output reason=starved": 28, "miss_lens_disconnected camera-4": 10, "decode dropped concealment frames": 3, "decode queue full": 2},
+   "business": {"version": "v0.37.4", "commit": "b681316", "open_alerts": 0, "segments": 7854, "events": 29534, "wal_bytes": 4128272, "db_bytes": 21667840, "ffprobe_playable": "6/6"},
+   "resources": {"cpu_pct": 39.60, "mem_used_gib": 1.826, "mem_pct": 11.90, "pids": 188, "ffmpeg": 3, "load": [2.01, 1.93, 1.96]},
+   "clip_acceptance": {"before_utc": "2026-12-26T16:42:07Z", "recoverable_before": 898, "recoverable_after": 35, "playable_before": 27441, "playable_after": 28014, "unavailable_before": 110, "unavailable_after": 520, "interrupted_before": 895, "interrupted_after": 0, "drain_passes": 5, "drain": {"scanned": 1000, "interrupted": 895, "made": 543, "partial": 23, "failed": 35, "unavailable": 410, "pending": 0, "bytes": 1138789754, "ms": 110026}},
+   "live_observation": {"duration_s": 246.7, "camera2_starts": 30, "camera2_ends": 28, "end_reasons": {"starved": 28}, "sink_full": 29, "viewer_stalled_waited_2s": 28, "audiofeed_idle": 0, "hub_drops_camera2": 58, "camera4": "stopped at 35.43 s, retry click at 240.53 s -> retry #1"},
+   "result": "deadlock eliminated (audiofeed idle 0, reason=client 0, drops 58); camera-2 still starved every ~15 s (first push not removed); clip recoverable 898 -> 35"
+  },
+  "v0.37.5": {
+   "deploy_started_utc": "2026-12-26T18:29:17Z",
+   "image_id": "sha256:53d3aef4736c603801c6e6bba5bd4283a703b3862a3c15bfa7f10afa896d977c",
+   "backup": "bk-20261227-022808-v0.37.4",
+   "window_minutes": 15.0,
+   "logs": {"lines": 115, "INFO": 100, "WARN": 15, "ERROR": 0, "panic": 0, "http_5xx": 0, "http_4xx": 0},
+   "warn_fingerprints": {"miss_lens_disconnected camera-4": 10, "decode dropped concealment frames": 3, "decode queue full": 2},
+   "business": {"version": "v0.37.5", "commit": "12a502c", "open_alerts": 0, "segments": 7882, "events": 29603, "wal_bytes": 3357832, "ffprobe_playable": "6/6", "counts": {"cameras": 5, "lenses": 6, "persons": 3, "faces": 34, "labels": 3}, "recordings_since_deploy": {"camera-2/lens-1": 5, "camera-2/lens-2": 8}},
+   "resources": {"cpu_pct": 80.89, "mem_used_gib": 1.668, "mem_pct": 10.87, "pids": 186, "ffmpeg": 3, "load": [1.75], "disk_free_gb": 843},
+   "live_observation": {"duration_s": 306.6, "camera2_sessions": "camera-2/lens-1 and lens-2: 1 session each, ended on page close reason=client dur_ms=296740", "camera1": "1 session 296741 ms client", "sink_full": 0, "viewer_stalled": 0, "skipped": 0, "audiofeed_idle": 0, "hub_drops_delta_all_cameras": 0, "viewer_sub_drops": 0, "ws_state_slow_total": 0, "camera4": "3 retries then stopped + retry button, click at 300.38 s -> retry #1"},
+   "result": "camera-2 stable for 296.74 s; 0 skipped/starved/sink full/audiofeed idle; hub drops delta 0; ERROR 0; open alerts 0"
+  }
+ },
+ "not_run": ["integration workflow", "Safari/Firefox and real mobile devices", "screen reader", "real touch gestures", "200% zoom", "CSP enforce mode", "share.html production screenshot"],
+ "redaction": "camera/lens/person names+ids -> camera-N / camera-N/lens-M; host/IP/MAC -> HOST/IP/MAC; media token -> REDACTED; volume paths -> DATA; 16-hex ids removed or shortened; numbers kept"
+}
