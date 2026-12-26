@@ -250,7 +250,7 @@
 .sync-pane.off video { visibility: hidden; }
 .sync-pane.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sync-pane[data-state="loading"] .sw-state { background: var(--media-hud-warn); color: var(--media-hud-fg); }
-.sync-pane[data-state="error"] .sw-state { background: var(--danger); color: var(--danger-solid-ink); }
+.sync-pane[data-state="error"] .sw-state { background: var(--danger-solid); color: var(--danger-solid-ink); }
 .sync-pane[data-state="playing"] .sw-state,
 .sync-pane[data-state="ready"] .sw-state { background: var(--media-hud-ok); color: var(--media-hud-fg); }
 
@@ -615,8 +615,8 @@
   background: var(--accent-soft);
 }
 .ws-cal-cell.on {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: var(--accent-ink);
   font-weight: 600;
 }
@@ -834,4 +834,26 @@
   .ws-date-nav .btn.icon { min-width: 32px; }
   .daystrip button { min-width: 58px; padding: 3px 5px; }
   .ws-exp-btn-lbl { display: none; }
+}
+
+/* ---- Round 72 (KJ-R70-007): touch targets that cannot use a ::after ----
+   .sync-pane is overflow:hidden and .daystrip is a horizontal scroller, so a
+   centred pseudo hit area would be clipped or add scroll overflow; these grow
+   in layout on touch devices only. */
+@media (hover: none) {
+  .sync-pane figcaption .btn.sm { min-height: var(--tap); }
+  .sync-pane figcaption .btn.sm::after { content: none; }
+  .daystrip button { min-height: var(--tap); }
+  /* narrow-screen rules shrink these to 28-32px; restore the tap target on touch */
+  .ws-topbar .seg button { min-height: var(--tap); }
+  .ws-tl-zoom button { min-height: var(--tap); }
+  /* Dense horizontal groups: neighbouring ::after hit areas overlapped each
+     other (and .ws-stage-card{overflow:hidden} clipped the capsule bottom), so
+     these controls grow to --tap in layout on touch instead. */
+  .ws-topbar .btn.sm { min-width: var(--tap); }
+  .ws-ctl-group { flex-wrap: wrap; }
+  .ws-ctlbar .btn.sm { min-height: var(--tap); }
+  .ws-ctlbar .btn.sm.icon { width: var(--tap); min-width: var(--tap); }
+  .ws-locbar .btn { min-height: var(--tap); }
+  .ws-date-nav .btn.icon { min-width: var(--tap); }
 }

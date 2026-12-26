@@ -33,20 +33,20 @@
 .btn .ic { flex: 0 0 auto; }
 
 .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: var(--accent-ink);
   font-weight: 600;
 }
-.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.primary:hover { background: var(--accent-solid-hover); border-color: var(--accent-solid-hover); }
 
 .btn.ok {
-  background: var(--ok);
-  border-color: var(--ok);
+  background: var(--ok-solid);
+  border-color: var(--ok-solid);
   color: var(--accent-ink);
   font-weight: 600;
 }
-.btn.ok:hover { background: var(--ok-hover); border-color: var(--ok-hover); }
+.btn.ok:hover { background: var(--ok-solid-hover); border-color: var(--ok-solid-hover); }
 
 .btn.ghost {
   background: transparent;
@@ -65,8 +65,8 @@
 .btn.danger { color: var(--danger-ink); border-color: var(--danger-line); background: transparent; }
 .btn.danger:hover { background: var(--danger-hover); border-color: var(--danger); }
 .btn.danger.solid {
-  background: var(--danger);
-  border-color: var(--danger);
+  background: var(--danger-solid);
+  border-color: var(--danger-solid);
   color: var(--danger-solid-ink);
   font-weight: 600;
 }
@@ -878,4 +878,55 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 @media (hover: none) {
   .btn, .seg button, .chip-btn { min-height: 40px; }
   .btn.sm { min-height: 34px; }
+
+  /* ---- Round 72 (KJ-R70-007): >= --tap (44px) touch targets ----------------
+     Independent controls get an invisible, centred ::after hit area: the box
+     grows to max(100%, --tap) on both axes without touching layout or desktop
+     density. Controls inside overflow:hidden / horizontal scrollers are grown
+     with min-height in their own view stylesheet and switch this ::after off
+     there, so a pseudo can never widen a scroll container. */
+  .btn,
+  .chip-btn,
+  .acct-btn,
+  .ov-band-item,
+  .ev-tab-btn,
+  .cam-gap-more > summary {
+    position: relative;
+  }
+  /* .pw-eye is already position:absolute (layout.css) — do not override it */
+  .btn::after,
+  .chip-btn::after,
+  .pw-eye::after,
+  .acct-btn::after,
+  .ov-band-item::after,
+  .ev-tab-btn::after,
+  .cam-gap-more > summary::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--tap));
+    height: max(100%, var(--tap));
+    transform: translate(-50%, -50%);
+    background: transparent;
+  }
+
+  /* Segmented controls are adjacent buttons: grow them in layout (no pseudo,
+     which would overlap the neighbour's hit area). */
+  .seg button { min-height: var(--tap); min-width: var(--tap); }
+
+  /* Stacked rows (popover items, settings nav) grow themselves instead of
+     overlapping their neighbours' hit areas. */
+  .pop-item { min-height: var(--tap); }
+  .set-nav button, .set-nav a { min-height: var(--tap); }
+
+  /* Switch rows and checkbox labels: the whole <label> becomes the hit area
+     (the visible track stays 38x22, the box 16x16). A short label like 「人」
+     is only ~40px wide, so give the label itself --tap as minimum width. */
+  .sw { min-height: var(--tap); }
+  .chk { min-height: var(--tap); min-width: var(--tap); }
+  .field.inline { min-height: var(--tap); }
+
+  /* Native selects cannot carry pseudo-elements: grow them directly. */
+  .select-sm, .sel-sm { min-height: var(--tap); }
 }

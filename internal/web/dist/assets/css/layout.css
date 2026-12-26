@@ -547,3 +547,13 @@
   .col-wide { display: none; }
   .page-actions { width: 100%; }
 }
+
+/* Round 72 (KJ-R70-007): the topbar theme button is 36px wide next to the
+   34px account button; their centred ::after hit areas overlapped. Growing the
+   theme button to --tap in layout removes the overlap on touch only. */
+@media (hover: none) {
+  .topbar .btn.icon { min-width: var(--tap); }
+  /* ... and the account button grows too: its centred hit area was covering
+     the theme button's right edge (measured 42px wide instead of 44). */
+  .acct-btn { min-width: var(--tap); }
+}

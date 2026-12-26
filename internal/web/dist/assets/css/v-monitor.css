@@ -383,9 +383,12 @@
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
-.ov-band-item.ok b { color: var(--ok); }
-.ov-band-item.err b { color: var(--danger); }
-.ov-band-item.warn b { color: var(--warn); }
+/* Round 72 (WCAG AA): band numbers use the -ink tokens; --ok / --info / --warn
+   / --danger themselves are indicator fills (light theme they fall below 4.5:1
+   as text on --surface). */
+.ov-band-item.ok b { color: var(--ok-ink); }
+.ov-band-item.err b { color: var(--danger-ink); }
+.ov-band-item.warn b { color: var(--warn-ink); }
 .ov-band-item.on {
   border-color: var(--accent-line);
   background: var(--accent-soft);
@@ -524,6 +527,30 @@
   border-color: var(--line);
 }
 .ov-ev-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+/* Round 72: v-events.css loads after this file and its `.ev-card` rule (same
+   specificity) turned these rows into column cards (thumbnail on top, row
+   ~130px, double colour bar). Scope by .ov-recent-list so the compact
+   single-row layout always wins; the events page .ev-card is untouched. */
+.ov-recent-list .ov-ev-row {
+  flex-direction: row;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  transition: background var(--dur-1) var(--ease);
+}
+.ov-recent-list .ov-ev-row:first-child { border-top: 0; }
+.ov-recent-list .ov-ev-row:hover {
+  background: var(--surface-hover);
+  transform: none;
+  box-shadow: none;
+  border-color: var(--line);
+}
+/* .ov-ev-bar inside the thumb already draws the type colour strip */
+.ov-recent-list .ov-ev-row::before { display: none; }
 .ov-ev-thumb {
   position: relative;
   width: 96px;
@@ -987,7 +1014,7 @@
   color: var(--media-hud-fg);
 }
 .tile .badge.err {
-  background: var(--danger);
+  background: var(--danger-solid);
   border-color: var(--danger-line);
   color: var(--danger-solid-ink);
 }
@@ -1060,8 +1087,8 @@
   border-color: var(--media-hud-line);
 }
 .tile .ctl .btn.active {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: var(--accent-ink);
 }
 .tile .ctl .btn .ic { width: 14px; height: 14px; }
@@ -1080,6 +1107,22 @@
   background: var(--media-matte);
   font-size: var(--fs-sm);
   padding: var(--sp-4);
+}
+/* Round 72: connecting overlay copy — main line (standby on-demand hint / retry
+   count / plain connecting) plus a quieter detail line. */
+.tile .offline-t {
+  color: var(--media-hud-fg);
+  font-weight: 500;
+  line-height: 1.45;
+  max-width: 30ch;
+  overflow-wrap: anywhere;
+}
+.tile .offline-d {
+  font-size: var(--fs-xs);
+  color: var(--media-hud-dim);
+  line-height: 1.5;
+  max-width: 34ch;
+  overflow-wrap: anywhere;
 }
 .tile .idle .idle-main { text-align: center; color: var(--media-hud-fg); font-weight: 500; }
 .tile .idle .idle-detail {
@@ -1155,8 +1198,8 @@
   border-color: var(--accent-line);
 }
 .ptz-float .btn.on {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: var(--accent-ink);
 }
 .ptz-pad {
@@ -1213,8 +1256,8 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
-.ptz-msg.ok { color: var(--ok-ink); }
-.ptz-msg.err { color: var(--danger-ink); }
+.ptz-msg.ok { color: var(--hud-ok-ink); }
+.ptz-msg.err { color: var(--hud-err-ink); }
 
 /* ==========================================================================
    Monitor Wall Fullscreen Mode
@@ -1367,7 +1410,16 @@
 }
 
 @media (hover: none) {
-  .tile .ctl { min-height: 40px; }
-  .tile .ctl .btn { min-height: 36px; }
-  .tile .ctl .btn.icon { width: 36px; min-width: 36px; }
+  /* Round 72 (KJ-R70-007): the HUD capsule sits inside .tile (overflow:hidden)
+     and scrolls horizontally, so its buttons are grown by layout instead of a
+     pseudo-element (which would be clipped and add scroll overflow). */
+  .tile .ctl { min-height: calc(var(--tap) + 6px); }
+  .tile .ctl .btn { min-height: var(--tap); }
+  .tile .ctl .btn.icon { width: var(--tap); min-width: var(--tap); }
+  .tile .ctl .btn::after { content: none; }
+  /* ≤720px rule above shrinks these to 36px; restore the tap target on touch */
+  .lv-bar .seg button { min-height: var(--tap); }
+  /* .lv-bar rows sit 6px apart: a pseudo would overlap the next row's control,
+     so the picker/mute buttons grow to --tap in layout on touch. */
+  .lv-bar .btn { min-height: var(--tap); }
 }

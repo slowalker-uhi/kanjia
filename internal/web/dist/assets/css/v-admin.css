@@ -400,7 +400,7 @@
   line-height: 1;
   cursor: pointer;
 }
-.face-pick .face-no:hover { background: var(--danger); color: var(--danger-solid-ink); }
+.face-pick .face-no:hover { background: var(--danger-solid); color: var(--danger-solid-ink); }
 .face-pick .face-no.busy { opacity: 0.4; pointer-events: none; }
 
 /* ---- cameras & lenses (v2 level-1 cards + compact lens rows + drawer) ---- */
@@ -606,4 +606,14 @@
   .face-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .face-pick .face-item { min-width: 0; }
   .set-subcard { padding: var(--sp-2); }
+}
+
+/* Round 72 (KJ-R70-007): .det-pick .select-sm is 24px tall in v-admin.css
+   (specificity 0,2,0 beats the components.css .select-sm rule); on touch it
+   grows to --tap like every other small select. */
+@media (hover: none) {
+  .det-pick .select-sm { min-height: var(--tap); }
+  /* the ≤900px rule shrinks the settings nav to 36px and beats the generic
+     components.css rule by source order; restore --tap on touch (Round 72) */
+  .set-nav button, .set-nav a { min-height: var(--tap); }
 }

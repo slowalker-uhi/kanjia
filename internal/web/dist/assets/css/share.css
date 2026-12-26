@@ -105,7 +105,8 @@
   color: var(--media-hud-dim);
 }
 .share-tile .sh-state.ok {
-  color: var(--ok-ink);
+  /* HUD surface stays dark in both themes: use the HUD ink, not --ok-ink */
+  color: var(--hud-ok-ink);
 }
 .share-tile .sh-expand {
   position: absolute;
