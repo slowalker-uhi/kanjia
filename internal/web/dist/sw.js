@@ -8,7 +8,9 @@
 // a schema revision so structural asset splits always start clean and drop
 // previous caches on activate.
 
-const CACHE_REV = "r70-v2";
+// Round 72 (v0.37.2): cache revision bumped so the v0.37.1 shell (overview
+// row layout, contrast tokens, touch targets) is dropped on activate.
+const CACHE_REV = "r72-v1";
 const BUILD = new URL(self.location.href).searchParams.get("v") || "dev";
 const VERSION = CACHE_REV + "-" + BUILD;
 const SHELL = "kanjia-shell-" + VERSION;
@@ -27,6 +29,10 @@ const SHELL_ASSETS = [
   "/assets/css/v-events.css",
   "/assets/css/v-playback.css",
   "/assets/css/v-admin.css",
+  // share.html is never served from the SW cache (/share is in NEVER_CACHE),
+  // but its stylesheet is a same-origin subresource of a controlled client:
+  // precaching it keeps the share board styled on a cold offline open.
+  "/assets/css/share.css",
 ];
 
 const NEVER_CACHE = ["/api/", "/media/", "/live/", "/hls/", "/ws", "/metrics", "/share", "/rtsp", "/preview"];

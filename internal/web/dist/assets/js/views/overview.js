@@ -15,7 +15,7 @@ import { icon, statusBadge, emptyState, drawer, toast } from "../ui.js";
 import { navigate } from "../router.js";
 import {
   overviewState, overviewCounts, overviewAction, overviewIssues,
-  OVERVIEW_KEYS, OVERVIEW_LABEL, clockText,
+  overviewHealthyCopy, OVERVIEW_KEYS, OVERVIEW_LABEL, clockText,
 } from "../lensstate.js";
 
 const REFRESH_MS = 10000;
@@ -519,23 +519,12 @@ export async function render(root) {
       heroIcon = "check";
       heroBadgeTone = "ok";
       heroBadgeText = "全部健康";
-      const liveCount = (stCounts.picture || 0) + (stCounts.idle || 0);
-      if (stCounts.standby > 0 && liveCount === 0) {
-        heroTitle = `${stCounts.standby} 路镜头按策略待机（未取流，非故障）`;
-      } else if (stCounts.standby > 0) {
-        heroTitle = `${liveCount} 路镜头有画面，${stCounts.standby} 路按策略待机`;
-      } else {
-        heroTitle = stCounts.idle > 0 && stCounts.picture === 0
-          ? `${totalLenses} 路镜头在线，按策略等待目标`
-          : `${healthyLenses} / ${totalLenses} 路镜头状态健康`;
-      }
-      const segs = [];
-      if (stCounts.picture) segs.push(`${stCounts.picture} 路有画面`);
-      if (stCounts.idle) segs.push(`${stCounts.idle} 路按 AI 目标策略预缓冲等待（非故障）`);
-      if (stCounts.standby) segs.push(`${stCounts.standby} 路按策略待机（未取流，非故障）`);
-      heroSummary = segs.length
-        ? segs.join(" · ")
-        : "所有启用镜头均正常出图与按计划工作，当前无未处理故障告警。";
+      // Round 72 (KJ-R72-001): one vocabulary with the status band and the KPI
+      // sub-line — 有画面 / 等待目标 / 按策略待机. `idle` lenses are never
+      // counted as "有画面" here.
+      const copy = overviewHealthyCopy(stCounts, totalLenses);
+      heroTitle = copy.title;
+      heroSummary = copy.summary;
     }
 
     heroEl.className = "ov-hero" + (heroTone ? " " + heroTone : "");

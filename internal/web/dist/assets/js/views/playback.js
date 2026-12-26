@@ -2770,16 +2770,22 @@ export async function render(root, query = {}) {
           return;
         }
         planBox.className = "ws-exp-plan" + (gaps.length || plan.truncated ? " warn" : "");
+        // Round 72 (KJ-R70-008): the requested range is always shown; the
+        // duration stat is the saved (gap-free) span aligned to whole segments
+        // (plan.duration_ms). Gap / truncation notes are appended, never
+        // substituted for the requested range.
         const notes = [];
-        if (gaps.length) notes.push(`包含 ${gaps.length} 处录像缺口，导出文件会自动跳过无录像区间`);
+        if (gaps.length) notes.push(`含 ${gaps.length} 处录像缺口，已自动跳过无录像区间`);
         if (plan.truncated) notes.push("超出单次导出上限，已按服务端规则截断");
+        const rangeText = `请求范围 ${fmtHMS(fMs)}–${fmtHMS(tMs)} · 按整段对齐后实际导出 ${fmtDur(durMs)}`;
         planBox.innerHTML = `
           <div class="ws-exp-stats">
             <div class="ws-exp-stat"><span>录像段数</span><b>${segs} 段</b></div>
             <div class="ws-exp-stat"><span>预计大小</span><b>${esc(fmtB(bytes))}</b></div>
-            <div class="ws-exp-stat"><span>有效时长</span><b>${esc(fmtDur(durMs))}</b></div>
+            <div class="ws-exp-stat"><span>实际导出时长</span><b>${esc(fmtDur(durMs))}</b></div>
           </div>
-          ${notes.length ? `<div class="faint fs-12">${esc(notes.join("；"))}</div>` : `<div class="faint fs-12">跨度 ${esc(fmtHMS(fMs))}–${esc(fmtHMS(tMs))} · 准备就绪</div>`}`;
+          <div class="faint fs-12">${esc(rangeText)}</div>
+          ${notes.length ? `<div class="faint fs-12">${esc(notes.join("；"))}</div>` : ""}`;
         goBtn.disabled = false;
       } catch (e) {
         if (e && e.code === "aborted") return;

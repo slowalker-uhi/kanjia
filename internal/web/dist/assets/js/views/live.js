@@ -15,7 +15,7 @@ import { snapshot, supportsHEVC } from "../player.js";
 import { pool } from "../streams.js";
 import { muxSupported, MUX_MAX_SUBS } from "../livews.js";
 import { createCarousel, renderDots, pauseOnHover } from "../carousel.js";
-import { mediaState, MEDIA_STATE } from "../lensstate.js";
+import { mediaState, MEDIA_STATE, liveStandbyIDs, liveDefaultSelection, liveTileConnectHint } from "../lensstate.js";
 
 const QUALITY_OPTS = [
   { v: "auto", label: "自动画质", desc: "按网速自适应 H.264" },
@@ -45,13 +45,21 @@ export function render(root, query = {}) {
   const allIDs = lenses.map((l) => l.id);
   const byID = new Map(lenses.map((l) => [l.id, l]));
 
+  // Round 72 (D1 option A): policy_idle lenses from /api/cameras/health.
+  // Empty until the one-shot health read answers; a failure keeps the old
+  // behaviour and never blocks playback.
+  let standbyLenses = new Set();
+  let selPinnedByUser = false;
+  let disposed = false;
+
   const loadSel = (ids) => {
     let stored = [];
     try { stored = JSON.parse(localStorage.getItem("kanjia_live_sel") || "[]"); } catch { stored = []; }
     const seen = new Set();
     const kept = (Array.isArray(stored) ? stored : [])
       .filter((id) => ids.includes(id) && !seen.has(id) && seen.add(id));
-    return kept.length ? kept : ids.slice(0, 6);
+    if (kept.length) { selPinnedByUser = true; return kept; }
+    return liveDefaultSelection(ids, standbyLenses, 6);
   };
 
   let sel = loadSel(allIDs);
@@ -414,7 +422,11 @@ export function render(root, query = {}) {
             ? `<button type="button" class="btn sm" data-act="grid">返回宫格</button>`
             : `<button type="button" class="btn sm" data-act="solo">单画面</button>`}
         </div>
-        <div class="offline hide" data-role="offline"><div class="spinner"></div><div>正在连接画面…</div></div>
+        <div class="offline hide" data-role="offline">
+          <div class="spinner" aria-hidden="true"></div>
+          <div class="offline-t" data-role="offline-t" role="status" aria-live="polite">正在连接画面…</div>
+          <div class="offline-d hide" data-role="offline-d"></div>
+        </div>
         <div class="idle hide" data-role="idle"><div>轮播等待中</div></div>
         <div class="away hide" data-role="away">
           <div class="away-t">这台相机在别的网络</div>
@@ -516,13 +528,21 @@ export function render(root, query = {}) {
     const stateBadge = node.querySelector('[data-role="state"]');
     const offline = node.querySelector('[data-role="offline"]');
     const idle = node.querySelector('[data-role="idle"]');
+    const tile = tiles.get(l.id) || { node, stateBadge, offline, lensID: l.id };
     const entry = pool.acquire({ lens: l.id, ...streamOpts() });
-    const onState = () => {
+    const onState = (state) => {
       if (quality === "auto") {
         autoHeight = (entry.player && entry.player.height) || autoHeight;
         codecBadge.textContent = badgeText();
       }
-      paintBadge({ node, stateBadge, offline, lensID: l.id }, { entry });
+      // Round 72: count connection attempts that ended without a picture on
+      // real state transitions (not on the 2 s repaint), so a retrying tile can
+      // say「连接超时，正在重试（第 N 次）」.
+      if (state === "reconnecting" && tile.lastState !== "reconnecting") {
+        tile.fails = (tile.fails || 0) + 1;
+      }
+      tile.lastState = state;
+      paintBadge(tile, { entry });
     };
     pool.attach(entry, stage, onState);
     entry.video.muted = isTileMuted(l.id);
@@ -531,7 +551,9 @@ export function render(root, query = {}) {
     const away = node.querySelector('[data-role="away"]');
     if (away && awayCamera(l.cam)) {
       const hint = setTimeout(() => {
-        if (entry.video.readyState < 2) away.classList.remove("hide");
+        // A standby lens already shows its own on-demand hint; the away panel
+        // would cover it (Round 72).
+        if (entry.video.readyState < 2 && !standbyLenses.has(l.id)) away.classList.remove("hide");
       }, 15000);
       entry.video.addEventListener("playing", () => {
         clearTimeout(hint);
@@ -540,7 +562,7 @@ export function render(root, query = {}) {
     }
 
     entry.video.addEventListener("playing", () => {
-      paintBadge({ node, stateBadge, offline, lensID: l.id }, { entry });
+      paintBadge(tile, { entry });
       idle.classList.add("hide");
     }, { once: true });
     node._lensIndex = i;
@@ -839,7 +861,7 @@ export function render(root, query = {}) {
       const resEl = node.querySelector('[data-role="res"]');
       const offline = node.querySelector('[data-role="offline"]');
       const away = node.querySelector('[data-role="away"]');
-      tiles.set(l.id, { node, stateBadge, statsBadge, resEl, offline, away, camID: l.cam.id, lensID: l.id });
+      tiles.set(l.id, { node, stateBadge, statsBadge, resEl, offline, away, camID: l.cam.id, lensID: l.id, fails: 0, lastState: "" });
 
       // Click tile to focus & toggle HUD on touch devices
       node.addEventListener("click", (e) => {
@@ -943,6 +965,25 @@ export function render(root, query = {}) {
     return { frames, ct: v.currentTime || 0, w: v.videoWidth || 0, h: v.videoHeight || 0 };
   }
 
+  // Round 72: the connecting overlay is no longer only for `reconnecting`.
+  // `connecting` and `state === "live" && bytes === 0` (fetch answered before
+  // the first keyframe) are also "connecting" — previously those tiles were
+  // plain black with just a 「连接中」 badge for the whole 6 s keyframe wait.
+  function paintConnOverlay(t, hint) {
+    const box = t && t.offline;
+    if (!box) return;
+    box.classList.toggle("hide", !hint.overlay);
+    if (!hint.overlay) return;
+    const titleEl = box.querySelector('[data-role="offline-t"]');
+    const detailEl = box.querySelector('[data-role="offline-d"]');
+    if (titleEl && titleEl.textContent !== hint.title) titleEl.textContent = hint.title;
+    if (detailEl) {
+      const detail = hint.detail || "";
+      if (detailEl.textContent !== detail) detailEl.textContent = detail;
+      detailEl.classList.toggle("hide", !detail);
+    }
+  }
+
   function paintBadge(t, held) {
     if (!t || !held) return;
     const v = held.entry.video;
@@ -954,25 +995,52 @@ export function render(root, query = {}) {
     held.mark = now;
     const progressed = !!prev && (now.frames > prev.frames || now.ct > prev.ct + 0.05);
     const w = now.w;
-    let text = "连接中", cls = "badge", tone = "";
-    if (state === "reconnecting") {
-      text = "重连中"; cls = "badge warn dot"; tone = "warn";
-    } else if (w > 0 && v.readyState >= 3 && progressed) {
-      text = "直播"; cls = "badge ok dot"; tone = "ok";
-      if (t.lensID) recovering.delete(t.lensID);
-    } else if (w > 0) {
-      text = "缓冲中"; cls = "badge warn dot"; tone = "warn";
-    } else if (t.lensID && recovering.has(t.lensID)) {
-      text = "恢复中"; cls = "badge warn dot"; tone = "warn";
-    } else if (bytes > 0) {
-      text = "等待解码"; cls = "badge warn dot"; tone = "warn";
+    const live = state !== "reconnecting" && w > 0 && v.readyState >= 3 && progressed;
+    // A decoded picture means the current connection attempt succeeded.
+    if (w > 0) t.fails = 0;
+    if (live && t.lensID) recovering.delete(t.lensID);
+    const hint = liveTileConnectHint({
+      state,
+      bytes,
+      width: w,
+      live,
+      recovering: !!(t.lensID && recovering.has(t.lensID)),
+      standby: !!(t.lensID && standbyLenses.has(t.lensID)),
+      fails: t.fails || 0,
+    });
+    if (t.stateBadge.textContent !== hint.badge || t.stateBadge.className !== hint.badgeClass) {
+      t.stateBadge.className = hint.badgeClass;
+      t.stateBadge.textContent = hint.badge;
     }
-    if (t.stateBadge.textContent !== text) {
-      t.stateBadge.className = cls;
-      t.stateBadge.textContent = text;
+    if (t.node && t.node.dataset.tone !== hint.tone) t.node.dataset.tone = hint.tone;
+    paintConnOverlay(t, hint);
+  }
+
+  // Repaint only the tiles that already hold a stream (used when the standby
+  // set arrives after the tiles were mounted).
+  function refreshStandbyHints() {
+    for (const [id, t] of tiles) {
+      const held = entries.get(id);
+      if (held) paintBadge(t, held);
     }
-    if (t.node && t.node.dataset.tone !== tone) t.node.dataset.tone = tone;
-    t.offline.classList.toggle("hide", state !== "reconnecting");
+  }
+
+  // Round 72 (D1 option A): apply the policy_idle set from /api/cameras/health.
+  // - no saved kanjia_live_sel: reorder the default selection active-first
+  //   (same count; standby lenses after), then re-mount once if it changed;
+  // - a saved selection or ?lens= solo view is never reordered;
+  // - either way the connecting tiles repaint with the standby hint.
+  function applyStandby(ids) {
+    standbyLenses = ids || new Set();
+    if (!selPinnedByUser && !solo && standbyLenses.size) {
+      const ordered = liveDefaultSelection(allIDs, standbyLenses, 6);
+      if (ordered.join(",") !== sel.join(",")) {
+        sel = ordered;
+        page = 0;
+        if (tiles.size) { mountTiles(); return; }
+      }
+    }
+    refreshStandbyHints();
   }
 
   const statsTimer = setInterval(() => {
@@ -1158,6 +1226,17 @@ export function render(root, query = {}) {
   document.addEventListener("keydown", onKey);
   document.addEventListener("visibilitychange", onVis);
 
+  // Round 72 (D1 option A): one read of GET /api/cameras/health for the
+  // policy_idle (standby) lenses. It never blocks playback: tiles mount right
+  // away and a failed request simply leaves the wall on its old behaviour.
+  const healthCtl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  api("/api/cameras/health", { timeout: 5000, signal: healthCtl ? healthCtl.signal : undefined })
+    .then((body) => {
+      if (disposed) return;
+      applyStandby(liveStandbyIDs(body, lenses.map((l) => ({ id: l.id, camID: l.cam && l.cam.id }))));
+    })
+    .catch(() => {});
+
   mountTiles();
   pauseOnHover(grid, {
     pause() { if (carousel) carousel.pause(); },
@@ -1165,6 +1244,8 @@ export function render(root, query = {}) {
   });
 
   return () => {
+    disposed = true;
+    if (healthCtl) { try { healthCtl.abort(); } catch (_) {} }
     closeFloatingPTZ();
     closeActivePopover();
     clearInterval(statsTimer);

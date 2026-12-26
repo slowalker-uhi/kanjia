@@ -517,6 +517,166 @@ export function overviewCounts(states) {
   return out;
 }
 
+// overviewHealthyCopy(counts, totalLenses) -> { title, summary }
+//
+// Healthy-branch hero copy for the overview. Uses the SAME three buckets the
+// status band and the KPI sub-line show: 有画面 (picture) / 等待目标 (idle) /
+// 按策略待机 (standby). `idle` lenses are waiting for their next target — they
+// are NOT folded into "有画面" (KJ-R72-001: the hero used to say
+// "3 路镜头有画面" while the band right below said "0 有画面").
+export function overviewHealthyCopy(counts, totalLenses) {
+  const c = counts || {};
+  const picture = c.picture || 0;
+  const idle = c.idle || 0;
+  const standby = c.standby || 0;
+  const healthy = picture + idle;
+  const segs = [];
+  if (picture) segs.push(`${picture} 路有画面`);
+  if (idle) segs.push(`${idle} 路等待目标（按策略预缓冲，非故障）`);
+  if (standby) segs.push(`${standby} 路按策略待机（未取流，非故障）`);
+
+  let title;
+  if (standby > 0) {
+    const active = [];
+    if (picture) active.push(`${picture} 路有画面`);
+    if (idle) active.push(`${idle} 路等待目标`);
+    title = active.length
+      ? `${active.join("，")}，${standby} 路按策略待机`
+      : `${standby} 路镜头按策略待机（未取流，非故障）`;
+  } else if (idle > 0 && picture === 0) {
+    title = `${totalLenses} 路镜头在线，按策略等待目标`;
+  } else {
+    title = `${healthy} / ${totalLenses} 路镜头状态健康`;
+  }
+  const summary = segs.length
+    ? segs.join(" · ")
+    : "所有启用镜头均正常出图与按计划工作，当前无未处理故障告警。";
+  return { title, summary };
+}
+
+// ---- Live wall standby helpers (Round 72, D1 option A) --------------------
+//
+// The live wall reads GET /api/cameras/health once (read-only, no new backend
+// field) to know which lenses belong to a policy_idle camera — a camera that
+// records nothing and runs no detection, so the runtime does not dial it until
+// a viewer opens the live view (KJ-R69-006). Those lenses get an explicit
+// "按策略待机 · 正在按需连接" hint while connecting, and sort after the active
+// lenses in the default (unsaved) selection.
+
+// liveStandbyIDs(healthBody, lensCams) -> Set<lensID>
+//   healthBody: { ok, report: { cameras: [{ id, policy_idle, lenses: [{ lens }] }] } }
+//   lensCams:   [{ id, camID }]  (id = lens id, camID = camera id)
+// A missing body / report / field yields an empty Set so the wall falls back to
+// its previous behaviour without blocking playback.
+export function liveStandbyIDs(healthBody, lensCams) {
+  const out = new Set();
+  const rep = healthBody && healthBody.report;
+  const cams = rep && Array.isArray(rep.cameras) ? rep.cameras : [];
+  const idleCam = new Set();
+  for (const c of cams) {
+    if (!c || c.policy_idle !== true) continue;
+    if (c.id != null) idleCam.add(String(c.id));
+    for (const lh of (Array.isArray(c.lenses) ? c.lenses : [])) {
+      if (lh && lh.lens) out.add(lh.lens);
+    }
+  }
+  if (!idleCam.size) return out;
+  for (const lc of (lensCams || [])) {
+    if (lc && lc.id != null && idleCam.has(String(lc.camID))) out.add(lc.id);
+  }
+  return out;
+}
+
+// liveDefaultSelection(ids, standbyIDs, limit) -> [lensID]
+// Default (no saved kanjia_live_sel) live-wall selection: active lenses first,
+// standby lenses after, original order kept inside each group; still `limit`
+// ids in total (same count the wall always picked: ids.slice(0, limit)).
+export function liveDefaultSelection(ids, standbyIDs, limit = 6) {
+  const keep = Math.max(0, Number(limit) || 0);
+  const active = [];
+  const standby = [];
+  for (const id of (ids || [])) {
+    if (standbyIDs && typeof standbyIDs.has === "function" && standbyIDs.has(id)) standby.push(id);
+    else active.push(id);
+  }
+  return active.concat(standby).slice(0, keep);
+}
+
+// liveTileConnectHint(t) -> { badge, badgeClass, tone, overlay, title, detail }
+//
+// One place for the live tile's state badge + overlay copy (Round 72):
+//   - state === "reconnecting"            -> badge 重连中, overlay「连接超时，正在重试（第 N 次）」
+//   - live frame (progressed)             -> badge 直播, no overlay
+//   - picture but no progress             -> badge 缓冲中, no overlay
+//   - recovering (recovering set)         -> badge 恢复中, no overlay
+//   - bytes arriving but no picture yet   -> badge 等待解码, no overlay
+//   - connecting (state "connecting", or state "live" with bytes === 0 —
+//     fetch returned before the first keyframe) -> overlay 正在连接画面…;
+//     a standby lens gets「按策略待机 · 正在按需连接，首次连接约需十几秒」
+//     and badge 按需连接 (warn, never err).
+// t: { state, bytes, width, live, recovering, standby, fails }
+export function liveTileConnectHint(t) {
+  const o = t || {};
+  const fails = Math.max(0, Number(o.fails) || 0);
+  const standby = o.standby === true;
+  const retryTitle = fails > 0 ? `连接超时，正在重试（第 ${fails} 次）` : "";
+  const standbyDetail = standby ? "按策略待机 · 首次连接约需十几秒" : "";
+  const out = { badge: "连接中", badgeClass: "badge", tone: "", overlay: false, title: "", detail: "" };
+
+  if (o.state === "reconnecting") {
+    out.badge = "重连中";
+    out.badgeClass = "badge warn dot";
+    out.tone = "warn";
+    out.overlay = true;
+    out.title = retryTitle || "连接超时，正在重连…";
+    out.detail = standbyDetail;
+    return out;
+  }
+  if (o.live) {
+    out.badge = "直播";
+    out.badgeClass = "badge ok dot";
+    out.tone = "ok";
+    return out;
+  }
+  if ((Number(o.width) || 0) > 0) {
+    out.badge = "缓冲中";
+    out.badgeClass = "badge warn dot";
+    out.tone = "warn";
+    return out;
+  }
+  if (o.recovering) {
+    out.badge = "恢复中";
+    out.badgeClass = "badge warn dot";
+    out.tone = "warn";
+    return out;
+  }
+  if ((Number(o.bytes) || 0) > 0) {
+    out.badge = "等待解码";
+    out.badgeClass = "badge warn dot";
+    out.tone = "warn";
+    return out;
+  }
+  // connecting: "connecting", or "live" before the first byte arrived
+  out.overlay = true;
+  if (fails > 0) {
+    out.title = retryTitle;
+    out.detail = standbyDetail;
+    if (standby) {
+      out.badge = "按需连接";
+      out.badgeClass = "badge warn dot";
+      out.tone = "warn";
+    }
+  } else if (standby) {
+    out.badge = "按需连接";
+    out.badgeClass = "badge warn dot";
+    out.tone = "warn";
+    out.title = "按策略待机 · 正在按需连接，首次连接约需十几秒";
+  } else {
+    out.title = "正在连接画面…";
+  }
+  return out;
+}
+
 // overviewAction(key, lensID) -> { label, path, query } — one main action per
 // overview state. The live wall is for a lens with a fresh picture; every
 // other state leads to the camera page's per-lens diagnostics / policy editor.
