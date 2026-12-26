@@ -453,6 +453,12 @@ type Stats struct {
 	// keyframe past ViewerKeyframeWait. A non-zero value with a healthy camera
 	// means the stream stopped producing random access points.
 	ViewersExpired int64 `json:"viewers_expired"`
+	// ViewerSubDrops is the sum of Subscriber.Drops() over the viewer
+	// subscribers: frames the hub discarded because a viewer queue was full.
+	// The live loop absorbs back-pressure before that (sink.try + skip), so a
+	// rising value points at a viewer sitting in a blocking wait or at a client
+	// that stopped reading (Round 73, KJ-R73-002).
+	ViewerSubDrops int64 `json:"viewer_sub_drops"`
 
 	// Timestamps are wall clock milliseconds; FirstFrameMS is a duration.
 	LastFrameMS  int64 `json:"last_frame_ms"`
@@ -517,13 +523,17 @@ func (h *Hub) Stats() []Stats {
 		s.mu.Lock()
 		st := Stats{ID: s.id, Running: s.running, Subs: len(s.subs), Generation: s.gen}
 		recordSubs := 0
+		var viewerDrops int64
 		for sub := range s.subs {
 			if sub.kind == KindRecord {
 				recordSubs++
+				continue
 			}
+			viewerDrops += sub.Drops()
 		}
 		st.RecordSubs = recordSubs
 		st.Viewers = len(s.subs) - recordSubs
+		st.ViewerSubDrops = viewerDrops
 		genMS := s.genStart.Load() / int64(time.Millisecond)
 		videoDelivered := s.videoDelivered.Load()
 		var lensStalled map[string]bool

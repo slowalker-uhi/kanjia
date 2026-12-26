@@ -54,19 +54,61 @@ func (a *audioFeed) run() {
 	}
 	n := 0
 	var lastPTS int64
-	for f := range a.ch {
-		samples := opusSamples(lastPTS, f.PTS)
-		lastPTS = f.PTS
-		if err := a.write(func() error { return a.ogg.WritePacket(f.Data, samples) }); err != nil {
-			a.logf("audiofeed: write failed", err, n)
-			return
+	// Round 73 (KJ-R73-002): the live loop used to stop pushing audio while it
+	// sat in a sink put; ffmpeg's audio input then blocked in read(fd=3) and
+	// stopped reading video stdin. This timer makes a dry audio feed visible in
+	// the log ("audiofeed: idle") instead of only in /proc.
+	idle := time.NewTimer(liveAudioIdleAfter)
+	defer idle.Stop()
+	lastPacket := time.Now()
+	for {
+		select {
+		case f, ok := <-a.ch:
+			if !ok {
+				_ = a.write(func() error { return a.ogg.Close() })
+				if a.log != nil {
+					a.log.Info("audiofeed: closed", "lens", a.lens, "packets", n, "dropped", a.dropped.Load())
+				}
+				return
+			}
+			lastPacket = time.Now()
+			resetTimer(idle, liveAudioIdleAfter)
+			samples := opusSamples(lastPTS, f.PTS)
+			lastPTS = f.PTS
+			if err := a.write(func() error { return a.ogg.WritePacket(f.Data, samples) }); err != nil {
+				a.logf("audiofeed: write failed", err, n)
+				return
+			}
+			n++
+		case <-idle.C:
+			if a.log != nil {
+				a.log.Warn("audiofeed: idle", "lens", a.lens,
+					"since_ms", time.Since(lastPacket).Milliseconds())
+			}
+			// Rate limited: one line per window while the feed stays dry.
+			idle.Reset(liveAudioIdleWarnEvery)
 		}
-		n++
 	}
-	_ = a.write(func() error { return a.ogg.Close() })
-	if a.log != nil {
-		a.log.Info("audiofeed: closed", "lens", a.lens, "packets", n, "dropped", a.dropped.Load())
+}
+
+// liveAudioIdleAfter is how long the audio feed may sit without a packet
+// before it warns once: the live loop is not pushing audio any more.
+const liveAudioIdleAfter = time.Second
+
+// liveAudioIdleWarnEvery is the minimum interval between two "audiofeed: idle"
+// warnings, so a viewer that stopped watching for a long time logs once per
+// window instead of every second.
+const liveAudioIdleWarnEvery = 5 * time.Second
+
+// resetTimer re-arms t for d, discarding a tick that has already fired.
+func resetTimer(t *time.Timer, d time.Duration) {
+	if !t.Stop() {
+		select {
+		case <-t.C:
+		default:
+		}
 	}
+	t.Reset(d)
 }
 
 // opusSamples is how far this packet advances the Ogg granule, in 48 kHz

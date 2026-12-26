@@ -16,7 +16,9 @@ import (
 	"kanjia/internal/store"
 )
 
-// liveStallBound bounds how long one viewer may sit with nothing delivered.
+// liveStallBound bounds how long one viewer may sit with nothing delivered on
+// the shared transcode lane (copyBounded, live_shared.go). The per-viewer live
+// loop bounds its keyframe wait with livePutBound instead (Round 73, KJ-R73-002).
 //
 // It mirrors the hub's ViewerKeyframeWait, but it has to live here as well: this
 // loop skips to the next keyframe on its own instead of letting the hub queue
@@ -32,6 +34,22 @@ const liveStallBound = 15 * time.Second
 // 12 s stall watchdog: the viewer resubscribes on a fresh keyframe instead of
 // watching a black tile.
 const liveSkipBound = 3 * time.Second
+
+// livePutBound bounds how long one keyframe may wait for room in the video sink
+// (Round 73, KJ-R73-002 second root cause). It used to be liveStallBound (15 s),
+// which outlived the client's 12 s watchdog: the client always gave up first, so
+// the server logged "client" and never reached the "starved" exit, and the loop
+// sat in the put - not reading the subscription, not pushing audio - long enough
+// for ffmpeg's audio input to run dry and deadlock the sink. Two seconds is
+// shorter than the 3 s skip bound and far below the watchdog: a sink that has
+// not drained in that time is not going to.
+const livePutBound = 2 * time.Second
+
+// livePutWarnAfter is when the bounded keyframe wait says once (Info, not WARN:
+// a full sink that drains is normal back-pressure) that it is waiting for room.
+// It stays below livePutBound so the line is always emitted before the wait can
+// time out.
+const livePutWarnAfter = time.Second
 
 // liveFrameStep is the decision for one video frame in the live loop.
 type liveFrameStep int
@@ -299,6 +317,12 @@ wait:
 		_ = feed.r.Close() // ffmpeg holds the duplicate
 		defer feed.close()
 	}
+	// feeder is the audio feed as the bounded keyframe wait sees it; nil when
+	// this stream carries no audio.
+	var feeder audioFeeder
+	if feed != nil {
+		feeder = feed
+	}
 
 	// Drain ffmpeg's stdout before feeding it any more video. Both pipes are
 	// 64 KB: writing a buffered burst into stdin while nobody reads stdout is a
@@ -359,122 +383,157 @@ wait:
 	}
 	traceN := 0
 
+	// putPending holds the video events that arrived while a keyframe was
+	// waiting for room in the sink (livePutWait). They are replayed, in order,
+	// before the loop reads the hub again (Round 73, KJ-R73-002).
+	putPending := newLivePutBuffer(livePutQueueFrames)
+
 	for {
-		select {
-		case <-ctx.Done():
+		var ev hub.Event
+		if putPending.len() > 0 {
+			// Replay the frames collected during the last put first: they
+			// precede anything still in the hub queue.
+			select {
+			case <-ctx.Done():
+				endReason = "client"
+				return nil
+			default:
+			}
+			ev = putPending.pop()
+		} else {
+			var ok bool
+			select {
+			case <-ctx.Done():
+				endReason = "client"
+				return nil
+			case ev, ok = <-sub.Events():
+				if !ok {
+					endReason = "hub"
+					if err := sub.Err(); errors.Is(err, hub.ErrViewerStarved) {
+						// The hub closed this viewer because no keyframe arrived
+						// inside its bound. The response has to end so the client
+						// reconnects: an open request that never produces a byte is
+						// a black screen indistinguishable from a broken camera.
+						endReason = "starved"
+					}
+					return nil
+				}
+			case <-copyDone:
+				endReason = "ffmpeg"
+				return nil
+			}
+		}
+		if ev.Frame.Audio {
+			if feeder != nil {
+				feeder.push(ev.Frame)
+			}
+			continue
+		}
+		if ev.Reset {
+			// The upstream restarted, possibly with a different codec (a
+			// camera asked for its small profile sends H.264 where it used
+			// to send H.265). The decoder in this ffmpeg cannot switch, so
+			// end the stream and let the player ask again.
+			endReason = "reset"
+			return nil
+		}
+		if len(ev.Frame.Data) == 0 {
+			continue
+		}
+		if traceOn && traceN < 400 {
+			types := make([]string, 0, 8)
+			lead := false
+			for _, nal := range media.SplitNAL(ev.Frame.Data) {
+				if len(nal) == 0 {
+					continue
+				}
+				t := media.NALType(ev.Frame.Codec, nal[0])
+				types = append(types, strconv.Itoa(int(t)))
+				if t == 8 || t == 9 || t == 21 || t == 16 || t == 17 || t == 18 || t == 19 {
+					lead = true
+				}
+			}
+			if lead || ev.Frame.Keyframe || traceN < 3 {
+				r.log.Info("live: trace frame", "lens", lens, "n", traceN+1,
+					"key", ev.Frame.Keyframe, "codec", ev.Frame.Codec.String(),
+					"bytes", len(ev.Frame.Data), "nals", strings.Join(types, ","))
+			}
+			traceN++
+		}
+		if !keepFrame(ev.Frame) {
+			skipped++
+			continue
+		}
+		// Round 73 (KJ-R73-002): the back-pressure decision is the pure
+		// liveFrameStepFor so the skip bound can be unit tested without an
+		// ffmpeg process. No sink.try probe while a non-keyframe is being
+		// dropped.
+		accepted := false
+		if !(skipping && !ev.Frame.Keyframe) {
+			accepted = sink.try(ev.Frame.Data)
+		}
+		switch liveFrameStepFor(skipping, ev.Frame.Keyframe, accepted, time.Since(lastWrite)) {
+		case liveStepWrite:
+			skipping = false
+			lastWrite = time.Now()
+			continue
+		case liveStepSkip:
+			if !skipping {
+				skipped++
+			}
+			skipping = true
+			continue
+		case liveStepEnd:
+			// The encoder fell behind and no keyframe arrived within the
+			// short skip bound: end the session now with an explicit
+			// reason so the client resubscribes on a fresh keyframe instead
+			// of sitting on a black tile until its 12 s watchdog fires.
+			r.log.Info("live: no keyframe after skipping, closing the stream",
+				"lens", lens, "waited", time.Since(lastWrite).Round(time.Millisecond).String(),
+				"bytes", sent.Load())
+			// Kill the encoder before returning: cmd.Wait below would
+			// otherwise wait for a process that is not reading, and the
+			// response would stay open - which is the exact black screen
+			// this bound exists to end.
+			cancel()
+			endReason = "skipped"
+			return nil
+		case liveStepPut:
+			skipping = false
+		}
+		// Queue is full but this is an IDR: it is the only frame that can
+		// resync the decoder, so wait for room instead of skipping it. The
+		// wait is bounded for the same reason as the skip above. While it
+		// waits the loop keeps reading the subscription: audio goes on to the
+		// feed and video is queued in order (livePutWait) - the old blocking
+		// put starved the audio pipe and deadlocked the sink (KJ-R73-002).
+		res := livePutWait(ctx, sink, sub, feeder, r.log, lens, ev.Frame.Data,
+			livePutBound, livePutWarnAfter, putPending)
+		skipped += putPending.takeDropped()
+		switch res {
+		case livePutDone:
+			lastWrite = time.Now()
+			// An overflow during the wait leaves the loop skipping until a
+			// keyframe restarts the queue, exactly like liveStepSkip does.
+			skipping = putPending.skippingNow()
+		case livePutTimeout:
+			r.log.Warn("live: viewer stalled, closing the stream",
+				"lens", lens, "waited", livePutBound.String(),
+				"bytes", sent.Load())
+			cancel()
+			endReason = "starved"
+			return nil
+		case livePutClient:
 			endReason = "client"
 			return nil
-		case ev, ok := <-sub.Events():
-			if !ok {
-				endReason = "hub"
-				if err := sub.Err(); errors.Is(err, hub.ErrViewerStarved) {
-					// The hub closed this viewer because no keyframe arrived
-					// inside its bound. The response has to end so the client
-					// reconnects: an open request that never produces a byte is
-					// a black screen indistinguishable from a broken camera.
-					endReason = "starved"
-				}
-				return nil
-			}
-			if ev.Frame.Audio {
-				if feed != nil {
-					feed.push(ev.Frame)
-				}
-				continue
-			}
-			if ev.Reset {
-				// The upstream restarted, possibly with a different codec (a
-				// camera asked for its small profile sends H.264 where it used
-				// to send H.265). The decoder in this ffmpeg cannot switch, so
-				// end the stream and let the player ask again.
-				endReason = "reset"
-				return nil
-			}
-			if len(ev.Frame.Data) == 0 {
-				continue
-			}
-			if traceOn && traceN < 400 {
-				types := make([]string, 0, 8)
-				lead := false
-				for _, nal := range media.SplitNAL(ev.Frame.Data) {
-					if len(nal) == 0 {
-						continue
-					}
-					t := media.NALType(ev.Frame.Codec, nal[0])
-					types = append(types, strconv.Itoa(int(t)))
-					if t == 8 || t == 9 || t == 21 || t == 16 || t == 17 || t == 18 || t == 19 {
-						lead = true
-					}
-				}
-				if lead || ev.Frame.Keyframe || traceN < 3 {
-					r.log.Info("live: trace frame", "lens", lens, "n", traceN+1,
-						"key", ev.Frame.Keyframe, "codec", ev.Frame.Codec.String(),
-						"bytes", len(ev.Frame.Data), "nals", strings.Join(types, ","))
-				}
-				traceN++
-			}
-			if !keepFrame(ev.Frame) {
-				skipped++
-				continue
-			}
-			// Round 73 (KJ-R73-002): the back-pressure decision is the pure
-			// liveFrameStepFor so the skip bound can be unit tested without an
-			// ffmpeg process. No sink.try probe while a non-keyframe is being
-			// dropped.
-			accepted := false
-			if !(skipping && !ev.Frame.Keyframe) {
-				accepted = sink.try(ev.Frame.Data)
-			}
-			switch liveFrameStepFor(skipping, ev.Frame.Keyframe, accepted, time.Since(lastWrite)) {
-			case liveStepWrite:
-				skipping = false
-				lastWrite = time.Now()
-				continue
-			case liveStepSkip:
-				if !skipping {
-					skipped++
-				}
-				skipping = true
-				continue
-			case liveStepEnd:
-				// The encoder fell behind and no keyframe arrived within the
-				// short skip bound: end the session now with an explicit
-				// reason so the client resubscribes on a fresh keyframe instead
-				// of sitting on a black tile until its 12 s watchdog fires.
-				r.log.Info("live: no keyframe after skipping, closing the stream",
-					"lens", lens, "waited", time.Since(lastWrite).Round(time.Millisecond).String(),
-					"bytes", sent.Load())
-				// Kill the encoder before returning: cmd.Wait below would
-				// otherwise wait for a process that is not reading, and the
-				// response would stay open - which is the exact black screen
-				// this bound exists to end.
-				cancel()
-				endReason = "skipped"
-				return nil
-			case liveStepPut:
-				skipping = false
-			}
-			// Queue is full but this is an IDR: it is the only frame that can
-			// resync the decoder, so wait for room instead of skipping it. The
-			// wait is bounded for the same reason as the skip above.
-			putCtx, putCancel := context.WithTimeout(ctx, liveStallBound)
-			err := sink.put(putCtx, ev.Frame.Data)
-			putCancel()
-			if err != nil {
-				if errors.Is(err, context.DeadlineExceeded) {
-					r.log.Warn("live: viewer stalled, closing the stream",
-						"lens", lens, "waited", liveStallBound.String(),
-						"bytes", sent.Load())
-					cancel()
-					endReason = "starved"
-				} else {
-					endReason = "client"
-				}
-				return nil
-			}
-			lastWrite = time.Now()
-		case <-copyDone:
-			endReason = "ffmpeg"
+		case livePutReset:
+			endReason = "reset"
+			return nil
+		case livePutHub:
+			endReason = "hub"
+			return nil
+		case livePutHubStarved:
+			endReason = "starved"
 			return nil
 		}
 	}
@@ -570,18 +629,6 @@ func (s *videoSink) try(b []byte) bool {
 		return true
 	default:
 		return false
-	}
-}
-
-// put blocks until the frame is queued or the viewer goes away.
-func (s *videoSink) put(ctx context.Context, b []byte) error {
-	select {
-	case s.in <- b:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-s.done:
-		return errors.New("live: the encoder stopped")
 	}
 }
 
