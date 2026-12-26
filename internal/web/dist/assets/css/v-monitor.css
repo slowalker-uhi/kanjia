@@ -1422,4 +1422,6 @@
   /* .lv-bar rows sit 6px apart: a pseudo would overlap the next row's control,
      so the picker/mute buttons grow to --tap in layout on touch. */
   .lv-bar .btn { min-height: var(--tap); }
+  /* Round 73 (KJ-R73-001): the standby 「重连」 button inside the offline overlay. */
+  .tile .offline .btn { min-height: var(--tap); min-width: var(--tap); }
 }

@@ -15,7 +15,7 @@ import { snapshot, supportsHEVC } from "../player.js";
 import { pool } from "../streams.js";
 import { muxSupported, MUX_MAX_SUBS } from "../livews.js";
 import { createCarousel, renderDots, pauseOnHover } from "../carousel.js";
-import { mediaState, MEDIA_STATE, liveStandbyIDs, liveDefaultSelection, liveTileConnectHint } from "../lensstate.js";
+import { mediaState, MEDIA_STATE, liveStandbyIDs, liveDefaultSelection, liveTileConnectHint, LIVE_STANDBY_MAX_RETRIES, liveStandbyRetry } from "../lensstate.js";
 
 const QUALITY_OPTS = [
   { v: "auto", label: "自动画质", desc: "按网速自适应 H.264" },
@@ -82,6 +82,10 @@ export function render(root, query = {}) {
   const entries = new Map(); // lensID -> { entry, onState, mark }
   const recovering = new Set();
   const tiles = new Map();   // lensID -> { node, stateBadge, statsBadge, resEl, offline, away, camID, lensID }
+  // Round 73 (KJ-R73-001): standby lenses that used up their retries. Kept for
+  // the view's lifetime (across mountTiles) so syncStreams cannot silently
+  // re-attach them; cleared by the tile's 重连 button or reconnectAll().
+  const gaveUp = new Set();
   const rtcSet = new Set();  // lenses currently on WebRTC peer connection
   let activePTZ = null;      // { lensID, close() }
 
@@ -426,6 +430,7 @@ export function render(root, query = {}) {
           <div class="spinner" aria-hidden="true"></div>
           <div class="offline-t" data-role="offline-t" role="status" aria-live="polite">正在连接画面…</div>
           <div class="offline-d hide" data-role="offline-d"></div>
+          <button type="button" class="btn sm hide" data-role="retry" aria-label="重连">重连</button>
         </div>
         <div class="idle hide" data-role="idle"><div>轮播等待中</div></div>
         <div class="away hide" data-role="away">
@@ -531,6 +536,7 @@ export function render(root, query = {}) {
     const tile = tiles.get(l.id) || { node, stateBadge, offline, lensID: l.id };
     const entry = pool.acquire({ lens: l.id, ...streamOpts() });
     const onState = (state) => {
+      if (tile.stopped) return;
       if (quality === "auto") {
         autoHeight = (entry.player && entry.player.height) || autoHeight;
         codecBadge.textContent = badgeText();
@@ -538,10 +544,25 @@ export function render(root, query = {}) {
       // Round 72: count connection attempts that ended without a picture on
       // real state transitions (not on the 2 s repaint), so a retrying tile can
       // say「连接超时，正在重试（第 N 次）」.
-      if (state === "reconnecting" && tile.lastState !== "reconnecting") {
-        tile.fails = (tile.fails || 0) + 1;
-      }
+      // Round 73 (KJ-R73-001): a standby lens gets LIVE_STANDBY_MAX_RETRIES
+      // retries; the next entry into reconnecting stops the automatic retry
+      // until the user clicks 重连. Active lenses are never capped.
+      const r = liveStandbyRetry({
+        standby: standbyLenses.has(l.id),
+        fails: tile.fails,
+        state,
+        lastState: tile.lastState,
+      });
+      tile.fails = r.count;
       tile.lastState = state;
+      if (r.stop) {
+        gaveUp.add(l.id);
+        tile.stopped = true;
+        pool.stopOne(entry.key);
+        entries.delete(l.id);
+        paintBadge(tile, null);
+        return;
+      }
       paintBadge(tile, { entry });
     };
     pool.attach(entry, stage, onState);
@@ -622,7 +643,7 @@ export function render(root, query = {}) {
     const list = tilesFor();
     const cand = list
       .map((l, i) => ({ l, i, ms: lensMedia(l) }))
-      .filter((x) => shouldStream(x.l, x.i) && x.ms.key !== MEDIA_STATE.UNAVAILABLE);
+      .filter((x) => shouldStream(x.l, x.i) && x.ms.key !== MEDIA_STATE.UNAVAILABLE && !gaveUp.has(x.l.id));
     cand.sort((a, b) => (a.ms.key === MEDIA_STATE.LIVE ? 0 : 1) - (b.ms.key === MEDIA_STATE.LIVE ? 0 : 1));
     const granted = new Set(cand.slice(0, mediaBudget()).map((x) => x.l.id));
     for (const [i, l] of list.entries()) {
@@ -631,6 +652,13 @@ export function render(root, query = {}) {
       const ms = lensMedia(l);
       const unavailable = ms.key === MEDIA_STATE.UNAVAILABLE;
       if (unavailable) recovering.add(l.id);
+      if (gaveUp.has(l.id)) {
+        // Round 73 (KJ-R73-001): a standby lens that used up its retries stays
+        // stopped until 重连 is clicked; never re-attach it from the 2 s tick.
+        if (have) { pool.stopOne(have.entry.key); entries.delete(l.id); }
+        paintStoppedTile(node, l);
+        continue;
+      }
       const want = granted.has(l.id);
       if (want && !have) {
         hideIdle(node);
@@ -861,7 +889,7 @@ export function render(root, query = {}) {
       const resEl = node.querySelector('[data-role="res"]');
       const offline = node.querySelector('[data-role="offline"]');
       const away = node.querySelector('[data-role="away"]');
-      tiles.set(l.id, { node, stateBadge, statsBadge, resEl, offline, away, camID: l.cam.id, lensID: l.id, fails: 0, lastState: "" });
+      tiles.set(l.id, { node, stateBadge, statsBadge, resEl, offline, away, camID: l.cam.id, lensID: l.id, stopped: gaveUp.has(l.id), fails: gaveUp.has(l.id) ? LIVE_STANDBY_MAX_RETRIES + 1 : 0, lastState: "" });
 
       // Click tile to focus & toggle HUD on touch devices
       node.addEventListener("click", (e) => {
@@ -873,6 +901,21 @@ export function render(root, query = {}) {
         });
         node.classList.toggle("hud-open", !wasOpen);
       });
+
+      // Round 73 (KJ-R73-001): the 重连 button on a stopped standby tile resets
+      // the retry budget and asks syncStreams to attach again.
+      const retryBtn = node.querySelector('[data-role="retry"]');
+      if (retryBtn) {
+        retryBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          gaveUp.delete(l.id);
+          const t = tiles.get(l.id);
+          if (t) { t.stopped = false; t.fails = 0; t.lastState = ""; }
+          const held = entries.get(l.id);
+          if (held) { pool.stopOne(held.entry.key); entries.delete(l.id); }
+          syncStreams();
+        });
+      }
 
       // Double-click to toggle solo view
       node.addEventListener("dblclick", (e) => {
@@ -973,6 +1016,12 @@ export function render(root, query = {}) {
     const box = t && t.offline;
     if (!box) return;
     box.classList.toggle("hide", !hint.overlay);
+    const rb = box.querySelector('[data-role="retry"]');
+    if (rb) {
+      const show = !!hint.overlay && hint.action === "retry";
+      rb.classList.toggle("hide", !show);
+      rb.disabled = !show;
+    }
     if (!hint.overlay) return;
     const titleEl = box.querySelector('[data-role="offline-t"]');
     const detailEl = box.querySelector('[data-role="offline-d"]');
@@ -984,8 +1033,31 @@ export function render(root, query = {}) {
     }
   }
 
+  // Round 73 (KJ-R73-001): a stopped standby tile has no stream entry any
+  // more; paint its badge/overlay straight from the stopped hint.
+  function paintStoppedTile(node, l) {
+    const t = tiles.get(l.id);
+    if (!t) return;
+    t.stopped = true;
+    if (t.fails <= LIVE_STANDBY_MAX_RETRIES) t.fails = LIVE_STANDBY_MAX_RETRIES + 1;
+    const idle = node && node.querySelector('[data-role="idle"]');
+    if (idle) idle.classList.add("hide");
+    paintBadge(t, null);
+  }
+
   function paintBadge(t, held) {
-    if (!t || !held) return;
+    if (!t) return;
+    if (t.stopped) {
+      const stoppedHint = liveTileConnectHint({ stopped: true, standby: true, fails: t.fails || 0 });
+      if (t.stateBadge && (t.stateBadge.textContent !== stoppedHint.badge || t.stateBadge.className !== stoppedHint.badgeClass)) {
+        t.stateBadge.className = stoppedHint.badgeClass;
+        t.stateBadge.textContent = stoppedHint.badge;
+      }
+      if (t.node && t.node.dataset.tone !== stoppedHint.tone) t.node.dataset.tone = stoppedHint.tone;
+      paintConnOverlay(t, stoppedHint);
+      return;
+    }
+    if (!held) return;
     const v = held.entry.video;
     const player = held.entry.player;
     const bytes = (player && player.bytes) || 0;
@@ -1129,6 +1201,7 @@ export function render(root, query = {}) {
   syncMuteUI();
 
   function reconnectAll() {
+    gaveUp.clear();
     for (const { entry } of entries.values()) pool.stopOne(entry.key);
     entries.clear();
     mountTiles();

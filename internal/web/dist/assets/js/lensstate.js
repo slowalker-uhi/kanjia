@@ -602,9 +602,29 @@ export function liveDefaultSelection(ids, standbyIDs, limit = 6) {
   return active.concat(standby).slice(0, keep);
 }
 
-// liveTileConnectHint(t) -> { badge, badgeClass, tone, overlay, title, detail }
+// Round 73 (KJ-R73-001): a policy_idle (standby) lens that cannot be reached
+// stops dialing after this many retries. The initial failure counts as attempt
+// 1; the 4th entry into "reconnecting" (initial + 3 retries) stops.
+export const LIVE_STANDBY_MAX_RETRIES = 3;
+
+// liveStandbyRetry({ standby, fails, state, lastState }) -> { count, stop, entering }
+//
+// Counts entries into "reconnecting" (a real state transition, never the 2 s
+// repaint). stop is true only for a standby lens once the count passes the
+// cap; an active lens keeps retrying without a limit.
+export function liveStandbyRetry(t) {
+  const o = t || {};
+  const prev = Math.max(0, Number(o.fails) || 0);
+  const entering = o.state === "reconnecting" && o.lastState !== "reconnecting";
+  if (!entering) return { count: prev, stop: false, entering: false };
+  const count = prev + 1;
+  return { count, stop: o.standby === true && count > LIVE_STANDBY_MAX_RETRIES, entering: true };
+}
+
+// liveTileConnectHint(t) -> { badge, badgeClass, tone, overlay, title, detail, action }
 //
 // One place for the live tile's state badge + overlay copy (Round 72):
+//   - stopped (standby gave up)            -> badge 已停止, overlay「已重试 3 次，仍未连接」+「重连」button
 //   - state === "reconnecting"            -> badge 重连中, overlay「连接超时，正在重试（第 N 次）」
 //   - live frame (progressed)             -> badge 直播, no overlay
 //   - picture but no progress             -> badge 缓冲中, no overlay
@@ -614,15 +634,26 @@ export function liveDefaultSelection(ids, standbyIDs, limit = 6) {
 //     fetch returned before the first keyframe) -> overlay 正在连接画面…;
 //     a standby lens gets「按策略待机 · 正在按需连接，首次连接约需十几秒」
 //     and badge 按需连接 (warn, never err).
-// t: { state, bytes, width, live, recovering, standby, fails }
+// action: "retry" asks the tile to show its 重连 button; "" hides it.
+// t: { state, bytes, width, live, recovering, standby, fails, stopped }
 export function liveTileConnectHint(t) {
   const o = t || {};
   const fails = Math.max(0, Number(o.fails) || 0);
   const standby = o.standby === true;
   const retryTitle = fails > 0 ? `连接超时，正在重试（第 ${fails} 次）` : "";
   const standbyDetail = standby ? "按策略待机 · 首次连接约需十几秒" : "";
-  const out = { badge: "连接中", badgeClass: "badge", tone: "", overlay: false, title: "", detail: "" };
+  const out = { badge: "连接中", badgeClass: "badge", tone: "", overlay: false, title: "", detail: "", action: "" };
 
+  if (o.stopped === true) {
+    out.badge = "已停止";
+    out.badgeClass = "badge warn dot";
+    out.tone = "warn";
+    out.overlay = true;
+    out.title = "已重试 3 次，仍未连接";
+    out.detail = "按策略待机 · 自动重连已停止，点「重连」再试";
+    out.action = "retry";
+    return out;
+  }
   if (o.state === "reconnecting") {
     out.badge = "重连中";
     out.badgeClass = "badge warn dot";

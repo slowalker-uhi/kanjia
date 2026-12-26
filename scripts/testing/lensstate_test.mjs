@@ -15,6 +15,7 @@ import {
   MEDIA_STATE, mediaState, recoveryReasonText,
   OVERVIEW_STATE, overviewState, overviewCounts, overviewAction, overviewIssues,
   overviewHealthyCopy, liveStandbyIDs, liveDefaultSelection, liveTileConnectHint,
+  LIVE_STANDBY_MAX_RETRIES, liveStandbyRetry,
   clockText, elapsedText,
 } from "../../internal/web/dist/assets/js/lensstate.js";
 
@@ -710,4 +711,78 @@ test("liveTileConnectHint: existing non-connecting states keep their badge and n
   const decoding = liveTileConnectHint({ state: "live", bytes: 128, width: 0, live: false, recovering: false, standby: false, fails: 0 });
   assert.equal(decoding.badge, "等待解码");
   assert.equal(decoding.overlay, false);
+  // Round 73: every non-stopped branch hides the retry button (action "").
+  for (const h of [buffering, recovering, decoding]) assert.equal(h.action, "");
+});
+
+// Round 73 (KJ-R73-001): standby lenses stop after 3 retries.
+test("liveStandbyRetry: standby counts 0->1->2->3 without stopping, 3->4 stops", () => {
+  assert.equal(LIVE_STANDBY_MAX_RETRIES, 3);
+  let fails = 0;
+  for (let i = 1; i <= 3; i++) {
+    // each retry attempt reached "live" (or "connecting") and failed again
+    const r = liveStandbyRetry({ standby: true, fails, state: "reconnecting", lastState: "live" });
+    assert.deepEqual(r, { count: i, stop: false, entering: true });
+    fails = r.count;
+  }
+  const stop = liveStandbyRetry({ standby: true, fails, state: "reconnecting", lastState: "live" });
+  assert.deepEqual(stop, { count: 4, stop: true, entering: true });
+});
+
+test("liveStandbyRetry: an active lens is never stopped, however many retries", () => {
+  for (const fails of [0, 3, 4, 9, 100]) {
+    const r = liveStandbyRetry({ standby: false, fails, state: "reconnecting", lastState: "live" });
+    assert.equal(r.count, fails + 1);
+    assert.equal(r.stop, false);
+    assert.equal(r.entering, true);
+  }
+  // standby missing entirely behaves like active
+  assert.equal(liveStandbyRetry({ fails: 4, state: "reconnecting", lastState: "live" }).stop, false);
+});
+
+test("liveStandbyRetry: only a real transition into reconnecting counts", () => {
+  assert.deepEqual(liveStandbyRetry({ standby: true, fails: 2, state: "live", lastState: "live" }),
+    { count: 2, stop: false, entering: false });
+  assert.deepEqual(liveStandbyRetry({ standby: true, fails: 2, state: "reconnecting", lastState: "reconnecting" }),
+    { count: 2, stop: false, entering: false });
+  assert.deepEqual(liveStandbyRetry({ standby: true, fails: 2, state: "connecting", lastState: "reconnecting" }),
+    { count: 2, stop: false, entering: false });
+  assert.deepEqual(liveStandbyRetry({ standby: true, fails: 2, state: "live", lastState: "reconnecting" }),
+    { count: 2, stop: false, entering: false });
+  // missing lastState is a transition (first state report is reconnecting)
+  assert.deepEqual(liveStandbyRetry({ standby: true, fails: 0, state: "reconnecting" }),
+    { count: 1, stop: false, entering: true });
+});
+
+test("liveStandbyRetry: after a manual reset the standby lens gets 3 retries again", () => {
+  const first = liveStandbyRetry({ standby: true, fails: 0, state: "reconnecting", lastState: "" });
+  assert.deepEqual(first, { count: 1, stop: false, entering: true });
+  // 重连 clears fails/lastState: the next failure starts at 1 again and does not stop
+  let fails = 0;
+  let lastState = "";
+  for (let i = 0; i < 3; i++) {
+    const r = liveStandbyRetry({ standby: true, fails, state: "reconnecting", lastState });
+    assert.equal(r.count, i + 1);
+    assert.equal(r.stop, false);
+    fails = r.count;
+    lastState = "live";
+  }
+});
+
+test("liveTileConnectHint: a stopped standby lens shows 已停止, retry copy and the retry action", () => {
+  const h = liveTileConnectHint({ stopped: true, standby: true, fails: 4 });
+  assert.equal(h.badge, "已停止");
+  assert.equal(h.badgeClass, "badge warn dot");
+  assert.equal(h.tone, "warn");
+  assert.equal(h.overlay, true);
+  assert.equal(h.title, "已重试 3 次，仍未连接");
+  assert.equal(h.detail, "按策略待机 · 自动重连已停止，点「重连」再试");
+  assert.equal(h.action, "retry");
+  // stopped wins over any other state fields that are still set
+  const h2 = liveTileConnectHint({ stopped: true, standby: true, state: "reconnecting", live: true, width: 1280, fails: 4 });
+  assert.equal(h2.badge, "已停止");
+  assert.equal(h2.action, "retry");
+  // a stopped tile is still warn, never err
+  assert.doesNotMatch(h.badgeClass, /err/);
+  assert.equal(h.tone, "warn");
 });
