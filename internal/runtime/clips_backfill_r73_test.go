@@ -85,6 +85,29 @@ func TestBackfillClipsDrainsInterruptedBeforeLegacyRows(t *testing.T) {
 	}
 }
 
+// Round 73 (KJ-R73-003): the generic query has no clip_error filter, so a
+// pass that starts with interrupted rows must not scan one of them twice.
+func TestBackfillClipsDoesNotScanInterruptedRowTwice(t *testing.T) {
+	rt, st := reconcileRuntime(t, t.TempDir())
+	ctx := context.Background()
+	now := time.Now().UnixMilli()
+	start := now - int64(30*time.Minute/time.Millisecond)
+	// The interrupted row has the lowest id, so the unfiltered generic query
+	// would return it again after the interrupted-first phase picked it.
+	first := seedEvent(t, st, "cam8#1", start, start+3000)
+	if err := st.SetEventClipStatus(ctx, first, "recoverable", "restart"); err != nil {
+		t.Fatal(err)
+	}
+	seedEvent(t, st, "cam8#1", start+10000, start+13000)
+	rep, err := rt.BackfillClips(ctx, 10, true)
+	if err != nil {
+		t.Fatalf("backfill: %v", err)
+	}
+	if rep.Interrupted != 1 || rep.Candidates != 2 || rep.Scanned != 2 {
+		t.Fatalf("report = %+v, want 1 interrupted + 1 legacy scanned once each", rep)
+	}
+}
+
 // Round 73 (KJ-R73-003): an interrupted-first pass does not advance the
 // generic cursor; the next pass walks the legacy rows from the start.
 func TestBackfillInterruptedPassKeepsGenericCursor(t *testing.T) {

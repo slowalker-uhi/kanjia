@@ -153,6 +153,22 @@ func (r *Runtime) BackfillClips(ctx context.Context, limit int, dryRun bool) (re
 		if cerr != nil {
 			return rep, cerr
 		}
+		// The generic query has no clip_error filter, so it can return the
+		// interrupted rows already picked above (they still have no clip
+		// path); keep each row once so a pass never cuts the same clip twice.
+		if len(events) > 0 {
+			seen := make(map[int64]struct{}, len(events))
+			for _, ev := range events {
+				seen[ev.ID] = struct{}{}
+			}
+			kept := more[:0]
+			for _, ev := range more {
+				if _, dup := seen[ev.ID]; !dup {
+					kept = append(kept, ev)
+				}
+			}
+			more = kept
+		}
 		events = append(events, more...)
 	}
 	rep.Candidates = len(events)
