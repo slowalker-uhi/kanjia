@@ -33,6 +33,7 @@ func min64(a, b int64) int64 {
 // BackfillReport summarises one clip backfill pass.
 type BackfillReport struct {
 	Candidates  int      `json:"candidates"`
+	Interrupted int      `json:"interrupted,omitempty"` // candidates selected from the interrupted set (KJ-R73-003)
 	Scanned     int      `json:"scanned"`
 	Made        int      `json:"made"`
 	Partial     int      `json:"partial"`
@@ -74,6 +75,17 @@ const clipPlanTTL = 10 * time.Minute
 // clipPlanMax bounds how many unconfirmed preview plans may exist at once.
 const clipPlanMax = 8
 
+// Round 73 (KJ-R73-003): the automatic backfill used to scan 8 candidates per
+// hour behind a log line that only fired when a clip was made. A restart left
+// hundreds of recoverable rows that were never reached (the generic walk
+// starts with the older legacy rows that have no clip at all).
+const (
+	clipBackfillHourlyLimit   = 30
+	clipBackfillStartupLimit  = 200
+	clipBackfillStartupBudget = 10 * time.Minute
+	clipBackfillStartupPasses = 10
+)
+
 // clipPlan is the server-side record of a previewed backfill batch. The
 // confirm call executes exactly this query (same time boundary, cursor range,
 // lens and types), after re-validating sources, permissions and disk.
@@ -114,13 +126,37 @@ func (r *Runtime) BackfillClips(ctx context.Context, limit int, dryRun bool) (re
 		r.clips.mu.Unlock()
 	}
 	now := time.Now().UnixMilli()
-	events, err := r.st.EventsClipCandidates(ctx, store.ClipQuery{
-		BeforeMS: now - clipSettle.Milliseconds(), AfterID: afterID, Limit: limit,
-	})
-	if err != nil {
-		return rep, err
+	beforeMS := now - clipSettle.Milliseconds()
+
+	// Round 73 (KJ-R73-003): at the start of a sweep, drain the clips a
+	// restart, shutdown or stale-pending sweep left behind first. Their source
+	// segments are usually still readable, while the generic oldest-first walk
+	// starts with the legacy rows that never had a clip attempt. Interrupted
+	// rows leave the set by changing state, so the generic cursor stays at 0
+	// until none are left.
+	var events []store.Event
+	interrupted := 0
+	if afterID == 0 {
+		prio, perr := r.st.EventsClipCandidates(ctx, store.ClipQuery{
+			BeforeMS: beforeMS, Limit: limit, ClipErrors: store.ClipInterruptedErrors,
+		})
+		if perr != nil {
+			return rep, perr
+		}
+		interrupted = len(prio)
+		events = prio
+	}
+	if len(events) < limit {
+		more, cerr := r.st.EventsClipCandidates(ctx, store.ClipQuery{
+			BeforeMS: beforeMS, AfterID: afterID, Limit: limit - len(events),
+		})
+		if cerr != nil {
+			return rep, cerr
+		}
+		events = append(events, more...)
 	}
 	rep.Candidates = len(events)
+	rep.Interrupted = interrupted
 	lastID := afterID
 	for _, ev := range events {
 		if ctx.Err() != nil {
@@ -131,10 +167,12 @@ func (r *Runtime) BackfillClips(ctx context.Context, limit int, dryRun bool) (re
 		rep.Scanned++
 		r.backfillOne(ctx, ev, now, dryRun, &rep)
 	}
-	// The cursor only moves for a real pass that actually examined events.
+	// The cursor only moves for a real pass that walked the generic list to
+	// its end. An interrupted-first pass (or a short pass) leaves it at the
+	// start so the next pass resumes the same phase.
 	if !dryRun && r.clips != nil {
 		r.clips.mu.Lock()
-		if len(events) < limit {
+		if interrupted > 0 || len(events) < limit {
 			r.clips.backfillCursor = 0
 		} else {
 			r.clips.backfillCursor = lastID
@@ -144,9 +182,13 @@ func (r *Runtime) BackfillClips(ctx context.Context, limit int, dryRun bool) (re
 	if !dryRun {
 		rep.NextAfterID = lastID
 	}
-	if !dryRun && rep.Made+rep.Partial > 0 {
-		r.log.Info("clip backfill", "made", rep.Made, "partial", rep.Partial, "failed", rep.Failed,
-			"unavailable", rep.Unavailable, "bytes", rep.Bytes, "ms", rep.TookMS)
+	// Round 73 (KJ-R73-003): a pass that scanned anything is logged, not only
+	// one that made a clip: a silent pass is how the backlog stayed invisible.
+	if !dryRun && rep.Scanned > 0 {
+		r.log.Info("clip backfill", "scanned", rep.Scanned, "interrupted", rep.Interrupted,
+			"made", rep.Made, "partial", rep.Partial, "failed", rep.Failed,
+			"unavailable", rep.Unavailable, "pending", rep.Pending,
+			"bytes", rep.Bytes, "ms", rep.TookMS)
 	}
 	return rep, nil
 }
@@ -643,13 +685,51 @@ func (r *Runtime) backfillRecent(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	if _, err := r.BackfillClips(ctx, 8, false); err != nil {
+	if _, err := r.BackfillClips(ctx, clipBackfillHourlyLimit, false); err != nil {
 		if errors.Is(err, ErrStorageBusy) {
-			r.log.Debug("clip backfill skipped, storage job running")
+			r.log.Info("clip backfill skipped, storage job running", "phase", "hourly")
 			return
 		}
 		r.log.Warn("clip backfill pass failed", "err", err)
 	}
+}
+
+// startupClipDrain re-cuts the clips interrupted by the previous process as
+// soon as the runtime is up (KJ-R73-003). Waiting for the hourly pass left
+// hundreds of recoverable rows untouched for days; this pages through the
+// interrupted backlog in batches until it is empty or the 10 minute budget is
+// spent. Each batch is a normal BackfillClips pass, so the disk lock, the
+// generation guard and the error handling stay the same.
+func (r *Runtime) startupClipDrain() {
+	defer r.wg.Done()
+	if r.st == nil || r.clips == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.ctx, clipBackfillStartupBudget)
+	defer cancel()
+	started := time.Now()
+	passes, made, partial, failed, unavailable := 0, 0, 0, 0, 0
+	for passes < clipBackfillStartupPasses && ctx.Err() == nil {
+		rep, err := r.BackfillClips(ctx, clipBackfillStartupLimit, false)
+		if err != nil {
+			if errors.Is(err, ErrStorageBusy) {
+				r.log.Info("clip backfill skipped, storage job running", "phase", "startup")
+				return
+			}
+			r.log.Warn("clip backfill pass failed", "phase", "startup", "err", err)
+			break
+		}
+		passes++
+		made += rep.Made
+		partial += rep.Partial
+		failed += rep.Failed
+		unavailable += rep.Unavailable
+		if rep.Interrupted < clipBackfillStartupLimit {
+			break // the interrupted backlog is drained
+		}
+	}
+	r.log.Info("clip startup drain", "passes", passes, "made", made, "partial", partial,
+		"failed", failed, "unavailable", unavailable, "ms", time.Since(started).Milliseconds())
 }
 
 // Errors returned by RetryEventClip so the HTTP layer can answer with a

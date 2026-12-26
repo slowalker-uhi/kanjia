@@ -1313,13 +1313,21 @@ func (s *Store) ClipRows(ctx context.Context, afterID int64, limit int) ([]ClipR
 // (KJ-R42-004). The same query object is used for preview and execution, so a
 // confirmed plan covers exactly the range the user saw.
 type ClipQuery struct {
-	BeforeMS int64 // only events already ended before this time (settled)
-	SinceMS  int64 // 0 = no lower bound on start_ms
-	AfterID  int64 // cursor: only events with id > AfterID
-	Limit    int
-	LensID   string
-	Types    []string
+	BeforeMS   int64 // only events already ended before this time (settled)
+	SinceMS    int64 // 0 = no lower bound on start_ms
+	AfterID    int64 // cursor: only events with id > AfterID
+	Limit      int
+	LensID     string
+	Types      []string
+	ClipErrors []string // only candidates whose clip_error is in this list (KJ-R73-003)
 }
+
+// ClipInterruptedErrors are the clip_error values that mean the task was
+// interrupted (restart, shutdown, stale pending), not that cutting failed.
+// They are the rows the UI shows as 「短片生成中断」 and the backfill drains
+// first (KJ-R73-001/003). Keep in sync with CLIP_INTERRUPTED_ERRORS in
+// internal/web/dist/assets/js/eventclip.js.
+var ClipInterruptedErrors = []string{"restart", "shutdown", "stale_pending"}
 
 // EventsClipCandidates lists events that still need an independent clip:
 // rows without a path, and rows whose previous clip failed, is recoverable or
@@ -1329,7 +1337,11 @@ func (s *Store) EventsClipCandidates(ctx context.Context, q ClipQuery) ([]Event,
 	where := []string{
 		"end_ms < ?", "id > ?",
 		`(clip_path IS NULL OR clip_path = '' OR clip_status IN ('failed','recoverable','missing'))`,
-		`clip_status NOT IN ('pending','collecting','processing','queued','blocked')`,
+		// Round 73 (KJ-R73-003): an unavailable row has no clip path, so the
+		// first clause alone kept it in the candidate set forever and every
+		// sweep re-scanned the same confirmed no-source rows. Unavailable is
+		// terminal for the automatic walk (manual retry has its own path).
+		`clip_status NOT IN ('pending','collecting','processing','queued','blocked','unavailable')`,
 	}
 	args := []any{q.BeforeMS, q.AfterID}
 	if q.SinceMS > 0 {
@@ -1344,6 +1356,12 @@ func (s *Store) EventsClipCandidates(ctx context.Context, q ClipQuery) ([]Event,
 		where = append(where, "type IN ("+placeholders(len(q.Types))+")")
 		for _, t := range q.Types {
 			args = append(args, t)
+		}
+	}
+	if len(q.ClipErrors) > 0 {
+		where = append(where, "clip_error IN ("+placeholders(len(q.ClipErrors))+")")
+		for _, ce := range q.ClipErrors {
+			args = append(args, ce)
 		}
 	}
 	limit := q.Limit

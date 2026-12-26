@@ -486,6 +486,11 @@ func (r *Runtime) Start(ctx context.Context) error {
 	// somebody held an HTTP request open, so closing the browser stopped it and a
 	// retry due at 03:00 waited for the next click.
 	r.startFaceWorker()
+	// Round 73 (KJ-R73-003): re-cut the clips interrupted by the previous
+	// process as soon as the runtime is up, instead of waiting for the hourly
+	// pass (which used to scan 8 legacy candidates and log nothing).
+	r.wg.Add(1)
+	go r.startupClipDrain()
 	return nil
 }
 
