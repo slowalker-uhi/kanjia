@@ -15,7 +15,7 @@ import {
   MEDIA_STATE, mediaState, recoveryReasonText,
   OVERVIEW_STATE, overviewState, overviewCounts, overviewAction, overviewIssues,
   overviewHealthyCopy, liveStandbyIDs, liveDefaultSelection, liveTileConnectHint,
-  LIVE_STANDBY_MAX_RETRIES, liveStandbyRetry,
+  LIVE_STANDBY_MAX_RETRIES, liveStandbyRetry, liveStandbyAttempt,
   clockText, elapsedText,
 } from "../../internal/web/dist/assets/js/lensstate.js";
 
@@ -767,6 +767,26 @@ test("liveStandbyRetry: after a manual reset the standby lens gets 3 retries aga
     fails = r.count;
     lastState = "live";
   }
+});
+
+// Round 73 (KJ-R73-001): the UNAVAILABLE stop path in syncStreams also counts a
+// failed attempt for a standby lens, so the cap holds even when the media state
+// never produces an onState("reconnecting") transition.
+test("liveStandbyAttempt: UNAVAILABLE stop counts 1..3 without stopping, 4 stops", () => {
+  let fails = 0;
+  for (let i = 1; i <= 3; i++) {
+    const r = liveStandbyAttempt({ standby: true, fails, unavailable: true });
+    assert.deepEqual(r, { count: i, stop: false });
+    fails = r.count;
+  }
+  assert.deepEqual(liveStandbyAttempt({ standby: true, fails, unavailable: true }), { count: 4, stop: true });
+});
+
+test("liveStandbyAttempt: no UNAVAILABLE stop does not count; active lenses never stop", () => {
+  assert.deepEqual(liveStandbyAttempt({ standby: true, fails: 2, unavailable: false }), { count: 2, stop: false });
+  assert.deepEqual(liveStandbyAttempt({ standby: true, fails: 2 }), { count: 2, stop: false });
+  assert.deepEqual(liveStandbyAttempt({ standby: false, fails: 4, unavailable: true }), { count: 5, stop: false });
+  assert.deepEqual(liveStandbyAttempt({ fails: 4, unavailable: true }), { count: 5, stop: false });
 });
 
 test("liveTileConnectHint: a stopped standby lens shows 已停止, retry copy and the retry action", () => {

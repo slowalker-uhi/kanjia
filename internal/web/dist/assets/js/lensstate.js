@@ -621,6 +621,22 @@ export function liveStandbyRetry(t) {
   return { count, stop: o.standby === true && count > LIVE_STANDBY_MAX_RETRIES, entering: true };
 }
 
+// liveStandbyAttempt({ standby, fails, unavailable }) -> { count, stop }
+//
+// Round 73 (KJ-R73-001): a standby lens can also fail without an
+// onState("reconnecting") transition. When the media state marks it UNAVAILABLE
+// (recovering / recovery failed) syncStreams stops its stream; that stop is
+// still a failed attempt, so it counts toward the same cap. unavailable=false
+// leaves the count alone (the onState path owns those transitions), and an
+// active lens is never stopped.
+export function liveStandbyAttempt(t) {
+  const o = t || {};
+  const prev = Math.max(0, Number(o.fails) || 0);
+  if (o.unavailable !== true) return { count: prev, stop: false };
+  const count = prev + 1;
+  return { count, stop: o.standby === true && count > LIVE_STANDBY_MAX_RETRIES };
+}
+
 // liveTileConnectHint(t) -> { badge, badgeClass, tone, overlay, title, detail, action }
 //
 // One place for the live tile's state badge + overlay copy (Round 72):

@@ -15,7 +15,7 @@ import { snapshot, supportsHEVC } from "../player.js";
 import { pool } from "../streams.js";
 import { muxSupported, MUX_MAX_SUBS } from "../livews.js";
 import { createCarousel, renderDots, pauseOnHover } from "../carousel.js";
-import { mediaState, MEDIA_STATE, liveStandbyIDs, liveDefaultSelection, liveTileConnectHint, LIVE_STANDBY_MAX_RETRIES, liveStandbyRetry } from "../lensstate.js";
+import { mediaState, MEDIA_STATE, liveStandbyIDs, liveDefaultSelection, liveTileConnectHint, LIVE_STANDBY_MAX_RETRIES, liveStandbyRetry, liveStandbyAttempt } from "../lensstate.js";
 
 const QUALITY_OPTS = [
   { v: "auto", label: "自动画质", desc: "按网速自适应 H.264" },
@@ -668,6 +668,24 @@ export function render(root, query = {}) {
       } else if (!want && have) {
         pool.stopOne(have.entry.key);
         entries.delete(l.id);
+        // Round 73 (KJ-R73-001): a standby lens whose media state is UNAVAILABLE
+        // (recovering / recovery failed) is stopped here without an
+        // onState("reconnecting") transition. That stop is still a failed
+        // attempt: count it once (the onState path already counted the
+        // transition when lastState is "reconnecting") and enforce the cap.
+        if (unavailable && standbyLenses.has(l.id)) {
+          const t = tiles.get(l.id);
+          if (t && t.lastState !== "reconnecting") {
+            const r = liveStandbyAttempt({ standby: true, fails: t.fails, unavailable: true });
+            t.fails = r.count;
+            if (r.stop) {
+              gaveUp.add(l.id);
+              t.stopped = true;
+              paintStoppedTile(node, l);
+              continue;
+            }
+          }
+        }
         paintIdleTile(node, l, ms);
       } else if (!want) {
         paintIdleTile(node, l, ms);
