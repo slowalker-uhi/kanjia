@@ -221,7 +221,7 @@ wait:
 			"-b:v", p.Rate, "-maxrate", p.Rate, "-bufsize", p.Rate,
 			"-r", itoa(int64(p.FPS)))
 	} else {
-		args = append(args, r.h264Args(p.Height, p.Rate, p.FPS)...)
+		args = append(args, r.h264LiveArgs(p.Height, p.Rate, p.FPS)...)
 	}
 	if haveAudio {
 		args = append(args, "-map", "0:v:0", "-map", "1:a:0",

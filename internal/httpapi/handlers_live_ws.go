@@ -38,6 +38,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -50,6 +51,10 @@ const (
 	wsMaxSubs     = 16
 	wsSubQueue    = 32
 	wsConnQueue   = 128
+	// wsCtlQueue is the separate queue for text control messages. Binary video
+	// chunks can fill wsConnQueue; a pong or a state message must never be
+	// dropped behind them (Round 73, KJ-R73-004).
+	wsCtlQueue    = 32
 	wsAuthTimeout = 5 * time.Second
 	wsMaxMsgLen   = 4096
 )
@@ -63,6 +68,10 @@ type wsSub struct {
 	cancel context.CancelFunc
 	chunks chan []byte
 	once   sync.Once
+	// slow is set by wsChunkWriter when the client stopped draining this lens
+	// (Round 73, KJ-R73-004). The write error itself is swallowed by the
+	// LiveMP4 copy loop, so the flag is what lets the handler send state "slow".
+	slow atomic.Bool
 }
 
 func (s *wsSub) stop() {
@@ -79,6 +88,7 @@ type wsLive struct {
 	srv  *Server
 	conn *websocket.Conn
 	out  chan wsMsg
+	ctl  chan wsMsg
 	done chan struct{}
 	mu   sync.Mutex
 	subs map[int]*wsSub
@@ -158,7 +168,7 @@ func (s *Server) handleLiveWS(w http.ResponseWriter, r *http.Request) {
 	_ = conn.SetReadDeadline(time.Time{})
 
 	l := &wsLive{srv: s, conn: conn, out: make(chan wsMsg, wsConnQueue),
-		done: make(chan struct{}), subs: make(map[int]*wsSub)}
+		ctl: make(chan wsMsg, wsCtlQueue), done: make(chan struct{}), subs: make(map[int]*wsSub)}
 	go l.writer()
 	l.sendText(map[string]any{"type": "ready"})
 	l.readLoop(r.Context())
@@ -175,8 +185,10 @@ func (l *wsLive) sendText(v any) bool {
 		return false
 	default:
 	}
+	// Text control messages have their own queue (Round 73, KJ-R73-004): a full
+	// binary queue (slow consumer) must never drop a pong or a state message.
 	select {
-	case l.out <- wsMsg{binary: false, data: b}:
+	case l.ctl <- wsMsg{binary: false, data: b}:
 		return true
 	case <-l.done:
 		return false
@@ -186,25 +198,48 @@ func (l *wsLive) sendText(v any) bool {
 }
 
 func (l *wsLive) writer() {
+	write := func(m wsMsg) bool {
+		var err error
+		if m.binary {
+			hdr := make([]byte, 4)
+			hdr[0] = wsLiveVersion
+			binary.BigEndian.PutUint16(hdr[2:4], uint16(m.index))
+			frame := make([]byte, 0, 4+len(m.data))
+			frame = append(frame, hdr...)
+			frame = append(frame, m.data...)
+			err = l.conn.WriteMessage(websocket.BinaryMessage, frame)
+		} else {
+			err = l.conn.WriteMessage(websocket.TextMessage, m.data)
+		}
+		if err != nil {
+			_ = l.conn.Close()
+			return false
+		}
+		return true
+	}
 	for {
+		// Control messages go first: they are tiny and rare, and draining them
+		// before the binary queue keeps pong latency independent of video
+		// back-pressure (single writer goroutine: only this one writes the conn).
 		select {
 		case <-l.done:
 			return
-		case m := <-l.out:
-			var err error
-			if m.binary {
-				hdr := make([]byte, 4)
-				hdr[0] = wsLiveVersion
-				binary.BigEndian.PutUint16(hdr[2:4], uint16(m.index))
-				frame := make([]byte, 0, 4+len(m.data))
-				frame = append(frame, hdr...)
-				frame = append(frame, m.data...)
-				err = l.conn.WriteMessage(websocket.BinaryMessage, frame)
-			} else {
-				err = l.conn.WriteMessage(websocket.TextMessage, m.data)
+		case m := <-l.ctl:
+			if !write(m) {
+				return
 			}
-			if err != nil {
-				_ = l.conn.Close()
+			continue
+		default:
+		}
+		select {
+		case <-l.done:
+			return
+		case m := <-l.ctl:
+			if !write(m) {
+				return
+			}
+		case m := <-l.out:
+			if !write(m) {
 				return
 			}
 		}
@@ -320,10 +355,17 @@ func (l *wsLive) handleSub(parent context.Context, msg map[string]json.RawMessag
 			unregister()
 		}
 		state := ""
-		if errors.Is(err, errWSSlow) {
+		if errors.Is(err, errWSSlow) || sub.slow.Load() {
 			state = "slow"
 		} else if err != nil && !errors.Is(err, context.Canceled) && sub.ctx.Err() == nil {
 			l.sendText(map[string]any{"type": "ended", "index": sub.index, "error": err.Error()})
+		} else if err == nil && sub.ctx.Err() == nil {
+			// Round 73 (KJ-R73-002): the stream ended on its own (skipped to a
+			// keyframe, starved, upstream reset, ffmpeg finished). Tell the
+			// client so it resubscribes now instead of waiting for its 12 s
+			// watchdog on a black tile. A client-initiated unsub cancels
+			// sub.ctx, so that path stays silent.
+			l.sendText(map[string]any{"type": "ended", "index": sub.index, "error": "stream ended"})
 		}
 		l.dropSub(sub, state)
 	}()
@@ -384,6 +426,7 @@ func (w *wsChunkWriter) Write(p []byte) (int, error) {
 	default:
 		// The client is not draining this lens. Cancel only this lens: the
 		// recorder, the detector and every other lens keep running.
+		w.sub.slow.Store(true)
 		w.sub.cancel()
 		return 0, errWSSlow
 	}

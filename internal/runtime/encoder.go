@@ -152,3 +152,21 @@ func (r *Runtime) h264Args(height int, rate string, fps int) []string {
 	}
 	return args
 }
+
+// h264LiveArgs is h264Args for the live transcoding lane (Round 73, KJ-R73-002).
+//
+// The live wall runs several libx264 encoders at once on the same box (3x720p
+// plus 2x480p low-band on the NAS), and at veryfast the CPU could not keep up:
+// the video sink filled, the loop skipped to a keyframe, and the viewer sat on a
+// black tile until its watchdog fired. The live path alone asks for ultrafast;
+// replay/export (transcode.go) and WebRTC keep the veryfast picture they had.
+// The VAAPI branch has no preset and is returned unchanged.
+func (r *Runtime) h264LiveArgs(height int, rate string, fps int) []string {
+	args := r.h264Args(height, rate, fps)
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "-preset" && args[i+1] == "veryfast" {
+			args[i+1] = "ultrafast"
+		}
+	}
+	return args
+}

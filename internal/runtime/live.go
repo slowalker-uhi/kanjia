@@ -26,6 +26,47 @@ import (
 // player can distinguish from a dead camera.
 const liveStallBound = 15 * time.Second
 
+// liveSkipBound is how long a session may sit in the "skipping to the next
+// keyframe" state (the encoder could not keep up with the frame rate) before it
+// ends itself (Round 73, KJ-R73-002). Three seconds is far below the client's
+// 12 s stall watchdog: the viewer resubscribes on a fresh keyframe instead of
+// watching a black tile.
+const liveSkipBound = 3 * time.Second
+
+// liveFrameStep is the decision for one video frame in the live loop.
+type liveFrameStep int
+
+const (
+	liveStepWrite liveFrameStep = iota // the sink accepted the frame
+	liveStepSkip                       // dropped: wait for the next keyframe
+	liveStepPut                        // keyframe with a full sink: bounded wait for room
+	liveStepEnd                        // skipped past liveSkipBound: end the session
+)
+
+// liveFrameStepFor is the pure part of the live loop's back-pressure state
+// machine (Round 73, KJ-R73-002).
+//
+//   - skipping means a previous frame could not be queued, so only a keyframe
+//     may end the skip; while skipping, a non-keyframe is dropped until
+//     sinceWrite passes liveSkipBound, at which point the session ends.
+//   - otherwise an accepted frame is written; a rejected non-keyframe starts
+//     skipping; a rejected keyframe waits for room (bounded put).
+func liveFrameStepFor(skipping, keyframe, accepted bool, sinceWrite time.Duration) liveFrameStep {
+	if skipping && !keyframe {
+		if sinceWrite > liveSkipBound {
+			return liveStepEnd
+		}
+		return liveStepSkip
+	}
+	if accepted {
+		return liveStepWrite
+	}
+	if !keyframe {
+		return liveStepSkip
+	}
+	return liveStepPut
+}
+
 // LiveOptions tunes one live stream request.
 type LiveOptions struct {
 	// Codec forces an output codec. Empty means "pass the source through";
@@ -175,7 +216,7 @@ wait:
 				"-b:v", rate, "-maxrate", rate, "-bufsize", rate,
 				"-r", itoa(int64(fps)))
 		} else {
-			args = append(args, r.h264Args(opt.Height, rate, fps)...)
+			args = append(args, r.h264LiveArgs(opt.Height, rate, fps)...)
 		}
 	} else {
 		args = append(args, "-c", "copy")
@@ -376,38 +417,42 @@ wait:
 				skipped++
 				continue
 			}
-			if skipping {
-				// Dropping single frames would leave dangling references, so
-				// wait for an IDR before joining again.
-				if !ev.Frame.Keyframe {
-					if waited := time.Since(lastWrite); waited > liveStallBound {
-						// Nothing has reached the encoder for the whole bound:
-						// the client is not reading. End the stream so it
-						// reconnects on a fresh keyframe instead of holding an
-						// open response that will never carry a picture.
-						r.log.Warn("live: viewer stalled, closing the stream",
-							"lens", lens, "waited", waited.Round(time.Millisecond).String(),
-							"bytes", sent.Load())
-						// Kill the encoder before returning: cmd.Wait below
-						// would otherwise wait for a process that is not
-						// reading, and the response would stay open - which is
-						// the exact black screen this bound exists to end.
-						cancel()
-						endReason = "starved"
-						return nil
-					}
-					continue
-				}
-				skipping = false
+			// Round 73 (KJ-R73-002): the back-pressure decision is the pure
+			// liveFrameStepFor so the skip bound can be unit tested without an
+			// ffmpeg process. No sink.try probe while a non-keyframe is being
+			// dropped.
+			accepted := false
+			if !(skipping && !ev.Frame.Keyframe) {
+				accepted = sink.try(ev.Frame.Data)
 			}
-			if sink.try(ev.Frame.Data) {
+			switch liveFrameStepFor(skipping, ev.Frame.Keyframe, accepted, time.Since(lastWrite)) {
+			case liveStepWrite:
+				skipping = false
 				lastWrite = time.Now()
 				continue
-			}
-			if !ev.Frame.Keyframe {
+			case liveStepSkip:
+				if !skipping {
+					skipped++
+				}
 				skipping = true
-				skipped++
 				continue
+			case liveStepEnd:
+				// The encoder fell behind and no keyframe arrived within the
+				// short skip bound: end the session now with an explicit
+				// reason so the client resubscribes on a fresh keyframe instead
+				// of sitting on a black tile until its 12 s watchdog fires.
+				r.log.Info("live: no keyframe after skipping, closing the stream",
+					"lens", lens, "waited", time.Since(lastWrite).Round(time.Millisecond).String(),
+					"bytes", sent.Load())
+				// Kill the encoder before returning: cmd.Wait below would
+				// otherwise wait for a process that is not reading, and the
+				// response would stay open - which is the exact black screen
+				// this bound exists to end.
+				cancel()
+				endReason = "skipped"
+				return nil
+			case liveStepPut:
+				skipping = false
 			}
 			// Queue is full but this is an IDR: it is the only frame that can
 			// resync the decoder, so wait for room instead of skipping it. The
@@ -436,12 +481,13 @@ wait:
 }
 
 // liveOutputIsWarn reports whether the end-of-session ffmpeg output deserves a
-// WARN. A viewer-initiated end (endReason "client") kills ffmpeg ourselves, so
-// the "signal: killed" Wait returns and any last decoder line are the expected
-// end of a normal session, not a fault (KJ-R71-001). Every other end reason
-// keeps the WARN for a non-empty message or error.
+// WARN. A viewer-initiated end (endReason "client") and our own skip bound
+// ("skipped", Round 73) kill ffmpeg ourselves, so the "signal: killed" Wait
+// returns and any last decoder line are the expected end of a normal session,
+// not a fault (KJ-R71-001). Every other end reason keeps the WARN for a
+// non-empty message or error.
 func liveOutputIsWarn(endReason string, werr error, msg string) bool {
-	if endReason == "client" {
+	if endReason == "client" || endReason == "skipped" {
 		return false
 	}
 	return msg != "" || werr != nil
@@ -490,12 +536,15 @@ type videoSink struct {
 }
 
 func newVideoSink(w io.Writer, small bool) *videoSink {
-	depth := 24
+	depth := 48
 	if small {
 		// Six seconds of 15 fps: enough to ride out a relay hiccup without
 		// dropping the frames the decoder depends on.
 		depth = 90
 	}
+	// 48 normal frames is about 1.2 s at 40 fps (Round 73, KJ-R73-002): a CPU
+	// scheduling hiccup or a burst from a dual-lens camera is absorbed here
+	// instead of filling the sink and dropping the whole GOP.
 	s := &videoSink{in: make(chan []byte, depth), done: make(chan struct{})}
 	go func() {
 		defer close(s.done)

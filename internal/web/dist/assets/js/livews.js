@@ -438,7 +438,11 @@ function hubControl(msg) {
       if (MUX_HUB.pingTimer) clearInterval(MUX_HUB.pingTimer);
       MUX_HUB.pingTimer = setInterval(() => {
         if (!MUX_HUB.ws || MUX_HUB.ws.readyState !== 1) return;
-        if (Date.now() - MUX_HUB.lastPong > 25000) {
+        // Round 73 (KJ-R73-004): the server now queues pong on its own control
+        // queue, so a full video queue no longer drops it. 45 s (4 missed 10 s
+        // pings) leaves headroom when the single WS writer is briefly blocked
+        // on a large binary frame, while a dead socket still closes promptly.
+        if (Date.now() - MUX_HUB.lastPong > 45000) {
           try { MUX_HUB.ws.close(); } catch (_) {}
           return;
         }
@@ -570,6 +574,7 @@ export class MuxPlayer {
     this._height = height || 720;
     this.watchdogTimer = null;
     this.reopenTimer = null;
+    this.recoverAttempt = 0;
     this.vfcDone = false;
   }
 
@@ -661,6 +666,9 @@ export class MuxPlayer {
 
   push(chunk) {
     if (this.stopped) return;
+    // Bytes really arrived: this attempt succeeded, so the next stall starts
+    // its backoff from 500 ms again (Round 73, KJ-R73-004).
+    this.recoverAttempt = 0;
     this.bytes += chunk.byteLength;
     this.chunks++;
     this.lastProgress = Date.now();
@@ -733,7 +741,12 @@ export class MuxPlayer {
     this.setState("live");
   }
   onServerState(s) {
-    if (s === "slow") this.lastProgress = Date.now();
+    // Round 73 (KJ-R73-004): the server dropped this subscription ("slow" =
+    // this lens's queue overflowed). Resubscribe right away instead of waiting
+    // for the 12 s stall watchdog. "closed" is only ever the ack of an unsub we
+    // sent ourselves (handlers_live_ws.go dropSub), so it must NOT recover:
+    // hubResubscribe sends unsub+sub, and reacting to its own ack would loop.
+    if (s === "slow") this._recover("slow");
   }
   onHubDown() {
     this.setState("reconnecting");
@@ -748,12 +761,20 @@ export class MuxPlayer {
     this.setState("reconnecting");
     this._closeMedia();
     if (this.reopenTimer) return;
+    // Exponential backoff 500 → 8000 ms with a small jitter, so a burst of
+    // stalls does not turn into a 500 ms resubscribe storm and lenses dropped
+    // by the same event do not retry in lockstep. Reset when bytes arrive.
+    const attempt = this.recoverAttempt || 0;
+    this.recoverAttempt = attempt + 1;
+    MUX_HUB.reconnects++;
+    const base = Math.min(8000, 500 * Math.pow(2, attempt));
+    const jitter = Math.floor(Math.random() * Math.min(250, Math.max(1, Math.floor(base / 4))));
     this.reopenTimer = setTimeout(() => {
       this.reopenTimer = null;
       if (this.stopped) return;
       this._openMedia();
       hubResubscribe(this);
-    }, 500);
+    }, base + jitter);
   }
 
   watchdog() {

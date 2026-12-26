@@ -23,6 +23,10 @@ func TestLiveOutputWarnsExceptOnClientDisconnect(t *testing.T) {
 		{"ffmpeg ended on its own", "ffmpeg", errors.New("exit status 1"), "Invalid data found", true},
 		{"hub closed the viewer", "hub", nil, "Could not find ref with POC 2", true},
 		{"viewer starved", "starved", nil, "Duplicate POC in a sequence", true},
+		// Round 73 (KJ-R73-002): our own skip bound cancels ffmpeg, so the
+		// "signal: killed" Wait result is expected and must not become a WARN.
+		{"skipped to a keyframe, killed", "skipped", killed, "", false},
+		{"skipped to a keyframe with a trailing decoder line", "skipped", killed, "Could not find ref with POC 2", false},
 		{"upstream reset", "reset", nil, "Could not find ref with POC 2", true},
 		{"clean end without output", "ffmpeg", nil, "", false},
 	}
