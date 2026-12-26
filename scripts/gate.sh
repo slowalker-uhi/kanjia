@@ -47,6 +47,9 @@ skipped() {
 
 run encoding python3 scripts/check_encoding.py
 run secrets python3 scripts/check_secrets.py
+# Round 72 (KJ-R70-009): static frontend asset checks (undefined CSS vars,
+# raw colours outside tokens.css, HTML asset links, sw.js SHELL_ASSETS).
+run frontend-assets python3 scripts/check_frontend_assets.py
 run build env CGO_ENABLED=1 go build ./...
 run vet go vet ./...
 run test go test -count=1 ./...
@@ -56,9 +59,24 @@ run govulncheck bash -c 'go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...'
 if [ "${WITH_NODE:-0}" = "1" ]; then
     run js-syntax python3 scripts/check_js_syntax.py
     run js-imports python3 scripts/check_js_imports.py
+    # Round 72 (KJ-R70-009): the six node --test suites (lensstate, player,
+    # coordinator, workbench, workspace, theme). A missing node is a SKIP,
+    # never a PASS — the caller decides whether to install node.
+    if command -v node >/dev/null 2>&1; then
+        run frontend-tests node --test \
+            scripts/testing/lensstate_test.mjs \
+            scripts/testing/player_test.mjs \
+            scripts/testing/coordinator_test.mjs \
+            scripts/testing/workbench_test.mjs \
+            scripts/testing/workspace_test.mjs \
+            scripts/testing/theme_test.mjs
+    else
+        skipped frontend-tests "node not found in PATH (frontend unit tests not run)"
+    fi
 else
     skipped js-syntax "WITH_NODE=0 (node syntax check not requested)"
     skipped js-imports "WITH_NODE=0 (module import check not requested)"
+    skipped frontend-tests "WITH_NODE=0 (frontend unit tests not requested)"
 fi
 
 if [ "${WITH_FFMPEG:-0}" = "1" ]; then

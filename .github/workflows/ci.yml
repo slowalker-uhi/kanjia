@@ -87,6 +87,24 @@ jobs:
       - name: frontend imports
         run: python3 scripts/check_js_imports.py
 
+      # Round 72 (KJ-R70-009): static asset checks — undefined CSS variables,
+      # raw colours outside tokens.css, missing HTML links, sw.js SHELL_ASSETS.
+      - name: frontend assets
+        run: python3 scripts/check_frontend_assets.py
+
+      # Round 72 (KJ-R70-009): the six node --test suites that guard the
+      # lens state machine, player, playback coordinator, cover workbench,
+      # playback workspace and the theme/contrast invariants.
+      - name: frontend tests
+        run: >-
+          node --test
+          scripts/testing/lensstate_test.mjs
+          scripts/testing/player_test.mjs
+          scripts/testing/coordinator_test.mjs
+          scripts/testing/workbench_test.mjs
+          scripts/testing/workspace_test.mjs
+          scripts/testing/theme_test.mjs
+
       # A scan that cannot reach the vulnerability database is a failed scan, not
       # a clean one: no `|| true` here on purpose.
       - name: govulncheck

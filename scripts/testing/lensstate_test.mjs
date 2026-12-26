@@ -13,7 +13,9 @@ import assert from "node:assert/strict";
 import {
   LENS_STATE, WRITING_WINDOW_MS, agoText, healthById, lensState, tally,
   MEDIA_STATE, mediaState, recoveryReasonText,
-  OVERVIEW_STATE, overviewState, overviewCounts, overviewAction, overviewIssues, clockText, elapsedText,
+  OVERVIEW_STATE, overviewState, overviewCounts, overviewAction, overviewIssues,
+  overviewHealthyCopy, liveStandbyIDs, liveDefaultSelection, liveTileConnectHint,
+  clockText, elapsedText,
 } from "../../internal/web/dist/assets/js/lensstate.js";
 
 const NOW = 1797215515908;
@@ -566,4 +568,146 @@ test("overviewIssues: stalled and recovering merge into one lens entry, escalati
   assert.equal(merged[0].tone, "err");
   assert.match(merged[0].text, /正在恢复画面/);
   assert.match(merged[0].text, /停录告警/);
+});
+
+// Round 72 (KJ-R72-001): hero title/summary must use the same buckets as the
+// status band and the KPI sub-line — 有画面 / 等待目标 / 按策略待机 — and must
+// never count idle (waiting for target) lenses as "有画面".
+test("overviewHealthyCopy: idle lenses are 等待目标, never 有画面 (v0.37.1 regression)", () => {
+  const copy = overviewHealthyCopy({ picture: 0, idle: 3, standby: 3 }, 6);
+  assert.equal(copy.title, "3 路等待目标，3 路按策略待机");
+  assert.doesNotMatch(copy.title, /有画面/);
+  assert.match(copy.summary, /3 路等待目标/);
+  assert.match(copy.summary, /3 路按策略待机/);
+  assert.doesNotMatch(copy.summary, /有画面/);
+});
+
+test("overviewHealthyCopy: no idle keeps the previous wording", () => {
+  assert.equal(overviewHealthyCopy({ picture: 2, idle: 0, standby: 3 }, 5).title, "2 路有画面，3 路按策略待机");
+  assert.equal(overviewHealthyCopy({ picture: 0, idle: 0, standby: 3 }, 3).title, "3 路镜头按策略待机（未取流，非故障）");
+  assert.equal(overviewHealthyCopy({ picture: 4, idle: 0, standby: 0 }, 4).title, "4 / 4 路镜头状态健康");
+  assert.equal(overviewHealthyCopy({ picture: 4, idle: 0, standby: 0 }, 4).summary, "4 路有画面");
+});
+
+test("overviewHealthyCopy: mixed picture + idle + standby lists each bucket separately", () => {
+  const copy = overviewHealthyCopy({ picture: 2, idle: 1, standby: 3 }, 6);
+  assert.equal(copy.title, "2 路有画面，1 路等待目标，3 路按策略待机");
+  assert.equal(copy.summary, "2 路有画面 · 1 路等待目标（按策略预缓冲，非故障） · 3 路按策略待机（未取流，非故障）");
+});
+
+test("overviewHealthyCopy: idle only without standby stays 在线 · 按策略等待目标", () => {
+  const copy = overviewHealthyCopy({ picture: 0, idle: 3, standby: 0 }, 3);
+  assert.equal(copy.title, "3 路镜头在线，按策略等待目标");
+  assert.doesNotMatch(copy.title, /有画面/);
+  assert.match(copy.summary, /3 路等待目标/);
+});
+
+test("overviewHealthyCopy: picture + idle without standby counts both as healthy", () => {
+  const copy = overviewHealthyCopy({ picture: 2, idle: 1, standby: 0 }, 3);
+  assert.equal(copy.title, "3 / 3 路镜头状态健康");
+  assert.equal(copy.summary, "2 路有画面 · 1 路等待目标（按策略预缓冲，非故障）");
+});
+
+// Round 72 (D1 option A): live wall standby helpers.
+const LIVECAMS = [
+  { id: "L1", camID: "C1" }, { id: "L2", camID: "C1" },
+  { id: "L3", camID: "C2" }, { id: "L4", camID: "C2" },
+  { id: "L5", camID: "C3" }, { id: "L6", camID: "C3" },
+];
+const healthBody = (cams) => ({ ok: true, report: { at_ms: NOW, cameras: cams } });
+
+test("liveStandbyIDs: only cameras with policy_idle=true mark their lenses as standby", () => {
+  const body = healthBody([
+    { id: "C1", policy_idle: false, online: true, lenses: [{ lens: "L1" }, { lens: "L2" }] },
+    { id: "C2", policy_idle: true, online: false, lenses: [{ lens: "L3" }, { lens: "L4" }] },
+    { id: "C3", policy_idle: true, online: false, lenses: [] },
+  ]);
+  const ids = liveStandbyIDs(body, LIVECAMS);
+  assert.deepEqual([...ids].sort(), ["L3", "L4", "L5", "L6"]);
+});
+
+test("liveStandbyIDs: failed or partial health answers fall back to an empty set", () => {
+  assert.equal(liveStandbyIDs(null, LIVECAMS).size, 0);
+  assert.equal(liveStandbyIDs({ ok: false, error: "runtime_unavailable" }, LIVECAMS).size, 0);
+  assert.equal(liveStandbyIDs(healthBody([{ id: "C2", lenses: [{ lens: "L3" }] }]), LIVECAMS).size, 0);
+  assert.equal(liveStandbyIDs(healthBody([]), LIVECAMS).size, 0);
+});
+
+test("liveDefaultSelection: active lenses first, standby after, same count, stable order", () => {
+  const ids = ["L1", "L2", "L3", "L4", "L5", "L6"];
+  const standby = new Set(["L2", "L5"]);
+  assert.deepEqual(liveDefaultSelection(ids, standby, 6), ["L1", "L3", "L4", "L6", "L2", "L5"]);
+  // same 6 ids as ids.slice(0, 6): only the order changed
+  assert.deepEqual([...liveDefaultSelection(ids, standby, 6)].sort(), [...ids].sort());
+  // no standby information -> unchanged default
+  assert.deepEqual(liveDefaultSelection(ids, new Set(), 6), ids.slice(0, 6));
+  // all standby -> original order kept
+  assert.deepEqual(liveDefaultSelection(ids, new Set(ids), 6), ids.slice(0, 6));
+  // cap still applies to the combined list
+  assert.deepEqual(liveDefaultSelection(ids, standby, 4), ["L1", "L3", "L4", "L6"]);
+});
+
+test("liveTileConnectHint: connecting shows an overlay, not a black tile with only a badge", () => {
+  const active = liveTileConnectHint({ state: "connecting", bytes: 0, width: 0, live: false, recovering: false, standby: false, fails: 0 });
+  assert.equal(active.overlay, true);
+  assert.equal(active.badge, "连接中");
+  assert.equal(active.badgeClass, "badge");
+  assert.equal(active.tone, "");
+  assert.match(active.title, /正在连接画面/);
+  // state "live" with bytes === 0 (fetch answered before the first keyframe)
+  const early = liveTileConnectHint({ state: "live", bytes: 0, width: 0, live: false, recovering: false, standby: false, fails: 0 });
+  assert.equal(early.overlay, true);
+  assert.equal(early.badge, "连接中");
+});
+
+test("liveTileConnectHint: standby lens gets the on-demand hint (warn, never err)", () => {
+  const h = liveTileConnectHint({ state: "connecting", bytes: 0, width: 0, live: false, recovering: false, standby: true, fails: 0 });
+  assert.equal(h.overlay, true);
+  assert.equal(h.badge, "按需连接");
+  assert.equal(h.badgeClass, "badge warn dot");
+  assert.equal(h.tone, "warn");
+  assert.equal(h.title, "按策略待机 · 正在按需连接，首次连接约需十几秒");
+  assert.equal(h.detail, "");
+});
+
+test("liveTileConnectHint: retries are numbered on reconnecting and during the retry attempt", () => {
+  const rc = liveTileConnectHint({ state: "reconnecting", bytes: 0, width: 0, live: false, recovering: false, standby: false, fails: 2 });
+  assert.equal(rc.overlay, true);
+  assert.equal(rc.badge, "重连中");
+  assert.equal(rc.badgeClass, "badge warn dot");
+  assert.equal(rc.title, "连接超时，正在重试（第 2 次）");
+  // the retry attempt itself: fetch answered, still no bytes
+  const attempt = liveTileConnectHint({ state: "live", bytes: 0, width: 0, live: false, recovering: false, standby: false, fails: 2 });
+  assert.equal(attempt.overlay, true);
+  assert.equal(attempt.title, "连接超时，正在重试（第 2 次）");
+  // standby retry keeps the standby explanation as the detail line
+  const st = liveTileConnectHint({ state: "reconnecting", bytes: 0, width: 0, live: false, recovering: false, standby: true, fails: 1 });
+  assert.equal(st.title, "连接超时，正在重试（第 1 次）");
+  assert.equal(st.detail, "按策略待机 · 首次连接约需十几秒");
+  assert.equal(st.badge, "重连中");
+  // ... while the retry attempt itself (state live, no bytes, standby) is 按需连接
+  const stAttempt = liveTileConnectHint({ state: "live", bytes: 0, width: 0, live: false, recovering: false, standby: true, fails: 1 });
+  assert.equal(stAttempt.title, "连接超时，正在重试（第 1 次）");
+  assert.equal(stAttempt.badge, "按需连接");
+  assert.equal(stAttempt.tone, "warn");
+});
+
+test("liveTileConnectHint: first frame brings back 直播 and hides the overlay", () => {
+  const live = liveTileConnectHint({ state: "live", bytes: 4096, width: 1280, live: true, recovering: false, standby: true, fails: 1 });
+  assert.equal(live.overlay, false);
+  assert.equal(live.badge, "直播");
+  assert.equal(live.badgeClass, "badge ok dot");
+  assert.equal(live.tone, "ok");
+});
+
+test("liveTileConnectHint: existing non-connecting states keep their badge and no overlay", () => {
+  const buffering = liveTileConnectHint({ state: "live", bytes: 4096, width: 1280, live: false, recovering: false, standby: false, fails: 0 });
+  assert.equal(buffering.badge, "缓冲中");
+  assert.equal(buffering.overlay, false);
+  const recovering = liveTileConnectHint({ state: "connecting", bytes: 0, width: 0, live: false, recovering: true, standby: false, fails: 0 });
+  assert.equal(recovering.badge, "恢复中");
+  assert.equal(recovering.overlay, false);
+  const decoding = liveTileConnectHint({ state: "live", bytes: 128, width: 0, live: false, recovering: false, standby: false, fails: 0 });
+  assert.equal(decoding.badge, "等待解码");
+  assert.equal(decoding.overlay, false);
 });
