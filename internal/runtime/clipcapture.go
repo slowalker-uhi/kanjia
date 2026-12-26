@@ -46,6 +46,10 @@ const (
 	// the stream broke or stalled: the clip can still be published as partial
 	// when the anchor is covered, but never as ready.
 	clipPTSGapUS = int64(1500_000)
+	// stalePendingClipAge is how long a clip task may stay in a non-terminal
+	// state before the sweep treats it as orphaned and makes it recoverable
+	// (KJ-R73-002). Normal capture settles in ~15 s (post-roll + 4 s).
+	stalePendingClipAge = 5 * time.Minute
 )
 
 type clipSession struct {
@@ -457,11 +461,16 @@ func clipContinuity(frames []media.Frame, anchorUS int64) (gaps [][2]int64, maxG
 
 func (cm *clipManager) process(job clipJob) {
 	rt := cm.rt
-	if rt.Stopping() {
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), clipWriteTimeout)
 	defer cancel()
+	if rt.Stopping() {
+		// Shutdown started while this job was still queued: record the
+		// interruption instead of returning silently (KJ-R73-002). A silent
+		// return left the row pending until the next restart, where it became
+		// recoverable/restart hours later. Gen-guarded: a newer task wins.
+		_, _ = rt.st.SetEventClipStatusGen(ctx, job.eventID, job.gen, "recoverable", "shutdown")
+		return
+	}
 	fail := func(reason string) {
 		// SetEventClipStatusGen keeps the existing path/bytes of an older clip
 		// and only applies while this task generation is still current.
@@ -532,7 +541,18 @@ func (cm *clipManager) process(job clipJob) {
 	// Verify generation before publishing the file: if another task took over
 	// while we were muxing, our result is stale and must not replace anything.
 	cur, gerr := rt.st.GetEvent(ctx, job.eventID)
-	if gerr != nil || cur.ClipTaskGen != job.gen {
+	if gerr != nil {
+		// The publish lookup failed (KJ-R73-002): a silent return here left
+		// the row pending until the next restart. Record the interruption
+		// honestly so the backfill or a manual retry can pick it up again.
+		rt.log.Warn("event clip publish lookup failed", "event", job.eventID, "lens", job.lens, "err", gerr)
+		_, _ = rt.st.SetEventClipStatusGen(ctx, job.eventID, job.gen, "recoverable", "publish_lookup_failed")
+		os.Remove(part)
+		return
+	}
+	if cur.ClipTaskGen != job.gen {
+		// A newer task took over while we were muxing: quiet, the new
+		// generation owns the row now.
 		os.Remove(part)
 		return
 	}

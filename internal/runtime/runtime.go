@@ -427,6 +427,13 @@ func (r *Runtime) Start(ctx context.Context) error {
 	// Clip tasks that were in flight when the process stopped become
 	// recoverable so the backfill can retry them from real source material.
 	_ = r.st.RecoverPendingClips(r.ctx)
+	// Round 73 (KJ-R73-002): a clip task that has been pending for longer
+	// than stalePendingClipAge lost its worker (silent exit or a dropped
+	// status update). Turn it into recoverable so backfill or the user's
+	// retry can pick it up instead of leaving it pending forever.
+	if n, err := r.st.RecoverStalePendingClips(r.ctx, time.Now().Add(-stalePendingClipAge).UnixMilli()); err == nil && n > 0 {
+		r.log.Info("event clips: recovered stale pending tasks", "count", n, "reason", "stale_pending")
+	}
 	r.clips = newClipManager(r)
 	// Snapshot tasks left pending by a previous process can no longer be
 	// completed by the bounded worker that owned them; close them honestly so
@@ -1565,6 +1572,14 @@ func (r *Runtime) retentionLoop() {
 				}
 				cancel()
 				r.sweepCache(r.ctx)
+				// Round 73 (KJ-R73-002): a clip task stuck in a non-terminal
+				// state past the age threshold lost its worker; make it
+				// recoverable so the backfill or a manual retry can finish it.
+				if n, err := r.st.RecoverStalePendingClips(r.ctx, time.Now().Add(-stalePendingClipAge).UnixMilli()); err != nil {
+					r.log.Warn("stale pending clip recovery failed", "err", err)
+				} else if n > 0 {
+					r.log.Info("event clips: recovered stale pending tasks", "count", n, "reason", "stale_pending")
+				}
 				// Events whose clip never got cut (restart, unindexed segment)
 				// would otherwise stay without a downloadable slice forever.
 				bctx, bcancel := context.WithTimeout(r.ctx, 2*time.Minute)

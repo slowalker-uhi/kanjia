@@ -910,9 +910,19 @@ func (s *Store) CountEventFaceStatus(ctx context.Context, fromMS int64) (map[str
 }
 
 // GetEvent loads one event.
+//
+// The pooled read handle can, under WAL, sit on a snapshot taken before the
+// row was committed (KJ-R72-002 / KJ-R73-002): a detail request then answers
+// 404 for an event that exists and the clip worker drops its result as "not
+// found". The write handle is a single connection that always sees its own
+// commits, so a miss on the pool is re-checked there before reporting
+// ErrNotFound (same pattern as FindToken, store.go:656-668).
 func (s *Store) GetEvent(ctx context.Context, id int64) (Event, error) {
-	row := s.db.QueryRowContext(ctx, eventColumns+` WHERE id = ?`, id)
-	return scanEvent(row)
+	e, err := scanEvent(s.db.QueryRowContext(ctx, eventColumns+` WHERE id = ?`, id))
+	if errors.Is(err, ErrNotFound) {
+		return scanEvent(s.wdb.QueryRowContext(ctx, eventColumns+` WHERE id = ?`, id))
+	}
+	return e, err
 }
 
 // ListEvents returns events newest first.
@@ -1370,6 +1380,22 @@ func (s *Store) RecoverPendingClips(ctx context.Context) error {
 		return fmt.Errorf("store: recover pending clips: %w", err)
 	}
 	return nil
+}
+
+// RecoverStalePendingClips turns clip tasks that have been stuck in a
+// non-terminal state since before olderThanMS into recoverable ones
+// (KJ-R73-002). A row can be left pending when the worker exits without a
+// terminal write or a status update is dropped; without this it would stay
+// pending until the next restart. Only a state update, no schema change.
+func (s *Store) RecoverStalePendingClips(ctx context.Context, olderThanMS int64) (int64, error) {
+	res, err := s.exec(ctx, `UPDATE events SET clip_status = 'recoverable', clip_error = 'stale_pending',
+		clip_updated_ms = ? WHERE clip_status IN ('pending','collecting','processing','queued') AND clip_updated_ms < ?`,
+		time.Now().UnixMilli(), olderThanMS)
+	if err != nil {
+		return 0, fmt.Errorf("store: recover stale pending clips: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
 }
 
 // ClipUsage aggregates the event clip footprint. Only clips with a path and a
