@@ -701,6 +701,14 @@ func (r *Runtime) backfillRecent(ctx context.Context) {
 // spent. Each batch is a normal BackfillClips pass, so the disk lock, the
 // generation guard and the error handling stay the same.
 func (r *Runtime) startupClipDrain() {
+	r.startupClipDrainWithin(clipSettle)
+}
+
+// startupClipDrainWithin is startupClipDrain with an explicit settle wait.
+// A clip interrupted by the restart itself ends inside the clip settle window
+// (clipSettle) and is not a backfill candidate yet, so after the first drain
+// the worker waits for that window and takes one more drain. Tests pass 0.
+func (r *Runtime) startupClipDrainWithin(settle time.Duration) {
 	defer r.wg.Done()
 	if r.st == nil || r.clips == nil {
 		return
@@ -709,23 +717,44 @@ func (r *Runtime) startupClipDrain() {
 	defer cancel()
 	started := time.Now()
 	passes, made, partial, failed, unavailable := 0, 0, 0, 0, 0
-	for passes < clipBackfillStartupPasses && ctx.Err() == nil {
-		rep, err := r.BackfillClips(ctx, clipBackfillStartupLimit, false)
-		if err != nil {
-			if errors.Is(err, ErrStorageBusy) {
-				r.log.Info("clip backfill skipped, storage job running", "phase", "startup")
+	drain := func(maxPasses int) {
+		for passes < maxPasses && ctx.Err() == nil {
+			rep, err := r.BackfillClips(ctx, clipBackfillStartupLimit, false)
+			if err != nil {
+				if errors.Is(err, ErrStorageBusy) {
+					r.log.Info("clip backfill skipped, storage job running", "phase", "startup")
+					return
+				}
+				r.log.Warn("clip backfill pass failed", "phase", "startup", "err", err)
 				return
 			}
-			r.log.Warn("clip backfill pass failed", "phase", "startup", "err", err)
-			break
+			passes++
+			made += rep.Made
+			partial += rep.Partial
+			failed += rep.Failed
+			unavailable += rep.Unavailable
+			if rep.Interrupted < clipBackfillStartupLimit {
+				return
+			}
 		}
-		passes++
-		made += rep.Made
-		partial += rep.Partial
-		failed += rep.Failed
-		unavailable += rep.Unavailable
-		if rep.Interrupted < clipBackfillStartupLimit {
-			break // the interrupted backlog is drained
+	}
+	drain(clipBackfillStartupPasses)
+	if settle > 0 {
+		if wait := settle - time.Since(started) + time.Second; wait > 0 {
+			select {
+			case <-time.After(wait):
+			case <-r.ctx.Done():
+			}
+		}
+	}
+	if ctx.Err() == nil {
+		// Only a remaining interrupted row is worth a second drain: an empty
+		// check must not turn into a generic legacy pass.
+		more, err := r.st.EventsClipCandidates(ctx, store.ClipQuery{
+			BeforeMS: time.Now().UnixMilli() - clipSettle.Milliseconds(), Limit: 1, ClipErrors: store.ClipInterruptedErrors,
+		})
+		if err == nil && len(more) > 0 {
+			drain(clipBackfillStartupPasses * 2)
 		}
 	}
 	r.log.Info("clip startup drain", "passes", passes, "made", made, "partial", partial,

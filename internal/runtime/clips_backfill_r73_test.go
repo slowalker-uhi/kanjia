@@ -154,7 +154,7 @@ func TestStartupClipDrainPagesThroughInterruptedBacklog(t *testing.T) {
 		}
 	}
 	rt.wg.Add(1)
-	rt.startupClipDrain()
+	rt.startupClipDrainWithin(0)
 
 	left, err := st.EventsClipCandidates(ctx, store.ClipQuery{
 		BeforeMS: time.Now().Add(time.Minute).UnixMilli(), Limit: 10, ClipErrors: store.ClipInterruptedErrors,
