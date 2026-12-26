@@ -322,7 +322,7 @@ test("overview: counts and actions cover every state once", () => {
     overviewState(lens(), ovCam(), ovHealth({ last_frame_ms: 0 }), ovCtx()),
   ];
   const counts = overviewCounts(states);
-  assert.deepEqual(counts, { picture: 1, stalled: 1, recovering: 0, recovery_failed: 0, offline: 1, unknown: 1, idle: 1 });
+  assert.deepEqual(counts, { picture: 1, stalled: 1, recovering: 0, recovery_failed: 0, offline: 1, unknown: 1, idle: 1, standby: 0 });
   for (const key of Object.keys(OVERVIEW_STATE).map((k) => OVERVIEW_STATE[k])) {
     const a = overviewAction(key, "cam1#1");
     assert.ok(a.label && a.path, key + " must have an action");
@@ -330,6 +330,53 @@ test("overview: counts and actions cover every state once", () => {
   }
   assert.equal(overviewAction(OVERVIEW_STATE.PICTURE, "cam1#1").path, "/live");
   assert.equal(overviewAction(OVERVIEW_STATE.IDLE, "cam1#1").label, "查看录像策略");
+  assert.equal(overviewAction(OVERVIEW_STATE.STANDBY, "cam1#1").path, "/live");
+});
+
+// KJ-R69-006: a policy-idle camera (record off, detection off) is not dialled
+// by the runtime, so "no status yet" is by policy, not an offline fault. It
+// reads as neutral standby, and once a viewer opens the stream the normal
+// picture branch takes over.
+test("overview: a policy-idle camera is 按策略待机, not 离线", () => {
+  const cam = ovCam({ online: false, running: false, policy_idle: true });
+  const st = overviewState(lens({ record: false, detect: false }), cam, ovHealth({ record: false, mode: "" }), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.STANDBY);
+  assert.equal(st.text, "按策略待机");
+  assert.equal(st.tone, "");
+  assert.match(st.detail, /不主动取流/);
+  assert.match(st.detail, /打开实时预览时再连接/);
+  assert.doesNotMatch(st.detail, /离线|不可用|故障/);
+});
+
+test("overview: a policy-idle camera with an open viewer falls through to 有画面 (只预览)", () => {
+  const cam = ovCam({ online: true, running: true, policy_idle: true });
+  const st = overviewState(lens({ record: false, detect: false }), cam, ovHealth({ record: false, mode: "" }), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.PICTURE);
+  assert.equal(st.text, "有画面");
+  assert.match(st.detail, /录像：未开启/);
+});
+
+test("overview: a policy-idle camera whose viewer is still connecting stays neutral, never 离线", () => {
+  const cam = ovCam({ online: false, running: true, policy_idle: true });
+  const st = overviewState(lens({ record: false, detect: false }), cam, ovHealth({ record: false, mode: "" }), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.STANDBY);
+  assert.notEqual(st.tone, "err");
+});
+
+test("overview: policy_idle=false keeps the old offline verdict", () => {
+  const cam = ovCam({ online: false, running: false, policy_idle: false });
+  const st = overviewState(lens(), cam, ovHealth(), ovCtx());
+  assert.equal(st.key, OVERVIEW_STATE.OFFLINE);
+});
+
+test("overviewIssues: standby lenses produce no alert entry", () => {
+  const names = { lensName: (id) => `镜头${id}`, camName: (id) => `设备${id}` };
+  const issues = overviewIssues([
+    { id: "L1", camID: "C1", key: OVERVIEW_STATE.PICTURE, detail: "最后画面 12:00:00 · 录像：正在录像" },
+    { id: "L4", camID: "C3", key: OVERVIEW_STATE.STANDBY, detail: "录像与检测均未开启，不主动取流；打开实时预览时再连接（采样 12:00:00）" },
+    { id: "L5", camID: "C4", key: OVERVIEW_STATE.STANDBY, detail: "录像与检测均未开启，不主动取流；打开实时预览时再连接（采样 12:00:00）" },
+  ], [], names);
+  assert.equal(issues.length, 0);
 });
 
 test("overview: clock and elapsed texts are stable", () => {

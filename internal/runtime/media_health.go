@@ -18,6 +18,11 @@ type MediaHealth struct {
 	Transport string `json:"transport"`
 	Enabled   bool   `json:"enabled"`
 	Online    bool   `json:"online"`
+	// PolicyIdle is true when the camera has lenses but none of them asks for
+	// the session (no recording lens, no detection pipeline). The runtime does
+	// not dial such a camera (KJ-R69-006), so Online=false is by policy and
+	// the overview must show it as standby instead of an offline fault.
+	PolicyIdle bool `json:"policy_idle"`
 	// LastOnlineMS is the last time this camera was seen online (status 4).
 	// The overview shows it on an offline row as 「最后在线时间」; 0 means the
 	// process has not seen the camera online since it started.
@@ -266,6 +271,10 @@ func (r *Runtime) MediaHealth(ctx context.Context) MediaHealthReport {
 
 		lenses, err := r.st.ListLenses(ctx, c.ID)
 		if err == nil {
+			// Policy idle is by configuration, not a fault: the runtime keeps
+			// the opener but does not dial until a viewer asks for a stream
+			// (KJ-R69-006). A failed lens read leaves the flag false.
+			h.PolicyIdle = r.cameraPolicyIdle(c, lenses)
 			for _, l := range lenses {
 				lh := LensHealth{Lens: l.ID, Record: l.Record}
 				mode := r.RecordModeState(l.ID)

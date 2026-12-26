@@ -27,6 +27,7 @@ const BAND_TONE = {
   offline: "err",
   unknown: "",
   idle: "",
+  standby: "",
 };
 const EV_TYPES_LEGEND = ["person", "vehicle", "pet", "motion"];
 
@@ -494,6 +495,7 @@ export async function render(root) {
       if (stCounts.recovery_failed) segs.push(`${stCounts.recovery_failed} 路恢复失败`);
       if (stCounts.picture) segs.push(`${stCounts.picture} 路正常有画面`);
       if (stCounts.idle) segs.push(`${stCounts.idle} 路按策略等待目标（正常）`);
+      if (stCounts.standby) segs.push(`${stCounts.standby} 路按策略待机（非故障）`);
       heroSummary = segs.join(" · ") || "请查看下方告警详情并确认处理。";
     } else if (warnCount > 0 || diskWarn || realWarnIssues.length > 0 || (stCounts.unknown || 0) > 0) {
       heroTone = "tone-warn";
@@ -508,6 +510,7 @@ export async function render(root) {
       const segs = [];
       if (stCounts.picture) segs.push(`${stCounts.picture} 路有画面`);
       if (stCounts.idle) segs.push(`${stCounts.idle} 路按策略等待目标`);
+      if (stCounts.standby) segs.push(`${stCounts.standby} 路按策略待机（未取流，非故障）`);
       if (warnCount) segs.push(`${warnCount} 路恢复中`);
       if (stCounts.unknown) segs.push(`${stCounts.unknown} 路状态未知`);
       heroSummary = segs.join(" · ");
@@ -516,11 +519,22 @@ export async function render(root) {
       heroIcon = "check";
       heroBadgeTone = "ok";
       heroBadgeText = "全部健康";
-      heroTitle = stCounts.idle > 0 && stCounts.picture === 0
-        ? `${totalLenses} 路镜头在线，按策略等待目标`
-        : `${healthyLenses} / ${totalLenses} 路镜头状态健康`;
-      heroSummary = stCounts.idle > 0
-        ? `${stCounts.picture} 路持续有画面 · ${stCounts.idle} 路按 AI 目标策略预缓冲等待（非故障）`
+      const liveCount = (stCounts.picture || 0) + (stCounts.idle || 0);
+      if (stCounts.standby > 0 && liveCount === 0) {
+        heroTitle = `${stCounts.standby} 路镜头按策略待机（未取流，非故障）`;
+      } else if (stCounts.standby > 0) {
+        heroTitle = `${liveCount} 路镜头有画面，${stCounts.standby} 路按策略待机`;
+      } else {
+        heroTitle = stCounts.idle > 0 && stCounts.picture === 0
+          ? `${totalLenses} 路镜头在线，按策略等待目标`
+          : `${healthyLenses} / ${totalLenses} 路镜头状态健康`;
+      }
+      const segs = [];
+      if (stCounts.picture) segs.push(`${stCounts.picture} 路有画面`);
+      if (stCounts.idle) segs.push(`${stCounts.idle} 路按 AI 目标策略预缓冲等待（非故障）`);
+      if (stCounts.standby) segs.push(`${stCounts.standby} 路按策略待机（未取流，非故障）`);
+      heroSummary = segs.length
+        ? segs.join(" · ")
         : "所有启用镜头均正常出图与按计划工作，当前无未处理故障告警。";
     }
 
@@ -537,7 +551,8 @@ export async function render(root) {
     if (lensKpiValEl) lensKpiValEl.textContent = `${healthyLenses} / ${totalLenses}`;
     if (subEl) {
       const parts = [`${stCounts.picture} 路有画面`];
-      if (stCounts.idle) parts.push(`${stCounts.idle} 路策略待机`);
+      if (stCounts.idle) parts.push(`${stCounts.idle} 路等待目标`);
+      if (stCounts.standby) parts.push(`${stCounts.standby} 路按策略待机`);
       if (errCount) parts.push(`${errCount} 路异常`);
       subEl.textContent = parts.join(" · ");
     }

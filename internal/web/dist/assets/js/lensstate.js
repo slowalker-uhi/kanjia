@@ -361,9 +361,13 @@ export const OVERVIEW_STATE = {
   OFFLINE: "offline",
   UNKNOWN: "unknown",
   IDLE: "idle",
+  // STANDBY: a policy-idle camera (no recording, no detection). The runtime
+  // does not dial it (KJ-R69-006), so "no status yet" is by policy, not an
+  // offline fault. It connects on demand when the live view is opened.
+  STANDBY: "standby",
 };
 
-export const OVERVIEW_KEYS = ["picture", "stalled", "recovering", "recovery_failed", "offline", "unknown", "idle"];
+export const OVERVIEW_KEYS = ["picture", "stalled", "recovering", "recovery_failed", "offline", "unknown", "idle", "standby"];
 
 export const OVERVIEW_LABEL = {
   picture: "有画面",
@@ -373,6 +377,7 @@ export const OVERVIEW_LABEL = {
   offline: "离线",
   unknown: "状态未知",
   idle: "录像策略等待目标",
+  standby: "按策略待机",
 };
 
 export function clockText(ms) {
@@ -428,6 +433,13 @@ export function overviewState(lens, cam, health, ctx) {
   if ((cfg && cfg.enabled === false) || cam.enabled === false) {
     return { key: OVERVIEW_STATE.UNKNOWN, text: "状态未知", tone: "",
       detail: "设备或镜头已停用，不取流也不录像" + at, lastFrameMS: lastFrame };
+  }
+  // A policy-idle camera is deliberately not dialled (KJ-R69-006): no status
+  // yet is by policy, not an offline fault. Once a viewer opens the live view
+  // the camera reports online and the normal picture branch below takes over.
+  if (cam.policy_idle === true && cam.online !== true) {
+    return { key: OVERVIEW_STATE.STANDBY, text: "按策略待机", tone: "",
+      detail: "录像与检测均未开启，不主动取流；打开实时预览时再连接" + at, lastFrameMS: lastFrame };
   }
   if (cam.online === false) {
     const last = lastOnline > 0 ? `最后在线 ${clockText(lastOnline)}` : "本次启动以来没有上线";
@@ -510,6 +522,7 @@ export function overviewCounts(states) {
 // other state leads to the camera page's per-lens diagnostics / policy editor.
 export function overviewAction(key, lensID) {
   if (key === OVERVIEW_STATE.PICTURE) return { label: "查看实时画面", path: "/live", query: { lens: lensID } };
+  if (key === OVERVIEW_STATE.STANDBY) return { label: "查看实时画面", path: "/live", query: { lens: lensID } };
   if (key === OVERVIEW_STATE.IDLE) return { label: "查看录像策略", path: "/cameras", query: { lens: lensID } };
   if (key === OVERVIEW_STATE.OFFLINE) return { label: "查看相机诊断", path: "/cameras", query: { lens: lensID } };
   if (key === OVERVIEW_STATE.STALLED) return { label: "查看相机", path: "/cameras", query: { lens: lensID } };

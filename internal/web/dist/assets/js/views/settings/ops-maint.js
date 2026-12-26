@@ -159,6 +159,7 @@ export function renderOps(ctx) {
 
     let camTotal = cams.length;
     let camOnline = 0;
+    let camStandby = 0;
     let lensTotal = 0;
     let lensNormal = 0;
     let lensIssue = 0;
@@ -169,11 +170,14 @@ export function renderOps(ctx) {
     const items = [];
     for (const c of cams) {
       if (c.online) camOnline++;
+      else if (c.policy_idle === true) camStandby++;
       totalViewers += c.viewers || 0;
       stalledViewers += c.viewers_stalled || 0;
 
       const camBadges = [
-        c.online ? `<span class="badge dot ok">在线</span>` : `<span class="badge dot err">离线</span>`,
+        c.online ? `<span class="badge dot ok">在线</span>`
+          : c.policy_idle === true ? `<span class="badge">按策略待机</span>`
+            : `<span class="badge dot err">离线</span>`,
         c.recovery_stage === "recovery_failed"
           ? `<span class="badge dot err">画面恢复失败</span>`
           : c.recovery_stage === "recovering"
@@ -246,12 +250,16 @@ export function renderOps(ctx) {
       });
     }
 
+    const camOffline = camTotal - camOnline - camStandby;
+    const onlineNote = camOffline === 0
+      ? (camStandby ? `${camStandby} 台按策略待机（非故障）` : "全部在线")
+      : `${camOffline} 台离线${camStandby ? ` · ${camStandby} 台按策略待机` : ""}`;
     // 4 summary cards
     sumEl.innerHTML = `
       <div class="ops-kpi">
         <span class="ops-kpi-k">在线设备</span>
         <strong class="ops-kpi-v mono">${camOnline} / ${camTotal}</strong>
-        <span class="ops-kpi-s">${camOnline === camTotal ? "全部在线" : `${camTotal - camOnline} 台离线`}</span>
+        <span class="ops-kpi-s">${onlineNote}</span>
       </div>
       <div class="ops-kpi">
         <span class="ops-kpi-k">镜头录制健康</span>
