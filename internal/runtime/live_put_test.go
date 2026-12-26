@@ -404,7 +404,7 @@ func TestAudioFeedLogsWhenIdle(t *testing.T) {
 	}
 	go func() { _, _ = io.Copy(io.Discard, a.r) }()
 	defer a.close()
-	if !waitFor(3*time.Second, func() bool {
+	if !waitFor(4*time.Second, func() bool {
 		return findRecord(buf.records(), "audiofeed: idle") != nil
 	}) {
 		t.Fatal("no 'audiofeed: idle' warning after the feed sat dry for liveAudioIdleAfter")
@@ -413,8 +413,8 @@ func TestAudioFeedLogsWhenIdle(t *testing.T) {
 	if rec["lens"] != "cam#1" {
 		t.Fatalf("lens = %v, want cam#1", rec["lens"])
 	}
-	if ms, ok := rec["since_ms"].(float64); !ok || ms < 900 {
-		t.Fatalf("since_ms = %v, want >= 900 (about liveAudioIdleAfter)", rec["since_ms"])
+	if ms, ok := rec["since_ms"].(float64); !ok || ms < 1900 {
+		t.Fatalf("since_ms = %v, want >= 1900 (about liveAudioIdleAfter)", rec["since_ms"])
 	}
 	if rec["level"] != "WARN" {
 		t.Fatalf("level = %v, want WARN", rec["level"])
@@ -452,5 +452,44 @@ func TestAudioFeedWithPacketsDoesNotLogIdle(t *testing.T) {
 	<-finished
 	if n := countRecords(buf.records(), "audiofeed: idle"); n != 0 {
 		t.Fatalf("audiofeed: idle lines = %d while packets arrived every 250 ms, want 0", n)
+	}
+}
+
+// The RTSP source's Ogg muxer flushes one page per second, so a healthy RTSP
+// camera delivers its packets in ~1 s bursts with ~1 s of silence between
+// them. That is not a dry feed: the idle warning must not fire on it (the
+// Round 73 LAB logged it every second for every RTSP lens at a 1 s threshold).
+func TestAudioFeedBurstsDoNotLogIdle(t *testing.T) {
+	var buf lockedBuffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil))
+	a, err := newAudioFeed(9, log, "cam#3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _, _ = io.Copy(io.Discard, a.r) }()
+	defer a.close()
+	packet := []byte{0xF8, 0xFF, 0xFE}
+	stop := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				for j := 0; j < 50; j++ {
+					a.push(media.Frame{Audio: true, PTS: int64(i*50+j+1) * 20_000, Data: packet})
+				}
+			}
+		}
+	}()
+	time.Sleep(2500 * time.Millisecond)
+	close(stop)
+	<-finished
+	if n := countRecords(buf.records(), "audiofeed: idle"); n != 0 {
+		t.Fatalf("audiofeed: idle lines = %d for 1 s page bursts, want 0 (liveAudioIdleAfter %v must exceed the Ogg page cadence)", n, liveAudioIdleAfter)
 	}
 }

@@ -61,6 +61,7 @@ func (a *audioFeed) run() {
 	idle := time.NewTimer(liveAudioIdleAfter)
 	defer idle.Stop()
 	lastPacket := time.Now()
+	var lastWarn time.Time
 	for {
 		select {
 		case f, ok := <-a.ch:
@@ -81,11 +82,14 @@ func (a *audioFeed) run() {
 			}
 			n++
 		case <-idle.C:
-			if a.log != nil {
+			now := time.Now()
+			if a.log != nil && (lastWarn.IsZero() || now.Sub(lastWarn) >= liveAudioIdleWarnEvery) {
 				a.log.Warn("audiofeed: idle", "lens", a.lens,
-					"since_ms", time.Since(lastPacket).Milliseconds())
+					"since_ms", now.Sub(lastPacket).Milliseconds())
+				lastWarn = now
 			}
-			// Rate limited: one line per window while the feed stays dry.
+			// Rate limited: at most one line per window, even when packets
+			// resume between two dry stretches.
 			idle.Reset(liveAudioIdleWarnEvery)
 		}
 	}
@@ -93,7 +97,14 @@ func (a *audioFeed) run() {
 
 // liveAudioIdleAfter is how long the audio feed may sit without a packet
 // before it warns once: the live loop is not pushing audio any more.
-const liveAudioIdleAfter = time.Second
+//
+// Two seconds, not one: the RTSP source re-encodes sound into Ogg on fd 3 and
+// ffmpeg's Ogg muxer flushes a page once per second (page_duration default
+// 1 s), so an RTSP camera delivers ~50 packets in a burst and then nothing for
+// ~1 s (measured in the Round 73 LAB: audio_age_ms 900-1050 ms, and a 1 s
+// threshold logged "audiofeed: idle" every second for every RTSP lens). The
+// deadlock gap this line exists to show is 12-15 s, so 2 s still catches it.
+const liveAudioIdleAfter = 2 * time.Second
 
 // liveAudioIdleWarnEvery is the minimum interval between two "audiofeed: idle"
 // warnings, so a viewer that stopped watching for a long time logs once per
