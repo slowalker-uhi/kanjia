@@ -4,7 +4,7 @@
 - 产品版本：**v0.37.1**（tag `v0.37.1` → `64dadc1b24f0b83d8fc66b0f1e70162c12632364`；回填提交 `c794024200e6c73a6a46da43f052102f68a94508`；产品提交 `469292e` / `ad1be3f` / `c41d57e`）；基线/回滚 v0.37.0（`e2874e2`，产品提交 `8e9336b`）
 - 轮次性质：只读生产健康审查（v0.37.0）→ 用户确认两项决策 → v0.37.1 修复、发布、飞牛生产部署 → 生产 BEFORE/AFTER 截图。
 - 说明：沿用 R53–R70 历史登记册（含 R70 的 13 条）；本轮新增 KJ-R71-001..005（全部 P3）；**KJ-R69-006、KJ-R71-001、KJ-R71-003 已在 v0.37.1 修复**；未验证项照写 NOT_RUN。
-- 证据：`round-71-health-audit.json`（只读快照 21,825 B）、`round-71-v0.37.1-evidence.json`（v0.37.1 修复/发布/部署/观察/截图证据）；两者 `redact_evidence.py check` leaks {}。
+- 证据：`round-71-health-audit.json`（只读快照 21,960 B）、`round-71-v0.37.1-evidence.json`（v0.37.1 修复/发布/部署/观察/截图证据）；两者 `redact_evidence.py check` leaks {}。
 
 ## 一、历史问题状态（沿用并更新）
 

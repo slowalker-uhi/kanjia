@@ -703,9 +703,9 @@
   "docs_ci_run_initial": "51815679836",
   "docs_backfill_commit_initial": "512d76abbf136daeb48d0e537a60d202a1c8cb96",
   "docs_ci_run_initial_backfill": "51816612573",
-  "docs_commit_final": "",
-  "docs_ci_run_final": "",
-  "docs_backfill_commit_final": "",
-  "docs_backfill_ci_run_final": ""
+  "docs_commit_final": "19719313f8de69ec41e6d90067d6705f258b3a5a",
+  "docs_ci_run_final": "51907384965",
+  "docs_backfill_commit_final": "see git log -1 (docs: record round 71 final docs commit and CI run)",
+  "docs_backfill_ci_run_final": "see latest ci run"
  }
 }

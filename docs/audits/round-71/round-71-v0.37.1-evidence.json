@@ -744,7 +744,7 @@
   "files": [
    {
     "name": "ROUND-71-REPORT.md",
-    "bytes": 44665,
+    "bytes": 44856,
     "tracked": true
    },
    {
@@ -759,7 +759,7 @@
    },
    {
     "name": "round-71-health-audit.json",
-    "bytes": 21825,
+    "bytes": 21960,
     "tracked": true
    },
    {
@@ -776,10 +776,10 @@
    }
   ],
   "screenshot_zip": "docs/audits/round-71/KANJIA-UI-ROUND-71-v0.37.1.zip",
-  "docs_commit": "",
-  "docs_ci_run": "",
-  "docs_backfill_commit": "",
-  "docs_backfill_ci_run": ""
+  "docs_commit": "19719313f8de69ec41e6d90067d6705f258b3a5a",
+  "docs_ci_run": "51907384965",
+  "docs_backfill_commit": "see git log -1 (docs: record round 71 final docs commit and CI run)",
+  "docs_backfill_ci_run": "see latest ci run"
  },
  "redaction": "cameras camera-1..5 / lenses camera-N/lens-M; host=HOST; volume paths DATA/...; no tokens/passwords/URLs; no 16-hex ids; no /volN/ paths"
 }

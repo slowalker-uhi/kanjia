@@ -233,11 +233,11 @@
 | `docs/audits/round-71/ROUND-71-REPORT.md` | 本文件 | 是 | 主报告 + 唯一 `NEW SESSION HANDOFF` |
 | `docs/audits/round-71/AUDIT-ROUND-71.md` | 31,654 B | 是 | 统一登记册（沿用 R53–R70 + 本轮 KJ-R71-001..005） |
 | `docs/audits/round-71/UI-UX-ROUND-71.md` | 7,428 B | 是 | UI/UX 审计（v0.37.1 standby UI 变化 + BEFORE/AFTER + ZIP） |
-| `docs/audits/round-71/round-71-health-audit.json` | 21,825 B | 是 | 只读健康审查脱敏快照（`redact_evidence.py check` leaks {}） |
-| `docs/audits/round-71/round-71-v0.37.1-evidence.json` | 21,949 B | 是 | v0.37.1 修复/发布/部署/观察/截图/登记册变化脱敏证据（leaks {}） |
+| `docs/audits/round-71/round-71-health-audit.json` | 21,960 B | 是 | 只读健康审查脱敏快照（`redact_evidence.py check` leaks {}） |
+| `docs/audits/round-71/round-71-v0.37.1-evidence.json` | 22,084 B | 是 | v0.37.1 修复/发布/部署/观察/截图/登记册变化脱敏证据（leaks {}） |
 | `docs/audits/round-71/KANJIA-UI-ROUND-71-v0.37.1.zip` | 33,582,017 B | 否（gitignore） | BEFORE/AFTER 生产截图包（392 entries / 382 PNG） |
 
-- 文档提交：`docs: update round 71 report for v0.37.1 fix, release and deploy`（见 `git log`；回填提交 `docs: record round 71 final docs commit and CI run` 记录其 SHA 与 CI run id）；回填提交的 CI 见 Actions 最新 `ci` run。
+- 文档提交：`19719313f8de69ec41e6d90067d6705f258b3a5a`（`docs: update round 71 report for v0.37.1 fix, release and deploy`）；docs CI：`51907384965`（success）。回填提交：见 `git log -1`（`docs: record round 71 final docs commit and CI run`）；回填提交的 CI 见 Actions 最新 `ci` run。
 - 源码门禁：本地 build/vet/test/race 与 JS/encoding/secrets 检查均通过（见 3.5）；CI 见 3.5；Integration NOT RUN。
 - 实际 HEAD 以 `git log -1` / `git status --short` 为准，工作树干净。
 
@@ -249,7 +249,7 @@
 - 最新产品 tag **`v0.37.1`** → `64dadc1b24f0b83d8fc66b0f1e70162c12632364`（`docs: round 71 release notes, changelog, readme and feature map`）；回填提交 `c794024200e6c73a6a46da43f052102f68a94508`。
 - v0.37.1 产品提交：`469292e03e755b92f3def53bf95e1028ea5449ec`（`fix(runtime): stop dialing policy-idle cameras (KJ-R69-006)`）、`ad1be3f9ec124b4e95428fb8a2c6b3f5e2c12f7a`（`fix(runtime,httpapi): quiet two noisy WARN lines (KJ-R71-001, KJ-R71-003)`）、`c41d57ed8484653931a6dfec9368ca691077a793`（`feat(web): show policy-idle cameras as standby instead of offline`）。
 - 上一 tag **`v0.37.0`** → `e2874e2425eb60856606b506dc5b4aa9b58734dd`（产品提交 `8e9336bb1d4e72bbd573733017fdd1f134d5a3f0`）= 回滚基线。
-- Round 71 docs 提交：初始只读归档 `4924f414d1f0c1131ec8cc3f04d7b1dd34dd4918`、`512d76abbf136daeb48d0e537a60d202a1c8cb96`；v0.37.1 收尾提交见 `git log`（`docs: update round 71 report for v0.37.1 fix, release and deploy` + 回填 `docs: record round 71 final docs commit and CI run`）。
+- Round 71 docs 提交：初始只读归档 `4924f414d1f0c1131ec8cc3f04d7b1dd34dd4918`、`512d76abbf136daeb48d0e537a60d202a1c8cb96`；v0.37.1 收尾 `19719313f8de69ec41e6d90067d6705f258b3a5a`（`docs: update round 71 report for v0.37.1 fix, release and deploy`，ci `51907384965` success）+ 回填 `docs: record round 71 final docs commit and CI run`（见 `git log -1`）。
 
 ### 2. 生产
 
@@ -264,7 +264,7 @@
 
 - CI（v0.37.1）：`51897688133`（`ad1be3f`）success、`51899835490`（`c41d57e`）success、`51901620889`（`64dadc1`）success、`51903698906`（`c794024`）success；`469292e` 无单独 ci run（与 `ad1be3f` 同一分钟推送）。
 - Release v0.37.1：run `51902619631` success，publishedAt `2026-12-26T05:28:00Z`，7 资产（见 4.1 表；manifest `commit=64dadc1`、`in_image_binary=d1b35c75…`）；GitHub Release 正文与回填后的 `docs/release-notes-v0.37.1.md` 同步。
-- Round 71 初始 docs CI：`51815679836`（`4924f41`）、`51816612573`（`512d76a`）；本轮收尾 docs 提交 CI 见 `git log` / Actions 最新 `ci` run。
+- Round 71 初始 docs CI：`51815679836`（`4924f41`）、`51816612573`（`512d76a`）；v0.37.1 收尾 docs 提交 `1971931` CI `51907384965` success；回填提交 CI 见 `git log -1` / Actions 最新 `ci` run。
 - Integration：**NOT RUN**（v0.37.1 与初始只读阶段均未触发）。
 
 ### 4. 本轮变更路径与兼容约束
