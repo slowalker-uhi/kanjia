@@ -264,12 +264,19 @@ type Runtime struct {
 }
 
 type cameraRun struct {
-	id      string
+	id string
+	// sub is the record-grade subscriber. It is nil for a policy-idle camera
+	// (KJ-R69-006): such a camera keeps only the hub opener so viewers can
+	// start the upstream on demand.
 	sub     *hub.Subscriber
 	lenses  []string
 	motions map[string]*lensMotion
 	ais     map[string]*lensAI
-	done    chan struct{}
+	// done is closed by consume when it exits; nil while the run is policy idle.
+	done chan struct{}
+	// idle is true while the run has no record-grade subscriber. Guarded by
+	// Runtime.mu.
+	idle bool
 }
 
 // New creates the supervisor. Nothing is opened until Start.
@@ -524,8 +531,14 @@ func (r *Runtime) stop() {
 		defer close(done)
 		r.closeAllHLS()
 		for _, c := range runs {
-			// Closing the subscriber ends consume(), which closes c.done.
-			c.sub.Close()
+			// Closing the subscriber ends consume(), which closes c.done. A
+			// policy-idle camera has neither a subscriber nor a pump.
+			r.mu.Lock()
+			sub := c.sub
+			r.mu.Unlock()
+			if sub != nil {
+				sub.Close()
+			}
 		}
 		if r.tx != nil {
 			// Before the hub: a shared encoder holds a viewer subscription, and
@@ -684,10 +697,26 @@ func (r *Runtime) Reload(ctx context.Context) error {
 
 	for id, c := range want {
 		r.mu.Lock()
-		_, running := r.cams[id]
+		run, running := r.cams[id]
+		idle := running && run.idle
 		r.mu.Unlock()
 		if running {
-			continue
+			// A camera whose lenses moved between policy idle and active has
+			// to be rebuilt: an idle camera holds no record-grade subscriber,
+			// and enabling recording or detection must start one; turning
+			// everything off must stop the dial loop again (KJ-R69-006).
+			lenses, err := r.st.ListLenses(ctx, id)
+			if err != nil {
+				r.log.Warn("camera reload: list lenses failed", "camera", id, "err", err)
+				continue
+			}
+			if r.cameraPolicyIdle(c, lenses) == idle {
+				continue
+			}
+			r.mu.Lock()
+			delete(r.cams, id)
+			r.mu.Unlock()
+			r.stopCamera(run)
 		}
 		if err := r.startCamera(ctx, c); err != nil {
 			r.log.Error("camera failed to start", "camera", id, "err", err)
@@ -714,11 +743,14 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 	recording := false
 	audio := r.cfg.Storage.Audio
 	var lensIDs []string
-	detect := make(map[string]bool, len(lenses))
 	overrides := make(map[string]LensOverrides, len(lenses))
 	rawSettings := make(map[string]string, len(lenses))
-	states := make(map[string]DetectionState, len(lenses))
-	camDet := ParseCameraDetection(c.Settings)
+	// The detection state and the "does any lens want the session" answer are
+	// resolved once, by the same function the alert loop and Reload use
+	// (KJ-R69-006).
+	act := resolveLensActivity(r.cfg.Motion.Enabled, r.cfg.AI.Enabled, c, lenses, r.aiDet != nil)
+	detect := act.detect
+	states := act.states
 	for _, l := range lenses {
 		lensIDs = append(lensIDs, l.ID)
 		if l.Record && l.Enabled {
@@ -759,14 +791,6 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 		ov := ParseLensOverrides(l.Settings)
 		overrides[l.ID] = ov
 		rawSettings[l.ID] = l.Settings
-		st := ResolveDetection(r.cfg.Motion.Enabled, r.cfg.AI.Enabled, camDet, ov)
-		states[l.ID] = st
-		// A lens can opt out of both detectors; that also frees its decoder. AI
-		// sampling still needs the decoder when motion detection is off, so the
-		// two switches are resolved independently here.
-		if l.Detect && l.Enabled && (st.Motion || (st.AI && r.aiDet != nil)) {
-			detect[l.ID] = true
-		}
 	}
 
 	channels := c.Channels
@@ -841,23 +865,33 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 	}
 
 	id := c.ID
+	// Every camera keeps an opener registered: a viewer (live, HLS, RTSP,
+	// WHEP) subscribes on demand and starts the upstream, and the last viewer
+	// leaving stops it again.
 	r.hub.Register(id, func() (hub.Upstream, error) { return newSource(), nil })
 
-	sub, err := r.hub.Subscribe(id)
-	if err != nil {
-		r.hub.Unregister(id)
-		return err
-	}
-
-	run := &cameraRun{id: id, sub: sub, lenses: lensIDs, motions: make(map[string]*lensMotion), ais: make(map[string]*lensAI), done: make(chan struct{})}
-	for lensID := range detect {
-		ov := overrides[lensID]
-		st := states[lensID]
-		withAI := r.aiDet != nil && st.AI
-		m := r.startMotion(lensID, withAI, st.Motion, maskOf(ov.Exclude), ov, rawSettings[lensID])
-		run.motions[lensID] = m
-		if m.ai != nil {
-			run.ais[lensID] = m.ai
+	// A policy-idle camera (no enabled lens records or detects) gets no
+	// record-grade subscriber, so the hub never dials on its own (KJ-R69-006).
+	// The opener above stays registered for on-demand viewers.
+	idle := !act.active
+	run := &cameraRun{id: id, lenses: lensIDs, motions: make(map[string]*lensMotion), ais: make(map[string]*lensAI), idle: idle}
+	if !idle {
+		sub, err := r.hub.Subscribe(id)
+		if err != nil {
+			r.hub.Unregister(id)
+			return err
+		}
+		run.sub = sub
+		run.done = make(chan struct{})
+		for lensID := range detect {
+			ov := overrides[lensID]
+			st := states[lensID]
+			withAI := r.aiDet != nil && st.AI
+			m := r.startMotion(lensID, withAI, st.Motion, maskOf(ov.Exclude), ov, rawSettings[lensID])
+			run.motions[lensID] = m
+			if m.ai != nil {
+				run.ais[lensID] = m.ai
+			}
 		}
 	}
 	r.mu.Lock()
@@ -866,13 +900,14 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 	for _, lensID := range lensIDs {
 		r.reconcileLensMode(lensID)
 	}
-
-	r.wg.Add(1)
-	go func() {
-		defer r.wg.Done()
-		r.consume(run)
-	}()
-	r.log.Info("camera started", "camera", id, "did", c.DID, "channels", channels, "lenses", len(lensIDs))
+	if !idle {
+		r.wg.Add(1)
+		go func() {
+			defer r.wg.Done()
+			r.consume(run)
+		}()
+	}
+	r.log.Info("camera started", "camera", id, "did", c.DID, "channels", channels, "lenses", len(lensIDs), "policy_idle", idle)
 	return nil
 }
 
@@ -898,12 +933,20 @@ func (r *Runtime) setCameraStatus(id string) func(int) {
 }
 
 func (r *Runtime) stopCamera(c *cameraRun) {
-	c.sub.Close()
+	r.mu.Lock()
+	sub, done := c.sub, c.done
+	r.mu.Unlock()
+	if sub != nil {
+		// Closing the subscriber ends consume(), which closes c.done.
+		sub.Close()
+	}
 	r.hub.Unregister(c.id)
-	select {
-	case <-c.done:
-	case <-time.After(3 * time.Second):
-		r.log.Warn("camera pump did not finish in time", "camera", c.id)
+	if sub != nil {
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			r.log.Warn("camera pump did not finish in time", "camera", c.id)
+		}
 	}
 	for _, m := range c.motions {
 		r.stopMotion(m)

@@ -196,6 +196,9 @@ func (s *Server) handlePutLensSettings(w http.ResponseWriter, r *http.Request) {
 				motion, ai := lensPipeline(s.d.Cfg, updated, cam.Settings)
 				s.d.Live.SetLensDetection(r.Context(), lens.ID, motion, ai, string(merged))
 			}
+			// The camera may have moved between policy idle and active
+			// (KJ-R69-006).
+			s.reload(r.Context())
 		}
 	}
 	_ = s.d.Store.Audit(r.Context(), "admin", "lens.settings", lens.ID, clientIP(r, s.d.Cfg.HTTP.TrustProxy))

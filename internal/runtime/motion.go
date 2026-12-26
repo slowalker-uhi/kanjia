@@ -351,8 +351,44 @@ func (r *Runtime) SetLensDetection(ctx context.Context, lensID string, motion, a
 	if m.ai != nil {
 		run.ais[lensID] = m.ai
 	}
+	activate := run.idle
 	r.mu.Unlock()
+	if activate {
+		// A policy-idle camera has no upstream yet: arming a detector is the
+		// user asking for the camera, so attach the record-grade subscriber
+		// and let the hub dial (KJ-R69-006).
+		r.activateIdleRun(run)
+	}
 	r.log.Info("detection pipeline rebuilt", "lens", lensID, "motion", motion, "ai", withAI)
+}
+
+// activateIdleRun turns a policy-idle camera run into a record-grade one by
+// attaching the subscriber that starts the upstream (KJ-R69-006). The camera
+// has no open upstream session yet, so nothing is torn down or reopened; the
+// hub's Subscribe is what dials. A run that was reloaded or already activated
+// meanwhile is left alone.
+func (r *Runtime) activateIdleRun(run *cameraRun) {
+	sub, err := r.hub.Subscribe(run.id)
+	if err != nil {
+		r.log.Warn("camera: could not start a policy-idle camera", "camera", run.id, "err", err)
+		return
+	}
+	r.mu.Lock()
+	if r.cams[run.id] != run || !run.idle {
+		r.mu.Unlock()
+		sub.Close()
+		return
+	}
+	run.sub = sub
+	run.done = make(chan struct{})
+	run.idle = false
+	r.mu.Unlock()
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		r.consume(run)
+	}()
+	r.log.Info("camera started", "camera", run.id, "lenses", len(run.lenses), "policy_idle", false, "on_demand", true)
 }
 
 func (r *Runtime) stopMotion(m *lensMotion) {

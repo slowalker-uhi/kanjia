@@ -694,6 +694,10 @@ func (s *Server) handlePatchLens(w http.ResponseWriter, r *http.Request) {
 				motion, ai := lensPipeline(s.d.Cfg, lens, cam.Settings)
 				s.d.Live.SetLensDetection(r.Context(), lens.ID, motion, ai, lens.Settings)
 			}
+			// The camera may have moved between policy idle and active
+			// (KJ-R69-006): enabling detection connects it, disabling the last
+			// detector has to stop the dial loop again.
+			s.reload(r.Context())
 		}
 		if p.Enabled != nil || p.Quality != nil {
 			// The stream tier and the enabled flag live inside the camera session.
