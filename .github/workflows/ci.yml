@@ -106,6 +106,7 @@ jobs:
           scripts/testing/workspace_test.mjs
           scripts/testing/theme_test.mjs
           scripts/testing/eventclip_test.mjs
+          scripts/testing/eventnav_test.mjs
 
       # A scan that cannot reach the vulnerability database is a failed scan, not
       # a clean one: no `|| true` here on purpose.

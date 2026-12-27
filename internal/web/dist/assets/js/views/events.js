@@ -7,6 +7,7 @@ import { confirmDialog, drawer, toast, empty, emptyState, icon, statusBadge } fr
 import { navigate } from "../router.js";
 import { saveEventList, readEventList, saveEventSource } from "../evctx.js";
 import { clipLabel, clipStateText, clipErrorText, clipFailedWord } from "../eventclip.js";
+import { rawStateOf, rawWriting, covPlayable, bodyJumpInfo, preJumpInfo, defaultReplayInfo, cardReplayAction } from "../eventnav.js";
 
 const PAGE = 60;
 // Round 70: the type capsule row. "zone" is a client-side group that asks the
@@ -705,11 +706,14 @@ export function render(root, query = {}, opts = {}) {
     // 短片是第一入口：卡片只给一个统一素材态与一个快速操作；原始录像是否存在
     // 仍是独立事实（KJ-R41 / KJ-R35-007），在统一素材态里以「·」并列，不混写。
     const mat = materialState(e);
-    const rawKept = covPlayable(e);
-    const quickAct = rawKept ? "jump" : "play";
-    const quickLabel = rawKept ? "回放" : (clipPlayable(e) ? "播放" : "详情");
-    const quickIcon = rawKept ? "playback" : (clipPlayable(e) ? "play" : "eye");
-    const quickTitle = rawKept ? "去回放此刻（原始录像）" : (clipPlayable(e) ? "打开详情播放短片" : "打开事件详情");
+    // Round 74 KJ-R74-007: the card default replay shares defaultReplayInfo(e)
+    // with the detail default jump — first saved moment inside the event body,
+    // else a confirmed pre-roll (shown explicitly), else open the detail.
+    const nav = cardReplayAction(e);
+    const quickAct = nav.act;
+    const quickLabel = nav.label;
+    const quickIcon = nav.act === "jump" ? "playback" : (nav.act === "play" ? "play" : "eye");
+    const quickTitle = nav.act === "jump" ? `${nav.title}${nav.at ? " " + fmtT(nav.at) : ""}` : nav.title;
     const motionNote = e.type === "motion" && motionQualityLabel(e) ? `${labelOf(e.type)} · ${motionQualityLabel(e)}` : labelOf(e.type);
     const typeTitle = e.type === "motion" && e.motion_reason
       ? `${motionNote}（${MOTION_REASON_LABEL[e.motion_reason] || e.motion_reason}）` : motionNote;
@@ -749,7 +753,7 @@ export function render(root, query = {}, opts = {}) {
         <div class="ev-card-row2">
           <span class="ev-main-state ${mat.cls}" title="${esc(mat.title)}">${esc(mat.text)}</span>
           <span class="ev-main-acts">
-            <button type="button" class="btn sm ${rawKept ? "" : "ghost"}" data-card-act="${quickAct}" data-id="${e.id}" title="${esc(quickTitle)}" aria-label="${esc(quickTitle)}">${icon(quickIcon)}<span>${esc(quickLabel)}</span></button>
+            <button type="button" class="btn sm ${nav.act === "jump" ? "" : "ghost"}" data-card-act="${quickAct}" data-id="${e.id}" title="${esc(quickTitle)}" aria-label="${esc(quickTitle)}">${icon(quickIcon)}<span>${esc(quickLabel)}</span></button>
           </span>
         </div>
       </div>
@@ -787,15 +791,10 @@ export function render(root, query = {}, opts = {}) {
   // raw_status 只是覆盖分类；raw_media_state/raw_reason_code 说明实际发生了什么（KJ-R58-003）。
   // 顶层字段由同一个 rawMediaContract 写入（KJ-R64-007），coverage 缺失时
   // 仍然给出有类型的答案；未知就是未知，不推断成「没录」。
-  function rawStateOf(e) {
-    if (e.raw_media_state) return e.raw_media_state;
-    const c = e.coverage || {};
-    if (c.raw_media_state) return c.raw_media_state;
-    if (e.raw_status === "full") return "available";
-    if (e.raw_status === "partial") return "partial";
-    if (e.raw_status === "pending") return "writing";
-    return "unknown";
-  }
+  // rawStateOf / rawWriting / covPlayable / bodyJumpInfo / preJumpInfo and the
+  // default replay target now live in ../eventnav.js (KJ-R74-007) so the card
+  // quick action and the detail default jump share one computation and a Node
+  // test can import it directly.
   function rawReasonOf(e) {
     if (e.raw_reason_code) return e.raw_reason_code;
     const c = e.coverage || {};
@@ -813,13 +812,7 @@ export function render(root, query = {}, opts = {}) {
   // event can carry a raw snapshot that still says none/missing/blocked
   // because the segment has not closed yet (KJ-R65-012); pending_tail_ms /
   // coverage pending / raw writing all mean the index is not final, never 缺失.
-  function rawWriting(e) {
-    if (!e) return false;
-    if (rawStateOf(e) === "writing") return true;
-    const c = e.coverage && !e.coverage.historical ? e.coverage : null;
-    if (!c) return false;
-    return c.status === "pending" || (Number(c.pending_tail_ms) || 0) > 0;
-  }
+  // rawWriting moved to ../eventnav.js (KJ-R74-007).
   // Coverage state vocabulary used for wording: writing | unknown | missing |
   // full/partial (playable). missing is reserved for a definite terminal
   // answer, never for a snapshot taken while the tail is still being written.
@@ -835,23 +828,7 @@ export function render(root, query = {}, opts = {}) {
     if (st === "available" || st === "partial") return "partial";
     return "unknown";
   }
-  // 跳转原始录像只对真实可信的可播放区间成立：有已保存区间（available_spans）
-  // 或服务端给出 first_available_ms 且覆盖状态为 full/partial。写入中、未知、
-  // 未索引的区间一律不提供入口（KJ-R69-B）。历史记录没有 coverage 时退回原始状态。
-  function covPlayable(e) {
-    if (!e) return false;
-    const cov = e.coverage && !e.coverage.historical ? e.coverage : null;
-    if (!cov) {
-      const st = rawStateOf(e);
-      return st === "available" || st === "partial";
-    }
-    const spans = Array.isArray(cov.available_spans) ? cov.available_spans : [];
-    if (spans.some((sp) => sp && Number(sp[1]) > Number(sp[0]))) return true;
-    return (cov.status === "full" || cov.status === "partial") && Number(cov.first_available_ms) > 0;
-  }
-  function rawKeptOf(e) {
-    return covPlayable(e);
-  }
+  // covPlayable moved to ../eventnav.js (KJ-R74-007); the old card predicate helper was removed with it.
   function rawLabel(e) {
     const st = rawStateOf(e);
     const r = rawReasonOf(e);
@@ -1308,7 +1285,8 @@ export function render(root, query = {}, opts = {}) {
         const act = b.dataset.cardAct;
         if (act === "jump") {
           const e = state.items.find((x) => x.id === id);
-          if (e) jumpRaw(e, e.start_ms);
+          const info = e ? defaultReplayInfo(e) : null;
+          if (info) jumpRaw(e, info.at); else openDetail(id);
           return;
         }
         if (act === "retry") { openDetail(id, { retry: true }); return; }
@@ -1534,45 +1512,8 @@ export function render(root, query = {}, opts = {}) {
       refreshJumpPre(e);
       refreshJumpBody(e);
     }
-    // Only a readable, trustworthy stored pre-roll gets a jump button. The
-    // handler reads the latest controller state at click time, so a later
-    // coverage refresh can never leave a stale target behind.
-    // A saved pre-roll jump exists only when the readable index really
-    // intersects [required_from, first_seen) (KJ-R57-002). The backend
-    // pre_saved_* fields come from the full merged intervals, never from the
-    // truncated span list; older servers fall back to intersecting spans.
-    function preJumpInfo(e) {
-      const cov = e && e.coverage && !e.coverage.historical ? e.coverage : null;
-      if (!cov) return null;
-      // KJ-R69-B: never jump into an unindexed region. A pending/writing
-      // tail with no saved span gets no button; a server-confirmed saved
-      // pre-roll (pre_saved_ms + pre_saved_from_ms) still counts as saved.
-      if (!covPlayable(e) && !(Number(cov.pre_saved_ms) > 0 && Number(cov.pre_saved_from_ms) > 0)) return null;
-      if (!(Number(cov.policy_pre_ms) > 0)) return null;
-      const firstSeen = Number(cov.first_seen_ms) || Number(e.first_seen_ms) || 0;
-      const reqFrom = Number(cov.required_from_ms) || 0;
-      let from = Number(cov.pre_saved_from_ms) || 0;
-      let total = Number(cov.pre_saved_ms) || 0;
-      if (!from && firstSeen && reqFrom && Array.isArray(cov.available_spans)) {
-        for (const [a, b] of cov.available_spans) {
-          const x = Math.max(Number(a) || 0, reqFrom);
-          const y = Math.min(Number(b) || 0, firstSeen);
-          if (y > x) { if (!from || x < from) from = x; total += y - x; }
-        }
-      }
-      if (!from || from <= 0 || !total) return null;
-      // R65 A3: raw partial/missing still gets a pre-roll jump when a real
-      // saved span exists. Anchor/pre-state being unknown only downgrades the
-      // label; it never invents a target.
-      if (cov.anchor_quality === "unavailable" || cov.pre_state === "unknown") {
-        return { at: from, label: "从已保存的前录播放（按可用区间）", mode: "partial", why: "前录状态/锚点未知，只按已保存的可用区间跳转" };
-      }
-      const estimated = cov.anchor_quality === "estimated" || cov.anchor_quality === "legacy";
-      if (cov.pre_state === "satisfied" && from <= reqFrom + 500) {
-        return { at: from, label: "从已保存的前录播放", mode: "full", why: estimated ? "跳到已保存的前录起点（按推算时间定位）" : "跳到已保存的前录起点" };
-      }
-      return { at: from, label: "从已保存的前录播放（前录不完整）", mode: "partial", why: "只跳到已保存的部分，前录不完整" };
-    }
+    // preJumpInfo lives in ../eventnav.js (KJ-R74-007), kept 1:1 with
+    // scripts/testing/event_jump_rules.py.
     function preStartOf(e) {
       const info = preJumpInfo(e);
       return info ? info.at : 0;
@@ -1581,18 +1522,25 @@ export function render(root, query = {}, opts = {}) {
       const info = preJumpInfo(e);
       const bar = m.body.querySelector(".ev-quick-bar");
       if (!bar) return;
+      // Round 74 KJ-R74-007: when the body has no saved moment the default jump
+      // button already IS the confirmed pre-roll (explicit label); only add the
+      // separate 前录 button when a body target also exists.
+      const show = !!info && !!bodyJumpInfo(e);
       let jp = bar.querySelector('[data-act="jump-pre"]');
-      if (info && !jp) {
+      if (show && !jp) {
         jp = document.createElement("button");
         jp.type = "button";
         jp.className = "btn sm"; jp.dataset.act = "jump-pre";
+        const bodyBtn = bar.querySelector('[data-act="jump-body"]');
         const del = bar.querySelector('[data-act="del"]');
-        if (del) bar.insertBefore(jp, del); else bar.appendChild(jp);
-      } else if (!info && jp) {
+        if (bodyBtn) bar.insertBefore(jp, bodyBtn);
+        else if (del) bar.insertBefore(jp, del);
+        else bar.appendChild(jp);
+      } else if (!show && jp) {
         jp.remove();
         return;
       }
-      if (!info) return;
+      if (!show) return;
       jp.textContent = info.label;
       jp.title = info.why || (info.mode === "full" ? "跳到已保存的前录起点" : "只跳到已保存的部分，前录不完整");
       jp.onclick = () => {
@@ -2040,28 +1988,36 @@ export function render(root, query = {}, opts = {}) {
           rc.textContent = ctl.retryBusy ? "正在重试…" : (ctl.retryAt ? "再次重试" : (e.clip_state === "none" ? "生成短片" : "重试此事件"));
         }
       }
-      // The raw-recording jump entry depends on raw_status, which can change
-      // while the detail stays open (KJ-R57-002): add/remove it in place.
-      const rawKept = rawKeptOf(e);
+      // The default replay entry depends on coverage, which can change while
+      // the detail stays open (KJ-R57-002). Round 74 KJ-R74-007: target and
+      // label come from defaultReplayInfo(e) — the same computation as the card.
+      const nav = defaultReplayInfo(e);
       let jb = bar.querySelector('[data-act="jump"]');
-      if (rawKept && !jb) {
+      if (nav && !jb) {
         jb = document.createElement("button");
         jb.type = "button";
         jb.className = "btn sm"; jb.dataset.act = "jump";
-        jb.innerHTML = `${icon("playback")}<span>去回放此刻</span>`;
         const pre = bar.querySelector('[data-act="jump-pre"]');
+        const body = bar.querySelector('[data-act="jump-body"]');
         const del = bar.querySelector('[data-act="del"]');
-        if (pre) bar.insertBefore(jb, pre); else if (del) bar.insertBefore(jb, del); else bar.appendChild(jb);
-      } else if (!rawKept && jb) {
+        if (pre) bar.insertBefore(jb, pre);
+        else if (body) bar.insertBefore(jb, body);
+        else if (del) bar.insertBefore(jb, del);
+        else bar.appendChild(jb);
+      } else if (!nav && jb) {
         jb.remove();
         jb = null;
       }
-      if (jb) {
+      if (jb && nav) {
+        jb.innerHTML = `${icon("playback")}<span>${esc(nav.detailLabel)}</span>`;
+        jb.title = nav.kind === "pre" ? `${nav.why || "跳到已保存的前录起点"} · ${fmtT(nav.at)}` : `去回放此刻（事件本体内首个已保存时刻 ${fmtT(nav.at)}）`;
         jb.onclick = () => {
           const cur = ctl.current;
           if (!cur) return;
+          const info = defaultReplayInfo(cur);
+          if (!info) return;
           m.close();
-          jumpRaw(cur, cur.start_ms);
+          jumpRaw(cur, info.at);
         };
       }
       refreshJumpPre(e);
@@ -2074,26 +2030,8 @@ export function render(root, query = {}, opts = {}) {
     // and an older server that reports full coverage without a span list falls
     // back to the event start. No confirmed recording -> no button, so the
     // player is never opened on an empty window.
-    function bodyJumpInfo(e) {
-      const cov = e && e.coverage && !e.coverage.historical ? e.coverage : null;
-      const start = Number(e && e.start_ms) || 0;
-      if (!cov || !start) return null;
-      if (!covPlayable(e)) return null;
-      const end = Math.max(start, Number(e.end_ms) || start);
-      const spans = Array.isArray(cov.available_spans) ? cov.available_spans : null;
-      let at = 0;
-      if (spans) {
-        for (const sp of spans) {
-          const a = Number(sp && sp[0]) || 0, b = Number(sp && sp[1]) || 0;
-          const x = Math.max(a, start), y = Math.min(b, end);
-          if (y > x && (!at || x < at)) at = x;
-        }
-      } else if (cov.status === "full") {
-        at = start;
-      }
-      if (!at) return null;
-      return { at, label: "从事件本体播放" };
-    }
+    // bodyJumpInfo lives in ../eventnav.js (KJ-R74-007); refreshJumpBody only
+    // manages the button in place.
     function refreshJumpBody(e) {
       const info = bodyJumpInfo(e);
       const bar = m.body.querySelector(".ev-quick-bar");
@@ -2264,15 +2202,21 @@ export function render(root, query = {}, opts = {}) {
     }
     function quickBarHTML(e) {
       const clipReady = clipPlayable(e);
-      const rawKept = rawKeptOf(e);
       const canRetry = e.clip_state === "failed" || e.clip_state === "none";
       const retryLabel = ctl.retryBusy ? "正在重试…" : (ctl.retryAt ? "再次重试" : (e.clip_state === "none" ? "生成短片" : "重试此事件"));
+      const nav = defaultReplayInfo(e);
       const pre = preJumpInfo(e);
       const body = bodyJumpInfo(e);
+      // Round 74 KJ-R74-007: the default jump uses defaultReplayInfo(e). When
+      // only a confirmed pre-roll exists it IS the default entry (label says
+      // 前录); the separate 前录 button is only added when the body also has a
+      // target, so the two buttons never duplicate each other.
+      const showPre = !!pre && !!body;
+      const navTitle = nav ? (nav.kind === "pre" ? `${nav.why || "跳到已保存的前录起点"} · ${fmtT(nav.at)}` : `去回放此刻（事件本体内首个已保存时刻 ${fmtT(nav.at)}）`) : "";
       return `<div class="ev-quick-bar" role="group" aria-label="关键操作">
         <button type="button" class="btn sm primary" data-act="handled">${icon(e.handled ? "x" : "check")}<span>${e.handled ? "标记未处理" : "标为已处理"}</span></button>
-        ${rawKept ? `<button type="button" class="btn sm" data-act="jump">${icon("playback")}<span>去回放此刻</span></button>` : ""}
-        ${pre ? `<button type="button" class="btn sm" data-act="jump-pre">${esc(pre.label)}</button>` : ""}
+        ${nav ? `<button type="button" class="btn sm" data-act="jump" title="${esc(navTitle)}">${icon("playback")}<span>${esc(nav.detailLabel)}</span></button>` : ""}
+        ${showPre ? `<button type="button" class="btn sm" data-act="jump-pre">${esc(pre.label)}</button>` : ""}
         ${body ? `<button type="button" class="btn sm" data-act="jump-body">${esc(body.label)}</button>` : ""}
         ${canRetry || ctl.retryBusy ? `<button type="button" class="btn sm" data-act="retry-clip" ${ctl.retryBusy ? "disabled" : ""}>${esc(retryLabel)}</button>` : ""}
         ${clipReady ? `<button type="button" class="btn sm" data-act="dl">${icon("download")}<span>下载短片</span></button>` : ""}
@@ -2318,7 +2262,14 @@ export function render(root, query = {}, opts = {}) {
         const hb = bar.querySelector('[data-act="handled"]');
         if (hb) hb.onclick = toggleHandled;
         const jb = bar.querySelector('[data-act="jump"]');
-        if (jb) jb.onclick = () => { const cur = ctl.current; if (!cur) return; m.close(); jumpRaw(cur, cur.start_ms); };
+        if (jb) jb.onclick = () => {
+          const cur = ctl.current;
+          if (!cur) return;
+          const info = defaultReplayInfo(cur);
+          if (!info) return;
+          m.close();
+          jumpRaw(cur, info.at);
+        };
         const jp = bar.querySelector('[data-act="jump-pre"]');
         if (jp) jp.onclick = () => { const cur = ctl.current; const info = preJumpInfo(cur); if (!cur || !info) return; m.close(); jumpRaw(cur, info.at); };
         const jj = bar.querySelector('[data-act="jump-body"]');

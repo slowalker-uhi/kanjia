@@ -10,7 +10,10 @@
 
 // Round 72 (v0.37.2): cache revision bumped so the v0.37.1 shell (overview
 // row layout, contrast tokens, touch targets) is dropped on activate.
-const CACHE_REV = "r72-v1";
+// Round 74 (KJ-R74-007): cache revision bumped so the shell drops the old
+// events.js (card/detail jump to start_ms) and loads the shared eventnav.js
+// default replay target.
+const CACHE_REV = "r74-v2";
 const BUILD = new URL(self.location.href).searchParams.get("v") || "dev";
 const VERSION = CACHE_REV + "-" + BUILD;
 const SHELL = "kanjia-shell-" + VERSION;
