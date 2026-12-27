@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.37.5`（前端沿用 v0.37.0 的 6 项顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 + 分享页，运维并入 `#/settings?sec=ops`；事件短片「短片生成中断 · 原始可用」文案与 `eventclip.js`、启动后自动限速重剪、实时页 `sink.put` 死锁修复与音频 Ogg 空窗上界 1 s 修复）；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）、`docs/audits/round-71/`、`docs/audits/round-72/` 与 `docs/audits/round-73/`
+- 本版对应：`v0.37.6`（前端沿用 v0.37.0 的 6 项顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 + 分享页，运维并入 `#/settings?sec=ops`；事件卡片「回放」与事件详情「去回放此刻」共用默认定位并落到事件本体内首个已保存时刻（KJ-R74-007））；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）、`docs/audits/round-71/`、`docs/audits/round-72/` 与 `docs/audits/round-73/`
 
 ## 1. 状态词表
 
@@ -129,6 +129,7 @@
 | 事件原始录像范围（raw_status / coverage） | `GET /api/events`（`raw_status`、`raw_coverage_ms`） | 可用 | 事件详情「原始录像（事件本体）」显示可用/部分/写入中/无；短片与原始录像分别显示 | E2E（LAB） | `LAB/events-*.png` |
 | 本次录像范围（策略窗口 vs 实际覆盖） | `GET /api/events/{id}`（`coverage`、`first_seen_ms`、`last_confirm_ms`、`policy_pre_ms`、`policy_post_ms`） | 可用 | 事件详情「本次录像范围」：要求窗口、完整/部分/写入中/无/未知、缺失区间、段数、前录/收尾秒数；有已保存前录时提供「从已保存的前录开始」；历史事件显示「历史策略窗口未知」 | E2E（LAB） | `LAB/event-detail-desktop.png` |
 | 可用区间与截断提示 | 同上（`coverage.first_available_ms`、`available_spans`、`missing_truncated`） | 可用 | 可用区间前 3 段；缺失区间最多显示前 8 处并注明截断；无对应录像时隐藏「跳转回放」 | E2E（LAB） | `LAB/event-detail-desktop.png` |
+| 事件默认回放定位（KJ-R74-007） | `GET /api/events`、`GET /api/events/{id}`（`coverage.available_spans`、`policy_pre_ms`、`pre_saved_*`、`pre_state`、`anchor_quality`；v0.37.5 已有字段，无接口变更）；`eventnav.js` `defaultReplayInfo` / `bodyJumpInfo` / `preJumpInfo` / `cardReplayAction` | 可用 | 卡片「回放」与详情「去回放此刻」落到事件本体内首个已保存时刻；仅前录时显式显示「前录回放」/「从已保存的前录播放」；无可用区间不跳转（卡片打开详情）；零时长事件在保存区间覆盖点位时保留入口 | LAB（合成；生产未验证） | — |
 
 ### 4.6 相机 `#/cameras`
 
@@ -784,3 +785,9 @@
 | 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
 | --- | --- | --- | --- | --- |
 | 实时音频 Ogg 时间线保留真实空窗 | `audiofeed.go` `opusMaxGapSamples = 48000`（1 s），`opusSamples` 上界 4800 → 48000；超过 1 s 的异常停顿仍钳位 | —（内部；实时页 camera-2 两路不再每 ~15 s 因 `starved` 重连） | 可用 | Go 单测（`audiofeed_test.go` 500/560 ms 空窗、1 s 边界与上限、`TestOpusSamplesBoundCoversTheSourcePause`）+ LAB 3/3 + 生产部署后观察 |
+
+## Round 74（v0.37.6）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 事件默认回放落到事件本体内首个已保存时刻（KJ-R74-007） | `GET /api/events`、`GET /api/events/{id}` 的 `coverage.available_spans` / `policy_pre_ms` / `pre_saved_*` / `pre_state` / `anchor_quality`（v0.37.5 已有字段，无接口变更）；`eventnav.js` `defaultReplayInfo` / `bodyJumpInfo` / `preJumpInfo` / `cardReplayAction` | 事件页卡片「回放」、事件详情「去回放此刻」；仅前录时显示「前录回放」/「从已保存的前录播放」；无可用区间时不跳转（卡片打开详情，详情无默认跳转）；零时长事件在保存区间覆盖点位时保留入口 | 可用（本地合成；生产未验证） | Node `eventnav_test.mjs` 12/12 + 全量 156/156；Python 镜像 7 夹具一致；本地合成 mock + Playwright `event_nav_after.py`（body/pre/none/crossday/writing/writing_empty/filter-return）全部通过；静态门禁 0 问题；同后端 Go 子集通过；PR #1 CI run `52068334399` success；生产部署后复验 NOT RUN |
