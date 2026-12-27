@@ -70,7 +70,8 @@ if [ "${WITH_NODE:-0}" = "1" ]; then
             scripts/testing/workbench_test.mjs \
             scripts/testing/workspace_test.mjs \
             scripts/testing/theme_test.mjs \
-            scripts/testing/eventclip_test.mjs
+            scripts/testing/eventclip_test.mjs \
+            scripts/testing/eventnav_test.mjs
     else
         skipped frontend-tests "node not found in PATH (frontend unit tests not run)"
     fi

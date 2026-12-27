@@ -61,6 +61,13 @@ def body_jump_info(e):
                 b = num(sp[1]) if len(sp) >= 2 else 0
             except Exception:
                 continue
+            if start == end:
+                # Zero-length event body (start_ms == end_ms): a point event.
+                # A saved half-open span [a, b) covers the point when a <= start < b.
+                if a <= start < b:
+                    at = start
+                    break
+                continue
             x = max(a, start)
             y = min(b, end)
             if y > x and (not at or x < at):
@@ -134,10 +141,41 @@ def coverage_summary(e):
     }
 
 
+def default_replay_info(e):
+    """Same as events.js defaultReplayInfo (KJ-R74-007): the first saved moment
+    inside the event body, else a confirmed pre-roll (shown explicitly), else None."""
+    b = body_jump_info(e)
+    if b:
+        return {"kind": "body", "at": b["at"], "label": "回放", "detail_label": "去回放此刻", "why": "", "mode": ""}
+    p = pre_jump_info(e)
+    if p:
+        return {"kind": "pre", "at": p["at"], "label": "前录回放", "detail_label": p["label"],
+                "why": p.get("why", ""), "mode": p.get("mode", "")}
+    return None
+
+
+def card_replay_action(e):
+    """Same as events.js cardReplayAction (KJ-R74-007)."""
+    info = default_replay_info(e)
+    if info:
+        return {
+            "act": "jump", "kind": info["kind"], "at": info["at"], "label": info["label"],
+            "title": "从已保存的前录播放（事件本体没有已保存录像）" if info["kind"] == "pre"
+            else "去回放此刻（事件本体内首个已保存时刻）",
+        }
+    clip = (e or {}).get("clip_state") in ("ready", "partial")
+    return {
+        "act": "play" if clip else "detail", "kind": "none", "at": 0,
+        "label": "播放" if clip else "详情",
+        "title": "打开详情播放短片" if clip else "打开事件详情",
+    }
+
+
 def jump_view(e):
     """What the detail footer would render, plus the expected target ms."""
     b = body_jump_info(e)
     p = pre_jump_info(e)
+    d = default_replay_info(e)
     return {
         "has_body_button": bool(b),
         "has_pre_button": bool(p),
@@ -146,6 +184,10 @@ def jump_view(e):
         "body_label": b["label"] if b else "",
         "pre_label": p["label"] if p else "",
         "pre_mode": p.get("mode", "") if p else "",
+        "default_kind": d["kind"] if d else "",
+        "default_at": d["at"] if d else 0,
+        "default_detail_label": d["detail_label"] if d else "",
+        "card_action": card_replay_action(e),
     }
 
 
