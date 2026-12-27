@@ -5,7 +5,7 @@
 
 - 维护方式：新增/修改功能时同时改这张表，不允许只改代码。
 - 状态词表见 §1，验证等级见 §2，缺失与重复入口见 §9。
-- 本版对应：`v0.37.6`（前端沿用 v0.37.0 的 6 项顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 + 分享页，运维并入 `#/settings?sec=ops`；事件卡片「回放」与事件详情「去回放此刻」共用默认定位并落到事件本体内首个已保存时刻（KJ-R74-007））；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）、`docs/audits/round-71/`、`docs/audits/round-72/` 与 `docs/audits/round-73/`
+- 本版对应：`v0.37.7`（前端沿用 v0.37.0 的 6 项顶栏：概览 / 实时 / 回放 / 事件 / 设备 / 设置 + 分享页，运维并入 `#/settings?sec=ops`；事件详情媒体提示对可播短片标注早于事件结束的秒数一次、实际覆盖显示到秒，仅在原始录像 API 证明覆盖整个事件且既有跳转目标为事件起点时用「去回放此刻」引导；事件页运动质量筛选补齐小面积噪声 / 疑似静态/重复画面 / 待复核；事件卡片「回放」与事件详情「去回放此刻」共用默认定位并落到事件本体内首个已保存时刻（KJ-R74-007））；截图见 `docs/audits/round-70/`（生产 BEFORE/AFTER）、`docs/audits/round-71/`、`docs/audits/round-72/` 与 `docs/audits/round-73/`
 
 ## 1. 状态词表
 
@@ -81,7 +81,7 @@
 | 截图 | 客户端 canvas | 可用 | 控制栏 | E2E | — |
 | 导出计划 → 下载 | `POST /api/export/plan`、`GET /api/export` | 可用 | 控制栏「导出」 | E2E | `desktop/playback-export.png` |
 | 导出进度/取消 | — | UI 不完整 | — | E2E | 见 KJ-UI-R12-018（未修） |
-| 从事件进入回放（来源条 + 返回事件） | `GET /api/recordings`、`/api/recordings/stats`、`evctx.js` | 可用 | 事件详情「跳转回放」→ 回放页顶部「返回事件」 | E2E（LAB 1440/390/320）+ 生产 BEFORE/AFTER | `AFTER/*/playback-from-event*.png` |
+| 从事件进入回放（来源条 + 返回事件） | `GET /api/recordings`、`/api/recordings/stats`、`evctx.js` | 可用 | 事件详情「去回放此刻」→ 回放页顶部「返回事件」 | E2E（LAB 1440/390/320）+ 生产 BEFORE/AFTER | `AFTER/*/playback-from-event*.png` |
 | 定位事件时刻与无录像说明 | 同上 | 可用 | 跳到事件发生时刻；不可定位时说明切片未生成/开放尾/保留期/无录像/无该日期段/加载失败，并给最近一段入口 | E2E | `AFTER/*/playback-from-event*.png` |
 | 窄屏回放（390/320） | — | 可用 | 隐藏副标题/时间轴提示/当天汇总，来源条紧凑，控制条「更多」可展开 | E2E | `AFTER/*/playback*.png` |
 | 先拿目标画面（target-first） | `GET /api/recordings`、`/media/{id}`、`/api/thumbs/strip` | 可用 | 事件/深链接进入时只取目标段；首帧后才补缩略图与下一段预载 | E2E（LAB）+ 真实媒体集成 | `AFTER/*/playback-from-event*.png` |
@@ -111,7 +111,7 @@
 | 事件详情（切片、检测框、关联录像） | `GET /api/events/{id}` | 可用 | 点卡片 | E2E | `desktop/events-detail.png` |
 | 批量选择与删除 | `POST /api/events/bulk` | 可用 | 勾选 | API | — |
 | 实时推送新事件 | `GET /api/events/stream`（SSE） | 可用 | 自动连接；新事件先提示「N 条新事件」，点击后合并到列表 | E2E | — |
-| 事件→回放→返回原列表 | `evctx.js`（sessionStorage） | 可用 | 详情「跳转回放」；返回用「返回事件」或浏览器返回 | E2E（LAB 1440/390/320）+ 生产 BEFORE/AFTER | `AFTER/*/events-returned*.png` |
+| 事件→回放→返回原列表 | `evctx.js`（sessionStorage） | 可用 | 详情「去回放此刻」；返回用「返回事件」或浏览器返回 | E2E（LAB 1440/390/320）+ 生产 BEFORE/AFTER | `AFTER/*/events-returned*.png` |
 | 返回后保留筛选、已加载页与滚动位置 | 同上 | 可用 | 返回时重取已加载页后按事件锚点恢复位置 | E2E + 生产 AFTER | 同上 |
 | 快速筛选与 SSE 有界队列 | `GET /api/events`、`/api/events/stream` | 可用 | 最后一次筛选生效；新事件最多排队 50 条，遵循小时筛选 | E2E（LAB） | — |
 | 返回上下文隐私边界 | `evctx.js`（sessionStorage，v2） | 可用 | 账号绑定、30 分钟有效；不持久保存搜索词与人物名；登出/401/切换账号清除 | E2E（LAB） | — |
@@ -128,8 +128,10 @@
 | 事件短片存储统计与策略 | `/api/settings`（`event_clip_enabled/pre/post`）、`/api/storage`（`clips`）、`GET /api/maintenance/clips/inventory` | 可用 | 设置 → 录像与存储「事件短片」卡片：开关、前录 0–15 秒、收尾 5–30 秒；占用改为真实文件核实「已核实短片占用 X（N 个；仍有 M 条未核实）」，缺失/未知/生成中/失败/策略阻止分别列出（KJ-R42-007） | E2E（LAB） | `LAB/settings-storage-desktop.png` |
 | 事件原始录像范围（raw_status / coverage） | `GET /api/events`（`raw_status`、`raw_coverage_ms`） | 可用 | 事件详情「原始录像（事件本体）」显示可用/部分/写入中/无；短片与原始录像分别显示 | E2E（LAB） | `LAB/events-*.png` |
 | 本次录像范围（策略窗口 vs 实际覆盖） | `GET /api/events/{id}`（`coverage`、`first_seen_ms`、`last_confirm_ms`、`policy_pre_ms`、`policy_post_ms`） | 可用 | 事件详情「本次录像范围」：要求窗口、完整/部分/写入中/无/未知、缺失区间、段数、前录/收尾秒数；有已保存前录时提供「从已保存的前录开始」；历史事件显示「历史策略窗口未知」 | E2E（LAB） | `LAB/event-detail-desktop.png` |
-| 可用区间与截断提示 | 同上（`coverage.first_available_ms`、`available_spans`、`missing_truncated`） | 可用 | 可用区间前 3 段；缺失区间最多显示前 8 处并注明截断；无对应录像时隐藏「跳转回放」 | E2E（LAB） | `LAB/event-detail-desktop.png` |
+| 可用区间与截断提示 | 同上（`coverage.first_available_ms`、`available_spans`、`missing_truncated`） | 可用 | 可用区间前 3 段；缺失区间最多显示前 8 处并注明截断；无对应录像时隐藏「去回放此刻」 | E2E（LAB） | `LAB/event-detail-desktop.png` |
 | 事件默认回放定位（KJ-R74-007） | `GET /api/events`、`GET /api/events/{id}`（`coverage.available_spans`、`policy_pre_ms`、`pre_saved_*`、`pre_state`、`anchor_quality`；v0.37.5 已有字段，无接口变更）；`eventnav.js` `defaultReplayInfo` / `bodyJumpInfo` / `preJumpInfo` / `cardReplayAction` | 可用 | 卡片「回放」与详情「去回放此刻」落到事件本体内首个已保存时刻；仅前录时显式显示「前录回放」/「从已保存的前录播放」；无可用区间不跳转（卡片打开详情）；零时长事件在保存区间覆盖点位时保留入口 | LAB（合成；生产未验证） | — |
+| 短片尾缺口标注与完整事件引导（v0.37.7） | `GET /api/events/{id}` 的 `clip_actual_from_ms` / `clip_actual_to_ms` / `end_ms` / `raw_status` / `raw_media_state` / `coverage.available_spans` / `coverage.status` / `coverage.required_*`（v0.37.6 已有字段，无接口变更）；`eventnav.js` `clipTailInfo` / `clipTailHint` / `clipTailSeconds` / `bodyCoverageProven`；`bodyJumpInfo` / `covPlayable` 保持 v0.37.6 | 可用 | 事件详情媒体提示显示一次「短片到 HH:MM:SS，比事件结束早 N 秒」（生产样本 3.33 秒）；短片信息行与「事件短片」行只保留秒级实际覆盖；仅在原始录像 API 证明覆盖整个事件且既有跳转目标为事件起点时提示：原始录像覆盖整个事件，点「去回放此刻」查看。写入中/未知/部分/缺失/未保留/过期或区间有空洞时不承诺完整也不说丢录像；不新增按钮 | 可用（本地候选；生产未验证） | Node `eventnav_test.mjs` 22/22 + 全量 166/166；静态门禁 0 问题；LAB/生产验收 NOT RUN | — |
+| 运动质量筛选补全（v0.37.7） | `GET /api/events?motion_quality=…`（后端已支持任意 CSV，无接口变更）；`util.js` `MOTION_QUALITY_LABEL` | 可用 | 事件页「运动质量」筛选补齐小面积噪声（`low_area_noise`）、疑似静态/重复画面（`static_suspect`）、待复核（`needs_review`），复用现有标签 | 可用（本地候选；生产未验证） | 同上 | — |
 
 ### 4.6 相机 `#/cameras`
 
@@ -791,3 +793,10 @@
 | 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
 | --- | --- | --- | --- | --- |
 | 事件默认回放落到事件本体内首个已保存时刻（KJ-R74-007） | `GET /api/events`、`GET /api/events/{id}` 的 `coverage.available_spans` / `policy_pre_ms` / `pre_saved_*` / `pre_state` / `anchor_quality`（v0.37.5 已有字段，无接口变更）；`eventnav.js` `defaultReplayInfo` / `bodyJumpInfo` / `preJumpInfo` / `cardReplayAction` | 事件页卡片「回放」、事件详情「去回放此刻」；仅前录时显示「前录回放」/「从已保存的前录播放」；无可用区间时不跳转（卡片打开详情，详情无默认跳转）；零时长事件在保存区间覆盖点位时保留入口 | 可用（本地合成；生产未验证） | Node `eventnav_test.mjs` 12/12 + 全量 156/156；Python 镜像 7 夹具一致；本地合成 mock + Playwright `event_nav_after.py`（body/pre/none/crossday/writing/writing_empty/filter-return）全部通过；静态门禁 0 问题；同后端 Go 子集通过；PR #1 CI run `52068334399` success；生产部署后复验 NOT RUN |
+
+## Round 75（v0.37.7）
+
+| 功能 | 后端 API / 机制 | 前端入口 | 状态 | 验证 |
+| --- | --- | --- | --- | --- |
+| 短片尾缺口标注与秒级实际范围 | `GET /api/events/{id}` 的 `clip_actual_from_ms` / `clip_actual_to_ms` / `end_ms` / `raw_status` / `raw_media_state` / `coverage.available_spans` / `coverage.status` / `coverage.required_*`（v0.37.6 已有字段，无接口变更）；`eventnav.js` `clipTailInfo` / `clipTailHint` / `clipTailSeconds` / `bodyCoverageProven`；`bodyJumpInfo` / `covPlayable` 保持 v0.37.6 | 事件详情媒体提示显示一次「短片到 HH:MM:SS，比事件结束早 N 秒」（生产样本 3.33 秒）；短片信息行与「事件短片」行只保留秒级实际覆盖；仅在原始录像 API 证明覆盖整个事件且既有跳转目标为事件起点时提示：原始录像覆盖整个事件，点「去回放此刻」查看。写入中/未知/部分/缺失/未保留/过期或区间有空洞时不承诺完整也不说丢录像；不新增按钮 | 可用（本地候选；生产未验证） | Node `eventnav_test.mjs` 22/22 + `eventclip_test.mjs` 6/6 + 全量 166/166；`check_js_syntax.py` / `check_js_imports.py` / `check_frontend_assets.py` / `check_encoding.py` 0 问题；LAB/生产验收 NOT RUN |
+| 运动质量筛选补全 | `GET /api/events?motion_quality=…`（后端已支持任意 CSV，无接口变更）；`util.js` `MOTION_QUALITY_LABEL` | 事件页「运动质量」筛选补齐 `low_area_noise`（小面积噪声）、`static_suspect`（疑似静态/重复画面）、`needs_review`（待复核），复用现有标签 | 可用（本地候选；生产未验证） | 同上 |

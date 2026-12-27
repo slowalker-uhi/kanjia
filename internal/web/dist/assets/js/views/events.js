@@ -7,7 +7,7 @@ import { confirmDialog, drawer, toast, empty, emptyState, icon, statusBadge } fr
 import { navigate } from "../router.js";
 import { saveEventList, readEventList, saveEventSource } from "../evctx.js";
 import { clipLabel, clipStateText, clipErrorText, clipFailedWord } from "../eventclip.js";
-import { rawStateOf, rawWriting, covPlayable, bodyJumpInfo, preJumpInfo, defaultReplayInfo, cardReplayAction } from "../eventnav.js";
+import { rawStateOf, rawWriting, covPlayable, bodyJumpInfo, preJumpInfo, defaultReplayInfo, cardReplayAction, bodyCoverageProven, clipTailInfo, clipTailHint } from "../eventnav.js";
 
 const PAGE = 60;
 // Round 70: the type capsule row. "zone" is a client-side group that asks the
@@ -30,6 +30,10 @@ const CLIP_BUCKETS = [
   { k: "recoverable", label: "可恢复失败", cls: "warn" },
   { k: "unavailable", label: "无可用源素材或策略阻止", cls: "err" },
 ];
+// Round 75 (v0.37.7): every motion-quality bucket the server can store is
+// selectable in #evQual, using the shared MOTION_QUALITY_LABEL wording (the
+// detail badge and the 60-minute diagnostics table use the same labels).
+const QUALITY_FILTERS = ["confirmed_motion", "environment_change", "static_suspect", "low_area_noise", "needs_review"];
 // The snapshot is its own lifecycle, separate from the clip (KJ-R51). These
 // words mirror the server's thumb_state plus the derived missing/failed file
 // state, so a card can say "快照生成中" without implying anything about the clip.
@@ -354,8 +358,7 @@ export function render(root, query = {}, opts = {}) {
         <label class="ev-sel-wrap"><span class="ev-sel-label">运动质量</span>
           <select id="evQual" aria-label="运动质量">
             <option value="">全部运动质量</option>
-            <option value="confirmed_motion" ${state.quality === "confirmed_motion" ? "selected" : ""}>确认移动</option>
-            <option value="environment_change" ${state.quality === "environment_change" ? "selected" : ""}>疑似环境变化</option>
+            ${QUALITY_FILTERS.map((k) => `<option value="${k}" ${state.quality === k ? "selected" : ""}>${esc(MOTION_QUALITY_LABEL[k] || k)}</option>`).join("")}
           </select>
         </label>
         <label class="ev-sel-wrap"><span class="ev-sel-label">人物</span>
@@ -2146,12 +2149,28 @@ export function render(root, query = {}, opts = {}) {
       const want = Number(cov && cov.required_ms) || 0;
       const wrote = `原始录像写入中，已保存 ${fmtDur(have)} / 目标窗口 ${want > 0 ? fmtDur(want) : "未知"}`;
       if (clipReady) {
+        // Round 75 (v0.37.7): a playable clip that ends more than 1 s before
+        // the event body end says so, and only points at the existing
+        // 「去回放此刻」 entry when the raw recording API proves whole-body
+        // coverage AND the existing jump target lands on the body start.
+        // Writing / unknown / partial / missing / blocked / expired states
+        // never promise full coverage and never claim the recording is lost.
+        const tail = clipTailInfo(e);
+        if (tail) return `<div class="hint">${esc(clipTailHint(e))}</div>`;
         if (writing) return `<div class="hint">${esc(wrote)}；短片是独立保存的节选，完成后会更新回放入口。</div>`;
         if (phase === "unknown") return '<div class="hint">短片是事件节选；原始录像状态未知（未验证），可稍后刷新录像状态。</div>';
         if (phase === "missing" && e.raw_status === "none") {
           return '<div class="hint">短片可直接播放；按智能录像规则，这个时段没有保留原始录像（短片是独立保存的节选）。</div>';
         }
-        return '<div class="hint">短片是事件节选；完整上下文可用「跳转回放」查看原始录像。</div>';
+        if (bodyCoverageProven(e)) {
+          const jump = bodyJumpInfo(e);
+          const start = Number(e.start_ms) || 0;
+          if (jump && start && jump.at === start) {
+            return '<div class="hint">短片是事件节选；原始录像覆盖整个事件，点「去回放此刻」查看。</div>';
+          }
+          return '<div class="hint">短片是事件节选；原始录像覆盖整个事件。</div>';
+        }
+        return '<div class="hint">短片是事件节选；原始录像未确认覆盖整个事件，可在「本次录像范围」查看已保存部分。</div>';
       }
       if (clipPending) return '<div class="hint">短片正在生成，完成后会自动显示播放器…</div>';
       if (e.clip_state === "failed") {
@@ -2309,8 +2328,11 @@ export function render(root, query = {}, opts = {}) {
       m.setTitle(title, `${fmtT(e.start_ms)} · ${fmtDur(dur)}`);
       const clipReady = clipPlayable(e);
       const clipErr = clipErrorText(e);
+      // Round 75 (v0.37.7): actual clip range is shown to the second. The
+      // "ends N s early" wording lives once in the media hint (clipTailHint),
+      // not repeated in the player info line or the 事件短片 kv row.
       const clipInfo = clipPlayable(e)
-        ? `${e.clip_width && e.clip_height ? `${e.clip_width}×${e.clip_height} · ` : ""}${(e.clip_codec || "").toUpperCase()}${e.clip_bytes ? ` · ${fmtB(e.clip_bytes)}` : ""}${e.clip_duration_ms ? ` · 实际时长 ${fmtDur(e.clip_duration_ms)}` : ""}${e.clip_actual_from_ms && e.clip_actual_to_ms ? ` · 实际覆盖 ${fmtHM(e.clip_actual_from_ms)}–${fmtHM(e.clip_actual_to_ms)}` : ""}`
+        ? `${e.clip_width && e.clip_height ? `${e.clip_width}×${e.clip_height} · ` : ""}${(e.clip_codec || "").toUpperCase()}${e.clip_bytes ? ` · ${fmtB(e.clip_bytes)}` : ""}${e.clip_duration_ms ? ` · 实际时长 ${fmtDur(e.clip_duration_ms)}` : ""}${e.clip_actual_from_ms && e.clip_actual_to_ms ? ` · 实际覆盖 ${fmtHMS(e.clip_actual_from_ms)}–${fmtHMS(e.clip_actual_to_ms)}` : (e.clip_actual_to_ms ? ` · 实际覆盖到 ${fmtHMS(e.clip_actual_to_ms)}` : "")}`
         : "";
       const mediaHint = `<div data-media-hint>${mediaHintHTML(e)}</div>`;
       const media = clipReady
