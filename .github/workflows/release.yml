@@ -265,11 +265,16 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           notes="docs/release-notes-${TAG}.md"
+          # The draft is created with the prerelease flag set, so publishing the
+          # draft (draft=false, after the seven-asset check below) yields a GitHub
+          # pre-release. The manual requires promotion to a full release
+          # (`gh release edit vX.Y.Z --prerelease=false`) only after production
+          # acceptance.
           if [ -f "$notes" ]; then
             title="$(head -1 "$notes" | sed 's/^# *//')"
-            gh release create "$TAG" --draft --title "${title:-$TAG}" --notes-file "$notes"
+            gh release create "$TAG" --draft --prerelease --title "${title:-$TAG}" --notes-file "$notes"
           else
-            gh release create "$TAG" --draft --title "$TAG" --generate-notes
+            gh release create "$TAG" --draft --prerelease --title "$TAG" --generate-notes
           fi
           gh release upload "$TAG" \
             dist/kanjiad-linux-amd64 dist/kanjiad-linux-amd64.sha256 \
