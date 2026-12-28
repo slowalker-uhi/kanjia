@@ -13,7 +13,11 @@
 // Round 74 (KJ-R74-007): cache revision bumped so the shell drops the old
 // events.js (card/detail jump to start_ms) and loads the shared eventnav.js
 // default replay target.
-const CACHE_REV = "r74-v2";
+// Round 75 (v0.37.7): cache revision bumped so the shell drops the old
+// events.js (minute-only clip range, 「跳转回放」 hint, two-option #evQual)
+// and loads the clip tail note, the full-event guidance and the complete
+// motion-quality filter.
+const CACHE_REV = "r75-v1";
 const BUILD = new URL(self.location.href).searchParams.get("v") || "dev";
 const VERSION = CACHE_REV + "-" + BUILD;
 const SHELL = "kanjia-shell-" + VERSION;
