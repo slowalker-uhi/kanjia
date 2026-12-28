@@ -134,6 +134,7 @@ type lensAI struct {
 	lens string
 	det  *ai.Detector
 	r    *Runtime
+	gen  uint64 // sampleAI owns temporal state; offer never mutates it
 
 	// static drops detections that keep reappearing in the same place.
 	static *staticFilter
@@ -668,15 +669,21 @@ func (a *lensAI) offer(f decode.Frame, moved motion.Bits, gated bool) {
 	// either this frame as pending or as offered-and-replaced, never both and
 	// never neither.
 	a.statMu.Lock()
+	if a.closed.Load() || !a.r.frameCurrent(a.lens, f.Gen) {
+		a.statMu.Unlock()
+		return
+	}
 	a.counts.offers.Add(1)
-	if prev := a.latest.Load(); prev != nil && prev != a.consumed.Load() {
+	prev := a.latest.Load()
+	if prev != nil && prev != a.consumed.Load() {
 		// The loop had not reached this frame yet and now never will: that is a
 		// real drop, not a skip, and it has to be countable or the frame totals
 		// cannot be reconciled.
 		a.counts.replaced.Add(1)
 	}
-	a.latest.Store(frame)
-	a.statMu.Unlock()
+	if prev != nil && prev.f.Gen != f.Gen {
+		a.lastMoveMS.Store(0)
+	}
 	nowMS := time.Now().UnixMilli()
 	a.lastOfferMS.Store(nowMS)
 	if moved.Any() {
@@ -684,6 +691,8 @@ func (a *lensAI) offer(f decode.Frame, moved motion.Bits, gated bool) {
 		// window is anchored here, not to its own confirmations.
 		a.lastMoveMS.Store(nowMS)
 	}
+	a.latest.Store(frame)
+	a.statMu.Unlock()
 	select {
 	case a.wake <- struct{}{}:
 	default:
@@ -751,10 +760,49 @@ func (a *lensAI) stop() {
 	if !a.closed.CompareAndSwap(false, true) {
 		return
 	}
-	close(a.wake)
+	// offer can still be leaving the motion loop. Signal the buffered wake
+	// without closing a channel underneath a concurrent sender.
+	select {
+	case a.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Only the sampling goroutine resets the tracker. A reset never waits for
+// ONNX, and the old call cannot touch the new tracker when it returns.
+func (a *lensAI) beginGeneration(gen uint64) {
+	if a.gen == gen {
+		return
+	}
+	a.gen = gen
+	a.tracker = track.New()
+	a.still = newStillTracker()
+	a.static = &staticFilter{}
+	a.ruleMu.Lock()
+	if a.eng != nil {
+		a.eng = rules.New(a.eng.Rules())
+	}
+	a.ruleMu.Unlock()
+	a.lastFloor, a.lastPresence = nil, nil
+	a.floorAt, a.presenceAt = time.Time{}, time.Time{}
+	a.lastTargetMS.Store(0)
+	a.lastFaceMS.Store(0)
+	a.eventID.Store(0)
+	a.lastFire.Store(0)
+	a.eventStart.Store(0)
+	a.eventTracks.Store(idSet(nil))
+	a.eventPolHas.Store(false)
+}
+
+func (r *Runtime) currentAI(a *lensAI, gen uint64) bool {
+	return !a.closed.Load() && r.frameCurrent(a.lens, gen)
 }
 
 func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
+	r.sampleAI(a, interval, detectFrame)
+}
+
+func (r *Runtime) sampleAI(a *lensAI, interval time.Duration, detect func(*ai.Detector, []byte, int, int) ([]ai.Detection, error)) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	var last *aiFrame
@@ -768,17 +816,26 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		if a.closed.Load() {
 			return
 		}
+		a.statMu.Lock()
 		cur := a.latest.Load()
 		if cur == nil || cur == last {
+			a.statMu.Unlock()
 			continue
 		}
 		last = cur
-		a.statMu.Lock()
 		a.consumed.Store(cur)
+		if !r.currentAI(a, cur.f.Gen) {
+			// Retired pending input counts as a replacement, not an
+			// inspected picture or a still-scene skip.
+			a.counts.replaced.Add(1)
+			a.statMu.Unlock()
+			continue
+		}
 		a.frames.Add(1)
 		a.processing++
 		a.statMu.Unlock()
 		f := cur.f
+		a.beginGeneration(f.Gen)
 		// Nothing moved under a running motion detector: skip the forward pass,
 		// unless the supplement is due. It is the one case where a still frame
 		// is still worth a look, and it is bounded to one pass per period.
@@ -842,7 +899,7 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 				a.tileRuns.Add(int64(used))
 			}
 		} else {
-			dets, err = detectFrame(a.det, f.RGB, f.W, f.H)
+			dets, err = detect(a.det, f.RGB, f.W, f.H)
 		}
 		a.latMS.Store(time.Since(started).Milliseconds())
 		if floor || presence {
@@ -857,17 +914,25 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 			a.inFlight--
 			a.counts.inferFail.Add(1)
 			a.statMu.Unlock()
+			if !r.currentAI(a, f.Gen) {
+				continue
+			}
 			a.failStreak.Add(1)
 			r.log.Warn("ai: detect failed", "lens", a.lens, "err", err)
+			continue
+		}
+		a.statMu.Lock()
+		a.inFlight--
+		a.counts.inferOK.Add(1)
+		a.statMu.Unlock()
+		// Finish accounting and release the supplement slot even for an old
+		// inference, but never use it as a hit in any temporal filter.
+		if !r.currentAI(a, f.Gen) {
 			continue
 		}
 		a.failStreak.Store(0)
 		a.lastOKMS.Store(time.Now().UnixMilli())
 		r.pipeAI(a.lens)
-		a.statMu.Lock()
-		a.inFlight--
-		a.counts.inferOK.Add(1)
-		a.statMu.Unlock()
 		// Two cheap gates before anything is stored: the box has to sit on
 		// something that moved, and it must not be the same scenery the lens has
 		// been reporting all day.
@@ -918,6 +983,9 @@ func (r *Runtime) aiLoop(a *lensAI, interval time.Duration) {
 		// detection event is still being merged.
 		if trig := a.evalRules(dets, now); len(trig) > 0 {
 			r.recordRuleEvents(a, f, dets, trig)
+		}
+		if !r.currentAI(a, f.Gen) {
+			continue
 		}
 		best := dets[0].Score
 		for _, d := range dets[1:] {
@@ -1068,13 +1136,25 @@ func (a *lensAI) attachTracks(dets []ai.Detection, now time.Time, mediaMS ...int
 }
 
 func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) {
+	if !r.currentAI(a, f.Gen) {
+		return
+	}
+	// A direct callback can carry a track from a previous policy. Only a
+	// tracker already initialized on this stream can attest to an earlier hit.
+	foreignTrack := a.gen != f.Gen
+	a.beginGeneration(f.Gen)
 	now := time.Now().UnixMilli()
 	// A detection is also a reason to keep recording in motion mode: a car can
-	// sit still enough that the grid never fires.
-	r.NoteMotion(a.lens, f.At)
+	// sit still enough that the grid never fires. f.Gen is the generation
+	// captured when the frame was sampled; a queued callback delivered after a
+	// ResetLens or mode switch is stale and the recorder ignores it.
+	r.NoteMotionGen(a.lens, f.At, f.Gen)
 	// AI target recording only arms on confirmed detections of the enabled
 	// classes; pixel motion alone must never open a segment in that mode.
 	targetKind := r.targetKindOf(a.lens, dets)
+	if !r.currentAI(a, f.Gen) {
+		return
+	}
 	if targetKind != "" {
 		a.lastTargetMS.Store(now)
 	}
@@ -1097,7 +1177,7 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		// A visible AI class that is not an enabled recording target is still
 		// a valid visible event: give it a bounded raw evidence window in AI
 		// target mode (KJ-R58-001). targetKind != "" keeps the target policy.
-		r.NoteEvidence(a.lens, f.At, kind)
+		r.NoteEvidenceGen(a.lens, f.At, kind, f.Gen)
 	}
 	score := 0.0
 	for _, d := range dets {
@@ -1136,6 +1216,9 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		polPre = int64(pol.Applied.PreSec) * 1000
 		polPost = int64(pol.Applied.PostSec) * 1000
 	}
+	if !r.currentAI(a, f.Gen) {
+		return
+	}
 	if extend {
 		polSame := true
 		if targetKind != "" {
@@ -1155,7 +1238,10 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 			if targetKind != "" {
 				// Same episode and policy: the recorder already holds the
 				// original first-seen anchor; this frame only moves the tail.
-				r.NoteTarget(a.lens, f.At, f.At, targetKind)
+				r.NoteTargetGen(a.lens, f.At, f.At, targetKind, f.Gen)
+			}
+			if !r.currentAI(a, f.Gen) {
+				return
 			}
 			openID := a.eventID.Load()
 			openTracks, _ := a.eventTracks.Load().(idSet)
@@ -1169,7 +1255,10 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 				err = r.st.ExtendEventConfirm(ctx, openID, now+8000, f.At.UnixMilli())
 			} else {
 				err = r.st.ExtendEvent(ctx, openID, now+8000)
-				if from, to, ok := r.evidenceWindow(a.lens, f.At, now); ok {
+				if !r.currentAI(a, f.Gen) {
+					return
+				}
+				if from, to, ok := r.evidenceWindow(a.lens, f.At, now); ok && r.currentAI(a, f.Gen) {
 					if eerr := r.st.ExtendEventEvidence(ctx, openID, from, to); eerr != nil {
 						r.log.Warn("ai: event evidence extend failed", "lens", a.lens, "err", eerr)
 					}
@@ -1178,7 +1267,7 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 			if err != nil {
 				r.log.Warn("ai: event extend failed", "lens", a.lens, "err", err)
 			}
-			if r.cfg.Face.Enabled && hasPerson && now-a.lastFaceMS.Load() >= faceExtendEveryMS {
+			if r.currentAI(a, f.Gen) && r.cfg.Face.Enabled && hasPerson && now-a.lastFaceMS.Load() >= faceExtendEveryMS {
 				a.lastFaceMS.Store(now)
 				fr := decode.Frame{RGB: append([]byte(nil), f.RGB...), W: f.W, H: f.H, At: f.At}
 				go r.recognizeEvent(openID, a.lens, fr, dets)
@@ -1194,14 +1283,17 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	// of an unreachable old track anchor.
 	var targetFirst time.Time
 	if targetKind != "" {
-		if extend {
+		if extend || foreignTrack {
 			targetFirst = f.At
 		} else {
 			targetFirst = r.targetFirstSeen(a.lens, dets, now, f.At)
 		}
-		r.NoteTarget(a.lens, f.At, targetFirst, targetKind)
+		r.NoteTargetGen(a.lens, f.At, targetFirst, targetKind, f.Gen)
 	}
 
+	if !r.currentAI(a, f.Gen) {
+		return
+	}
 	tr := r.writeThumbResult(a.lens, f, dets)
 	thumbAt := time.Now().UnixMilli()
 	ev := store.Event{
@@ -1242,13 +1334,26 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 	} else if from, to, ok := r.evidenceWindow(a.lens, f.At, now); ok {
 		ev.EvidenceFromMS, ev.EvidenceToMS = from, to
 	}
+	if !r.currentAI(a, f.Gen) {
+		return
+	}
 	id, err := r.st.InsertEvent(ctx, ev)
 	if err != nil {
 		r.log.Warn("ai: event insert failed", "lens", a.lens, "err", err)
 		return
 	}
+	if !r.currentAI(a, f.Gen) {
+		return
+	}
 	ev.ID = id
 	r.pipeEvent(a.lens)
+	if !r.currentAI(a, f.Gen) {
+		return
+	}
+	r.registerEventClip(ev, f.At, kind, f.Gen)
+	if !r.currentAI(a, f.Gen) {
+		return
+	}
 	a.eventID.Store(id)
 	a.lastFire.Store(now)
 	r.scheduleAutoCover(id)
@@ -1263,17 +1368,24 @@ func (r *Runtime) recordAIEvent(a *lensAI, f decode.Frame, dets []ai.Detection) 
 		a.eventPolMode.Store(polMode)
 	}
 	r.log.Info("ai event", "lens", a.lens, "id", id, "kind", kind, "objects", len(dets), "tracks", len(cur), "score", score)
-	go r.cutClip(id, a.lens, now-1500, now+8000)
-	r.registerEventClip(ev, f.At, kind)
 	// Re-read after the clip request is recorded so the live note carries the
 	// initial clip state (KJ-R51).
 	if fresh, ferr := r.st.GetEvent(ctx, id); ferr == nil {
 		ev = fresh
 	}
+	if !r.currentAI(a, f.Gen) {
+		return
+	}
 	r.publishEvent(ev)
+	if !r.currentAI(a, f.Gen) {
+		return
+	}
 	r.notifyEvent(ev)
+	if !r.currentAI(a, f.Gen) {
+		return
+	}
 	r.afterEventThumb(ev, a.lens, tr, f.At)
-	if r.cfg.Face.Enabled && hasPerson {
+	if r.currentAI(a, f.Gen) && r.cfg.Face.Enabled && hasPerson {
 		// The decoder reuses its frame buffer, so copy before leaving the loop.
 		fr := decode.Frame{RGB: append([]byte(nil), f.RGB...), W: f.W, H: f.H, At: f.At}
 		go r.recognizeEvent(id, a.lens, fr, dets)
@@ -1431,10 +1543,13 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for _, t := range trig {
+		if !r.currentAI(a, f.Gen) {
+			return
+		}
 		// A rule event is a valid visible event: in AI target mode it gets a
 		// bounded raw evidence window even when no recording target matched
 		// (KJ-R58-001).
-		r.NoteEvidence(a.lens, f.At, t.Rule.Kind)
+		r.NoteEvidenceGen(a.lens, f.At, t.Rule.Kind, f.Gen)
 		hit := make([]ai.Detection, 0, len(dets))
 		for _, d := range dets {
 			if d.TrackID == t.TrackID {
@@ -1460,6 +1575,9 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 			"track_id": t.TrackID,
 			"detail":   t.Detail,
 		})
+		if !r.currentAI(a, f.Gen) {
+			return
+		}
 		tr := r.writeThumbResult(a.lens, f, hit)
 		ev := store.Event{
 			LensID:            a.lens,
@@ -1486,23 +1604,43 @@ func (r *Runtime) recordRuleEvents(a *lensAI, f decode.Frame, dets []ai.Detectio
 		if from, to, ok := r.evidenceWindow(a.lens, f.At, now); ok {
 			ev.EvidenceFromMS, ev.EvidenceToMS = from, to
 		}
+		if !r.currentAI(a, f.Gen) {
+			return
+		}
 		id, err := r.st.InsertEvent(ctx, ev)
 		if err != nil {
 			r.log.Warn("rules: event insert failed", "lens", a.lens, "rule", t.Rule.ID, "err", err)
 			continue
 		}
+		if !r.currentAI(a, f.Gen) {
+			return
+		}
 		ev.ID = id
 		r.pipeEvent(a.lens)
+		if !r.currentAI(a, f.Gen) {
+			return
+		}
+		r.registerEventClip(ev, f.At, t.Rule.Kind, f.Gen)
+		if !r.currentAI(a, f.Gen) {
+			return
+		}
 		r.log.Info("rule event", "lens", a.lens, "id", id, "rule", t.Rule.ID,
 			"kind", t.Rule.Kind, "track", t.TrackID, "detail", t.Detail)
-		go r.cutClip(id, a.lens, now-1000, now+6000)
-		r.registerEventClip(ev, f.At, t.Rule.Kind)
 		r.scheduleAutoCover(id)
 		if fresh, ferr := r.st.GetEvent(ctx, id); ferr == nil {
 			ev = fresh
 		}
+		if !r.currentAI(a, f.Gen) {
+			return
+		}
 		r.publishEvent(ev)
+		if !r.currentAI(a, f.Gen) {
+			return
+		}
 		r.notifyEvent(ev)
+		if !r.currentAI(a, f.Gen) {
+			return
+		}
 		r.afterEventThumb(ev, a.lens, tr, f.At)
 	}
 }
@@ -1622,42 +1760,22 @@ var ErrAIUnavailable = errors.New("AI 检测未启用")
 // lens. It is what the settings page's self-test button calls: a real inference
 // with the current model and thresholds, not a simulation.
 func (r *Runtime) DetectOnce(ctx context.Context, lens string) ([]ai.Detection, int64, error) {
-	if r.aiDet == nil {
-		if r.aiErr != "" {
-			return nil, 0, errors.New(r.aiErr)
-		}
-		return nil, 0, ErrAIUnavailable
-	}
-	r.mu.Lock()
-	var m *lensMotion
-	for _, c := range r.cams {
-		if mm, ok := c.motions[lens]; ok {
-			m = mm
-			break
-		}
-	}
-	r.mu.Unlock()
-	if m == nil {
-		return nil, 0, store.ErrNotFound
-	}
-	snap := m.lastFrame.Load()
-	if snap == nil || len(snap.RGB) == 0 {
-		return nil, 0, ErrNoFrame
-	}
-	started := time.Now()
-	dets, err := detectFrame(r.aiDet, snap.RGB, snap.W, snap.H)
-	if err != nil {
-		return nil, 0, err
-	}
-	return dets, time.Since(started).Milliseconds(), nil
+	dets, _, ms, err := r.detectSnapshot(lens, false)
+	return dets, ms, err
 }
 
-// DetectPreview is DetectOnce plus a JPEG with the boxes burned in, which is
-// what makes the self-test result verifiable at a glance.
+// DetectPreview annotates exactly the picture used for inference, even if a
+// different one was published while the detector was running.
 func (r *Runtime) DetectPreview(ctx context.Context, lens string) ([]ai.Detection, []byte, int64, error) {
-	dets, ms, err := r.DetectOnce(ctx, lens)
-	if err != nil {
-		return nil, nil, 0, err
+	return r.detectSnapshot(lens, true)
+}
+
+func (r *Runtime) detectSnapshot(lens string, preview bool) ([]ai.Detection, []byte, int64, error) {
+	if r.aiDet == nil {
+		if r.aiErr != "" {
+			return nil, nil, 0, errors.New(r.aiErr)
+		}
+		return nil, nil, 0, ErrAIUnavailable
 	}
 	r.mu.Lock()
 	var m *lensMotion
@@ -1672,12 +1790,21 @@ func (r *Runtime) DetectPreview(ctx context.Context, lens string) ([]ai.Detectio
 		return nil, nil, 0, store.ErrNotFound
 	}
 	snap := m.lastFrame.Load()
-	if snap == nil {
+	if snap == nil || len(snap.RGB) == 0 || !r.currentMotion(m, snap.Gen) {
 		return nil, nil, 0, ErrNoFrame
 	}
-	jpg, err := encodeJPEG(decode.Frame{RGB: snap.RGB, W: snap.W, H: snap.H, At: snap.At}, dets, 82)
+	started := time.Now()
+	dets, err := detectFrame(r.aiDet, snap.RGB, snap.W, snap.H)
 	if err != nil {
-		return dets, nil, ms, nil
+		return nil, nil, 0, err
+	}
+	ms := time.Since(started).Milliseconds()
+	var jpg []byte
+	if preview {
+		jpg, _ = encodeJPEG(*snap, dets, 82)
+	}
+	if !r.currentMotion(m, snap.Gen) {
+		return nil, nil, 0, ErrNoFrame
 	}
 	return dets, jpg, ms, nil
 }

@@ -24,6 +24,9 @@ type Frame struct {
 	W   int
 	H   int
 	At  time.Time
+	// Gen identifies the compressed input stream that produced this picture.
+	// At remains the output clock; fps filtering is not a 1:1 mapping.
+	Gen uint64
 }
 
 // Options configures an Extractor.
@@ -62,10 +65,15 @@ func (o *Options) fill() {
 	}
 }
 
+type accessUnit struct {
+	data []byte
+	key  bool
+}
+
 // Extractor runs ffmpeg and exposes decoded frames.
 type Extractor struct {
 	opt Options
-	in  chan []byte
+	in  chan accessUnit // a separate queue per generation, never reused
 	out chan Frame
 
 	// blank counts frames thrown away because the decoder had no picture to
@@ -78,8 +86,19 @@ type Extractor struct {
 	mu       sync.Mutex
 	closed   bool
 	skipping bool
-	cancel context.CancelFunc
-	done   chan struct{}
+	cancel   context.CancelFunc
+	done     chan struct{}
+
+	gen     uint64
+	stopRun context.CancelFunc
+	genFn   func() uint64
+}
+
+// SetGenFunc installs the generation source sampled at compressed ingress.
+func (e *Extractor) SetGenFunc(fn func() uint64) {
+	e.mu.Lock()
+	e.genFn = fn
+	e.mu.Unlock()
 }
 
 // Dropped reports how many decoded frames were discarded as concealment.
@@ -158,7 +177,7 @@ func New(opt Options) *Extractor {
 	opt.fill()
 	return &Extractor{
 		opt:  opt,
-		in:   make(chan []byte, 16),
+		in:   make(chan accessUnit, 16),
 		out:  make(chan Frame, 2),
 		done: make(chan struct{}),
 	}
@@ -184,33 +203,66 @@ func (e *Extractor) Write(annexb []byte, keyframe bool) {
 		return
 	}
 	e.mu.Lock()
-	closed := e.closed
-	if closed {
+	fn := e.genFn
+	e.mu.Unlock()
+	var gen uint64
+	if fn != nil {
+		gen = fn()
+	}
+	e.WriteGen(annexb, keyframe, gen)
+}
+
+// WriteGen is used when the pump samples the generation before recorder I/O.
+func (e *Extractor) WriteGen(annexb []byte, keyframe bool, gen uint64) {
+	if len(annexb) == 0 {
+		return
+	}
+	var stop context.CancelFunc
+	e.mu.Lock()
+	if e.closed || gen < e.gen {
 		e.mu.Unlock()
 		return
 	}
-	if e.skipping {
-		// Inside a damaged GOP: nothing is decodable until the next keyframe,
-		// so do not spend the queue on it.
-		if !keyframe {
-			e.mu.Unlock()
-			return
+	if gen != e.gen {
+		// FFmpeg can buffer, drop or duplicate pictures. Retire the entire
+		// queue and process together, even if its stdin writer is blocked.
+		// A fresh key stays queued for the replacement while the old one exits.
+		e.gen = gen
+		e.in = make(chan accessUnit, cap(e.in))
+		e.skipping = true
+		stop = e.stopRun
+		// Publish and retire under the same lock. A slow consumer must not
+		// lose the first picture to two already-obsolete queued pictures.
+		for len(e.out) > 0 {
+			select {
+			case <-e.out:
+			default:
+			}
 		}
+	}
+	if e.skipping && !keyframe {
+		e.mu.Unlock()
+		if stop != nil {
+			stop()
+		}
+		return
+	}
+	// Commit the key and clear skipping together. No pipe I/O or waiting
+	// for the retiring process on the camera pump.
+	var drops int64
+	select {
+	case e.in <- accessUnit{data: append([]byte(nil), annexb...), key: keyframe}:
 		e.skipping = false
+	default:
+		e.skipping = true
+		drops = e.gapDrops.Add(1)
 	}
 	e.mu.Unlock()
-
-	buf := make([]byte, len(annexb))
-	copy(buf, annexb)
-	select {
-	case e.in <- buf:
-	default:
-		e.mu.Lock()
-		e.skipping = true
-		e.mu.Unlock()
-		if n := e.gapDrops.Add(1); n == 1 || n%100 == 0 {
-			e.opt.Logger.Warn("decode: queue full, waiting for a keyframe", "drops", n)
-		}
+	if stop != nil {
+		stop()
+	}
+	if drops == 1 || drops > 0 && drops%100 == 0 {
+		e.opt.Logger.Warn("decode: queue full, waiting for a keyframe", "drops", drops)
 	}
 }
 
@@ -238,29 +290,40 @@ func (e *Extractor) loop(ctx context.Context) {
 	backoff := 500 * time.Millisecond
 	for ctx.Err() == nil {
 		started := time.Now()
-		err := e.run(ctx)
+		runCtx, stop := context.WithCancel(ctx)
+		e.mu.Lock()
+		in, gen := e.in, e.gen
+		e.stopRun = stop
+		e.mu.Unlock()
+		err := e.run(runCtx, in, gen)
 		if ctx.Err() != nil {
+			stop()
 			return
+		}
+		if runCtx.Err() != nil {
+			stop()
+			backoff = 500 * time.Millisecond
+			continue // intentional rotation, no crash backoff
 		}
 		if time.Since(started) > 30*time.Second {
 			backoff = 500 * time.Millisecond
 		}
 		e.opt.Logger.Warn("decode: ffmpeg exited, restarting", "err", err, "in", time.Since(started).Round(time.Millisecond), "backoff", backoff)
 		select {
-		case <-ctx.Done():
-			return
+		case <-runCtx.Done(): // rotation also interrupts a crash backoff
+			stop()
+			backoff = 500 * time.Millisecond
+			continue
 		case <-time.After(backoff):
 		}
+		stop()
 		if backoff < 8*time.Second {
 			backoff *= 2
 		}
 	}
 }
 
-func (e *Extractor) run(ctx context.Context) error {
-	e.mu.Lock()
-	e.skipping = true // a fresh ffmpeg needs a keyframe before anything decodes
-	e.mu.Unlock()
+func (e *Extractor) run(ctx context.Context, in <-chan accessUnit, gen uint64) error {
 	w, h := e.opt.Width, e.opt.Height
 
 	// The input format must match the stream. ffmpeg's hevc demuxer does not
@@ -268,7 +331,7 @@ func (e *Extractor) run(ctx context.Context) error {
 	// hardcoded "-f hevc" left every H.264 camera decoding to nothing: no
 	// error, no frames, motion and AI silently dead while recording carried
 	// on. Sniff the first access unit instead of trusting a constant.
-	first, err := e.first(ctx)
+	first, err := firstKey(ctx, in)
 	if err != nil {
 		return err
 	}
@@ -295,6 +358,8 @@ func (e *Extractor) run(ctx context.Context) error {
 	}
 	args = append(args, "-vf", filter, "-pix_fmt", e.opt.PixFmt, "-f", "rawvideo", "pipe:1")
 
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, e.opt.FFmpeg, args...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -313,6 +378,7 @@ func (e *Extractor) run(ctx context.Context) error {
 	writeDone := make(chan struct{})
 	go func() {
 		defer close(writeDone)
+		defer cancel()
 		// The access unit the codec was sniffed from is still part of the
 		// stream: feed it before the queue or the decoder starts mid-GOP.
 		if _, err := stdin.Write(first); err != nil {
@@ -322,11 +388,11 @@ func (e *Extractor) run(ctx context.Context) error {
 			select {
 			case <-ctx.Done():
 				return
-			case buf, ok := <-e.in:
+			case buf, ok := <-in:
 				if !ok {
 					return
 				}
-				if _, err := stdin.Write(buf); err != nil {
+				if _, err := stdin.Write(buf.data); err != nil {
 					return
 				}
 			}
@@ -353,14 +419,19 @@ func (e *Extractor) run(ctx context.Context) error {
 			}
 			continue
 		}
-		f := Frame{RGB: rgb, W: w, H: h, At: time.Now()}
-		select {
-		case e.out <- f:
-		default: // consumer busy: drop
+		f := Frame{RGB: rgb, W: w, H: h, At: time.Now(), Gen: gen}
+		e.mu.Lock()
+		if e.gen == gen {
+			select {
+			case e.out <- f:
+			default: // consumer busy: drop
+			}
 		}
+		e.mu.Unlock()
 	}
-	stdin.Close()
+	cancel() // wake an idle input loop on unexpected EOF as well as rotation
 	<-writeDone
+	stdin.Close()
 	if err := cmd.Wait(); err != nil {
 		// stderr used to be collected and never read, so every decode failure
 		// surfaced as "ffmpeg exited, restarting" with no reason. The tail is
@@ -373,17 +444,20 @@ func (e *Extractor) run(ctx context.Context) error {
 	return nil
 }
 
-// first waits for the first access unit of a session so run can tell H.264
-// from HEVC before it starts ffmpeg.
-func (e *Extractor) first(ctx context.Context) ([]byte, error) {
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case buf, ok := <-e.in:
-		if !ok {
-			return nil, io.EOF
+// A restart can leave delta packets queued. Sniff only a decodable start.
+func firstKey(ctx context.Context, in <-chan accessUnit) ([]byte, error) {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case buf, ok := <-in:
+			if !ok {
+				return nil, io.EOF
+			}
+			if buf.key {
+				return buf.data, nil
+			}
 		}
-		return buf, nil
 	}
 }
 

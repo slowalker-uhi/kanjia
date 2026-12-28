@@ -10,6 +10,15 @@ name: integration
 # the fast gate; this is the evidence gate.
 on:
   workflow_dispatch:
+    inputs:
+      suite:
+        type: choice
+        options: [full, motion]
+        default: full
+        required: true
+      expected_sha:
+        description: 'motion: reviewed branch tip (full 40-character SHA)'
+        type: string
   schedule:
     - cron: "0 3 * * 1"
 
@@ -17,7 +26,114 @@ permissions:
   contents: read
 
 jobs:
+  motion:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'motion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: motion-${{ github.sha }}
+      cancel-in-progress: false
+    env:
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      GOMAXPROCS: '2'
+      PYTHONDONTWRITEBYTECODE: '1'
+      LAB: kj-motion-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pin the reviewed branch commit before running tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/motion-evidence"
+          echo "EVIDENCE=$EVIDENCE" >> "$GITHUB_ENV"
+          mkdir "$EVIDENCE"
+          [[ $GITHUB_REF_TYPE == branch && $EXPECTED_SHA =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+          printf '%s\n' "$GITHUB_REF" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$EVIDENCE/identity.txt"
+          git ls-tree -r HEAD -- internal scripts/testing .github/workflows/integration.yml > "$EVIDENCE/tree.txt"
+          python3 scripts/testing/motion_continuity_test.py
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check exact boundaries on this same commit
+        timeout-minutes: 6
+        run: |
+          python3 scripts/testing/motion_continuity_accept.py go
+          test -s "$EVIDENCE/go.json"
+      - name: Build the measured image once
+        timeout-minutes: 9
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git archive "$EXPECTED_SHA" | docker build --build-arg VERSION=motion-lab --build-arg COMMIT="$GITHUB_SHA" -t "$LAB" -
+          docker image inspect --format '{{.Id}}' "$LAB" > "$EVIDENCE/image-id.txt"
+          docker run --rm --label "kj.motion=$LAB" "$LAB" -version | tee "$EVIDENCE/version.txt"
+          grep -Fq "($GITHUB_SHA)" "$EVIDENCE/version.txt"
+          docker run --rm --label "kj.motion=$LAB" --entrypoint cat "$LAB" /usr/local/bin/kanjiad > "$EVIDENCE/kanjiad"
+          go version -m "$EVIDENCE/kanjiad" | sed '1s|^.*/kanjiad:|kanjiad:|' > "$EVIDENCE/buildinfo.txt"
+          docker save "$LAB" | gzip -1 > "$EVIDENCE/image.tar.gz"
+      - name: Both codecs, natural rotation, cooldown, disconnect and playback
+        timeout-minutes: 11
+        run: timeout -k 20s 600s python3 scripts/testing/motion_continuity_accept.py media
+      - name: Verify cleanup of this run's disposable lab
+        if: always()
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          ids=$(docker ps -aq --filter "label=kj.motion=$LAB")
+          if [[ -n $ids ]]; then docker rm -fv $ids; fi
+          networks=$(docker network ls -q --filter "label=kj.motion=$LAB")
+          if [[ -n $networks ]]; then docker network rm $networks; fi
+          ids=$(docker ps -aq --filter "label=kj.motion=$LAB")
+          networks=$(docker network ls -q --filter "label=kj.motion=$LAB")
+          [[ -z $ids && -z $networks ]]
+          rm -f "$RUNNER_TEMP/$LAB.yaml"
+          echo cleaned > "$EVIDENCE/cleanup.txt"
+      - name: Require both reports and both playable codecs
+        run: |
+          cd "$EVIDENCE"
+          python3 - <<'PY'
+          import json, os, pathlib
+          for name in ('go', 'media'):
+              report = json.loads(pathlib.Path(name+'.json').read_text())
+              if report['passed'] is not True or report['sha'] != os.environ['GITHUB_SHA']:
+                  raise SystemExit('incomplete or mismatched report')
+          for codec in ('h264', 'hevc'):
+              row = report[codec]
+              if len(row['clips']) != 6 or len(row['segments']) < 5 or len(row['posts']) != 4:
+                  raise SystemExit('incomplete codec evidence')
+          PY
+          for file in identity.txt tree.txt kanjiad image.tar.gz buildinfo.txt image-id.txt cleanup.txt; do
+            test -s "$file"
+          done
+      - name: Seal evidence even on failure
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$EVIDENCE"
+          echo '${{ job.status }}' > status.txt
+          sha256sum -- * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/motion-evidence/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
   wall:
+    if: github.event_name == 'schedule' || inputs.suite != 'motion'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -54,8 +170,9 @@ jobs:
       - name: add logical lenses
         run: |
           pw="$(python3 -c "import json;print(json.load(open('runs/lab/state.json'))['password'])")"
-          python3 scripts/testing/lab_lenses.py \
-            --base http://127.0.0.1:18780 --password "$pw" \
+          echo "::add-mask::$pw"
+          KANJIA_ADMIN_PASS="$pw" python3 scripts/testing/lab_lenses.py \
+            --base http://127.0.0.1:18780 \
             --count 6 --view-only 2 --out lab-lenses.json
           echo "KANJIA_ADMIN_PASS=$pw" >> "$GITHUB_ENV"
 
@@ -95,9 +212,8 @@ jobs:
       # a visible business anchor and no JavaScript error.
       - name: page smoke (every route renders)
         run: |
-          python3 scripts/testing/page_smoke.py \
+          KJ_USER=admin KJ_PASS="$KANJIA_ADMIN_PASS" python3 scripts/testing/page_smoke.py \
             --base http://127.0.0.1:18780 \
-            --token "$(python3 -c "import json,urllib.request;b=json.dumps({'username':'admin','password':'$KANJIA_ADMIN_PASS'}).encode();r=urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18780/api/auth/login',data=b,headers={'Content-Type':'application/json'}));print(json.load(r)['token'])")" \
             --out page-smoke.json
 
       # Round 64 (KJ-R64-005/007/009): a real motion event from the detector on a
@@ -202,6 +318,7 @@ jobs:
   # empty scene, and a fresh event after a stop/reconnect. Nothing is injected
   # into the event DB and no detector threshold is changed.
   continuity:
+    if: github.event_name == 'schedule' || inputs.suite != 'motion'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -238,8 +355,9 @@ jobs:
       - name: add logical lenses
         run: |
           pw="$(python3 -c "import json;print(json.load(open('runs/lab/state.json'))['password'])")"
-          python3 scripts/testing/lab_lenses.py \
-            --base http://127.0.0.1:18780 --password "$pw" \
+          echo "::add-mask::$pw"
+          KANJIA_ADMIN_PASS="$pw" python3 scripts/testing/lab_lenses.py \
+            --base http://127.0.0.1:18780 \
             --count 6 --view-only 2 --out lab-lenses.json
           echo "KANJIA_ADMIN_PASS=$pw" >> "$GITHUB_ENV"
 

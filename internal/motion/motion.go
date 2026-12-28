@@ -110,6 +110,11 @@ type Detector struct {
 	hasPrev bool
 	streak  int
 	last    time.Time
+	// present reports whether the last Update saw confirmed motion after the
+	// exclusion mask, luma, threshold and confirmation filters, regardless of
+	// the event cooldown. The recording keep-alive follows it so continuous
+	// motion keeps one segment alive between event notifications.
+	present bool
 	// changed is the set of unmasked cells that moved on the last Update. The
 	// AI path reads it right after Update (same goroutine) so a detection can be
 	// required to sit on something that actually moved.
@@ -335,6 +340,7 @@ func Cells(gray []byte, w, h int) Grid {
 // score is the fraction of unmasked cells whose brightness moved by at least
 // Config.MinDelta since the previous frame.
 func (d *Detector) Update(cells Grid, luma float64, now time.Time) (fired bool, score float64) {
+	d.present = false
 	total := unmasked(d.mask)
 	if total <= 0 {
 		total = 1
@@ -401,12 +407,44 @@ func (d *Detector) Update(cells Grid, luma float64, now time.Time) (fired bool, 
 	if d.streak < d.cfg.ConfirmFrames {
 		return false, score
 	}
+	// Motion is confirmed on this frame. The recorder keep-alive follows this
+	// flag; the cooldown below only decides whether an event notification is
+	// due now, not whether the picture is still moving.
+	d.present = true
 	if !d.last.IsZero() && now.Sub(d.last) < d.cfg.Cooldown {
 		return false, score
 	}
 	d.last = now
 	d.streak = 0
 	return true, score
+}
+
+// Present reports whether the last Update confirmed motion on that frame after
+// the mask, luma, threshold and confirmation filters, independent of the event
+// cooldown. It is false before the first frame and on frames without enough
+// change.
+func (d *Detector) Present() bool { return d.present }
+
+// ResetStream starts an independent scene. Its first confirmed change may
+// fire even when the new stream's clock precedes the last event.
+func (d *Detector) ResetStream() {
+	d.ResetConfirmation()
+	d.last = time.Time{}
+}
+
+// ResetConfirmation clears the frame-diff and confirmation state so the first
+// frame after a sampling gap (for example a paused schedule) is treated as a
+// new previous sample instead of confirming motion against a stale one. The
+// event cooldown is kept: a pause is not a reason to forget the last event.
+func (d *Detector) ResetConfirmation() {
+	d.hasPrev = false
+	d.streak = 0
+	d.present = false
+	d.changed = Bits{}
+	d.lastChanged = 0
+	d.lastConnected = 0
+	d.envHold = 0
+	d.hasPrevLuma = false
 }
 
 // GrayImage wraps a raw grayscale buffer as an image.Image so it can be encoded

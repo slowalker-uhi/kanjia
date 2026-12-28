@@ -289,7 +289,10 @@ func (r *Runtime) checkAlerts(ctx context.Context, now time.Time) error {
 			}
 			expect := true
 			if mode == recorder.ModeMotion || mode == recorder.ModeAITargets {
-				expect = hasRec && (rec.Open || rec.Armed)
+				// WaitingKey is a pending trigger waiting for a keyframe (motion
+				// cap/gap close with a live window, AI target waiting to start):
+				// the lens is expected to write, not idle by mode.
+				expect = hasRec && (rec.Open || rec.Armed || rec.WaitingKey)
 			}
 			if r.RecordModeState(l.ID).SchedulePaused {
 				expect = false

@@ -62,6 +62,7 @@ type clipSession struct {
 	postUS   int64
 	preUS    int64
 	gen      int64
+	source   uint64 // recording generation at compressed ingress, independent of clip task gen
 	frames   []media.Frame
 	audio    []media.Frame
 	lastPTS  int64
@@ -186,8 +187,16 @@ func (cm *clipManager) feed(f media.Frame) {
 		return
 	}
 	var done []*clipSession
+	start := cm.streamStart(f.Lens)
 	for _, s := range list {
 		if s.done {
+			continue
+		}
+		if s.source < start {
+			// ResetLens has retired the recorder ring, but the matching
+			// session cleanup may not have acquired cm.mu yet.
+			s.done = true
+			done = append(done, s)
 			continue
 		}
 		if f.Audio {
@@ -245,14 +254,34 @@ func (cm *clipManager) feed(f media.Frame) {
 	}
 }
 
+func (cm *clipManager) streamStart(lens string) uint64 {
+	if cm.rt == nil || cm.rt.rec == nil {
+		return 0
+	}
+	return cm.rt.rec.LensStreamStart(lens)
+}
+
 // resetLens finalises capture sessions of a lens whose stream reconnected:
 // frames before and after a reconnect must not be spliced into one clip.
 func (cm *clipManager) resetLens(lens string) {
 	cm.mu.Lock()
-	list := cm.sessions[lens]
-	delete(cm.sessions, lens)
-	for _, s := range list {
+	start := cm.streamStart(lens)
+	kept := cm.sessions[lens][:0]
+	var list []*clipSession
+	for _, s := range cm.sessions[lens] {
+		// Registration may have already seen the fresh ring. A standalone
+		// clip reset without a recorder boundary still flushes everything.
+		if start != 0 && s.source >= start {
+			kept = append(kept, s)
+			continue
+		}
 		s.done = true
+		list = append(list, s)
+	}
+	if len(kept) == 0 {
+		delete(cm.sessions, lens)
+	} else {
+		cm.sessions[lens] = kept
 	}
 	cm.mu.Unlock()
 	for _, s := range list {
@@ -296,7 +325,7 @@ func (cm *clipManager) dropAll(reason string) {
 // pump already wrote into the ring is in the snapshot; every frame written
 // after that finds the session in the map. Duplicates on the boundary are
 // dropped by PTS in feed(). No DB or file IO happens under the session lock.
-func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string, gen int64) {
+func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string, gen int64, source uint64) bool {
 	rt := cm.rt
 	preUS := int64(rt.cfg.Storage.EventClipPreSec) * 1_000_000
 	postUS := int64(rt.cfg.Storage.EventClipPostSec) * 1_000_000
@@ -309,9 +338,13 @@ func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string, g
 	s := &clipSession{
 		eventID: ev.ID, lens: ev.LensID, kind: kind, anchorUS: anchorUS,
 		fromUS: fromUS, toUS: toUS, preUS: preUS, postUS: postUS,
-		gen: gen, created: time.Now(),
+		gen: gen, source: source, created: time.Now(),
 	}
 	cm.mu.Lock()
+	if cm.stopped || !rt.frameCurrent(ev.LensID, source) {
+		cm.mu.Unlock()
+		return false
+	}
 	video, audio := rt.rec.SnapshotClipRing(ev.LensID, anchorUS)
 	for _, f := range video {
 		if f.Audio {
@@ -335,11 +368,18 @@ func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string, g
 			}
 		}
 	}
+	// A reset can acquire the recorder lock during the snapshot. Check
+	// again at admission under cm.mu, before submitting even a complete
+	// pre-buffered job. A later reset must pass this same session lock.
+	if !rt.frameCurrent(ev.LensID, source) {
+		cm.mu.Unlock()
+		return false
+	}
 	if len(s.frames) > 0 && s.lastPTS >= toUS {
 		s.done = true
 		cm.mu.Unlock()
 		cm.submit(s)
-		return
+		return true
 	}
 	list := cm.sessions[ev.LensID]
 	// Overlapping events beyond the per-lens bound: finalise the oldest ones
@@ -358,6 +398,7 @@ func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string, g
 	for _, o := range old {
 		cm.submit(o)
 	}
+	return true
 }
 
 func (cm *clipManager) submit(s *clipSession) {
@@ -599,14 +640,18 @@ func (cm *clipManager) close() {
 
 // registerEventClip starts the event clip capture for a newly inserted event.
 // It is called from every event creation path (motion, AI, rule, object).
-func (r *Runtime) registerEventClip(ev store.Event, anchor time.Time, kind string) {
+func (r *Runtime) registerEventClip(ev store.Event, anchor time.Time, kind string, source uint64) {
 	if r.clips == nil || !r.cfg.Storage.EventClipEnabled {
 		return
 	}
 	if ev.ID <= 0 || ev.LensID == "" {
 		return
 	}
-	if r.rec == nil || !r.rec.LensEnabled(ev.LensID) {
+	enabled := r.rec != nil && r.rec.LensEnabled(ev.LensID)
+	if !r.frameCurrent(ev.LensID, source) {
+		return
+	}
+	if !enabled {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		_ = r.st.UpdateEventClipMeta(ctx, ev.ID, "", store.EventClipMeta{
 			Status: "blocked", Error: "record_disabled", AnchorMS: anchor.UnixMilli(),
@@ -631,11 +676,31 @@ func (r *Runtime) registerEventClip(ev store.Event, anchor time.Time, kind strin
 		anchorUS = time.Now().UnixMicro()
 	}
 	path := ev.ClipPath
-	_, _ = r.st.UpdateEventClipMetaGen(ctx, ev.ID, gen, path, store.EventClipMeta{
+	if !r.frameCurrent(ev.LensID, source) {
+		cancel()
+		return
+	}
+	ok, err := r.st.UpdateEventClipMetaGen(ctx, ev.ID, gen, path, store.EventClipMeta{
 		Status: "pending", RequestedFromMS: (anchorUS - preUS) / 1000, RequestedToMS: (anchorUS + postUS) / 1000,
 		AnchorMS: anchorUS / 1000, Source: "live_ring", UpdatedMS: time.Now().UnixMilli(),
 	})
 	cancel()
-	r.clips.register(ev, anchor, kind, gen)
+	if err != nil {
+		r.log.Warn("event clip request failed", "event", ev.ID, "err", err)
+		return
+	}
+	if !ok {
+		return
+	}
+	if !r.clips.register(ev, anchor, kind, gen, source) {
+		// This task already owns a persisted pending request. Settle only
+		// that task, outside the ring/session locks, never a newer retry.
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if _, err := r.st.SetEventClipStatusGen(ctx, ev.ID, gen, "blocked", "stream_changed"); err != nil {
+			r.log.Warn("retired clip request update failed", "event", ev.ID, "err", err)
+		}
+		return
+	}
 	r.pipeClip(ev.LensID)
 }

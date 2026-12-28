@@ -26,6 +26,7 @@ type lensMotion struct {
 	ext  *decode.Extractor
 	det  *motion.Detector
 	ai   *lensAI
+	gen  uint64 // owned by motionLoop, just like det.Update
 	// motionOn is false when the lens (or its camera) opted out of motion
 	// detection but still needs the decoder for AI sampling.
 	motionOn atomic.Bool
@@ -34,6 +35,12 @@ type lensMotion struct {
 	aiOn       atomic.Bool
 	planMotion atomic.Int32
 	planAI     atomic.Int32
+	// planPauseEpoch advances whenever the motion schedule closes for this
+	// lens (applyPlans). The loop remembers the last epoch it handled, so a
+	// pause window that passed without any decoded frame still drops the stale
+	// confirmation state on the first resumed frame.
+	planPauseEpoch atomic.Int64
+	seenPauseEpoch atomic.Int64
 
 	eventID     atomic.Int64
 	lastFire    atomic.Int64 // unix ms
@@ -57,11 +64,7 @@ type lensMotion struct {
 }
 
 // frameSnap keeps the most recent frame for previews and debugging.
-type frameSnap struct {
-	RGB  []byte
-	W, H int
-	At   time.Time
-}
+type frameSnap = decode.Frame
 
 // MotionStat is a snapshot of one lens detector.
 type MotionStat struct {
@@ -512,73 +515,143 @@ func (r *Runtime) EffectiveLens(settings string) (threshold float64, cooldownSec
 // motionLoop feeds decoded frames through the detector.
 func (r *Runtime) motionLoop(m *lensMotion) {
 	for f := range m.ext.Frames() {
-		m.frames.Add(1)
-		m.lastFrameMS.Store(time.Now().UnixMilli())
-		m.lastFrame.Store(&frameSnap{RGB: f.RGB, W: f.W, H: f.H, At: f.At})
-
-		// Compute the motion grid first: the AI path needs the moved cells to
-		// reject detections that sit on scenery, and the exclusion zones are
-		// already subtracted here, so an excluded area never counts as movement
-		// for either detector.
-		var moved motion.Bits
-		gated := m.motionOn.Load() && planAllows(m.planMotion.Load())
-		if gated {
-			gray := decode.Gray(f.RGB, f.W, f.H, 160, 90)
-			if len(gray) > 0 {
-				cells := motion.Cells(gray, 160, 90)
-				luma := motion.Luma(gray)
-				fired, score := m.det.Update(cells, luma, f.At)
-				m.lastScore.Store(math.Float64bits(score))
-				moved = m.det.Changed()
-				m.lastChanged.Store(int64(moved.Count()))
-				if fired {
-					m.events.Add(1)
-					mm := m.det.Metrics()
-					quality, reason := motion.Classify(mm, m.det.Config())
-					// A scene whose 8x8 hash repeats within ten minutes is
-					// likely a static object / light flicker at the same spot.
-					h := motion.Hash(gray, 160, 90)
-					atMS := f.At.UnixMilli()
-					if h == m.lastHash.Load() && atMS-m.lastHashAt.Load() < 10*60*1000 {
-						quality, reason = "static_suspect", "same_scene"
-					} else {
-						m.lastHash.Store(h)
-						m.lastHashAt.Store(atMS)
-					}
-					switch quality {
-					case "confirmed_motion":
-						m.qConfirmed.Add(1)
-					case "environment_change":
-						m.qEnv.Add(1)
-					case "low_area_noise":
-						m.qLowArea.Add(1)
-					case "static_suspect":
-						m.qStatic.Add(1)
-					default:
-						m.qReview.Add(1)
-					}
-					// Motion mode records around movement, so the recorder has
-					// to hear about it before the segment decision is made.
-					r.NoteMotion(m.lens, f.At)
-					r.recordMotionEvent(m, f, score, quality, reason, mm)
-				}
-			} else if n := m.frames.Load(); n%120 == 0 {
-				r.log.Warn("motion: gray is empty", "lens", m.lens, "rgb", len(f.RGB), "w", f.W, "h", f.H)
-			}
-		}
-		if m.ai != nil && planAllows(m.planAI.Load()) {
-			m.ai.offer(f, moved, gated)
-		}
-		r.pipeMotion(m.lens)
+		r.handleMotionFrame(m, f)
 	}
 }
 
+// frameCurrent reads the persistent per-lens clock, including while recording
+// is off. Never hold a recorder lock across inference, event I/O or preview.
+func (r *Runtime) frameCurrent(lens string, gen uint64) bool {
+	return r == nil || r.rec == nil || r.rec.LensGeneration(lens) == gen
+}
+
+func (r *Runtime) currentMotion(m *lensMotion, gen uint64) bool {
+	return !m.closed.Load() && r.frameCurrent(m.lens, gen)
+}
+
+// handleMotionFrame runs one decoded frame through the motion detector, the
+// event path and the recorder keep-alive. It is the body of motionLoop, kept
+// separate so tests can drive the real per-frame path with synthetic frames.
+func (r *Runtime) handleMotionFrame(m *lensMotion, f decode.Frame) {
+	if !r.currentMotion(m, f.Gen) {
+		return
+	}
+	if m.gen != f.Gen {
+		// A policy change retires samples and merge state, not the
+		// event cooldown of the same continuous scene.
+		if r.rec != nil && m.gen < r.rec.LensStreamStart(m.lens) {
+			m.det.ResetStream()
+			m.lastHash.Store(0)
+			m.lastHashAt.Store(0)
+		} else {
+			m.det.ResetConfirmation()
+		}
+		m.gen = f.Gen
+		m.eventID.Store(0)
+		m.lastFire.Store(0)
+		m.lastScore.Store(0)
+		m.lastChanged.Store(0)
+	}
+	m.frames.Add(1)
+	m.lastFrameMS.Store(time.Now().UnixMilli())
+	m.lastFrame.Store(&f)
+
+	// A motion schedule that closed and reopened without the loop processing a
+	// frame in between must still drop the previous sample and confirmation
+	// streak on resume.
+	if e := m.planPauseEpoch.Load(); e != m.seenPauseEpoch.Load() {
+		m.seenPauseEpoch.Store(e)
+		m.det.ResetConfirmation()
+	}
+
+	// Compute the motion grid first: the AI path needs the moved cells to
+	// reject detections that sit on scenery, and the exclusion zones are
+	// already subtracted here, so an excluded area never counts as movement
+	// for either detector.
+	var moved motion.Bits
+	gated := m.motionOn.Load() && planAllows(m.planMotion.Load())
+	if gated {
+		gray := decode.Gray(f.RGB, f.W, f.H, 160, 90)
+		if !r.currentMotion(m, f.Gen) {
+			return
+		}
+		if len(gray) > 0 {
+			cells := motion.Cells(gray, 160, 90)
+			luma := motion.Luma(gray)
+			fired, score := m.det.Update(cells, luma, f.At)
+			m.lastScore.Store(math.Float64bits(score))
+			moved = m.det.Changed()
+			m.lastChanged.Store(int64(moved.Count()))
+			// Keep the recorder alive while motion is confirmed on this frame,
+			// independent of the event cooldown: a 30 s cooldown with a 20 s
+			// recorder idle window would otherwise close the segment in the
+			// middle of continuous motion and leave holes until the next event.
+			if m.det.Present() {
+				// f.Gen is the generation captured when the decoder sampled
+				// this frame: a reset or mode switch after that makes this a
+				// stale notification and the recorder ignores it.
+				r.NoteMotionGen(m.lens, f.At, f.Gen)
+			}
+			if fired {
+				m.events.Add(1)
+				mm := m.det.Metrics()
+				quality, reason := motion.Classify(mm, m.det.Config())
+				// A scene whose 8x8 hash repeats within ten minutes is
+				// likely a static object / light flicker at the same spot.
+				h := motion.Hash(gray, 160, 90)
+				atMS := f.At.UnixMilli()
+				if h == m.lastHash.Load() && atMS-m.lastHashAt.Load() < 10*60*1000 {
+					quality, reason = "static_suspect", "same_scene"
+				} else {
+					m.lastHash.Store(h)
+					m.lastHashAt.Store(atMS)
+				}
+				switch quality {
+				case "confirmed_motion":
+					m.qConfirmed.Add(1)
+				case "environment_change":
+					m.qEnv.Add(1)
+				case "low_area_noise":
+					m.qLowArea.Add(1)
+				case "static_suspect":
+					m.qStatic.Add(1)
+				default:
+					m.qReview.Add(1)
+				}
+				r.recordMotionEvent(m, f, score, quality, reason, mm)
+			}
+		} else if n := m.frames.Load(); n%120 == 0 {
+			r.log.Warn("motion: gray is empty", "lens", m.lens, "rgb", len(f.RGB), "w", f.W, "h", f.H)
+		}
+	} else {
+		// Sampling is paused (schedule window closed or motion disabled). Drop
+		// the previous frame and the confirmation streak: the first frame after
+		// the pause must not confirm motion against a stale sample.
+		m.det.ResetConfirmation()
+	}
+	if m.ai != nil && planAllows(m.planAI.Load()) && r.currentMotion(m, f.Gen) {
+		m.ai.offer(f, moved, gated)
+	}
+	r.pipeMotion(m.lens)
+}
+
+// motionEventNow is the clock used for motion event rows and coalescing.
+// Tests that drive the detector with synthetic frame timestamps replace it so
+// the event path sees the same controlled time (production keeps time.Now).
+var motionEventNow = time.Now
+
 func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64, quality, reason string, mm motion.Metrics) {
-	now := time.Now().UnixMilli()
+	now := motionEventNow().UnixMilli()
+	if !r.currentMotion(m, f.Gen) {
+		return
+	}
 	// A valid visible motion event is a raw evidence obligation in AI target
 	// mode too (KJ-R58-001): arm the bounded evidence window before the event
 	// row is created. Motion mode already armed through NoteMotion.
-	r.NoteEvidence(m.lens, f.At, "motion")
+	r.NoteEvidenceGen(m.lens, f.At, "motion", f.Gen)
+	if !r.currentMotion(m, f.Gen) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -589,7 +662,10 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 		if err := r.st.ExtendEvent(ctx, id, now+8000); err != nil {
 			r.log.Warn("event extend failed", "lens", m.lens, "err", err)
 		}
-		if from, to, ok := r.evidenceWindow(m.lens, f.At, now); ok {
+		if !r.currentMotion(m, f.Gen) {
+			return
+		}
+		if from, to, ok := r.evidenceWindow(m.lens, f.At, now); ok && r.currentMotion(m, f.Gen) {
 			if err := r.st.ExtendEventEvidence(ctx, id, from, to); err != nil {
 				r.log.Warn("event evidence extend failed", "lens", m.lens, "err", err)
 			}
@@ -629,18 +705,29 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 	if from, to, ok := r.evidenceWindow(m.lens, f.At, now); ok {
 		ev.EvidenceFromMS, ev.EvidenceToMS = from, to
 	}
+	if !r.currentMotion(m, f.Gen) {
+		return
+	}
 	id, err := r.st.InsertEvent(ctx, ev)
 	if err != nil {
 		r.log.Warn("event insert failed", "lens", m.lens, "err", err)
 		return
 	}
+	if !r.currentMotion(m, f.Gen) {
+		return
+	}
 	ev.ID = id
 	r.pipeEvent(m.lens)
+	if !r.currentMotion(m, f.Gen) {
+		return
+	}
+	r.registerEventClip(ev, f.At, "motion", f.Gen)
+	if !r.currentMotion(m, f.Gen) {
+		return
+	}
 	m.eventID.Store(id)
 	m.lastFire.Store(now)
 	r.log.Info("motion event", "lens", m.lens, "id", id, "score", score, "quality", quality, "reason", reason)
-	go r.cutClip(id, m.lens, now-2000, now+8000)
-	r.registerEventClip(ev, f.At, "motion")
 	r.scheduleAutoCover(id)
 	// The clip request is persisted by registerEventClip; re-read so the
 	// pushed note carries clip_state "pending" (or "blocked") at once instead
@@ -648,8 +735,17 @@ func (r *Runtime) recordMotionEvent(m *lensMotion, f decode.Frame, score float64
 	if fresh, ferr := r.st.GetEvent(ctx, id); ferr == nil {
 		ev = fresh
 	}
+	if !r.currentMotion(m, f.Gen) {
+		return
+	}
 	r.publishEvent(ev)
+	if !r.currentMotion(m, f.Gen) {
+		return
+	}
 	r.notifyEvent(ev)
+	if !r.currentMotion(m, f.Gen) {
+		return
+	}
 	r.afterEventThumb(ev, m.lens, tr, f.At)
 }
 
@@ -790,10 +886,14 @@ func (r *Runtime) PreviewJPEG(lens string) ([]byte, error) {
 		return nil, store.ErrNotFound
 	}
 	snap := m.lastFrame.Load()
-	if snap == nil || len(snap.RGB) == 0 {
+	if snap == nil || len(snap.RGB) == 0 || !r.currentMotion(m, snap.Gen) {
 		return nil, ErrPreviewNotReady
 	}
-	return encodeJPEG(decode.Frame{RGB: snap.RGB, W: snap.W, H: snap.H, At: snap.At}, nil, 75)
+	jpg, err := encodeJPEG(*snap, nil, 75)
+	if !r.currentMotion(m, snap.Gen) {
+		return nil, ErrPreviewNotReady
+	}
+	return jpg, err
 }
 
 // MotionStats reports detector progress for every running lens.

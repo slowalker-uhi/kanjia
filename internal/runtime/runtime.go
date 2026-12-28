@@ -1001,6 +1001,17 @@ func (r *Runtime) consume(c *cameraRun) {
 		if !known[ev.Frame.Lens] {
 			continue
 		}
+		// Bind compressed input before recorder/clip I/O. A mode change
+		// while either writer is busy cannot relabel an old access unit.
+		var m *lensMotion
+		var gen uint64
+		if !ev.Frame.Audio {
+			gen = r.rec.LensGeneration(ev.Frame.Lens)
+			// SetLensDetection can replace this map or retire the pipeline.
+			r.mu.Lock()
+			m = c.motions[ev.Frame.Lens]
+			r.mu.Unlock()
+		}
 		r.lensStates.noteFrame(ev.Frame.Lens, ev.Gen, ev.Frame.Audio)
 		r.rec.Write(ev.Frame)
 		r.pipeFrame(ev.Frame.Lens)
@@ -1011,8 +1022,8 @@ func (r *Runtime) consume(c *cameraRun) {
 			// The decoder in front of motion detection only understands video.
 			continue
 		}
-		if m := c.motions[ev.Frame.Lens]; m != nil {
-			m.ext.Write(ev.Frame.Data, ev.Frame.Keyframe)
+		if m != nil {
+			m.ext.WriteGen(ev.Frame.Data, ev.Frame.Keyframe, gen)
 		}
 	}
 done:
@@ -1426,10 +1437,18 @@ func (r *Runtime) lensRecordMode(lensMode string) string {
 }
 
 // NoteMotion tells the recorder that something moved in front of a lens. Motion
-// mode uses it to open and close segments.
+// mode uses it to open and close segments. It is the current-generation form;
+// frame callbacks use NoteMotionGen with the generation captured at sampling.
 func (r *Runtime) NoteMotion(lensID string, at time.Time) {
 	if r.rec != nil {
 		r.rec.NoteMotion(lensID, at)
+	}
+}
+
+// NoteMotionGen is NoteMotion for a notification belonging to generation gen.
+func (r *Runtime) NoteMotionGen(lensID string, at time.Time, gen uint64) {
+	if r.rec != nil {
+		r.rec.NoteMotionGen(lensID, at, gen)
 	}
 }
 
@@ -1441,6 +1460,13 @@ func (r *Runtime) NoteTarget(lensID string, at, firstSeen time.Time, kind string
 	}
 }
 
+// NoteTargetGen is NoteTarget for a notification belonging to generation gen.
+func (r *Runtime) NoteTargetGen(lensID string, at, firstSeen time.Time, kind string, gen uint64) {
+	if r.rec != nil {
+		r.rec.NoteTargetGen(lensID, at, firstSeen, kind, gen)
+	}
+}
+
 // NoteEvidence tells the recorder that a valid visible event which is not an
 // AI target needs a bounded raw evidence window (KJ-R58-001). Only AI target
 // mode acts on it; motion mode arms through NoteMotion and continuous mode
@@ -1448,6 +1474,13 @@ func (r *Runtime) NoteTarget(lensID string, at, firstSeen time.Time, kind string
 func (r *Runtime) NoteEvidence(lensID string, at time.Time, kind string) {
 	if r.rec != nil {
 		r.rec.NoteEvidence(lensID, at, kind)
+	}
+}
+
+// NoteEvidenceGen is NoteEvidence for a notification belonging to generation gen.
+func (r *Runtime) NoteEvidenceGen(lensID string, at time.Time, kind string, gen uint64) {
+	if r.rec != nil {
+		r.rec.NoteEvidenceGen(lensID, at, kind, gen)
 	}
 }
 

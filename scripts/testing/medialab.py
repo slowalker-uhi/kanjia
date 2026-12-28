@@ -85,8 +85,8 @@ QUOTA = {
 LOGROTATE = ["--log-opt", "max-size=10m", "--log-opt", "max-file=3"]
 
 
-def run(args, timeout=120, check=True, input_text=None):
-    p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, input=input_text)
+def run(args, timeout=120, check=True, input_text=None, env=None):
+    p = subprocess.run(args, capture_output=True, text=True, timeout=timeout, input=input_text, env=env)
     if check and p.returncode != 0:
         raise SystemExit("command failed (%d): %s\n%s\n%s" % (p.returncode, " ".join(args), p.stdout[-2000:], p.stderr[-2000:]))
     return p
@@ -124,10 +124,14 @@ def ensure_rtsp():
     time.sleep(2)
 
 
-def publish(image, idx, size, fps, open_gop=False, gop=0, audio=False, sync=False, target=None):
+def publish(image, idx, size, fps, open_gop=False, gop=0, audio=False, sync=False, target=None,
+            *, gate_network=None, windows=None):
     """Start one publisher. h264 and hevc alternate so a codec bug cannot hide."""
     name = "kj-pub%d" % idx
-    rm(name)
+    if gate_network:
+        name = gate_network + '-' + name
+    else:
+        rm(name)
     path = "cam%d" % idx
     hevc = idx % 2 == 0
     # gop overrides the default two-second keyframe interval. A long GOP is how a
@@ -140,6 +144,8 @@ def publish(image, idx, size, fps, open_gop=False, gop=0, audio=False, sync=Fals
             # A CRA start is what a real HEVC camera produces: the leading
             # pictures after it reference frames a late joiner never saw.
             x265 += ":open-gop=1"
+        if windows:
+            x265 += ":open-gop=0:bframes=0:pools=1:frame-threads=1:scenecut=0"
         enc = ["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", x265]
     else:
         enc = ["-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-g", str(keyint)]
@@ -149,7 +155,7 @@ def publish(image, idx, size, fps, open_gop=False, gop=0, audio=False, sync=Fals
         # timing that comes from the detector, not from another fixture track.
         extra = ["-filter_complex", target_overlay(
             size, fps, target.get("period", TARGET_PERIOD),
-            target.get("on", TARGET_ON), target.get("speed", TARGET_SPEED)),
+            target.get("on", TARGET_ON), target.get("speed", TARGET_SPEED), windows),
             "-map", "[out]"]
         vin = ["-f", "lavfi", "-i", target_filter(size, fps)]
         ain = []
@@ -170,7 +176,8 @@ def publish(image, idx, size, fps, open_gop=False, gop=0, audio=False, sync=Fals
         vin = ["-f", "lavfi", "-i", "testsrc2=size=%s:rate=%d" % (size, fps)]
         ain = ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000"] if audio else []
         aout = ["-c:a", "aac", "-b:a", "64k", "-ac", "1", "-shortest"] if audio else []
-    docker("run", "-d", "--name", name, "--network", NET, "--entrypoint", "ffmpeg",
+    docker("run", "-d", "--name", name, "--network", gate_network or NET,
+           *(["--label", "kj.motion=" + gate_network] if gate_network else []), "--entrypoint", "ffmpeg",
            *QUOTA["pub"], *LOGROTATE, image,
            "-hide_banner", "-loglevel", "warning", "-re", "-threads", "2",
            *vin, *ain, *extra, *enc, "-pix_fmt", "yuv420p", *aout,
@@ -184,15 +191,18 @@ def target_filter(size, fps):
     return TARGET_BG % {"size": size, "fps": fps}
 
 
-def target_overlay(size, fps, period, on, speed):
+def target_overlay(size, fps, period, on, speed, windows=None):
     """filter_complex graph: a white box crossing the background per period."""
     w, h = [int(x) for x in size.split("x")]
     bw, bh = max(16, w // 6), max(16, h // 3)
-    return TARGET_OVERLAY % {"box": TARGET_BOX % {"bw": bw, "bh": bh, "fps": fps},
-                             "speed": int(speed), "xrange": max(2, w - bw - 1),
-                             "ystep": TARGET_YSTEP, "yrange": max(1, h - bh),
-                             "period": float(period),
-                             "on": float(on)}
+    graph = TARGET_OVERLAY
+    if windows:
+        enabled = '+'.join('between(t\\,%g\\,%g)' % (a, b) for a, b in windows)
+        graph = graph.split("enable=")[0] + "enable='" + enabled + "'[out]"
+    return graph % {"box": TARGET_BOX % {"bw": bw, "bh": bh, "fps": fps},
+                    "speed": int(speed), "xrange": max(2, w - bw - 1),
+                    "ystep": TARGET_YSTEP, "yrange": max(1, h - bh),
+                    "period": float(period), "on": float(on)}
 
 
 def publish_file(image, idx, rel, codec, size, fps):
@@ -250,14 +260,14 @@ def wait_health(port, seconds=90):
 def login(port, password):
     st, body = api(port, "POST", "/api/auth/login", body={"username": LAB_USER, "password": password})
     if st != 200:
-        raise SystemExit("login failed: %s %s" % (st, body))
+        raise SystemExit("login failed: %s" % st)
     return body["token"], bool(body.get("must_change_password"))
 
 
 def set_password(port, token, old, new):
     st, body = api(port, "POST", "/api/auth/password", token=token, body={"old": old, "new": new})
     if st != 200:
-        raise SystemExit("password change failed: %s %s" % (st, body))
+        raise SystemExit("password change failed: %s" % st)
 
 
 def patch_config(data_dir):
@@ -314,10 +324,10 @@ def cmd_up(a):
     password = getattr(a, "password", "") or ("Lab-" + secrets.token_urlsafe(9))
     docker("run", "-d", "--name", NVR, "--network", NET, "-p", "%d:8600" % a.port,
            *QUOTA["nvr"], *LOGROTATE,
-           "-v", "%s:/data" % data, "-e", "KANJIA_INITIAL_PASSWORD=" + password,
+           "-v", "%s:/data" % data, "-e", "KANJIA_INITIAL_PASSWORD",
            *(["-e", "KANJIA_LIVE_SHARED_TRANSCODE=1"] if a.shared else []),
            *[x for kv in getattr(a, "env", []) for x in ("-e", kv)],
-           a.image)
+           a.image, env=dict(os.environ, KANJIA_INITIAL_PASSWORD=password))
     if not wait_health(a.port):
         raise SystemExit("the NVR did not become healthy; check docker logs " + NVR)
     token, must = login(a.port, password)
@@ -347,7 +357,7 @@ def cmd_up(a):
            "cameras": cams, "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     if not a.sync_file:
         out["fixture"] = fixture
-    print(json.dumps(out, indent=2, ensure_ascii=False))
+    print(json.dumps({k: v for k, v in out.items() if k != "password"}, indent=2, ensure_ascii=False))
     if a.state:
         with open(a.state, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2)

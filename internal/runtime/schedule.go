@@ -138,7 +138,13 @@ func (r *Runtime) applyPlans() {
 				m.planAI.Store(-1)
 				continue
 			}
-			m.planMotion.Store(boolTri(ps.Motion))
+			prev := m.planMotion.Swap(boolTri(ps.Motion))
+			if prev != 0 && !ps.Motion {
+				// The motion schedule just closed. Bump the pause epoch so the
+				// loop drops its stale confirmation on resume even when it
+				// never processed a frame while the schedule was closed.
+				m.planPauseEpoch.Add(1)
+			}
 			m.planAI.Store(boolTri(ps.AI))
 		}
 	}

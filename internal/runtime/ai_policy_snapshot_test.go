@@ -85,7 +85,7 @@ func TestRecordAIEventSplitsWhenPolicyChanges(t *testing.T) {
 	}
 
 	frame := func(at time.Time) decode.Frame {
-		return decode.Frame{At: at, W: 2, H: 2, RGB: make([]byte, 2*2*3)}
+		return decode.Frame{At: at, Gen: rec.LensGeneration("cam1#1"), W: 2, H: 2, RGB: make([]byte, 2*2*3)}
 	}
 	dets := func(track int64) []ai.Detection {
 		return []ai.Detection{{Class: 0, Score: 0.9, TrackID: track, TrackFirstMS: time.Now().UnixMilli() - 500}}
@@ -133,6 +133,7 @@ func TestRecordAIEventSplitsWhenPolicyChanges(t *testing.T) {
 
 	// Rule change: new applied revision and window (8/15). The next confirmed
 	// frame must open a new event carrying the new snapshot.
+	queued := frame(t1.Add(time.Second))
 	if err := r.SetLensRecordPolicy("cam1#1", &recorder.TargetPolicy{Classes: []string{"person"}, PreSec: 8, PostSec: 15, Fallback: false}); err != nil {
 		t.Fatal(err)
 	}
@@ -141,6 +142,13 @@ func TestRecordAIEventSplitsWhenPolicyChanges(t *testing.T) {
 		t.Fatalf("new policy not applied: %+v", pol2)
 	}
 	t2 := t1.Add(2 * time.Second)
+	if queued.Gen == frame(t2).Gen {
+		t.Fatal("policy edit left queued frame current")
+	}
+	r.recordAIEvent(a, queued, dets(7))
+	if evs := byID(); len(evs) != 1 || evs[0].LastConfirmMS != t1.UnixMilli() {
+		t.Fatal("old confirmation changed the policy snapshot")
+	}
 	r.recordAIEvent(a, frame(t2), dets(7))
 	evs = byID()
 	if len(evs) != 2 {
@@ -223,7 +231,7 @@ func TestRecordAIEventStartsNewRowWhenOpenRowHasNoTargetPolicy(t *testing.T) {
 	r.setLensPolicyConfigured("cam1#1", nil)
 	t0 := time.Now()
 	frame := func(at time.Time) decode.Frame {
-		return decode.Frame{At: at, W: 2, H: 2, RGB: make([]byte, 2*2*3)}
+		return decode.Frame{At: at, Gen: rec.LensGeneration("cam1#1"), W: 2, H: 2, RGB: make([]byte, 2*2*3)}
 	}
 	person := []ai.Detection{{Class: 0, Score: 0.9, TrackID: 7, TrackFirstMS: t0.Add(-1500 * time.Millisecond).UnixMilli()}}
 	r.recordAIEvent(a, frame(t0), person)

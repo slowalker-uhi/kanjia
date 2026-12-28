@@ -229,7 +229,10 @@ type Manager struct {
 	enabled map[string]bool
 	modes   map[string]string
 	windows map[string]targetWindow
-	closed  bool
+	// The lens clock outlives the file writer, including while recording is
+	// disabled. Sampling it must never wait on segment I/O under a recorder lock.
+	clocks sync.Map // lens -> *lensClock
+	closed bool
 	// paused stops all recording writes while the recordings volume is over
 	// its safety reserve (KJ-R60-004). It is a runtime gate only: the persisted
 	// recording settings are never changed, and writes resume after the volume
@@ -261,7 +264,7 @@ func (m *Manager) SetPaused(paused bool, reason string) {
 	}
 	m.mu.Unlock()
 	for _, r := range recs {
-		r.Reset(reason)
+		r.reset(reason, false)
 	}
 }
 
@@ -300,6 +303,9 @@ func (m *Manager) SetLensMode(lens, mode string) {
 	m.modes[lens] = mode
 	if r := m.recs[lens]; r != nil {
 		r.SetMode(mode)
+	} else if clock, ok := m.clocks.Load(lens); ok {
+		// Even before the first recorded key, detection may already be active.
+		clock.(*lensClock).bump(false)
 	}
 }
 
@@ -317,6 +323,11 @@ func (m *Manager) SetLensTargetWindow(lens string, pre, post time.Duration) {
 	m.mu.Lock()
 	m.windows[lens] = targetWindow{pre: pre, post: post}
 	r := m.recs[lens]
+	if r == nil && m.modes[lens] == ModeAITargets {
+		if clock, ok := m.clocks.Load(lens); ok {
+			clock.(*lensClock).bump(false)
+		}
+	}
 	m.mu.Unlock()
 	if r != nil {
 		r.SetTargetWindow(pre, post, "policy")
@@ -333,6 +344,8 @@ func (m *Manager) windowForLocked(lens string) targetWindow {
 func (m *Manager) newRecorderLocked(lens string) *Recorder {
 	cam, idx := splitLens(lens)
 	r := NewRecorder(m.opt, lens, cam, idx)
+	r.clock = m.lensClock(lens)
+	r.motionGen = r.clock.Load().gen
 	w := m.windowForLocked(lens)
 	r.aiPreUS = w.pre.Microseconds()
 	r.aiPostUS = w.post.Microseconds()
@@ -372,8 +385,71 @@ func (m *Manager) LensMode(lens string) string {
 	return NormalizeMode(m.modes[lens])
 }
 
+// Publish these together: a recording policy change invalidates pending
+// frames but does not replace the source. streamStart survives further edits
+// even when no picture was sampled between the reset and the edit.
+type lensEpoch struct {
+	gen, streamStart uint64
+	pendingResets    uint64
+}
+type lensClock struct{ atomic.Pointer[lensEpoch] }
+
+// Register the reconnect while m.mu still protects the selected writer. Keep
+// its old generation visible until the writer resets or is detached.
+func (c *lensClock) queueReset() {
+	for {
+		old := c.Load()
+		next := *old
+		next.pendingResets++
+		if c.CompareAndSwap(old, &next) {
+			return
+		}
+	}
+}
+
+// Manager only: no writer survives this transition. A disable racing a
+// queued or closing reset must carry its boundary into the replacement.
+func (c *lensClock) bump(stream bool) {
+	for {
+		old := c.Load()
+		next := lensEpoch{gen: old.gen + 1, streamStart: old.streamStart}
+		if stream || old.pendingResets != 0 {
+			next.streamStart = next.gen
+		}
+		if c.CompareAndSwap(old, &next) {
+			return
+		}
+	}
+}
+
+func (m *Manager) lensClock(lens string) *lensClock {
+	if c, ok := m.clocks.Load(lens); ok {
+		return c.(*lensClock)
+	}
+	fresh := new(lensClock)
+	fresh.Store(&lensEpoch{})
+	c, _ := m.clocks.LoadOrStore(lens, fresh)
+	return c.(*lensClock)
+}
+
+// LensGeneration identifies the stream even without a writer. Capture it at
+// ingress, before queuing compressed video or doing any slow work.
+func (m *Manager) LensGeneration(lens string) uint64 {
+	return m.lensClock(lens).Load().gen
+}
+
+// LensStreamStart returns the first recording generation of this continuous
+// source. A smaller generation belongs to a previous upstream connection.
+func (m *Manager) LensStreamStart(lens string) uint64 {
+	return m.lensClock(lens).Load().streamStart
+}
+
 // NoteMotion tells the recorder of a lens that something moved. Motion mode
-// uses it to decide when a segment starts and when it may be closed.
+// uses it to decide when a segment starts and when it may be closed. This
+// unversioned form cannot prove which generation the notification belongs to,
+// so the recorder rejects a timestamp at or before the last reset/mode-switch
+// high-water. Frame callbacks use NoteMotionGen with the generation captured
+// when the frame was sampled, which also allows a rolled-back clock.
 func (m *Manager) NoteMotion(lens string, at time.Time) {
 	m.mu.Lock()
 	r := m.recs[lens]
@@ -388,9 +464,31 @@ func (m *Manager) NoteMotion(lens string, at time.Time) {
 	}
 }
 
+// NoteMotionGen is NoteMotion for a notification that belongs to generation
+// gen (captured at the sampling boundary).
+func (m *Manager) NoteMotionGen(lens string, at time.Time, gen uint64) {
+	m.mu.Lock()
+	r := m.recs[lens]
+	if r == nil && !m.closed && !m.enabled[lens] && NormalizeMode(m.modes[lens]) == ModeMotion {
+		r = m.newRecorderLocked(lens)
+		r.mode = ModeMotion
+		m.recs[lens] = r
+	}
+	m.mu.Unlock()
+	if r != nil {
+		r.NoteMotionGen(at, gen)
+	}
+}
+
 // NoteTarget tells the recorder of a lens that a confirmed AI target is
 // active. Only AI target mode arms on it; a lens in motion mode ignores it.
 func (m *Manager) NoteTarget(lens string, at, firstSeen time.Time, kind string) {
+	m.NoteTargetGen(lens, at, firstSeen, kind, m.LensGeneration(lens))
+}
+
+// NoteTargetGen is NoteTarget for a notification that belongs to generation
+// gen (captured when the frame was sampled).
+func (m *Manager) NoteTargetGen(lens string, at, firstSeen time.Time, kind string, gen uint64) {
 	m.mu.Lock()
 	r := m.recs[lens]
 	// A stopped or disabled lens must not come back to life because a detection
@@ -403,7 +501,7 @@ func (m *Manager) NoteTarget(lens string, at, firstSeen time.Time, kind string) 
 	}
 	m.mu.Unlock()
 	if r != nil {
-		r.NoteTarget(at, firstSeen, kind)
+		r.NoteTargetGen(at, firstSeen, kind, gen)
 	}
 }
 
@@ -414,6 +512,12 @@ func (m *Manager) NoteTarget(lens string, at, firstSeen time.Time, kind string) 
 // target pre/post, so it stays bounded and matches the event promise
 // (KJ-R58-001).
 func (m *Manager) NoteEvidence(lens string, at time.Time, kind string) {
+	m.NoteEvidenceGen(lens, at, kind, m.LensGeneration(lens))
+}
+
+// NoteEvidenceGen is NoteEvidence for a notification that belongs to
+// generation gen (captured when the frame was sampled).
+func (m *Manager) NoteEvidenceGen(lens string, at time.Time, kind string, gen uint64) {
 	m.mu.Lock()
 	r := m.recs[lens]
 	if r == nil && !m.closed && !m.enabled[lens] && NormalizeMode(m.modes[lens]) == ModeAITargets {
@@ -423,13 +527,18 @@ func (m *Manager) NoteEvidence(lens string, at time.Time, kind string) {
 	}
 	m.mu.Unlock()
 	if r != nil {
-		r.NoteEvidence(at, kind)
+		r.NoteEvidenceGen(at, kind, gen)
 	}
 }
 
 // SetLens enables or disables recording for a lens.
 func (m *Manager) SetLens(lens string, on bool) {
 	m.mu.Lock()
+	if m.enabled[lens] == on {
+		// Both edges matter: an AI pass sampled while recording was off must
+		// not arm a replacement writer when the owner enables it again.
+		m.lensClock(lens).bump(false)
+	}
 	if on {
 		delete(m.enabled, lens)
 		m.mu.Unlock()
@@ -482,6 +591,14 @@ func (m *Manager) Write(f media.Frame) {
 // segment is closed and the next keyframe opens a new one.
 func (m *Manager) Reset() {
 	m.mu.Lock()
+	m.clocks.Range(func(key, value any) bool {
+		if m.recs[key.(string)] == nil {
+			value.(*lensClock).bump(true)
+		} else {
+			value.(*lensClock).queueReset()
+		}
+		return true
+	})
 	recs := make([]*Recorder, 0, len(m.recs))
 	for _, r := range m.recs {
 		recs = append(recs, r)
@@ -502,6 +619,11 @@ func (m *Manager) Reset() {
 func (m *Manager) ResetLens(lens string) {
 	m.mu.Lock()
 	r := m.recs[lens]
+	if r == nil {
+		m.lensClock(lens).bump(true)
+	} else {
+		m.lensClock(lens).queueReset()
+	}
 	m.mu.Unlock()
 	if r != nil {
 		r.Reset("reset")
@@ -512,6 +634,7 @@ func (m *Manager) ResetLens(lens string) {
 func (m *Manager) Close() {
 	m.mu.Lock()
 	m.closed = true
+	m.clocks.Range(func(_, value any) bool { value.(*lensClock).bump(false); return true })
 	recs := make([]*Recorder, 0, len(m.recs))
 	for _, r := range m.recs {
 		recs = append(recs, r)
@@ -681,6 +804,31 @@ type Recorder struct {
 	armed    bool  // motion seen, waiting for the next frame to open
 	motionUS int64 // last motion, microseconds
 	idle     int64 // frames skipped while the current policy had no trigger
+	// ptsHighUS is the highest video PTS observed, microseconds. Expiry is
+	// judged against it so an out-of-order frame cannot make an already
+	// expired motion window look fresh again.
+	ptsHighUS int64
+	// motionDoneUS is the high-water time up to which the motion window has
+	// been consumed (expired or left with the mode). A late NoteMotion at or
+	// before it belongs to a finished window and must not revive it, and a
+	// backward keyframe after the consumption must not reopen a segment. It is
+	// cleared on Reset and mode switch so a new generation with a rolled-back
+	// clock is not blocked by the old one.
+	motionDoneUS int64
+	// motionFloorUS is the high-water timestamp of the generation that ended
+	// at the last Reset/ResetLens/mode switch. The unversioned NoteMotion has
+	// no generation to prove it was sampled afterwards, so it rejects a
+	// timestamp at or before this floor; NoteMotionGen (which carries the
+	// sampling generation) ignores it so a new generation with a rolled-back
+	// clock can still arm the window.
+	motionFloorUS int64
+	// motionGen is the recording generation of this recorder: it advances on
+	// Reset/ResetLens, mode switches and target-policy changes. A notification
+	// carries the generation captured when its frame was sampled; one from an
+	// older generation is ignored even when its timestamp is newer than the old
+	// video PTS (decode latency) or the clock rolled back with a new stream.
+	motionGen uint64
+	clock     *lensClock // nil for stand-alone or detached recorders
 
 	// Pre-roll ring. Both motion and AI target modes buffer complete GOPs
 	// (from a keyframe that can open a decodable segment through the newest
@@ -751,6 +899,31 @@ func NewRecorder(opt Options, lens, cam, lensIdx string) *Recorder {
 	}
 }
 
+// Caller holds r.mu. A reset finishing after disable must never advance the
+// replacement's clock. Once detached, the old writer cannot publish again.
+func (r *Recorder) advanceGeneration(stream bool) {
+	for r.clock != nil {
+		old := r.clock.Load()
+		if old.gen != r.motionGen {
+			r.clock = nil
+			break
+		}
+		next := *old
+		next.gen++
+		if stream {
+			next.streamStart = next.gen
+			if next.pendingResets != 0 {
+				next.pendingResets--
+			}
+		}
+		// A concurrent queueReset changes the pointer but not the generation.
+		if r.clock.CompareAndSwap(old, &next) {
+			break
+		}
+	}
+	r.motionGen++
+}
+
 // SetTargetWindow applies a per-lens AI target window at runtime. In AI target
 // mode every buffered frame, pending trigger and open segment belongs to the
 // old rule, so they are dropped and the next target starts cleanly.
@@ -766,6 +939,9 @@ func (r *Recorder) SetTargetWindow(pre, post time.Duration, reason string) {
 	r.aiPreUS = pre.Microseconds()
 	r.aiPostUS = post.Microseconds()
 	if r.mode == ModeAITargets {
+		// A target-policy change starts a new generation: a callback sampled
+		// under the old window must not arm or extend the new one.
+		r.advanceGeneration(false)
 		r.clearBuffer()
 		r.targetArmed = false
 		r.targetUS = 0
@@ -793,6 +969,9 @@ func (r *Recorder) Write(f media.Frame) error {
 	if f.Audio {
 		return r.writeAudio(f)
 	}
+	if f.PTS > r.ptsHighUS {
+		r.ptsHighUS = f.PTS
+	}
 	r.observeSource(f)
 	r.feedClipRing(f)
 	if r.seg != nil {
@@ -801,7 +980,22 @@ func (r *Recorder) Write(f media.Frame) error {
 		}
 	}
 	if r.seg == nil && r.mode == ModeMotion {
-		if !r.armed {
+		// The motion window stays live while the last motion is younger than
+		// MotionIdle, even after takeHold cleared armed when a segment opened
+		// and that segment was later closed by cap or rotate. Keep recording
+		// (or resume at the next decodable keyframe) until the quiet window
+		// really expires, the mode changes or the recorder is reset.
+		fresh := r.motionLive()
+		if !fresh {
+			// The window is spent: consume it at the high-water PTS so a
+			// backward keyframe or a late notification cannot revive it.
+			if r.motionUS > 0 {
+				r.consumeMotionWindow(f.PTS)
+			} else if r.armed {
+				r.armed = false
+			}
+		}
+		if !r.armed && !fresh {
 			r.buffer(f)
 			r.idle++
 			return nil
@@ -920,12 +1114,21 @@ func (r *Recorder) observeSource(f media.Frame) {
 // afterWrite applies the active mode's closing rule to the frame that was just
 // accepted (the newest frame of the write, which is f.PTS in every path).
 func (r *Recorder) afterWrite(pts int64) error {
+	if r.mode == ModeMotion && r.motionExpired(pts) {
+		// Quiet long enough. Retire the window first: this also runs when
+		// writeFrame closed the segment on this same frame by cap, so the
+		// recorder ends idle (not waiting for a keyframe) and no later
+		// keyframe, backward PTS or late notification can revive the window.
+		if r.motionUS > 0 {
+			r.consumeMotionWindow(pts)
+		}
+		if r.seg != nil {
+			r.closeLocked("idle")
+		}
+		return nil
+	}
 	if r.seg != nil {
 		switch r.mode {
-		case ModeMotion:
-			if r.motionExpired(pts) {
-				r.closeLocked("idle")
-			}
 		case ModeAITargets:
 			if r.targetExpired(pts) {
 				r.targetArmed = false
@@ -1051,7 +1254,12 @@ func (r *Recorder) writeFrame(f media.Frame) error {
 				return err
 			}
 		}
-	} else if f.Keyframe && r.seg.elapsed(f.PTS) >= r.opt.Target.Microseconds() {
+	} else if f.Keyframe && r.seg.elapsed(f.PTS) >= r.opt.Target.Microseconds() &&
+		!(r.mode == ModeMotion && r.motionExpired(f.PTS)) {
+		// A motion window that already expired is closed as idle by afterWrite;
+		// rotating first would open a segment that is closed on the same frame
+		// (a one-frame zero-length segment). Let the frame land in the current
+		// segment and the idle close end it.
 		r.closeLocked("rotate")
 		if err := r.open(f); err != nil {
 			r.lastErr = err
@@ -1095,7 +1303,23 @@ func (r *Recorder) SetMode(mode string) {
 	}
 	r.mode = mode
 	r.clearBuffer()
+	// A mode switch starts a new recording generation: notifications sampled
+	// under the previous mode (or before it) are ignored, and the motion
+	// window is cleared so switching back cannot reopen a segment for old
+	// motion. The consumed-window floor is reset too, so a rolled-back clock of
+	// the new generation is not blocked by the old one; the unversioned
+	// NoteMotion path keeps the old high-water as its timestamp floor.
+	r.advanceGeneration(false)
+	if r.ptsHighUS > r.motionFloorUS {
+		r.motionFloorUS = r.ptsHighUS
+	}
+	if r.motionDoneUS > r.motionFloorUS {
+		r.motionFloorUS = r.motionDoneUS
+	}
+	r.motionUS = 0
 	r.armed = false
+	r.motionDoneUS = 0
+	r.ptsHighUS = 0
 	r.targetArmed = false
 	r.targetUS = 0
 	r.targetKind = ""
@@ -1109,22 +1333,89 @@ func (r *Recorder) SetMode(mode string) {
 	}
 }
 
-// NoteMotion records that something moved at the given instant.
+// Generation returns the recorder's current recording generation.
+func (r *Recorder) Generation() uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.motionGen
+}
+
+// NoteMotion records that something moved at the given instant. Motion mode
+// only: a lens recording AI targets must not arm its motion window from pixel
+// motion (the AI target path has its own trigger and its own evidence window).
+//
+// This unversioned form has no generation to prove it was sampled after the
+// last Reset/ResetLens/mode switch, so it also rejects a timestamp at or
+// before that switch's high-water (motionFloorUS). Callers that know the
+// generation (the runtime decode/AI path) use NoteMotionGen, which accepts a
+// new-generation notification even when the stream clock rolled back.
 func (r *Recorder) NoteMotion(at time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed {
+	if at.UnixMicro() <= r.motionFloorUS {
 		return
 	}
-	if us := at.UnixMicro(); us > r.motionUS {
+	r.noteMotionLocked(at, r.motionGen)
+}
+
+// NoteMotionGen records a motion notification that belongs to generation gen:
+// the generation captured when the frame was sampled (decode output / offer),
+// not when the notification is delivered. A notification from before the last
+// Reset/ResetLens/mode switch is ignored even when its timestamp is later than
+// the old video PTS.
+func (r *Recorder) NoteMotionGen(at time.Time, gen uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.noteMotionLocked(at, gen)
+}
+
+func (r *Recorder) noteMotionLocked(at time.Time, gen uint64) {
+	if r.closed || r.mode != ModeMotion || gen != r.motionGen {
+		return
+	}
+	us := at.UnixMicro()
+	// A notification at or before the high-water of a consumed window belongs
+	// to that finished window: it must not revive it.
+	if us <= r.motionDoneUS {
+		return
+	}
+	if us > r.motionUS {
 		r.motionUS = us
 	}
 	r.armed = true
 }
 
-// motionExpired reports whether the picture has been quiet for too long.
+// motionExpired reports whether the picture has been quiet for too long. The
+// newest video PTS (high-water) decides, so an out-of-order frame cannot make
+// an expired window look fresh again.
 func (r *Recorder) motionExpired(pts int64) bool {
+	if r.motionUS <= 0 {
+		return true
+	}
+	if r.ptsHighUS > pts {
+		pts = r.ptsHighUS
+	}
 	return pts-r.motionUS > r.opt.MotionIdle.Microseconds()
+}
+
+// motionLive reports whether confirmed motion is still inside the idle window
+// at the newest video PTS observed.
+func (r *Recorder) motionLive() bool {
+	return r.motionUS > 0 && !r.motionExpired(r.ptsHighUS)
+}
+
+// consumeMotionWindow retires the current motion window up to the newest video
+// PTS observed. The trigger is spent: a later keyframe, a backward PTS or a
+// late notification from the old window must not reopen a segment.
+func (r *Recorder) consumeMotionWindow(pts int64) {
+	if r.ptsHighUS > pts {
+		pts = r.ptsHighUS
+	}
+	if pts > r.motionDoneUS {
+		r.motionDoneUS = pts
+	}
+	r.motionUS = 0
+	r.armed = false
 }
 
 // NoteTarget records that a confirmed AI target was active at the given
@@ -1135,7 +1426,19 @@ func (r *Recorder) motionExpired(pts int64) bool {
 func (r *Recorder) NoteTarget(at, firstSeen time.Time, kind string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed {
+	r.noteTargetLocked(at, firstSeen, kind, r.motionGen)
+}
+
+// NoteTargetGen is NoteTarget for a notification that belongs to generation
+// gen (captured when the frame was sampled). A stale generation is ignored.
+func (r *Recorder) NoteTargetGen(at, firstSeen time.Time, kind string, gen uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.noteTargetLocked(at, firstSeen, kind, gen)
+}
+
+func (r *Recorder) noteTargetLocked(at, firstSeen time.Time, kind string, gen uint64) {
+	if r.closed || gen != r.motionGen {
 		return
 	}
 	if us := at.UnixMicro(); us > r.targetUS {
@@ -1159,7 +1462,20 @@ func (r *Recorder) NoteTarget(at, firstSeen time.Time, kind string) {
 func (r *Recorder) NoteEvidence(at time.Time, kind string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed || r.mode != ModeAITargets {
+	r.noteEvidenceLocked(at, kind, r.motionGen)
+}
+
+// NoteEvidenceGen is NoteEvidence for a notification that belongs to
+// generation gen (captured when the frame was sampled). A stale generation is
+// ignored so an old AI/motion callback cannot arm the new evidence window.
+func (r *Recorder) NoteEvidenceGen(at time.Time, kind string, gen uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.noteEvidenceLocked(at, kind, gen)
+}
+
+func (r *Recorder) noteEvidenceLocked(at time.Time, kind string, gen uint64) {
+	if r.closed || r.mode != ModeAITargets || gen != r.motionGen {
 		return
 	}
 	if us := at.UnixMicro(); us > 0 {
@@ -1200,6 +1516,15 @@ func (r *Recorder) clearBuffer() {
 // never dropped: each complete GOP starts decodable, so any contiguous suffix
 // of GOPs is a valid segment lead-in (KJ-R35-001).
 func (r *Recorder) buffer(f media.Frame) {
+	// In motion mode a jump larger than the pre-roll window means frames were
+	// lost: keep the new GOPs only. Otherwise the ring would splice a GOP from
+	// before the gap into the next segment (for example a 30 s hole inside a
+	// 6 s pre-roll). AI target mode has its own, longer retention window
+	// (aiPre + aiConfirmGrace) and must keep GOPs, held audio and the
+	// first-seen anchor across gaps below GapLimit.
+	if r.mode == ModeMotion && r.holdPTS > 0 && f.PTS-r.holdPTS > r.opt.Preroll.Microseconds() {
+		r.clearBuffer()
+	}
 	r.holdPTS = f.PTS
 	startable := false
 	if f.Keyframe {
@@ -1430,7 +1755,7 @@ func (r *Recorder) Close(reason string) {
 	defer r.mu.Unlock()
 	r.closed = true
 	r.closeLocked(reason)
-	r.resetStateLocked()
+	r.resetStateLocked(false)
 }
 
 // Reset drops the current media generation after an upstream reconnect or a
@@ -1438,16 +1763,33 @@ func (r *Recorder) Close(reason string) {
 // packet, cached parameter set and pending trigger is discarded. The recorder
 // stays usable for the next generation (KJ-R36-002).
 func (r *Recorder) Reset(reason string) {
+	r.reset(reason, true)
+}
+
+func (r *Recorder) reset(reason string, stream bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.closeLocked(reason)
-	r.resetStateLocked()
+	r.resetStateLocked(stream)
 }
 
 // resetStateLocked clears everything that belongs to a media generation.
 // Counters (segments, errors, last end) are kept: they describe the lens, not
 // the generation. The caller holds r.mu.
-func (r *Recorder) resetStateLocked() {
+func (r *Recorder) resetStateLocked(stream bool) {
+	// A reset starts a new recording generation: notifications sampled before
+	// it are ignored by generation, and the consumed-window floor is cleared
+	// so a rolled-back clock of the new stream is not blocked by the old one.
+	// The unversioned NoteMotion path still needs a timestamp floor: it has no
+	// generation to prove it is new, so remember the old high-water for it.
+	r.advanceGeneration(stream)
+	if r.ptsHighUS > r.motionFloorUS {
+		r.motionFloorUS = r.ptsHighUS
+	}
+	if r.motionDoneUS > r.motionFloorUS {
+		r.motionFloorUS = r.motionDoneUS
+	}
+	r.motionDoneUS = 0
 	r.clearBuffer()
 	// The clip ring is a media-generation buffer too: frames from before a
 	// reconnect must not be spliced into a clip with the new stream.
@@ -1460,6 +1802,7 @@ func (r *Recorder) resetStateLocked() {
 	r.paramsCodec = 0
 	r.armed = false
 	r.motionUS = 0
+	r.ptsHighUS = 0
 	r.targetArmed = false
 	r.targetUS = 0
 	r.targetKind = ""
@@ -1598,7 +1941,9 @@ func (r *Recorder) Stats() RecorderStats {
 		st.TargetFail = r.targetFail
 	}
 	if st.Mode == ModeMotion {
-		st.WaitingKey = r.seg == nil && r.armed && len(r.gops) == 0
+		// A live motion window waiting for its decodable keyframe is a triggered
+		// wait, not the normal idle state (idle_by_mode).
+		st.WaitingKey = r.seg == nil && (r.armed || r.motionLive()) && len(r.gops) == 0
 	}
 	if r.seg != nil {
 		st.Open = true
