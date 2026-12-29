@@ -203,6 +203,20 @@ class Checks(unittest.TestCase):
         self.assertRaises(gate.Failure, gate.frame_check, pts, len(pts)-1, 15000, True)
         self.assertRaises(gate.Failure, gate.frame_check, pts, len(pts), 15000, False)
 
+    def test_disconnect_wait_never_counts_as_decoded_timeline(self):
+        # Run 52421659930 H.264 id=9: 164 decoded frames ending at
+        # 10797.5 ms from segment start, with 12445 ms indexed.
+        pts = [round(i*10797.5/163, 3) for i in range(164)]
+        n, media_end = len(pts), pts[-1]
+        gate.frame_check(pts, n, 10864.5, True)  # one nominal frame of tail, control only
+        with self.assertRaisesRegex(gate.Failure, '^media_index_mismatch$'):
+            gate.frame_check(pts, n, 12445, True)
+        # Waiting to close must not obscure actual gaps or an incomplete decode.
+        with self.assertRaisesRegex(gate.Failure, '^frame_gap_or_reversal$'):
+            gate.frame_check(pts[:80] + pts[89:], n-9, media_end, True)
+        with self.assertRaisesRegex(gate.Failure, '^decode_count_or_start_key$'):
+            gate.frame_check(pts, n-1, media_end, True)
+
     def test_actual_motion_and_seams(self):
         frames = [(t, (t // 50) % 55) for t in range(18000, 121000, 67)]
         gate.moving(frames, 22000, 118000)

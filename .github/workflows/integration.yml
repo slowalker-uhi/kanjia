@@ -13,11 +13,11 @@ on:
     inputs:
       suite:
         type: choice
-        options: [full, motion]
+        options: [full, motion, diagnostic]
         default: full
         required: true
       expected_sha:
-        description: 'motion: reviewed branch tip (full 40-character SHA)'
+        description: 'motion/diagnostic: reviewed branch tip (full 40-character SHA)'
         type: string
   schedule:
     - cron: "0 3 * * 1"
@@ -132,8 +132,137 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  diagnostic:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'diagnostic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 36
+    env:
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      GOMAXPROCS: '2'
+      PYTHONDONTWRITEBYTECODE: '1'
+      LAB: kj-motion-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Pin the reviewed synthetic diagnostic
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/diagnostic-work"
+          echo "EVIDENCE=$EVIDENCE" >> "$GITHUB_ENV"
+          mkdir "$EVIDENCE"
+          printf '%s\n' "$GITHUB_REF" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$EVIDENCE/identity.txt"
+          [[ $RUNNER_ENVIRONMENT == github-hosted && $GITHUB_REF == refs/heads/fix/r74-kj010-motion-candidate ]]
+          [[ $EXPECTED_SHA =~ ^[0-9a-f]{40}$ && $GITHUB_SHA == "$EXPECTED_SHA" ]]
+      - uses: actions/checkout@v4
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        timeout-minutes: 3
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check the checkout, offline controls and diagnostic build
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+          git ls-tree -r HEAD -- internal scripts/testing .github/workflows/integration.yml go.mod go.sum Dockerfile > "$EVIDENCE/tree.txt"
+          { go version; python3 --version; docker --version; } > "$EVIDENCE/tools.txt"
+          python3 scripts/testing/motion_continuity_test.py -v 2>&1 | tee "$EVIDENCE/controls.txt"
+          python3 scripts/testing/motion_diagnostic_test.py -v 2>&1 | tee -a "$EVIDENCE/controls.txt"
+          mkdir "$RUNNER_TEMP/probe-overlay"
+          overlay=$(PYTHONPATH=scripts/testing python3 -c 'import motion_diagnostic as d, os; print(d.overlay(d.Path(os.environ["RUNNER_TEMP"])/"probe-overlay"))')
+          gofmt -w "$RUNNER_TEMP/probe-overlay/"*.go
+          gofmt -l scripts/testing/motiondiag/main.go "$RUNNER_TEMP/probe-overlay/"*.go | tee "$EVIDENCE/gofmt.txt"
+          test ! -s "$EVIDENCE/gofmt.txt"
+          CGO_ENABLED=0 go build -overlay "$overlay" -tags=motiondiag -o "$EVIDENCE/probe" ./scripts/testing/motiondiag
+          go version -m "$EVIDENCE/probe" | sed '1s|^.*/probe:|probe:|' > "$EVIDENCE/probe-buildinfo.txt"
+          echo "DIAGNOSTIC_PROBE=$EVIDENCE/probe" >> "$GITHUB_ENV"
+      - name: Build the motion lab image from the reviewed tree
+        timeout-minutes: 9
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          git archive "$EXPECTED_SHA" | docker build --build-arg VERSION=motion-lab --build-arg COMMIT="$GITHUB_SHA" -t "$LAB" -
+          docker image inspect --format '{{.Id}}' "$LAB" > "$EVIDENCE/image-id.txt"
+          docker run --rm --label "kj.motion=$LAB" "$LAB" -version | tee "$EVIDENCE/version.txt"
+          grep -Fq "($GITHUB_SHA)" "$EVIDENCE/version.txt"
+          docker run --rm --label "kj.motion=$LAB" --entrypoint ffmpeg "$LAB" -version > "$EVIDENCE/ffmpeg.txt"
+          docker run --rm --label "kj.motion=$LAB" --entrypoint cat "$LAB" /usr/local/bin/kanjiad > "$EVIDENCE/kanjiad"
+          go version -m "$EVIDENCE/kanjiad" | sed '1s|^.*/kanjiad:|kanjiad:|' > "$EVIDENCE/buildinfo.txt"
+          docker save "$LAB" | gzip -1 > "$EVIDENCE/image.tar.gz"
+      - name: Collect synthetic evidence only
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout -k 15s 365s python3 scripts/testing/motion_diagnostic.py
+          python3 - <<'PY'
+          import json, os, pathlib
+          r = json.loads((pathlib.Path(os.environ['EVIDENCE'])/'diagnostic.json').read_bytes())
+          if r['sha'] != os.environ['GITHUB_SHA'] or r['diagnostic_only'] is not True or r['stage'] != 'complete':
+              raise SystemExit('wrong diagnostic identity')
+          if not r['h264']['segments'] or not all(r['hevc'][k]['input_match'] for k in ('current', 'without_nobuffer')):
+              raise SystemExit('incomplete synthetic comparison')
+          PY
+      - name: Remove and verify this run's labelled lab
+        if: always()
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/diagnostic-work"
+          mkdir -p "$EVIDENCE"
+          echo INCOMPLETE > "$EVIDENCE/cleanup.txt"
+          filter="label=kj.motion=$LAB"
+          failed=0
+          ids=$(docker ps -aq --filter "$filter") || failed=1
+          if [[ -n $ids ]]; then docker rm -fv $ids || failed=1; fi
+          nets=$(docker network ls -q --filter "$filter") || failed=1
+          if [[ -n $nets ]]; then docker network rm $nets || failed=1; fi
+          ids=$(docker ps -aq --filter "$filter")
+          nets=$(docker network ls -q --filter "$filter")
+          [[ -z $ids && -z $nets && $failed == 0 ]]
+          echo cleaned > "$EVIDENCE/cleanup.txt"
+      - name: Seal only the synthetic diagnostic and build evidence
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/diagnostic-work"
+          dest="$RUNNER_TEMP/diagnostic-evidence"
+          mkdir "$dest"
+          echo '${{ job.status }}' > "$dest/status.txt"
+          for f in identity.txt tree.txt tools.txt gofmt.txt controls.txt probe probe-buildinfo.txt image-id.txt version.txt ffmpeg.txt kanjiad buildinfo.txt image.tar.gz diagnostic.json cleanup.txt; do
+            if [[ -f $EVIDENCE/$f && ! -L $EVIDENCE/$f ]]; then mv "$EVIDENCE/$f" "$dest/"; fi
+          done
+          cd "$dest"
+          sha256sum -- * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          if [[ $(cat status.txt) == success ]]; then
+            PYTHONPATH="$GITHUB_WORKSPACE/scripts/testing" python3 - <<'PY'
+          import json, pathlib, motion_diagnostic as d
+          d.check_identity(pathlib.Path('probe'), json.loads(pathlib.Path('diagnostic.json').read_bytes()))
+          PY
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: diagnostic-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/diagnostic-evidence/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
   wall:
-    if: github.event_name == 'schedule' || inputs.suite != 'motion'
+    if: github.event_name == 'schedule' || (inputs.suite != 'motion' && inputs.suite != 'diagnostic')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -318,7 +447,7 @@ jobs:
   # empty scene, and a fresh event after a stop/reconnect. Nothing is injected
   # into the event DB and no detector threshold is changed.
   continuity:
-    if: github.event_name == 'schedule' || inputs.suite != 'motion'
+    if: github.event_name == 'schedule' || (inputs.suite != 'motion' && inputs.suite != 'diagnostic')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
