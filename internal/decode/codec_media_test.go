@@ -26,6 +26,32 @@ func requireFFmpeg(t *testing.T) string {
 	return ff
 }
 
+// Dropping packets consumed by the probe lost HEVC references: a static
+// stream started with two light grey frames and scored 0.625 on frame three.
+// Capture the actual extractor command without requiring FFmpeg or a codec.
+func TestExtractorKeepsHEVCProbePackets(t *testing.T) {
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("requires /bin/sh for the argument recorder")
+	}
+	bin := filepath.Join(t.TempDir(), "ffmpeg")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	e := New(Options{FFmpeg: bin})
+	e.Write([]byte{0, 0, 0, 1, 0x40, 1, 1}, true) // HEVC VPS
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	// The stand-in exits immediately; run may cancel its pipes at EOF.
+	runErr := e.run(ctx, e.in, 0)
+	args, err := os.ReadFile(bin + ".args")
+	if err != nil {
+		t.Fatalf("read extractor arguments: %v (run: %v)", err, runErr)
+	}
+	if !bytes.Contains(args, []byte("-f\nhevc\n-i\npipe:0\n")) || bytes.Contains(args, []byte("nobuffer")) {
+		t.Fatalf("want buffered HEVC input, got %q", args)
+	}
+}
+
 // elementaryStream encodes two seconds of test picture straight into an Annex-B
 // elementary stream, with the parameter sets repeated in front of every
 // keyframe.
@@ -58,11 +84,8 @@ func elementaryStream(t *testing.T, ffmpeg, encoder, muxer string, extra ...stri
 // decodeOnce starts an extractor, feeds the fixture the way a camera feeds the
 // decoder, and returns the first frame.
 //
-// The feed has to be paced. The decoder runs ffmpeg with -fflags nobuffer,
-// which skips the input buffering the stream probe relies on; handed the whole
-// file in one write followed by silence, ffmpeg gives up with "cannot determine
-// format of input stream after EOF" and emits nothing. A live source never
-// behaves that way, so neither does the test.
+// Keep feeding past the initial probe, as a live camera would. A single short
+// burst followed by silence can leave FFmpeg waiting for more input.
 func decodeOnce(t *testing.T, ffmpeg string, stream []byte) Frame {
 	t.Helper()
 	e := New(Options{FFmpeg: ffmpeg, Width: 320, Height: 240, FPS: 5,
@@ -74,9 +97,6 @@ func decodeOnce(t *testing.T, ffmpeg string, stream []byte) Frame {
 
 	go func() {
 		const chunk = 32 * 1024
-		// Keep the input flowing until the frame arrives. A camera streams
-		// continuously; ffmpeg with -fflags nobuffer needs that, and a single
-		// burst followed by silence produces no picture at all.
 		for ctx.Err() == nil {
 			for off := 0; off < len(stream); off += chunk {
 				end := off + chunk

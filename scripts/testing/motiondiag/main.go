@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -127,20 +128,20 @@ func compare(ctx context.Context, out row) bool {
 		inputs = append(inputs, row{"seq": f.Seq, "pts_us": f.PTS, "key": f.Keyframe, "sha256": fmt.Sprintf("%x", h)})
 	}
 	out["input"] = inputs
-	a, b := newLane(ctx, false), newLane(ctx, true)
+	legacy, fixed := newLane(ctx, true), newLane(ctx, false)
 	zero := time.Now()
 	out["replay_us"] = zero.UnixMicro()
 	for i, f := range frames {
 		time.Sleep(time.Until(zero.Add(time.Duration(i) * time.Second / 15)))
-		a.ext.WriteGen(f.Data, f.Keyframe, 1)
-		b.ext.WriteGen(f.Data, f.Keyframe, 1)
+		legacy.ext.WriteGen(f.Data, f.Keyframe, 1)
+		fixed.ext.WriteGen(f.Data, f.Keyframe, 1)
 	}
 	time.Sleep(time.Until(zero.Add(12 * time.Second)))
-	a.ext.Close()
-	b.ext.Close()
-	okA := a.finish(out, "current", expected)
-	okB := b.finish(out, "without_nobuffer", expected)
-	return okA && okB && ctx.Err() == nil
+	legacy.ext.Close()
+	fixed.ext.Close()
+	okLegacy := legacy.finish(out, "legacy_nobuffer", expected)
+	okFixed := fixed.finish(out, "fixed_buffered", expected)
+	return okLegacy && okFixed && ctx.Err() == nil
 }
 
 type lane struct {
@@ -154,15 +155,16 @@ type lane struct {
 	busy      int
 }
 
-func newLane(ctx context.Context, remove bool) *lane {
+func newLane(ctx context.Context, legacy bool) *lane {
 	l := &lane{done: make(chan struct{})}
 	l.ext = decode.New(decode.Options{Args: func(args []string) []string {
-		if remove {
-			i := slices.Index(args, "-fflags")
-			if i < 0 || i+1 >= len(args) || args[i+1] != "nobuffer" {
-				panic("extractor args drift")
-			}
-			args = slices.Delete(args, i, i+2)
+		// Only the legacy control recreates the pre-fix input options.
+		i := slices.Index(args, "-err_detect")
+		if i <= 0 || args[i-1] != "-nostdin" || slices.Contains(args, "-fflags") {
+			panic("extractor args drift")
+		}
+		if legacy {
+			args = slices.Insert(args, i, "-fflags", "nobuffer")
 		}
 		l.args = append(l.args, args)
 		return args
@@ -231,25 +233,77 @@ func samples(frames []decode.Frame) []row {
 	return result
 }
 
+// Only the synthetic H.264 probe uses this FIFO. Read timestamps travel
+// with chunks through readCh; both callbacks run on the Feed goroutine.
+// Keep just the unmatched suffix in memory, never emit any video bytes.
+type readTrace struct {
+	reads   [][3]int64 // byte start, exclusive end, stdout.Read return (Unix us)
+	aus     [][7]int64 // seq, start, end, first VCL header, Feed end, PTS, delivery
+	pending []byte
+	end     int64
+	invalid bool
+}
+
+func (t *readTrace) chunk(p []byte, at int64) {
+	if t.invalid || len(t.reads) >= 8192 || len(t.pending)+len(p) > 2<<20 {
+		t.invalid = true
+		return
+	}
+	start := t.end
+	t.end += int64(len(p))
+	t.reads = append(t.reads, [3]int64{start, t.end, at})
+	t.pending = append(t.pending, p...)
+}
+
+func (t *readTrace) delivered(f media.Frame, at int64) {
+	if t.invalid || len(t.aus) >= 1024 || f.Codec != media.CodecH264 || !bytes.HasPrefix(t.pending, f.Data) {
+		t.invalid = true
+		return
+	}
+	start := t.end - int64(len(t.pending))
+	vcl := int64(-1)
+	// Scan the assembled AU: both start-code lengths end in 00 00 01,
+	// even when that suffix straddles several stdout reads.
+	for i := 3; i < len(f.Data); i++ {
+		if f.Data[i-3] == 0 && f.Data[i-2] == 0 && f.Data[i-1] == 1 {
+			if typ := f.Data[i] & 31; typ >= 1 && typ <= 5 {
+				vcl = start + int64(i)
+				break
+			}
+		}
+	}
+	t.aus = append(t.aus, [7]int64{int64(f.Seq), start, start + int64(len(f.Data)), vcl, t.end, f.PTS, at})
+	t.pending = t.pending[len(f.Data):]
+}
+
 func record(ctx context.Context, out row) bool {
 	// Short continuous recording: compare ordinary rotations with the last
 	// segment on source termination, independently of motion or clip policy.
 	var segments []recorder.SegmentInfo
 	writes := map[int64][][4]int64{}
-	recorder.Written = func(start, pts int64, dts uint64, dur uint32) {
+	seqs := map[int64][]uint32{}
+	recorder.Written = func(start, pts int64, dts uint64, dur, seq uint32) {
 		writes[start] = append(writes[start], [4]int64{pts, time.Now().UnixMicro(), int64(dts), int64(dur)})
+		seqs[start] = append(seqs[start], seq)
 	}
 	m := recorder.NewManager(recorder.Options{Root: "/tmp/segments", Target: 8 * time.Second,
 		OnSegment: func(s recorder.SegmentInfo) { segments = append(segments, s) }})
 	eof := make(chan int64, 1)
+	var trace readTrace
 	src := rtspsource.New(rtspsource.Config{URL: "rtsp://kj-rtsp:8554/cam1", Lens: "synthetic#0",
+		ReadChunk: trace.chunk,
 		ReadEnd: func(err error, at int64) {
 			if errors.Is(err, io.EOF) {
 				eof <- at
 			}
 		}})
-	_ = src.Run(ctx, m.Write)
+	_ = src.Run(ctx, func(f media.Frame) {
+		at := time.Now().UnixMicro()
+		m.Write(f)
+		trace.delivered(f, at)
+	})
 	out["source_return_us"] = time.Now().UnixMicro()
+	out["reads"], out["aus"], out["trace_invalid"] = trace.reads, trace.aus, trace.invalid
 	m.Reset()
 	m.Close()
 	select {
@@ -268,9 +322,9 @@ func record(ctx context.Context, out row) bool {
 		}
 		w := writes[s.StartMS]
 		rows = append(rows, row{"start_ms": s.StartMS, "end_ms": s.EndMS, "reason": s.Reason,
-			"writes_pts_us_wall_us_dts_ticks_dur_ticks": w, "frames": s.Frames, "packets": probe.Packets})
+			"write_seq": seqs[s.StartMS], "writes_pts_us_wall_us_dts_ticks_dur_ticks": w, "frames": s.Frames, "packets": probe.Packets})
 		ok = ok && s.Error == "" && len(w) == s.Frames && len(probe.Packets) == s.Frames
 	}
 	out["segments"] = rows
-	return ok
+	return ok && !trace.invalid
 }

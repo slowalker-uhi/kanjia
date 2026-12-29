@@ -343,8 +343,9 @@ func (e *Extractor) run(ctx context.Context, in <-chan accessUnit, gen uint64) e
 		demuxer = "hevc"
 	}
 
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-fflags", "nobuffer",
-		"-err_detect", "explode"}
+	// Keep the packets consumed by probing: losing the opening HEVC references
+	// can turn a static scene into a grey-to-picture motion spike.
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-err_detect", "explode"}
 	hw := e.opt.HWAccel
 	if hw {
 		args = append(args, "-hwaccel", "vaapi", "-hwaccel_device", e.opt.Device, "-hwaccel_output_format", "vaapi")

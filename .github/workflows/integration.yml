@@ -177,8 +177,9 @@ jobs:
           mkdir "$RUNNER_TEMP/probe-overlay"
           overlay=$(PYTHONPATH=scripts/testing python3 -c 'import motion_diagnostic as d, os; print(d.overlay(d.Path(os.environ["RUNNER_TEMP"])/"probe-overlay"))')
           gofmt -w "$RUNNER_TEMP/probe-overlay/"*.go
-          gofmt -l scripts/testing/motiondiag/main.go "$RUNNER_TEMP/probe-overlay/"*.go | tee "$EVIDENCE/gofmt.txt"
+          gofmt -l scripts/testing/motiondiag/*.go "$RUNNER_TEMP/probe-overlay/"*.go | tee "$EVIDENCE/gofmt.txt"
           test ! -s "$EVIDENCE/gofmt.txt"
+          CGO_ENABLED=0 go test -overlay "$overlay" -tags=motiondiag ./scripts/testing/motiondiag
           CGO_ENABLED=0 go build -overlay "$overlay" -tags=motiondiag -o "$EVIDENCE/probe" ./scripts/testing/motiondiag
           go version -m "$EVIDENCE/probe" | sed '1s|^.*/probe:|probe:|' > "$EVIDENCE/probe-buildinfo.txt"
           echo "DIAGNOSTIC_PROBE=$EVIDENCE/probe" >> "$GITHUB_ENV"
@@ -207,7 +208,7 @@ jobs:
           r = json.loads((pathlib.Path(os.environ['EVIDENCE'])/'diagnostic.json').read_bytes())
           if r['sha'] != os.environ['GITHUB_SHA'] or r['diagnostic_only'] is not True or r['stage'] != 'complete':
               raise SystemExit('wrong diagnostic identity')
-          if not r['h264']['segments'] or not all(r['hevc'][k]['input_match'] for k in ('current', 'without_nobuffer')):
+          if not r['h264']['segments'] or not all(r['hevc'][k]['input_match'] for k in ('legacy_nobuffer', 'fixed_buffered')):
               raise SystemExit('incomplete synthetic comparison')
           PY
       - name: Remove and verify this run's labelled lab

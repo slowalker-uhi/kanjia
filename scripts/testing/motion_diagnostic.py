@@ -3,6 +3,7 @@
 Use the motion job's pinned image, environment and always-run labelled cleanup
 in a separate job, in place of the media step. Run from the repository root.
 """
+from bisect import bisect_right
 import hashlib
 import json
 import os
@@ -32,18 +33,23 @@ TAPS = {
         ('default: // consumer busy: drop', 'default: e.opt.Trace("busy", nil)'),
     ],
     'internal/source/rtspsource/rtspsource.go': [
-        ('type Config struct {', 'type Config struct {\nReadEnd func(error, int64)'),
+        ('type Config struct {', 'type Config struct {\nReadEnd func(error, int64)\nReadChunk func([]byte, int64)'),
+        ('type readResult struct {', 'type readResult struct {\nat int64'),
+        ('readResult{buf: chunk}', 'readResult{buf: chunk, at: readAt}'),
+        ('for _, au := range splitter.Feed(res.buf) {', '''if s.cfg.ReadChunk != nil { s.cfg.ReadChunk(res.buf, res.at) }
+        for _, au := range splitter.Feed(res.buf) {'''),
         # The reader can leave either send on ctx.Done. Wake the receiver
         # even when it never got a terminal result, then let Run reap FFmpeg.
         ('rd := make([]byte, 64<<10)', 'defer close(readCh)\nrd := make([]byte, 64<<10)'),
         ('case res := <-readCh:', '''case res, ok := <-readCh:
         if !ok { readErr = context.Canceled; continue }'''),
         ('n, err := stdout.Read(rd)', '''n, err := stdout.Read(rd)
-        if err != nil && s.cfg.ReadEnd != nil { s.cfg.ReadEnd(err, time.Now().UnixMicro()) }'''),
+        readAt := time.Now().UnixMicro()
+        if err != nil && s.cfg.ReadEnd != nil { s.cfg.ReadEnd(err, readAt) }'''),
     ],
     'internal/recorder/recorder.go': [
-        ('type segment struct {', 'var Written func(int64, int64, uint64, uint32)\ntype segment struct {'),
-        ('s.dts += uint64(dur)', 'Written(s.startMS, f.PTS, s.dts, dur); s.dts += uint64(dur)'),
+        ('type segment struct {', 'var Written func(int64, int64, uint64, uint32, uint32)\ntype segment struct {'),
+        ('s.dts += uint64(dur)', 'Written(s.startMS, f.PTS, s.dts, dur, f.Seq); s.dts += uint64(dur)'),
     ],
 }
 
@@ -82,18 +88,58 @@ def timeline(rows, index_ms):
                 min_pts_delta_us=min(deltas, default=None), max_pts_delta_us=max(deltas, default=None))
 
 
-def paired(current, other):
-    if not current or len(current) != 1 or current[0].count('-fflags') != 1:
+def paired(legacy, fixed):
+    if not legacy or len(legacy) != 1 or legacy[0].count('-fflags') != 1:
         return False
-    args = current[0]
+    args = legacy[0]
     i = args.index('-fflags')
-    return args[i:i+2] == ['-fflags', 'nobuffer'] and other == [args[:i]+args[i+2:]]
+    return args[i:i+2] == ['-fflags', 'nobuffer'] and fixed == [args[:i]+args[i+2:]]
 
 
 def check_identity(binary, report):
     digest = hashlib.sha256(binary.read_bytes()).hexdigest()
     lab.need(report.get('probe_sha256') == digest and all(
         report.get(codec, {}).get('probe_sha256') == digest for codec in lab.CODECS), 'probe_identity')
+
+
+def associate(result):
+    """Join H.264 stdout reads to source AUs and successful writes by sequence, never PTS alone."""
+    def need(ok):
+        lab.need(ok, 'au_association')
+
+    reads, aus = result.get('reads'), result.get('aus')
+    need(result.get('trace_invalid') is False and reads and aus and len(reads) <= 8192 and len(aus) <= 1024)
+    ends, times = [], []
+    for start, end, at in reads:
+        need(start == (ends[-1] if ends else 0) and start < end)
+        need((times[-1] if times else 1) <= at <= result['reader_eof_us'])
+        ends.append(end)
+        times.append(at)
+
+    # [start,end) excludes the next start code. Feed can release several AUs
+    # from one read. Its triggering read need not contain any of this AU.
+    offsets = []
+    prev_end = prev_feed = 0
+    for seq, start, end, vcl, feed_end, pts, delivered in aus:
+        need(seq == len(offsets)+1 and start == prev_end and start < end < feed_end)
+        feed = bisect_right(ends, feed_end-1)
+        need(prev_feed <= feed_end and feed < len(ends) and ends[feed] == feed_end)
+        need(times[feed] <= pts <= delivered)
+        need(vcl == -1 or start+3 <= vcl < end)
+        offsets.append([times[bisect_right(ends, vcl)], times[bisect_right(ends, end-1)], times[feed]]
+                       if vcl != -1 else None)
+        prev_end, prev_feed = end, feed_end
+
+    last = 0
+    for seg in result['segments']:
+        seqs, writes = seg.get('write_seq'), seg['writes_pts_us_wall_us_dts_ticks_dur_ticks']
+        need(seqs and len(seqs) == len(writes) == seg['frames'])
+        seg['au_reads_us'] = []  # first VCL header, last AU byte, Feed-triggering read
+        for seq, (pts, written, _, _) in zip(seqs, writes):
+            need(last < seq <= len(aus) and offsets[seq-1] is not None)
+            need(aus[seq-1][5] == pts and aus[seq-1][6] <= written)
+            seg['au_reads_us'].append(offsets[seq-1])
+            last = seq
 
 
 def check_cut(result):
@@ -149,13 +195,14 @@ def run(name, binary, idx, result, save=lambda: None):
         lab.need(result.get('captured') == 180 and result.get('capture_reason') == 'target_reaped', 'capture_stop')
         stop, eof, returned = (result[k] for k in ('capture_stop_us', 'capture_eof_us', 'capture_return_us'))
         lab.need(stop <= eof <= returned <= stop+2_000_000, 'capture_order')
-        lab.need(paired(result['current']['args'], result['without_nobuffer']['args']), 'unpaired_extractors')
-        for lane in ('current', 'without_nobuffer'):
+        lab.need(paired(result['legacy_nobuffer']['args'], result['fixed_buffered']['args']), 'unpaired_extractors')
+        for lane in ('legacy_nobuffer', 'fixed_buffered'):
             obs = result[lane]
             lab.need(obs['input_match'] and obs['kept_count'] >= 3 and len(obs['kept']) >= 3
                      and len(obs['raw']) >= 3, 'insufficient_samples')
     else:
         check_cut(result)
+        associate(result)
     result['stage'] = 'complete'
 
 

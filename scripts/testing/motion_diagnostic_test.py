@@ -31,8 +31,57 @@ class Diagnostic(unittest.TestCase):
             segments.append(dict(start_ms=start, end_ms=pts[-1]//1000, reason=reason, frames=count,
                                  writes_pts_us_wall_us_dts_ticks_dur_ticks=[[p, p+5, i*6000, 6000] for i,p in enumerate(pts)],
                                  packets=[dict(pts_time=str(i/15), duration_time='0.067') for i in range(count)]))
-        return dict(segments=segments, reader_eof_us=26_100_000, source_return_us=26_110_000,
+        reads, aus = [[0, 8, 11_900_000]], []
+        for seg in segments:
+            seg['write_seq'] = []
+            for pts, *_ in seg['writes_pts_us_wall_us_dts_ticks_dur_ticks']:
+                i = len(aus)
+                reads.append([8*i+8, 8*i+16, pts-2])
+                aus.append([i+1, 8*i, 8*i+8, 8*i+3, 8*i+16, pts, pts+1])
+                seg['write_seq'].append(i+1)
+        return dict(segments=segments, reads=reads, aus=aus, trace_invalid=False,
+                    reader_eof_us=26_100_000, source_return_us=26_110_000,
                     probe_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
+
+    def test_vcl_byte_not_boundary_or_start_code_read(self):
+        # Offsets for 00 00 01 65 80 | 00 00 00 01 41 80 | 00 00 01 41 80 | AUD.
+        # The last two pictures are emitted by one Feed; their PTS can coincide.
+        for split, vcl_read, last_byte in [(7, 110, 110), (9, 110, 110), (10, 80, 110), (11, 80, 80)]:
+            with self.subTest(split=split):
+                seg = dict(write_seq=[1, 2, 3], frames=3, writes_pts_us_wall_us_dts_ticks_dur_ticks=[
+                    [111, 113, 0, 1], [111, 114, 1, 1], [115, 117, 2, 1]])
+                first_feed = 11 if split == 11 else 20
+                result = dict(reads=[[0, 2, 70], [2, split, 80], [split, 20, 110]], reader_eof_us=120,
+                              trace_invalid=False, aus=[[1, 0, 5, 3, first_feed, 111, 112], [2, 5, 11, 9, 20, 111, 113],
+                                   [3, 11, 16, 14, 20, 115, 116]], segments=[seg])
+                diag.associate(result)
+                self.assertEqual(seg['au_reads_us'], [[80, 80, 80 if split == 11 else 110],
+                                                      [vcl_read, last_byte, 110], [110]*3])
+
+    def test_incomplete_or_ambiguous_association_fails(self):
+        for bad in ('invalid', 'no_reads', 'hole', 'no_vcl', 'no_au', 'no_seq', 'duplicate_seq', 'wrong_pts', 'late_read'):
+            result = self.h264()
+            seg = result['segments'][-1]
+            if bad == 'invalid':
+                result['trace_invalid'] = True
+            elif bad == 'no_reads':
+                del result['reads']
+            elif bad == 'hole':
+                result['reads'][-1][0] += 1
+            elif bad == 'no_vcl':
+                result['aus'][-1][3] = -1
+            elif bad == 'no_au':
+                result['aus'].pop()
+            elif bad == 'no_seq':
+                seg['write_seq'].pop()
+            elif bad == 'duplicate_seq':
+                seg['write_seq'][-1] -= 1
+            elif bad == 'wrong_pts':
+                result['aus'][-1][5] += 1
+            else:
+                result['reads'][-1][2] += 100
+            with self.subTest(bad=bad), self.assertRaisesRegex(diag.lab.Failure, 'au_association'):
+                self.mock_run(1, result)
 
     def test_cut_must_follow_progress_and_precede_eof(self):
         self.mock_run(1, self.h264())
@@ -57,13 +106,13 @@ class Diagnostic(unittest.TestCase):
     def hevc():
         def lane(args):
             return dict(args=[args], kept=[{}]*3, raw=[{}]*3, kept_count=3, input_match=True)
-        return dict(captured=180, capture_reason='target_reaped', current=lane(['-fflags', 'nobuffer', '-i']),
+        return dict(captured=180, capture_reason='target_reaped', legacy_nobuffer=lane(['-fflags', 'nobuffer', '-i']),
                     capture_stop_us=10, capture_eof_us=20, capture_return_us=30,
-                    without_nobuffer=lane(['-i']), probe_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
+                    fixed_buffered=lane(['-i']), probe_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
 
     def test_both_lanes_need_static_kept_samples_and_ordered_stop(self):
         self.mock_run(2, self.hevc())
-        for name in ('current', 'without_nobuffer'):
+        for name in ('legacy_nobuffer', 'fixed_buffered'):
             row = self.hevc()
             row[name]['kept'] = [{}]*2
             with self.assertRaises(diag.lab.Failure):
@@ -111,12 +160,20 @@ class Diagnostic(unittest.TestCase):
         self.assertTrue('defer close(readCh)' in observed and 'case res, ok := <-readCh:' in observed)
 
     def test_only_extractor_nobuffer_may_differ(self):
-        current = ['-nostdin', '-fflags', 'nobuffer', '-err_detect', 'explode']
-        other = ['-nostdin', '-err_detect', 'explode']
-        self.assertTrue(diag.paired([current], [other]))
-        for bad in [[], [current], [other, other], [other[:-1]], [other+['-re']]]:
-            self.assertFalse(diag.paired([current], bad))
-        self.assertFalse(diag.paired([other], [other]))
+        legacy = ['-nostdin', '-fflags', 'nobuffer', '-err_detect', 'explode']
+        fixed = ['-nostdin', '-err_detect', 'explode']
+        self.assertTrue(diag.paired([legacy], [fixed]))
+        for bad in [[], [legacy], [fixed, fixed], [fixed[:-1]], [fixed+['-re']]]:
+            self.assertFalse(diag.paired([legacy], bad))
+        self.assertFalse(diag.paired([fixed], [fixed]))
+        self.assertFalse(diag.paired([legacy, legacy], [fixed]))
+        self.assertFalse(diag.paired([legacy+legacy], [fixed+legacy]))
+
+    def test_lane_labels_must_match_executed_options(self):
+        row = self.hevc()
+        row['legacy_nobuffer'], row['fixed_buffered'] = row['fixed_buffered'], row['legacy_nobuffer']
+        with self.assertRaisesRegex(diag.lab.Failure, 'unpaired_extractors'):
+            self.mock_run(2, row)
 
     def test_taps_match_checkout_and_refuse_drift(self):
         root = Path(__file__).resolve().parents[2]
