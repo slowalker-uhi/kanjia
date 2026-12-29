@@ -78,20 +78,108 @@ class Checks(unittest.TestCase):
             missing = [(t, x) for t, x in frames if not low <= t <= high]
             self.assertRaises(gate.Failure, gate.raw_check, spans, missing, 189000, 231000)
 
-    def test_telemetry_rejects_missing_outage_or_idle(self):
+    @staticmethod
+    def telemetry_trace():
         rows = [dict(ms=t, source_age=0 if not 189000 < t < 223000 else t-189000,
                      source=t if not 189000 < t < 223000 else 189000,
                      gen=1 if t < 223000 else 3, hub_frames=min(189000,t)//67 + max(0,t-223000)//67,
                      open=any(a <= t < b for a, b in [(21000, 140000), (156000, 178000),
                                                        (182000, 189000), (237000, 269000)]),
-                     fired=sum(t >= x for x in (21000, 51500, 82000, 112500, 156000, 237000)),
-                     write_age=0, frames=t//500, idle=t//67, score=0)
-                for t in range(12000, 282000, 650)]
-        out = dict(samples=rows, pre={'gen': 1}, stop=189000, republished=191000, recovered=226000)
+                      fired=sum(t >= x for x in (21000, 51500, 82000, 112500, 156000, 237000)),
+                      write_age=0, frames=t//500, idle=t//67, score=0)
+                 for t in range(12000, 282000, 650)]
+        return dict(samples=rows, pre={'gen': 1}, stop=189000, republished=191000, recovered=226000)
+
+    def test_telemetry_rejects_missing_outage_or_idle(self):
+        out = self.telemetry_trace()
+        rows = out['samples']
         gate.telemetry(out)
         for bad in [[], [dict(s, source_age=0) for s in rows], [dict(s, open=True) for s in rows],
                     [s for s in rows if not 179000 <= s['ms'] < 181000]]:
             self.assertRaises(gate.Failure, gate.telemetry, dict(out, samples=bad))
+
+    def test_fixture_leaves_idle_at_both_observed_codec_phases(self):
+        start, end = (round(s*1000) for s in gate.FIRST[1])
+        # Run 52310066454: the H.264 and HEVC idle transitions straddled the
+        # fixed 179 s boundary. Model the two observed stimulus-to-recorder
+        # delays and sample phases; leave the time base and observation fixed.
+        for codec, idle_lag, fire_lag, first_idle_window_sample, reopen in (
+            ('h264', 1675, 2107, 179009, 183305),
+            ('hevc', 2134, 2630, 179006, 183817),
+        ):
+            def trace(close):
+                out = self.telemetry_trace()
+                change = [dict(ms=t, source_age=25, write_age=25, frames=t//500,
+                               score=0, idle=t//67, fired=4+int(t >= start+fire_lag),
+                               open=(start+fire_lag <= t < close or t >= reopen))
+                          for t in range(first_idle_window_sample-145*172, 184500, 172)]
+                out['samples'] = sorted([s for s in out['samples'] if not change[0]['ms'] <= s['ms'] <= 184500]
+                                        + change, key=lambda s: s['ms'])
+                return out
+
+            on_time = end + idle_lag + 20000  # normal recorder hold remains 20 s
+            with self.subTest(codec=codec, case='configured fixture'):
+                gate.telemetry(trace(on_time))
+            with self.subTest(codec=codec, case='late close'):
+                with self.assertRaisesRegex(gate.Failure, '^unexpected_recorder_state_179000$'):
+                    gate.telemetry(trace(on_time + 1250))
+            with self.subTest(codec=codec, case='no idle'):
+                with self.assertRaisesRegex(gate.Failure, '^unexpected_recorder_state_179000$'):
+                    gate.telemetry(trace(189000))
+
+    def test_codec_failure_keeps_the_other_codec_result(self):
+        pubs = [dict(codec=c, lens=c, origin=0) for c in gate.CODECS]
+        hits = [(c, i, 0) for c in gate.CODECS for i in range(1, 5)]
+        for failures in [('h264',), ('hevc',), tuple(gate.CODECS)]:
+            with self.subTest(failures=failures):
+                report = {c: dict(self.telemetry_trace(), segments=[], clips=[]) for c in gate.CODECS}
+                report['passed'] = False
+                for c in failures:
+                    if c == 'h264':
+                        for s in report[c]['samples']:
+                            if 179000 <= s['ms'] <= 181000:
+                                s['open'] = True
+                    else:
+                        row = next(s for s in report[c]['samples'] if s['ms'] >= 16519)
+                        row.update(ms=16519, frames=3, score=.625)
+                # Only the API and later media checks are doubles. Exercise the
+                # real telemetry gate while keeping the regression offline.
+                def fake_api(_token, path):
+                    if path.startswith('recordings?'):
+                        return {'segments': []}
+                    c = 'h264' if 'lens=h264' in path else 'hevc'
+                    return {'events': [dict(id=i, lens_id=c, type='motion', start_ms=i, clip_anchor_ms=i)
+                                       for i in range(1, 7)]}
+
+                with patch.multiple(gate, api=fake_api, events_check=lambda *_: None,
+                                    cooldown=lambda *_: {}, recordings=lambda *_: []), patch.object(gate, 'clip') as play:
+                    with self.assertRaises(gate.Failure):
+                        gate.verify(None, 'lab', pubs, hits, report)
+                self.assertFalse(report['passed'])
+                self.assertEqual({call.args[3]['codec'] for call in play.call_args_list}, set(gate.CODECS)-set(failures))
+                for c in gate.CODECS:
+                    if c in failures:
+                        code = 'unexpected_recorder_state_179000' if c == 'h264' else 'not_static'
+                        self.assertEqual(report[c]['verification'], dict(passed=False, stage='telemetry', error=code))
+                        self.assertNotIn('events', report[c])
+                        self.assertEqual(report[c]['clips'], [])
+                    else:
+                        self.assertEqual(report[c]['verification'], dict(passed=True, stage='complete'))
+
+    def test_codec_passes_do_not_bypass_global_checks(self):
+        pubs = [dict(codec=c, lens=c) for c in gate.CODECS]
+        report = {c: {'events': [(i, 0) for i in range(1+6*j, 7+6*j)]}
+                  for j, c in enumerate(gate.CODECS)}
+        hits = [(c, i, 0) for c in gate.CODECS for i in range(4)]
+        with patch.object(gate, 'verify_codec'):
+            gate.verify(None, 'lab', pubs, hits, report)
+            for bad, code in [(hits[:-1], 'late_or_extra_notification'),
+                              (hits[:-1] + [(None, 0, 0)], 'unexpected_post')]:
+                with self.assertRaisesRegex(gate.Failure, '^' + code + '$'):
+                    gate.verify(None, 'lab', pubs, bad, report)
+            report['hevc']['events'][0] = (1, 0)
+            with self.assertRaisesRegex(gate.Failure, '^duplicate_global_id$'):
+                gate.verify(None, 'lab', pubs, hits, report)
 
     def test_go_requires_run_pass_and_no_skip(self):
         spec = {'runtime.TestExample'}

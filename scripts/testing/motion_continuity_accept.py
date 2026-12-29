@@ -24,13 +24,19 @@ import medialab as lab
 
 
 PORT = 18780
-FIRST = [(20, 120), (155, 157.5), (181, 184)]
+# Start the second burst a second earlier so publisher startup and decoder
+# phase fit before the fixed 179 s idle check, with the full 20 s recorder hold.
+FIRST = [(20, 120), (154, 156.5), (181, 184)]
 AGAIN = [(10, 23)]  # relative to observed recovery, never to container launch
 CODECS = ('h264', 'hevc')
 GAP = 500  # ms; tolerate arrival jitter, never bridge a missing GOP
 
 
 class Failure(Exception):
+    pass
+
+
+class Interrupted(Failure):
     pass
 
 
@@ -532,29 +538,50 @@ def clip(token, nvr, row, pub, out, raw):
     item['trajectory'] = trajectory(raw, [(t+item['start'], x) for t, x in frames], item['anchor'])
 
 
+def error_code(exc):
+    # Exceptions from Docker, HTTP and the legacy lab can include arbitrary output.
+    return str(exc) if isinstance(exc, Failure) else type(exc).__name__
+
+
+def verify_codec(token, nvr, pub, hits, out, result):
+    origin = pub['origin']
+    telemetry(out)
+    result['stage'] = 'events'
+    query = urllib.parse.urlencode({'lens': pub['lens'], 'from': origin, 'to': now(), 'limit': 100})
+    events = api(token, 'events?' + query + '&type=motion')['events']
+    events.sort(key=lambda row: row['start_ms'])
+    need(all(e['lens_id'] == pub['lens'] and e['type'] == 'motion' for e in events), 'event_scope')
+    out['events'] = [(e['id'], e['clip_anchor_ms']-origin) for e in events]
+    out['posts'] = [(i, t-origin) for lens, i, t in hits if lens == pub['lens']]
+    events_check(out['events'], out['posts'], out['samples'][-1]['fired'], out['recovered'])
+    out['return_in_cooldown'] = cooldown(out['samples'], out['events'][4][1])
+    result['stage'] = 'recordings'
+    segments = api(token, 'recordings?' + query)['segments']
+    raw = recordings(nvr, segments, pub, out)
+    result['stage'] = 'clips'
+    for row in events:
+        clip(token, nvr, row, pub, out, raw)
+
+
 def verify(token, name, pubs, hits, report):
-    need(all(lens in {p['lens'] for p in pubs} for lens, _, _ in hits), 'unexpected_post')
-    nvr = name + '-nvr'
+    report['stage'] = 'codec_verification'
+    failures = []
     for pub in pubs:
-        out = report[pub['codec']]
-        origin = pub['origin']
-        report['stage'] = pub['codec'] + ':telemetry'
-        telemetry(out)
-        query = urllib.parse.urlencode({'lens': pub['lens'], 'from': origin, 'to': now(), 'limit': 100})
-        segments = api(token, 'recordings?' + query)['segments']
-        events = api(token, 'events?' + query + '&type=motion')['events']
-        events.sort(key=lambda row: row['start_ms'])
-        need(all(e['lens_id'] == pub['lens'] and e['type'] == 'motion' for e in events), 'event_scope')
-        out['events'] = [(e['id'], e['clip_anchor_ms']-origin) for e in events]
-        out['posts'] = [(i, t-origin) for lens, i, t in hits if lens == pub['lens']]
-        report['stage'] = pub['codec'] + ':events'
-        events_check(out['events'], out['posts'], out['samples'][-1]['fired'], out['recovered'])
-        out['return_in_cooldown'] = cooldown(out['samples'], out['events'][4][1])
-        report['stage'] = pub['codec'] + ':recordings'
-        raw = recordings(nvr, segments, pub, out)
-        report['stage'] = pub['codec'] + ':clips'
-        for row in events:
-            clip(token, nvr, row, pub, out, raw)
+        codec = pub['codec']
+        out = report[codec]
+        result = out['verification'] = dict(passed=False, stage='telemetry')
+        try:
+            verify_codec(token, name+'-nvr', pub, hits, out, result)
+        except Interrupted:
+            raise
+        except (Exception, SystemExit) as exc:
+            result['error'] = error_code(exc)
+            failures.append(f"{codec}:{result['stage']}:{result['error']}")
+        else:
+            result.update(passed=True, stage='complete')
+    need(not failures, ';'.join(failures))
+    report['stage'] = 'global_verification'
+    need(all(lens in {p['lens'] for p in pubs} for lens, _, _ in hits), 'unexpected_post')
     global_ids(report)
     need(len(hits) == 8, 'late_or_extra_notification')
 
@@ -589,7 +616,7 @@ def main(mode):
     evidence = Path(os.environ['EVIDENCE']) / (mode+'.json')
 
     def interrupted(*_):
-        raise Failure('interrupted')
+        raise Interrupted('interrupted')
 
     signal.signal(signal.SIGTERM, interrupted)
     try:
@@ -598,9 +625,7 @@ def main(mode):
         {'go': go_gate, 'media': media_gate}[mode](report)
         report.update(passed=True, stage='complete')
     except (Exception, SystemExit) as exc:
-        # Exceptions from subprocesses, HTTP and the legacy lab may include
-        # arbitrary output. Only fixed codes and the exception class are public.
-        report['error'] = str(exc) if isinstance(exc, Failure) else type(exc).__name__
+        report['error'] = error_code(exc)
     finally:
         report['end_ms'] = now()
         evidence.write_text(json.dumps(report, separators=(',', ':')), encoding='utf-8')
