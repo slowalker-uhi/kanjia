@@ -126,8 +126,9 @@ type Runtime struct {
 	stopping atomic.Bool
 	stopOnce sync.Once
 
-	// archiveBusy guards against two archive passes copying the same files.
-	archiveBusy atomic.Bool
+	// Guarded by diskMu. Advance past conflicts and wrap at the end of the
+	// candidate list, so a permanently bad first batch cannot starve later rows.
+	archiveStart, archiveID int64
 
 	// WebRTC viewers are negotiated on demand, hence the lazy handle.
 	wrtcOnce sync.Once

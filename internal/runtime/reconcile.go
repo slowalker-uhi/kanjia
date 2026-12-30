@@ -58,6 +58,11 @@ func (r *Runtime) ReconcileRecordings(ctx context.Context, dryRun bool) (Reconci
 		return rep, fmt.Errorf("reconcile: recordings dir is empty")
 	}
 
+	reserved, issues, err := r.st.RecoverArchiveMoves(ctx, dryRun)
+	if err != nil {
+		return rep, err
+	}
+	rep.Errors = append(rep.Errors, issues...)
 	rows, err := r.st.AllSegments(ctx)
 	if err != nil {
 		return rep, err
@@ -83,7 +88,7 @@ func (r *Runtime) ReconcileRecordings(ctx context.Context, dryRun bool) (Reconci
 		seen[path] = true
 		rep.Scanned++
 
-		if _, ok := known[path]; ok {
+		if _, ok := known[path]; ok || reserved[path] {
 			return nil
 		}
 		info, err := d.Info()
@@ -142,7 +147,7 @@ func (r *Runtime) ReconcileRecordings(ctx context.Context, dryRun bool) (Reconci
 	}
 
 	for _, s := range rows {
-		if seen[s.Path] {
+		if seen[s.Path] || reserved[s.Path] {
 			continue
 		}
 		// Only a definite "file is gone" justifies dropping the index row.

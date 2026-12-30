@@ -13,14 +13,28 @@ import (
 // while recording worked, and re-deriving it from whatever is mounted now is
 // how a wrong disk gets adopted after a reboot.
 type StorageIdentity struct {
-	Root      string `json:"root"`
-	Source    string `json:"source"`
-	FSType    string `json:"fstype"`
+	Root       string `json:"root"`
+	Source     string `json:"source"`
+	FSType     string `json:"fstype"`
 	MountPoint string `json:"mount_point"`
-	Major     int    `json:"major"`
-	Minor     int    `json:"minor"`
-	UpdatedMS int64  `json:"updated_ms"`
-	Note      string `json:"note,omitempty"`
+	Major      int    `json:"major"`
+	Minor      int    `json:"minor"`
+	UpdatedMS  int64  `json:"updated_ms"`
+	Note       string `json:"note,omitempty"`
+}
+
+// RecordArchiveIdentity never replaces a concurrent first observer's baseline.
+func (s *Store) RecordArchiveIdentity(ctx context.Context, id StorageIdentity) error {
+	res, err := s.exec(ctx, `INSERT INTO storage_identity(root, source, fstype, mount_point, major, minor, updated_ms, note)
+		VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(root) DO NOTHING`, id.Root, id.Source, id.FSType, id.MountPoint,
+		id.Major, id.Minor, id.UpdatedMS, id.Note)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return errors.New("store: archive identity concurrently registered; retry")
+	}
+	return nil
 }
 
 // GetStorageIdentity reads the recorded volume of one recordings root.

@@ -188,6 +188,9 @@ func (s *Store) DeleteSegmentSafe(ctx context.Context, id int64) (string, error)
 	if !seg.Closed {
 		return "", ErrSegmentOpen
 	}
+	if err := s.checkArchiveMove(ctx, id, seg.Path); err != nil {
+		return "", err
+	}
 	protected, err := s.segmentWindowProtected(ctx, seg.LensID, seg.StartMS, seg.EndMS)
 	if err != nil {
 		return "", err
@@ -579,6 +582,9 @@ func (s *Store) restoreSegmentRow(ctx context.Context, e SegmentDelete) error {
 // recoverOneSegmentDelete handles one journal entry. done=true means the journal
 // was cleared; restored=true means the file was put back at its original path.
 func (s *Store) recoverOneSegmentDelete(ctx context.Context, e SegmentDelete) (done, restored bool, note string, err error) {
+	if err := s.checkArchiveMove(ctx, e.SegmentID, e.Path); err != nil {
+		return false, false, "", err
+	}
 	rowExists, err := s.segmentDeleteRowExists(ctx, e.SegmentID, e.Path)
 	if err != nil {
 		return false, false, "", fmt.Errorf("segment row lookup: %w", err)

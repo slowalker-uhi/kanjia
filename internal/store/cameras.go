@@ -593,8 +593,13 @@ func (s *Store) SegmentByPath(ctx context.Context, path string) (Segment, error)
 
 // DeleteSegment removes one row and reports the file path that was recorded.
 func (s *Store) DeleteSegment(ctx context.Context, id int64) (string, error) {
+	s.segGate.Lock()
+	defer s.segGate.Unlock()
 	seg, err := s.GetSegment(ctx, id)
 	if err != nil {
+		return "", err
+	}
+	if err := s.checkArchiveMove(ctx, id, seg.Path); err != nil {
 		return "", err
 	}
 	if _, err := s.exec(ctx, `DELETE FROM segments WHERE id = ?`, id); err != nil {
@@ -750,13 +755,19 @@ func (s *Store) SegmentsBeforeAfter(ctx context.Context, cutMS int64, limit int,
 // been archived yet, oldest first. Segments without a file (path empty) are
 // skipped: there is nothing to copy.
 func (s *Store) SegmentsToArchive(ctx context.Context, cutMS int64, limit int) ([]Segment, error) {
+	return s.SegmentsToArchiveAfter(ctx, cutMS, limit, 0, 0)
+}
+
+// SegmentsToArchiveAfter resumes a bounded pass after its last attempted row.
+func (s *Store) SegmentsToArchiveAfter(ctx context.Context, cutMS int64, limit int, start, id int64) ([]Segment, error) {
 	if limit <= 0 {
 		limit = 200
 	}
 	rows, err := s.query(ctx,
 		`SELECT `+segmentCols+` FROM segments
 		 WHERE archived_at = 0 AND closed = 1 AND path <> '' AND end_ms < ?
-		 ORDER BY start_ms ASC LIMIT ?`, cutMS, limit)
+		 AND (? = 0 OR (start_ms,id) > (?,?))
+		 ORDER BY start_ms, id LIMIT ?`, cutMS, id, start, id, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: segments to archive: %w", err)
 	}
