@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"kanjia/internal/store"
@@ -81,7 +82,33 @@ func (r *Runtime) exportSegments(ctx context.Context, lens string, from, to int6
 	if err != nil {
 		return nil, err
 	}
+	if err := r.st.CheckExportWindow(ctx, lens, from, to); err != nil {
+		return nil, err
+	}
 	return segs, nil
+}
+
+// Serialize descriptor admission, not streaming. Other exports' pinned files
+// are visible to the next budget check even while FFmpeg is running.
+var exportOpenMu sync.Mutex
+
+func (r *Runtime) pinExport(ctx context.Context, segs []store.Segment, inputs *[]*os.File) error {
+	exportOpenMu.Lock()
+	defer exportOpenMu.Unlock()
+	if err := exportFileBudget(len(segs)); err != nil {
+		return err
+	}
+	for i, seg := range segs {
+		f, err := r.st.OpenSegmentRead(ctx, seg)
+		if err != nil {
+			return err
+		}
+		segs[i].Path = recordingInput(f, inputs)
+		if len(*inputs) == 0 { // portable path, no inherited descriptor
+			f.Close()
+		}
+	}
+	return nil
 }
 
 // ExportMP4 concatenates the segments of a window into one fragmented MP4 and
@@ -103,6 +130,18 @@ func (r *Runtime) ExportMP4(ctx context.Context, lens string, from, to int64, w 
 		plan.Truncated = true
 	}
 
+	var inputs []*os.File
+	defer func() {
+		for _, f := range inputs {
+			f.Close()
+		}
+	}()
+	if err := r.pinExport(ctx, segs, &inputs); err != nil {
+		return plan, err
+	}
+	if err := r.st.CheckExportWindow(ctx, lens, from, to); err != nil {
+		return plan, err
+	}
 	list, err := r.writeConcatList(segs)
 	if err != nil {
 		return plan, err
@@ -117,6 +156,7 @@ func (r *Runtime) ExportMP4(ctx context.Context, lens string, from, to int64, w 
 		"-f", "mp4", "pipe:1",
 	}
 	cmd := exec.CommandContext(ctx, r.cfg.FFmpegPath(), args...)
+	cmd.ExtraFiles = inputs
 	cmd.Stdout = w
 	var stderr strings.Builder
 	cmd.Stderr = &stderr

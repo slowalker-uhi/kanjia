@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -28,32 +29,63 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	f, err := s.d.Store.OpenSegmentRead(r.Context(), seg)
+	if err != nil {
+		writeMediaError(w, err)
+		return
+	}
 	if r.URL.Query().Get("codec") == "h264" && seg.Codec != "h264" {
-		// Fail before the 200 header: a transcode of a missing file would
-		// otherwise look like a successful empty response to the browser.
-		if _, statErr := os.Stat(seg.Path); statErr != nil {
-			writeErr(w, errNotFound("segment file is gone"))
-			return
-		}
+		f.Close() // StreamPlayback independently verifies and pins its input.
 		height, _ := strconv.Atoi(r.URL.Query().Get("h"))
 		from, _ := strconv.ParseFloat(r.URL.Query().Get("from"), 64)
 		if from < 0 || from != from {
 			from = 0
 		}
-		w.Header().Set("Content-Type", "video/mp4")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Accel-Buffering", "no")
-		if f, ok := w.(http.Flusher); ok {
-			f.Flush()
-		}
-		err := s.d.Live.StreamPlayback(r.Context(), seg.ID, w, runtime.PlayOptions{Height: height, From: from})
+		out := &mediaWriter{w: w, start: func() {
+			w.Header().Set("Content-Type", "video/mp4")
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Accel-Buffering", "no")
+			if flusher, ok := w.(http.Flusher); ok {
+				flusher.Flush()
+			}
+		}}
+		err := s.d.Live.StreamPlayback(r.Context(), seg.ID, out, runtime.PlayOptions{Height: height, From: from})
 		if err != nil && r.Context().Err() == nil {
+			if out.start != nil {
+				writeMediaError(w, err)
+			}
 			s.d.Log.Warn("playback transcode failed", "segment", seg.ID, "err", err)
 		}
 		return
 	}
 
-	serveFile(w, r, seg.Path, time.Hour)
+	defer f.Close()
+	serveOpenFile(w, r, f, time.Hour)
+}
+
+// Delay all success headers until the runtime has checked the actual inputs.
+type mediaWriter struct {
+	w     http.ResponseWriter
+	start func()
+}
+
+func (m *mediaWriter) Write(p []byte) (int, error) {
+	if m.start != nil {
+		m.start()
+		m.start = nil
+	}
+	return m.w.Write(p)
+}
+
+func writeMediaError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrArchiveRecoveryPending):
+		writeJSON(w, http.StatusConflict, errorBody{Error: "archive_recovery_pending", Code: "archive_recovery_pending"})
+	case errors.Is(err, os.ErrNotExist):
+		writeErr(w, errNotFound("segment file is gone"))
+	default:
+		writeErr(w, err)
+	}
 }
 
 // serveFile streams a media file with Range support and a private cache header.
@@ -64,6 +96,10 @@ func serveFile(w http.ResponseWriter, r *http.Request, path string, maxAge time.
 		return
 	}
 	defer f.Close()
+	serveOpenFile(w, r, f, maxAge)
+}
+
+func serveOpenFile(w http.ResponseWriter, r *http.Request, f *os.File, maxAge time.Duration) {
 	st, err := f.Stat()
 	if err != nil {
 		writeErr(w, err)
@@ -71,7 +107,7 @@ func serveFile(w http.ResponseWriter, r *http.Request, path string, maxAge time.
 	}
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Cache-Control", "private, max-age="+strconv.Itoa(int(maxAge.Seconds())))
-	http.ServeContent(w, r, filepath.Base(path), st.ModTime(), f)
+	http.ServeContent(w, r, filepath.Base(f.Name()), st.ModTime(), f)
 }
 
 func removeFile(path string) error {

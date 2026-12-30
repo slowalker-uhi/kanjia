@@ -4,10 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strconv"
-
-	"kanjia/internal/store"
 )
 
 // PlayOptions describes an on-the-fly H.264 rendition of one recorded segment.
@@ -26,13 +25,14 @@ func (r *Runtime) StreamPlayback(ctx context.Context, segID int64, w io.Writer, 
 	if err != nil {
 		return err
 	}
-	return r.transcodeTo(ctx, seg, w, opt)
-}
-
-var _ = store.Segment{}
-
-func (r *Runtime) transcodeTo(ctx context.Context, seg store.Segment, w io.Writer, opt PlayOptions) error {
-	return r.transcodeFileTo(ctx, seg.Path, w, opt)
+	f, err := r.st.OpenSegmentRead(ctx, seg)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	var inputs []*os.File
+	path := recordingInput(f, &inputs)
+	return r.transcodeFileTo(ctx, path, w, opt, inputs)
 }
 
 // clipCompatSem bounds concurrent on-demand compat transcodes of event clips:
@@ -52,10 +52,10 @@ func (r *Runtime) StreamClipPlayback(ctx context.Context, clipPath string, w io.
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	return r.transcodeFileTo(ctx, clipPath, w, opt)
+	return r.transcodeFileTo(ctx, clipPath, w, opt, nil)
 }
 
-func (r *Runtime) transcodeFileTo(ctx context.Context, inputPath string, w io.Writer, opt PlayOptions) error {
+func (r *Runtime) transcodeFileTo(ctx context.Context, inputPath string, w io.Writer, opt PlayOptions, inputs []*os.File) error {
 	height := opt.Height
 	if height <= 0 {
 		height = 720
@@ -88,6 +88,7 @@ func (r *Runtime) transcodeFileTo(ctx context.Context, inputPath string, w io.Wr
 	args = append(args, "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1")
 
 	cmd := exec.CommandContext(ctx, r.cfg.FFmpegPath(), args...)
+	cmd.ExtraFiles = inputs
 	cmd.Stdout = w
 	stderr, err := cmd.StderrPipe()
 	if err != nil {

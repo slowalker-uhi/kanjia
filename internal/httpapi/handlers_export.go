@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"kanjia/internal/runtime"
+	"kanjia/internal/store"
 )
 
 // handleExportPlan answers what a download would contain before the browser
@@ -54,19 +55,24 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		safeName(lens),
 		time.UnixMilli(plan.FromMS).Format("20060102-1504"),
 		time.UnixMilli(plan.ToMS).Format("1504"))
-	w.Header().Set("Content-Type", "video/mp4")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
-	w.Header().Set("X-Kanjia-Segments", fmt.Sprint(plan.Segments))
-	w.Header().Set("Cache-Control", "no-store")
-	if _, err := s.d.Live.ExportMP4(r.Context(), lens, plan.FromMS, plan.ToMS, w); err != nil {
-		// Headers are already out; the client sees a truncated file rather than a
-		// status code, so at least leave a trail in the log.
+	out := &mediaWriter{w: w, start: func() {
+		w.Header().Set("Content-Type", "video/mp4")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
+		w.Header().Set("X-Kanjia-Segments", fmt.Sprint(plan.Segments))
+		w.Header().Set("Cache-Control", "no-store")
+	}}
+	if _, err := s.d.Live.ExportMP4(r.Context(), lens, plan.FromMS, plan.ToMS, out); err != nil {
+		if out.start != nil {
+			writeMediaError(w, err)
+		}
 		s.d.Log.Warn("export failed", "lens", lens, "err", err)
 	}
 }
 
 func writeExportError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, store.ErrArchiveRecoveryPending):
+		writeMediaError(w, err)
 	case errors.Is(err, runtime.ErrExportEmpty):
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "export_empty", "message": err.Error()})
 	case errors.Is(err, context.Canceled):

@@ -1,0 +1,146 @@
+//go:build linux
+
+package runtime
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+
+	"golang.org/x/sys/unix"
+
+	"kanjia/internal/store"
+)
+
+// Replace the public name after exec. Both FFmpeg entry points must still
+// read the original file, including a later entry in a concat manifest.
+func TestArchivePinnedInputs(t *testing.T) {
+	for _, mode := range []string{"playback", "export"} {
+		t.Run(mode, func(t *testing.T) {
+			r, st, rec, _ := archiveTestRuntime(t, true, 7)
+			r.cfg.Storage.CacheDir = t.TempDir()
+			seedSegment(t, st, rec, "first.mp4", "first", 61000)
+			seg := seedSegment(t, st, rec, "second.mp4", "original", 121000)
+			t.Setenv("REPLACE_INPUT", seg.Path)
+			r.cfg.FFmpeg = filepath.Join(t.TempDir(), "fake-ffmpeg")
+			const script = `#!/bin/sh
+set -eu
+mv "$REPLACE_INPUT" "$REPLACE_INPUT.saved"
+printf stranger > "$REPLACE_INPUT"
+while [ "$1" != -i ]; do shift; done
+case "$2" in
+  *.txt) grep -o "'[^']*'" "$2" | tr -d "'" | while IFS= read -r p; do cat "$p"; done ;;
+  *) cat "$2" ;;
+esac
+`
+			if err := os.WriteFile(r.cfg.FFmpeg, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			var err error
+			want := "original"
+			if mode == "playback" {
+				err = r.StreamPlayback(t.Context(), seg.ID, &out, PlayOptions{})
+			} else {
+				want = "firstoriginal"
+				_, err = r.ExportMP4(t.Context(), seg.LensID, 1, seg.EndMS, &out)
+			}
+			if err != nil || out.String() != want {
+				t.Fatalf("got %q, err=%v; want pinned original %q", out.String(), err, want)
+			}
+		})
+	}
+}
+
+func archiveOpenFDs(t *testing.T) int {
+	t.Helper()
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(entries)
+}
+
+// A malformed journal row still blocks exactly its own ID/window before any
+// FFmpeg process or output, while healthy segments and windows stay readable.
+func TestArchivePendingRejectsRuntimeReads(t *testing.T) {
+	ctx := t.Context()
+	r, st, rec, _ := archiveTestRuntime(t, true, 7)
+	r.cfg.Storage.CacheDir = t.TempDir()
+	first := seedSegment(t, st, rec, "first.mp4", "first", 61000)
+	second := seedSegment(t, st, rec, "second.mp4", "original", 121000)
+	marker := filepath.Join(t.TempDir(), "ffmpeg-invoked")
+	t.Setenv("MARKER", marker)
+	r.cfg.FFmpeg = filepath.Join(t.TempDir(), "fake-ffmpeg")
+	const script = "#!/bin/sh\nset -eu\ntouch \"$MARKER\"\nprintf ok\n"
+	if err := os.WriteFile(r.cfg.FFmpeg, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := r.StreamPlayback(ctx, first.ID, &out, PlayOptions{}); err != nil || out.String() != "ok" {
+		t.Fatalf("healthy playback: %q, %v", out.String(), err)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("healthy playback did not invoke fake ffmpeg: %v", err)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetSetting(ctx, "archive.move.v1."+strconv.FormatInt(second.ID, 10), "{broken"); err != nil {
+		t.Fatal(err)
+	}
+
+	before := archiveOpenFDs(t)
+	out.Reset()
+	if err := r.StreamPlayback(ctx, second.ID, &out, PlayOptions{}); !errors.Is(err, store.ErrArchiveRecoveryPending) || out.Len() != 0 {
+		t.Fatalf("pending playback: %q, %v", out.String(), err)
+	}
+	out.Reset()
+	if _, err := r.ExportMP4(ctx, second.LensID, 1, second.EndMS, &out); !errors.Is(err, store.ErrArchiveRecoveryPending) || out.Len() != 0 {
+		t.Fatalf("pending export: %q, %v", out.String(), err)
+	}
+	out.Reset()
+	if _, err := r.ExportMP4(ctx, first.LensID, 1, second.EndMS, &out); !errors.Is(err, store.ErrArchiveRecoveryPending) || out.Len() != 0 {
+		t.Fatalf("window with pending segment: %q, %v", out.String(), err)
+	}
+	if after := archiveOpenFDs(t); after != before {
+		t.Fatalf("pending reads leaked descriptors: before=%d after=%d", before, after)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("ffmpeg was invoked for a pending segment: %v", err)
+	}
+
+	// Another ID and a window that excludes the pending segment stay readable.
+	out.Reset()
+	if err := r.StreamPlayback(ctx, first.ID, &out, PlayOptions{}); err != nil || out.String() != "ok" {
+		t.Fatalf("unrelated playback: %q, %v", out.String(), err)
+	}
+	out.Reset()
+	if _, err := r.ExportMP4(ctx, first.LensID, 1, first.EndMS, &out); err != nil || out.String() != "ok" {
+		t.Fatalf("unrelated export window: %q, %v", out.String(), err)
+	}
+}
+
+func TestExportFdBudget(t *testing.T) {
+	if err := exportFdBudget(10, 0, 74); err != nil {
+		t.Fatalf("exact budget rejected: %v", err)
+	}
+	if err := exportFdBudget(10, 1, 74); !errors.Is(err, unix.EMFILE) {
+		t.Fatalf("over budget = %v, want EMFILE", err)
+	}
+	if err := exportFdBudget(0, 1<<30, 1<<20); !errors.Is(err, unix.EMFILE) {
+		t.Fatalf("large segment count wrapped budget: %v", err)
+	}
+	for _, tc := range [][2]int{{-1, 0}, {0, -1}} {
+		if err := exportFdBudget(tc[0], tc[1], 1024); !errors.Is(err, unix.EINVAL) {
+			t.Fatalf("negative count %v = %v, want EINVAL", tc, err)
+		}
+	}
+	if err := exportFileBudget(1 << 30); !errors.Is(err, unix.EMFILE) {
+		t.Fatalf("live descriptor budget = %v, want EMFILE", err)
+	}
+}

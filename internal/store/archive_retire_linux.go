@@ -8,6 +8,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const segmentReadFlags = unix.O_NOFOLLOW | unix.O_NONBLOCK
+
 func renameArchiveEntry(parent *os.Root, old, new string) error {
 	d, err := parent.Open(".")
 	if err != nil {

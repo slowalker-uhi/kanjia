@@ -78,6 +78,66 @@ func newArchiveMove(seg Segment, dest, stage string, at int64, src, dst os.FileI
 
 func (j archiveMove) key() string { return archiveMovePrefix + strconv.FormatInt(j.ID, 10) }
 
+var ErrArchiveRecoveryPending = errors.New("store: archive recovery pending")
+
+// CheckSegmentRead checks only this ID, even when a journal payload is
+// unreadable. Recovery itself still needs unrestricted GetSegment access.
+func (s *Store) CheckSegmentRead(ctx context.Context, id int64) error {
+	_, pending, err := s.Setting(ctx, archiveMove{ID: id}.key())
+	if err != nil {
+		return err
+	}
+	if pending {
+		return ErrArchiveRecoveryPending
+	}
+	return nil
+}
+
+// CheckExportWindow includes segments beyond ListSegments' limit. Start from
+// the small journal namespace and require the canonical key for each ID.
+func (s *Store) CheckExportWindow(ctx context.Context, lens string, from, to int64) error {
+	var pending bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM settings m JOIN segments s ON s.id=CAST(substr(m.key, ?) AS INTEGER)
+		WHERE m.key GLOB ? AND m.key = ? || s.id
+		AND (?='' OR s.lens_id=?) AND (?<=0 OR s.end_ms>?) AND (?<=0 OR s.start_ms<?))`,
+		len(archiveMovePrefix)+1, archiveMovePrefix+"*", archiveMovePrefix, lens, lens, from, from, to, to).Scan(&pending)
+	if err != nil {
+		return fmt.Errorf("store: check export window: %w", err)
+	}
+	if pending {
+		return ErrArchiveRecoveryPending
+	}
+	return nil
+}
+
+// OpenSegmentRead pins the file while move, rollback and deletion are excluded.
+// Never open a stale path from a plan. Release the gate before streaming.
+func (s *Store) OpenSegmentRead(ctx context.Context, expected Segment) (*os.File, error) {
+	s.segGate.Lock()
+	defer s.segGate.Unlock()
+	if err := s.CheckSegmentRead(ctx, expected.ID); err != nil {
+		return nil, err
+	}
+	seg, err := s.GetSegment(ctx, expected.ID)
+	if err != nil {
+		return nil, err
+	}
+	if seg.Path != expected.Path || seg.CreatedAt != expected.CreatedAt || seg.LensID != expected.LensID || seg.StartMS != expected.StartMS {
+		return nil, ErrSegmentIdentityChanged
+	}
+	f, err := os.OpenFile(seg.Path, os.O_RDONLY|segmentReadFlags, 0)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		f.Close()
+		return nil, errors.Join(ErrSegmentIdentityChanged, err)
+	}
+	return f, nil
+}
+
 func archiveUpdateOne(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
