@@ -112,7 +112,10 @@ func (s *Store) CheckExportWindow(ctx context.Context, lens string, from, to int
 }
 
 // OpenSegmentRead pins the file while move, rollback and deletion are excluded.
-// Never open a stale path from a plan. Release the gate before streaming.
+// The current row by ID is authoritative: a caller may hold a pre-archive
+// snapshot whose Path was changed by a completed move, so only immutable
+// identity fields are compared and the canonical Path is opened. Never open a
+// stale path from a plan. Release the gate before streaming.
 func (s *Store) OpenSegmentRead(ctx context.Context, expected Segment) (*os.File, error) {
 	s.segGate.Lock()
 	defer s.segGate.Unlock()
@@ -123,7 +126,7 @@ func (s *Store) OpenSegmentRead(ctx context.Context, expected Segment) (*os.File
 	if err != nil {
 		return nil, err
 	}
-	if seg.Path != expected.Path || seg.CreatedAt != expected.CreatedAt || seg.LensID != expected.LensID || seg.StartMS != expected.StartMS {
+	if seg.ID != expected.ID || seg.CreatedAt != expected.CreatedAt || seg.LensID != expected.LensID || seg.StartMS != expected.StartMS {
 		return nil, ErrSegmentIdentityChanged
 	}
 	f, err := os.OpenFile(seg.Path, os.O_RDONLY|segmentReadFlags, 0)

@@ -257,3 +257,62 @@ func TestArchivePendingKeyScopedAndReadFailures(t *testing.T) {
 		}
 	}
 }
+
+// After a successful archive move, every media entry point must keep serving
+// the same segment by ID from its canonical archived path.
+func TestArchiveCompletedMoveReadableHTTP(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.Storage.ArchiveDir = t.TempDir()
+	script := filepath.Join(t.TempDir(), "fake-ffmpeg")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf ok\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h.cfg.FFmpeg = script
+	h.st.SetSegmentRoots([]string{h.cfg.Storage.RecordingsDir, h.cfg.Storage.ArchiveDir})
+	_, token := archiveHTTP(t, h)
+	ctx := t.Context()
+	src := filepath.Join(h.cfg.Storage.RecordingsDir, "move.mp4")
+	if err := os.WriteFile(src, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := h.st.InsertSegment(ctx, store.Segment{LensID: "cam#1", Path: src, Codec: "h265", StartMS: 1000, EndMS: 2000, Closed: true, Bytes: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := h.st.GetSegment(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(h.cfg.Storage.ArchiveDir, "move.mp4")
+	if err := os.WriteFile(dest, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.st.CommitSegmentArchive(ctx, old, dest, 1234, true, func(bool) error { return nil }); err != nil {
+		t.Fatalf("commit archive move: %v", err)
+	}
+	if cur, err := h.st.GetSegment(ctx, id); err != nil || cur.Path != dest {
+		t.Fatalf("row after move = %+v, %v; want %s", cur, err, dest)
+	}
+	if res, data := archiveGet(t, h, token, "/media/"+itoa(id), ""); res.StatusCode != http.StatusOK || string(data) != "original" {
+		t.Errorf("media after archive: status=%d body=%q", res.StatusCode, data)
+	}
+	if res, data := archiveGet(t, h, token, "/media/"+itoa(id)+"?codec=h264", ""); res.StatusCode != http.StatusOK || string(data) != "ok" || res.Header.Get("Content-Type") != "video/mp4" {
+		t.Errorf("transcode after archive: status=%d type=%q body=%q", res.StatusCode, res.Header.Get("Content-Type"), data)
+	}
+	if res, data := archiveGet(t, h, token, "/api/export/plan?lens=cam%231&from=1000&to=2000", ""); res.StatusCode != http.StatusOK || !strings.Contains(string(data), `"segments":1`) {
+		t.Errorf("plan after archive: status=%d body=%s", res.StatusCode, data)
+	}
+	if res, data := archiveGet(t, h, token, "/api/export?lens=cam%231&from=1000&to=2000", ""); res.StatusCode != http.StatusOK || string(data) != "ok" ||
+		res.Header.Get("X-Kanjia-Segments") != "1" || !strings.HasPrefix(res.Header.Get("Content-Disposition"), "attachment;") {
+		t.Errorf("export after archive: status=%d headers=%v body=%q", res.StatusCode, res.Header, data)
+	}
+}
+
+// A real immutable-identity mismatch is a defined conflict, not an opaque 500.
+func TestMediaIdentityErrorMapping(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeMediaError(rec, store.ErrSegmentIdentityChanged)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "segment_identity_changed") {
+		t.Fatalf("identity error response = %d %s; want 409 segment_identity_changed", rec.Code, rec.Body.String())
+	}
+}

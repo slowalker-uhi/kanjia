@@ -81,6 +81,8 @@ func writeMediaError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrArchiveRecoveryPending):
 		writeJSON(w, http.StatusConflict, errorBody{Error: "archive_recovery_pending", Code: "archive_recovery_pending"})
+	case errors.Is(err, store.ErrSegmentIdentityChanged):
+		writeJSON(w, http.StatusConflict, errorBody{Error: "segment_identity_changed", Code: "segment_identity_changed"})
 	case errors.Is(err, os.ErrNotExist):
 		writeErr(w, errNotFound("segment file is gone"))
 	default:

@@ -95,9 +95,16 @@ func TestArchiveReadChecksExactSegment(t *testing.T) {
 		t.Fatalf("open pending segment = %v, file=%v", err, f)
 	}
 	changed := first
-	changed.Path += ".other"
+	changed.LensID += ".other"
 	if f, err := st.OpenSegmentRead(ctx, changed); !errors.Is(err, ErrSegmentIdentityChanged) || f != nil {
 		t.Fatalf("open mismatched identity = %v, file=%v", err, f)
+	}
+	stalePath := first
+	stalePath.Path += ".other"
+	if f, err := st.OpenSegmentRead(ctx, stalePath); err != nil {
+		t.Fatalf("stale path with same identity must use canonical row: %v", err)
+	} else {
+		f.Close()
 	}
 	missing := Segment{LensID: "cam#3", Path: filepath.Join(rec, "missing.mp4"), StartMS: 1, EndMS: 2, Bytes: 1, Closed: true}
 	id, err := st.InsertSegment(ctx, missing)
@@ -120,5 +127,110 @@ func TestArchiveReadChecksExactSegment(t *testing.T) {
 	}
 	if f, err := st.OpenSegmentRead(ctx, first); err == nil || f != nil {
 		t.Fatalf("closed store open = %v, file=%v", err, f)
+	}
+}
+
+// A read/export that captured the pre-archive row must follow the completed
+// move to the canonical archived path instead of failing as an identity change.
+func TestOpenSegmentReadAllowsCompletedArchiveMove(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	st, err := Open(filepath.Join(root, "read.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	rec := filepath.Join(root, "recordings")
+	arch := filepath.Join(root, "archive")
+	for _, dir := range []string{rec, arch} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := filepath.Join(rec, "move.mp4")
+	const body = "archived-original"
+	if err := os.WriteFile(src, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := st.InsertSegment(ctx, Segment{
+		LensID: "cam#1", Path: src, StartMS: 1000, EndMS: 2000,
+		Bytes: int64(len(body)), Codec: "h265", Closed: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := st.GetSegment(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(arch, "move.mp4")
+	if err := os.WriteFile(dest, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CommitSegmentArchive(ctx, old, dest, 1234, true, func(bool) error { return nil }); err != nil {
+		t.Fatalf("commit archive move: %v", err)
+	}
+	current, err := st.GetSegment(ctx, id)
+	if err != nil || current.Path != dest {
+		t.Fatalf("row after archive = %+v, %v; want %s", current, err, dest)
+	}
+	if _, pending, err := st.Setting(ctx, archiveMovePrefix+strconv.FormatInt(id, 10)); err != nil || pending {
+		t.Fatalf("journal after archive: pending=%v err=%v", pending, err)
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Fatalf("source still present after move: %v", err)
+	}
+	readAll := func(label string, expected Segment) {
+		t.Helper()
+		f, err := st.OpenSegmentRead(ctx, expected)
+		if err != nil {
+			t.Fatalf("%s: open = %v", label, err)
+		}
+		defer f.Close()
+		data, err := io.ReadAll(f)
+		if err != nil || string(data) != body {
+			t.Fatalf("%s: read = %q, %v; want %q", label, data, err, body)
+		}
+	}
+	// The exact pre-archive snapshot succeeds and reads the verified target.
+	readAll("stale snapshot", old)
+	// A stale path is not authoritative: even if it names another readable
+	// file, the canonical archived row decides what is served.
+	stranger := filepath.Join(root, "stranger.mp4")
+	if err := os.WriteFile(stranger, []byte("stranger"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stalePath := old
+	stalePath.Path = stranger
+	readAll("stale path", stalePath)
+	// A real immutable-identity mismatch is still refused.
+	for _, mutate := range []func(*Segment){
+		func(s *Segment) { s.LensID = "cam#2" },
+		func(s *Segment) { s.StartMS++ },
+		func(s *Segment) { s.CreatedAt++ },
+	} {
+		bad := old
+		mutate(&bad)
+		if f, err := st.OpenSegmentRead(ctx, bad); !errors.Is(err, ErrSegmentIdentityChanged) || f != nil {
+			t.Fatalf("mismatched identity %+v: err=%v file=%v", bad, err, f)
+		}
+	}
+	// An unresolved journal still wins over a stale snapshot.
+	key := archiveMovePrefix + strconv.FormatInt(id, 10)
+	if err := st.SetSetting(ctx, key, "{broken"); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := st.OpenSegmentRead(ctx, old); !errors.Is(err, ErrArchiveRecoveryPending) || f != nil {
+		t.Fatalf("pending archived segment: err=%v file=%v", err, f)
+	}
+	if _, err := st.ExecWrite(ctx, "DELETE FROM settings WHERE key = ?", key); err != nil {
+		t.Fatal(err)
+	}
+	// A concurrent delete that wins the gate leaves no row to open.
+	if _, err := st.DeleteSegment(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := st.OpenSegmentRead(ctx, old); !errors.Is(err, ErrNotFound) || f != nil {
+		t.Fatalf("deleted segment: err=%v file=%v", err, f)
 	}
 }
