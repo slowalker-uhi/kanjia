@@ -100,7 +100,7 @@ func TestTheBoundIgnoresRecordingConsumers(t *testing.T) {
 	}
 }
 
-// End to end through the pump: a camera that never sends a keyframe must not
+// End to end through the pump: a camera that never sends a second keyframe must not
 // leave a viewer hanging until the session dies on its own.
 func TestThePumpClosesAViewerTheCameraNeverFeeds(t *testing.T) {
 	h := New(Options{

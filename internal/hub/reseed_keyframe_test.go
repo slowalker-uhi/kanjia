@@ -26,22 +26,23 @@ func TestReseedWithoutAKeyframeKeepsTheViewerWaiting(t *testing.T) {
 	})
 	h.Register("cam", func() (Upstream, error) {
 		opens.Add(1)
-		// No keyframes at all: a camera that only sends an IDR when a session
-		// opens looks exactly like this to a viewer that joined later.
+		// Only the opening IDR, which exceeds the cache ceiling.
 		return newFake(nil, 0, 2*time.Millisecond), nil
 	})
 	t.Cleanup(h.Close)
 
-	rec, err := h.Subscribe("cam", "cam#0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rec.Close()
+	// Subscribe the viewer first: it must see the opening key live because
+	// this cache cannot replay it to a late joiner.
 	view, err := h.SubscribeViewer("cam", "cam#0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer view.Close()
+	rec, err := h.Subscribe("cam", "cam#0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rec.Close()
 
 	// Feed the recorder, let the viewer rot in its small queue.
 	stop := make(chan struct{})

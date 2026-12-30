@@ -15,8 +15,8 @@ import (
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
-// fakeUpstream emits a frame every interval, marking every keyEvery-th one as a
-// keyframe. failAfter > 0 ends the session with an error after that many frames;
+// fakeUpstream starts with a keyframe, then marks every keyEvery-th frame
+// (zero: no further keyframes). failAfter > 0 ends the session after that many frames;
 // block makes it emit nothing at all (used for the stall watchdog).
 type fakeUpstream struct {
 	opens     *atomic.Int64
@@ -57,7 +57,7 @@ func (f *fakeUpstream) Run(ctx context.Context, emit func(media.Frame)) error {
 		if f.failAfter > 0 && i >= f.failAfter {
 			return errors.New("upstream boom")
 		}
-		key := f.keyEvery > 0 && i%f.keyEvery == 0
+		key := i == 0 || f.keyEvery > 0 && i%f.keyEvery == 0
 		emit(media.Frame{
 			Codec:    media.CodecH265,
 			Keyframe: key,
@@ -238,7 +238,7 @@ func TestSlowSubscriberDrops(t *testing.T) {
 	slow := &Subscriber{src: src, ch: make(chan Event, 4), done: make(chan struct{})}
 	src.subs[slow] = struct{}{}
 	for i := 0; i < 50; i++ {
-		src.dispatch(media.Frame{Lens: "cam#0", Data: []byte{byte(i)}})
+		src.dispatch(media.Frame{Lens: "cam#0", Keyframe: i == 0, Data: []byte{byte(i)}})
 	}
 	if slow.Drops() != 46 {
 		t.Fatalf("drops = %d, want 46", slow.Drops())

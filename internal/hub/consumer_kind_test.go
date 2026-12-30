@@ -30,7 +30,7 @@ func newKindTestHub(t *testing.T, keyEvery int, interval time.Duration) (*Hub, *
 }
 
 func TestViewerStarvationNeverRestartsTheCamera(t *testing.T) {
-	h, opens := newKindTestHub(t, 0, 2*time.Millisecond) // no keyframes at all
+	h, opens := newKindTestHub(t, 0, 2*time.Millisecond) // no keyframe after the opening IDR
 	rec, err := h.Subscribe("cam", "cam#0")
 	if err != nil {
 		t.Fatal(err)

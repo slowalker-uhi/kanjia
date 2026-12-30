@@ -54,14 +54,15 @@ func (a AudioCodec) String() string {
 // same Lens/PTS/Seq fields so the recorder can interleave the two tracks by
 // arrival time.
 type Frame struct {
-	Codec     Codec
-	Keyframe  bool
-	HasParams bool   // VPS/SPS/PPS present in this frame
-	PTS       int64  // microseconds of arrival, UTC epoch
-	SrcTS     uint64 // timestamp reported by the camera library (diagnostics only)
-	Seq       uint32 // monotonic per stream
-	Lens      string // logical lens id, e.g. "1036357973#0"
-	Data      []byte
+	Codec       Codec
+	Keyframe    bool
+	HasParams   bool   // VPS/SPS/PPS present in this frame
+	RTSPReadPTS bool   // multiple video pictures can share a stdout read; order ties by Seq
+	PTS         int64  // microseconds of arrival, UTC epoch
+	SrcTS       uint64 // timestamp reported by the camera library (diagnostics only)
+	Seq         uint32 // monotonic per stream
+	Lens        string // logical lens id, e.g. "1036357973#0"
+	Data        []byte
 
 	// Audio marks a frame that carries sound. Video consumers (motion, AI,
 	// HLS, live, RTSP, WebRTC) skip these; the recorder writes them into a

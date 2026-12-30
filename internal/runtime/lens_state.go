@@ -26,7 +26,7 @@ const (
 
 // lensStateObs is what consume() has told the tracker about one lens: the wall
 // clock of the last video frame, its upstream generation, and the last hub
-// reset (which carries no lens, so it is applied to every lens of the camera).
+// reset affecting this lens (camera reconnect or lens codec change).
 type lensStateObs struct {
 	hasFrame     bool
 	lastFrameMS  int64
@@ -96,10 +96,7 @@ func (t *lensStateTracker) track(lens string) *lensStateTrack {
 	return tr
 }
 
-// noteReset records that the hub dropped/reopened the upstream of the camera
-// these lenses belong to. It is camera-wide evidence, applied to each lens of
-// that camera only: a reconnect on one camera never marks another camera's
-// lenses.
+// noteReset records the boundary for the affected registered lenses only.
 func (t *lensStateTracker) noteReset(lenses []string, gen uint64) {
 	if t == nil {
 		return

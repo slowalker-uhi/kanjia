@@ -26,8 +26,7 @@ func TestStarvedConsumerForcesAReconnect(t *testing.T) {
 	})
 	h.Register("cam", func() (Upstream, error) {
 		opens.Add(1)
-		// keyEvery 0: never a keyframe, which is what a running Mi session
-		// looks like to a consumer that has fallen behind.
+		// Only the opening IDR: no replacement once the consumer falls behind.
 		return &fakeUpstream{interval: 5 * time.Millisecond}, nil
 	})
 	defer h.Close()
@@ -38,8 +37,7 @@ func TestStarvedConsumerForcesAReconnect(t *testing.T) {
 	}
 	defer sub.Close()
 
-	// Never read: the one-slot buffer fills and the next inter-frame is
-	// dropped, which is exactly how the recorder gets marked behind.
+	// Never read: the opening reset fills the only slot and the IDR is lost.
 	waitFor(t, "the consumer to fall behind", func() bool { return sub.Drops() > 0 }, 2*time.Second)
 	waitFor(t, "the upstream to be restarted", func() bool { return opens.Load() >= 2 }, 5*time.Second)
 }
@@ -50,8 +48,8 @@ func TestStarvedConsumerForcesAReconnect(t *testing.T) {
 func TestKeyframeEndsTheWait(t *testing.T) {
 	sub := &Subscriber{ch: make(chan Event, 1), done: make(chan struct{})}
 
-	sub.offer(Event{Frame: media.Frame{Data: []byte{1}}}) // fills the buffer
-	sub.offer(Event{Frame: media.Frame{Data: []byte{2}}}) // dropped mid-GOP
+	sub.offer(Event{Frame: media.Frame{Keyframe: true, Data: []byte{1}}}) // fills the buffer
+	sub.offer(Event{Frame: media.Frame{Data: []byte{2}}})                 // dropped mid-GOP
 	if sub.behindSince.Load() == 0 {
 		t.Fatal("a drop mid-GOP must start the keyframe clock")
 	}
@@ -63,7 +61,9 @@ func TestKeyframeEndsTheWait(t *testing.T) {
 		t.Fatalf("behindSince moved on a second drop: %d -> %d", first, got)
 	}
 
-	sub.drain()
+	if drain(sub) != 1 {
+		t.Fatal("missing queued keyframe")
+	}
 	sub.offer(Event{Frame: media.Frame{Keyframe: true}})
 	if got := sub.behindSince.Load(); got != 0 {
 		t.Fatalf("behindSince = %d after a keyframe, want 0", got)

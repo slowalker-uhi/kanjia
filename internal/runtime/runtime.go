@@ -888,7 +888,9 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 	idle := !act.active
 	run := &cameraRun{id: id, lenses: lensIDs, motions: make(map[string]*lensMotion), ais: make(map[string]*lensAI), idle: idle}
 	if !idle {
-		sub, err := r.hub.Subscribe(id)
+		// Exclude unregistered firmware channels before queueing: a drop on
+		// one would otherwise arm the shared recording watchdog.
+		sub, err := r.hub.Subscribe(run.id, run.lenses...)
 		if err != nil {
 			r.hub.Unregister(id)
 			return err
@@ -983,11 +985,17 @@ func (r *Runtime) consume(c *cameraRun) {
 		case ev = <-c.sub.Events():
 		}
 		if ev.Reset {
-			r.lensStates.noteReset(c.lenses, ev.Gen)
-			// The upstream reconnected: close this camera's open segments so
-			// the next keyframe starts a clean file. Only this camera's: a
-			// reconnect on one camera must not cut another camera's recording.
-			for _, lens := range c.lenses {
+			// Reopening the upstream retires every lens on this camera. A
+			// codec boundary belongs only to its registered channel.
+			lenses := c.lenses
+			if lens := ev.Frame.Lens; lens != "" {
+				if !known[lens] {
+					continue
+				}
+				lenses = []string{lens}
+			}
+			r.lensStates.noteReset(lenses, ev.Gen)
+			for _, lens := range lenses {
 				r.rec.ResetLens(lens)
 				if r.clips != nil {
 					r.clips.resetLens(lens)

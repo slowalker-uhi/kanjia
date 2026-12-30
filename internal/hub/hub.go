@@ -33,9 +33,8 @@ type Upstream interface {
 // failure, so it must not cache session state.
 type Opener func() (Upstream, error)
 
-// Event is what a subscriber receives: a frame, or a reset marker telling the
-// consumer that the upstream reconnected and the next frames will start at a
-// keyframe again.
+// Event is a frame or a reset marker. A camera reopen has an empty Frame;
+// a codec switch identifies only the affected Frame.Lens and its new Codec.
 type Event struct {
 	Frame media.Frame
 	Gen   uint64
@@ -201,7 +200,7 @@ type gopState struct {
 	// in one cache would hand a new viewer a keyframe its decoder cannot
 	// continue, so the cache restarts on the next keyframe of the new codec.
 	codec media.Codec
-	// broken is set when the codec changed without a keyframe to start from.
+	// broken marks a codec switch without a key, or a gap at the byte ceiling.
 	broken bool
 }
 
@@ -381,10 +380,13 @@ func (h *Hub) SubscribeViewerNoReseed(id string, lenses ...string) (*Subscriber,
 func (h *Hub) subscribe(kind Kind, noReseed bool, id string, lenses ...string) (*Subscriber, error) {
 	h.mu.Lock()
 	s, ok := h.sources[id]
-	h.mu.Unlock()
 	if !ok {
+		h.mu.Unlock()
 		return nil, errors.New("hub: unknown camera " + id)
 	}
+	// Pin this source until registration; shutdown must see this subscriber.
+	s.mu.Lock()
+	h.mu.Unlock()
 
 	sub := &Subscriber{
 		src:      s,
@@ -400,7 +402,6 @@ func (h *Hub) subscribe(kind Kind, noReseed bool, id string, lenses ...string) (
 		}
 	}
 
-	s.mu.Lock()
 	gen := s.gen
 	for lens, st := range s.gops {
 		if len(sub.allow) > 0 && !sub.allow[lens] {
@@ -683,9 +684,16 @@ func (s *source) shutdown(err error) {
 func (s *source) run(ctx context.Context) {
 	defer func() {
 		s.mu.Lock()
+		// The last viewer may have cancelled this session while its RTSP
+		// replacement was subscribing. That subscriber saw running=true;
+		// hand it a live source once the old upstream has finished closing.
+		restart := s.cancel == nil && len(s.subs) > 0
 		s.running = false
 		s.cancel = nil
 		s.rec = recoveryState{}
+		if restart && (s.hub.opt.Ctx == nil || s.hub.opt.Ctx.Err() == nil) {
+			s.startLocked()
+		}
 		s.mu.Unlock()
 		s.hub.wg.Done()
 	}()
@@ -862,7 +870,7 @@ func (s *source) pump(ctx context.Context, up Upstream) error {
 			// lens has been stale for 2*stall, only when a recording consumer
 			// wants that lens, and at most recoveryMaxAttempts times before a
 			// cooldown (KJ-R47-001).
-			if lens, age, ok := s.lensVideoStalled(now, stall); ok && s.lensWanted(lens) {
+			if lens, age, ok := s.lensVideoStalled(now, stall); ok {
 				if n := s.beginLensRecovery(lens, now); n > 0 {
 					s.hub.opt.Logger.Warn("lens video stalled in a shared session, forcing reconnect",
 						"camera", s.id, "lens", lens, "video_age_ms", age.Milliseconds(),
@@ -1002,14 +1010,37 @@ func (s *source) reseedStalledViewers(after time.Duration) (int, int, int) {
 		if waited < after {
 			continue
 		}
-		sub.drain()
-		// Clear the flag before replaying: offer() drops everything but a
-		// keyframe while a consumer is behind, and the cache starts at one.
-		sub.behind.Store(false)
+		// Never read Events here: a consumer could receive the matching key
+		// after we removed its reset. All producers hold s.mu, so a reader
+		// can only increase the space observed before a complete replay.
+		scoped := len(sub.lost) != 0
 		ok := true
 		keys := 0
 		for lens, st := range s.gops {
-			if !sub.wants(lens) {
+			if !sub.wants(lens) || scoped && sub.lost[lens] == 0 {
+				continue // do not replay or charge capacity for a healthy sibling
+			}
+			if st.broken || len(st.frames) == 0 || !st.frames[0].Keyframe {
+				continue
+			}
+			if len(st.frames) > cap(sub.ch) {
+				ok = false // even an empty queue cannot hold this GOP
+				break
+			}
+			need := len(st.frames)
+			if sub.hasReset("") {
+				need++
+			}
+			if sub.hasReset(lens) {
+				need++
+			}
+			free := cap(sub.ch) - len(sub.ch)
+			if need > free {
+				// If only the GOP fits (e.g. a single slot), allow the reader
+				// to take the boundary first. No video until a later attempt.
+				if need > cap(sub.ch) && free == cap(sub.ch) {
+					sub.flushResets(lens)
+				}
 				continue
 			}
 			for _, f := range st.frames {
@@ -1031,16 +1062,11 @@ func (s *source) reseedStalledViewers(after time.Duration) (int, int, int) {
 		// then clear the flag, so the viewer would be marked healthy while the
 		// screen stays broken until the next IDR. Leave it waiting instead;
 		// viewers_stalled is where that state is visible.
-		if ok && keys > 0 {
-			sub.behindSince.Store(0)
+		if !ok {
+			doomed = append(doomed, sub)
+		} else if keys > 0 && !sub.behind.Load() {
 			reseeded++
-			continue
 		}
-		if ok {
-			sub.behind.Store(true)
-			continue
-		}
-		doomed = append(doomed, sub)
 	}
 	s.mu.Unlock()
 
@@ -1061,12 +1087,8 @@ func (s *source) reseedStalledViewers(after time.Duration) (int, int, int) {
 
 func (s *source) broadcastReset(gen uint64) {
 	s.mu.Lock()
-	subs := make([]*Subscriber, 0, len(s.subs))
+	defer s.mu.Unlock()
 	for sub := range s.subs {
-		subs = append(subs, sub)
-	}
-	s.mu.Unlock()
-	for _, sub := range subs {
 		sub.offer(Event{Gen: gen, Reset: true})
 	}
 }
@@ -1125,7 +1147,7 @@ func (s *source) recoveryFailed() bool {
 	return s.rec.stage == "recovery_failed"
 }
 
-// lensVideoStalled finds the worst lens of a shared session whose video has
+// lensVideoStalled finds the worst record-subscribed lens whose video has
 // been stale for more than 2*stall while the session itself is delivering.
 func (s *source) lensVideoStalled(now time.Time, stall time.Duration) (lens string, age time.Duration, ok bool) {
 	threshold := (2 * stall).Milliseconds()
@@ -1138,6 +1160,9 @@ func (s *source) lensVideoStalled(now time.Time, stall time.Duration) (lens stri
 	}
 	var worst int64
 	for id, g := range s.gops {
+		if !s.lensWantedLocked(id) {
+			continue
+		}
 		last := g.lastMS
 		if last == 0 {
 			// The lens has not delivered video in this generation: count from
@@ -1161,6 +1186,10 @@ func (s *source) lensVideoStalled(now time.Time, stall time.Duration) (lens stri
 func (s *source) lensWanted(lens string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.lensWantedLocked(lens)
+}
+
+func (s *source) lensWantedLocked(lens string) bool {
 	for sub := range s.subs {
 		if sub.kind == KindRecord && sub.wants(lens) {
 			return true
@@ -1170,7 +1199,7 @@ func (s *source) lensWanted(lens string) bool {
 }
 
 // beginLensRecovery counts one shared-session reconnect for a stalled lens.
-// Returns 0 when the lens is in cooldown after recoveryMaxAttempts tries.
+// Returns 0 during cooldown or if the recording subscriber has left.
 func (s *source) beginLensRecovery(lens string, now time.Time) int {
 	nowMS := now.UnixMilli()
 	cooldown := s.hub.opt.BackoffCap
@@ -1179,6 +1208,11 @@ func (s *source) beginLensRecovery(lens string, now time.Time) int {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// The last recording consumer may have left since selection. Check
+	// under the same lock that commits the recovery attempt.
+	if !s.lensWantedLocked(lens) {
+		return 0
+	}
 	if s.lensRecAttempts == nil {
 		s.lensRecAttempts = make(map[string]int)
 	}
@@ -1269,6 +1303,7 @@ func (s *source) dispatch(f media.Frame) {
 	lensID := f.Lens
 	if lensID == "" {
 		lensID = s.id
+		f.Lens = lensID
 	}
 
 	recovered := false
@@ -1281,7 +1316,7 @@ func (s *source) dispatch(f media.Frame) {
 		s.gops[lensID] = g
 	}
 	changed := false
-	if f.Keyframe {
+	if !f.Audio && f.Keyframe {
 		g.frames = g.frames[:0]
 		g.bytes = 0
 		g.broken = false
@@ -1290,7 +1325,7 @@ func (s *source) dispatch(f media.Frame) {
 		// New codec, old keyframe: nothing in the cache can be continued.
 		g.frames = g.frames[:0]
 		g.bytes = 0
-		g.broken = true
+		g.broken = !f.Keyframe
 		changed = true
 	}
 	if !f.Audio {
@@ -1320,14 +1355,31 @@ func (s *source) dispatch(f media.Frame) {
 	// The GOP cache exists so a subscriber that joins mid-stream can start on a
 	// keyframe. Audio packets have no such role, and keeping them would push
 	// video frames out of the byte budget.
-	if !f.Audio && !g.broken && g.bytes+len(f.Data) <= s.hub.opt.GOPMaxBytes {
-		g.frames = append(g.frames, f)
-		g.bytes += len(f.Data)
+	if !f.Audio && !g.broken {
+		if g.bytes+len(f.Data) <= s.hub.opt.GOPMaxBytes {
+			g.frames = append(g.frames, f)
+			g.bytes += len(f.Data)
+		} else {
+			// In particular, never cache deltas after an oversized key.
+			g.broken = true
+		}
 	}
 	gen := s.gen
-	subs := make([]*Subscriber, 0, len(s.subs))
+	// Cache update, boundary and nonblocking offers share the same lock
+	// with initial replay and reseed. Neither can overtake the marker.
+	if changed {
+		s.resets.Add(1)
+	}
 	for sub := range s.subs {
-		subs = append(subs, sub)
+		if !sub.wants(lensID) {
+			continue
+		}
+		if changed {
+			sub.offer(Event{Gen: gen, Reset: true, Frame: media.Frame{Lens: lensID, Codec: f.Codec}})
+		}
+		if !sub.offer(Event{Frame: f, Gen: gen}) {
+			s.drops.Add(1)
+		}
 	}
 	s.mu.Unlock()
 
@@ -1335,24 +1387,6 @@ func (s *source) dispatch(f media.Frame) {
 		s.hub.opt.Logger.Info("video recovered",
 			"camera", s.id, "gen", gen, "lens", lensID,
 			"attempts", recAttempt, "recovery_ms", recMS)
-	}
-
-	if changed {
-		// Whoever is watching has a decoder configured for the old codec and
-		// cannot follow this stream any more. Tell them to start over.
-		s.resets.Add(1)
-		for _, sub := range subs {
-			sub.offer(Event{Gen: gen, Reset: true})
-		}
-	}
-
-	for _, sub := range subs {
-		if !sub.wants(lensID) {
-			continue
-		}
-		if !sub.offer(Event{Frame: f, Gen: gen}) {
-			s.drops.Add(1)
-		}
 	}
 }
 
@@ -1366,9 +1400,13 @@ type Subscriber struct {
 	kind  Kind
 	allow map[string]bool
 	drops atomic.Int64
-	// behind is set when a frame was dropped mid-GOP: until the next keyframe
-	// the consumer can only be given garbage.
-	behind atomic.Bool
+	// Delivery state is owned by source.mu. Waiting for an initial key is
+	// normal; only actual queue loss may arm the starvation watchdog.
+	deliveryGen uint64
+	pending     map[string]media.Codec // empty lens = camera reopen
+	ready       map[string]bool        // key enqueued since the last boundary
+	lost        map[string]int64
+	behind      atomic.Bool
 	// noReseed opts this consumer out of the cached-GOP replay. It is set for
 	// consumers that feed a running decoder: ffmpeg cannot rewind, so a replay
 	// makes it report "Duplicate POC in a sequence" and "Could not find ref"
@@ -1435,50 +1473,119 @@ func (s *Subscriber) wants(lens string) bool {
 	return s.allow[lens]
 }
 
+// offer and replay run under source.mu. Never wait for a reader or
+// remove another lens's queued frames to make room for a recovery key.
 func (s *Subscriber) offer(ev Event) bool {
 	select {
 	case <-s.done:
 		return true
 	default:
 	}
-	// A consumer that fell behind cannot be fed from the middle of a GOP: the
-	// frames it missed are the references the rest of the group is built on.
-	// Drop everything until the next keyframe, then hand it a clean start.
-	if s.behind.Load() && !ev.Reset {
-		if ev.Frame.Audio || !ev.Frame.Keyframe {
-			s.drops.Add(1)
-			return false
-		}
-		s.drain()
+	if ev.Gen != s.deliveryGen {
+		s.deliveryGen = ev.Gen
+		s.pending, s.lost = nil, nil
+		clear(s.ready)
 		s.behind.Store(false)
 		s.behindSince.Store(0)
 	}
+	lens := ev.Frame.Lens
+	if ev.Reset {
+		if lens == "" {
+			clear(s.ready)
+		} else {
+			delete(s.ready, lens)
+		}
+		if (lens == "" || s.flushReset("")) && s.enqueue(ev) {
+			delete(s.pending, lens)
+			return true
+		}
+		s.rememberReset(lens, ev.Frame.Codec)
+		s.drops.Add(1)
+		return false
+	}
+	key := !ev.Frame.Audio && ev.Frame.Keyframe
+	waiting := s.lost[lens] != 0 || s.behind.Load() && len(s.lost) == 0
+	if !ev.Frame.Audio && !key && !s.ready[lens] && !waiting {
+		// Retry even when this delta is ineligible: a single free slot can
+		// carry the boundary now, leaving the next key a chance to fit.
+		s.flushResets(lens)
+		return true // filtered, not a queue drop
+	}
+	if !s.flushResets(lens) || waiting && !key || !s.enqueue(ev) {
+		s.drops.Add(1)
+		if !ev.Frame.Audio {
+			s.markLost(lens)
+		}
+		return false
+	}
+	if key {
+		if s.ready == nil {
+			s.ready = make(map[string]bool)
+		}
+		s.ready[lens] = true
+	}
+	if key && waiting {
+		delete(s.lost, lens)
+		var oldest int64
+		for _, at := range s.lost {
+			if oldest == 0 || at < oldest {
+				oldest = at
+			}
+		}
+		s.behindSince.Store(oldest)
+		s.behind.Store(oldest != 0)
+	}
+	return true
+}
+
+func (s *Subscriber) enqueue(ev Event) bool {
 	select {
 	case s.ch <- ev:
 		return true
 	default:
-		s.drops.Add(1)
-		if !ev.Reset && !ev.Frame.Audio && !ev.Frame.Keyframe {
-			// Only the transition starts the clock: re-stamping on every drop
-			// would keep pushing the deadline forward and hide the stall.
-			if s.behind.CompareAndSwap(false, true) {
-				s.behindSince.Store(time.Now().UnixNano())
-			}
-		}
 		return false
 	}
 }
 
-// drain throws away whatever is still queued, so the keyframe about to be
-// offered is the first thing the consumer sees.
-func (s *Subscriber) drain() {
-	for {
-		select {
-		case <-s.ch:
-		default:
-			return
-		}
+func (s *Subscriber) markLost(lens string) {
+	if s.lost[lens] != 0 {
+		return
 	}
+	if s.lost == nil {
+		s.lost = make(map[string]int64)
+	}
+	at := time.Now().UnixNano()
+	s.lost[lens] = at
+	s.behindSince.CompareAndSwap(0, at)
+	s.behind.Store(true)
+}
+
+func (s *Subscriber) hasReset(lens string) bool {
+	_, ok := s.pending[lens]
+	return ok
+}
+
+func (s *Subscriber) rememberReset(lens string, codec media.Codec) {
+	if s.pending == nil {
+		s.pending = make(map[string]media.Codec)
+	}
+	s.pending[lens] = codec
+}
+
+func (s *Subscriber) flushReset(lens string) bool {
+	codec, ok := s.pending[lens]
+	if !ok {
+		return true
+	}
+	if !s.enqueue(Event{Gen: s.deliveryGen, Reset: true, Frame: media.Frame{Lens: lens, Codec: codec}}) {
+		return false
+	}
+	delete(s.pending, lens)
+	return true
+}
+
+func (s *Subscriber) flushResets(lens string) bool {
+	return s.flushReset("") && s.flushReset(lens)
 }
 
 func (s *Subscriber) closeWith(err error) {

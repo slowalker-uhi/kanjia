@@ -34,10 +34,12 @@ class Diagnostic(unittest.TestCase):
         reads, aus = [[0, 8, 11_900_000]], []
         for seg in segments:
             seg['write_seq'] = []
-            for pts, *_ in seg['writes_pts_us_wall_us_dts_ticks_dur_ticks']:
+            for write in seg['writes_pts_us_wall_us_dts_ticks_dur_ticks']:
                 i = len(aus)
-                reads.append([8*i+8, 8*i+16, pts-2])
-                aus.append([i+1, 8*i, 8*i+8, 8*i+3, 8*i+16, pts, pts+1])
+                delivered = write[0]+1
+                write[0] = reads[-1][2]
+                reads.append([8*i+8, 8*i+16, delivered-3])
+                aus.append([i+1, 8*i, 8*i+8, 8*i+3, 8*i+16, write[0], delivered])
                 seg['write_seq'].append(i+1)
         return dict(segments=segments, reads=reads, aus=aus, trace_invalid=False,
                     reader_eof_us=26_100_000, source_return_us=26_110_000,
@@ -45,15 +47,15 @@ class Diagnostic(unittest.TestCase):
 
     def test_vcl_byte_not_boundary_or_start_code_read(self):
         # Offsets for 00 00 01 65 80 | 00 00 00 01 41 80 | 00 00 01 41 80 | AUD.
-        # The last two pictures are emitted by one Feed; their PTS can coincide.
+        # The last two pictures are emitted by one Feed; PTS follows VCL, not delivery.
         for split, vcl_read, last_byte in [(7, 110, 110), (9, 110, 110), (10, 80, 110), (11, 80, 80)]:
             with self.subTest(split=split):
                 seg = dict(write_seq=[1, 2, 3], frames=3, writes_pts_us_wall_us_dts_ticks_dur_ticks=[
-                    [111, 113, 0, 1], [111, 114, 1, 1], [115, 117, 2, 1]])
+                    [80, 113, 0, 1], [vcl_read, 114, 1, 1], [110, 117, 2, 1]])
                 first_feed = 11 if split == 11 else 20
                 result = dict(reads=[[0, 2, 70], [2, split, 80], [split, 20, 110]], reader_eof_us=120,
-                              trace_invalid=False, aus=[[1, 0, 5, 3, first_feed, 111, 112], [2, 5, 11, 9, 20, 111, 113],
-                                   [3, 11, 16, 14, 20, 115, 116]], segments=[seg])
+                              trace_invalid=False, aus=[[1, 0, 5, 3, first_feed, 80, 112], [2, 5, 11, 9, 20, vcl_read, 113],
+                                   [3, 11, 16, 14, 20, 110, 116]], segments=[seg])
                 diag.associate(result)
                 self.assertEqual(seg['au_reads_us'], [[80, 80, 80 if split == 11 else 110],
                                                       [vcl_read, last_byte, 110], [110]*3])
@@ -101,6 +103,28 @@ class Diagnostic(unittest.TestCase):
                 row['reader_eof_us'] = row['source_return_us'] = 52_000_000
             with self.subTest(label=label), self.assertRaises(diag.lab.Failure):
                 self.mock_run(1, row)
+
+    def test_delayed_boundary_must_not_retime_the_picture(self):
+        result = dict(trace_invalid=False, reads=[[0, 147, 2902], [147, 293, 10262046]],
+                      reader_eof_us=10266824, aus=[[1, 0, 147, 4, 293, 10262075, 10262075]],
+                      segments=[dict(write_seq=[1], frames=1,
+                                     writes_pts_us_wall_us_dts_ticks_dur_ticks=[[10262075, 10262090, 0, 1]])])
+        with self.assertRaisesRegex(diag.lab.Failure, 'au_association'):
+            diag.associate(result)  # v6: all bytes ready, PTS taken at delivery
+        result['aus'][0][5] = result['segments'][0]['writes_pts_us_wall_us_dts_ticks_dur_ticks'][0][0] = 2902
+        diag.associate(result)
+        self.assertEqual(result['segments'][0]['au_reads_us'], [[2902, 2902, 10262046]])
+
+    def test_cut_progress_uses_successful_write_clock(self):
+        row = dict(self.h264(), cut_request_us=26_000_000)
+        writes = row['segments'][-1]['writes_pts_us_wall_us_dts_ticks_dur_ticks']
+        for w in writes:
+            w[0] -= 10_000_000
+        diag.check_cut(row)
+        for w in writes:
+            w[1] = w[0]+1
+        with self.assertRaisesRegex(diag.lab.Failure, 'no_progress_before_cut'):
+            diag.check_cut(row)
 
     @staticmethod
     def hevc():

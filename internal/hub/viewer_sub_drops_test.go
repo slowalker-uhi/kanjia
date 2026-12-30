@@ -24,7 +24,7 @@ func TestStatsSumsViewerSubscriberDrops(t *testing.T) {
 	src.subs[viewer] = struct{}{}
 	src.subs[record] = struct{}{}
 	for i := 0; i < 5; i++ {
-		src.dispatch(media.Frame{Lens: "cam#0", Data: []byte{byte(i)}})
+		src.dispatch(media.Frame{Lens: "cam#0", Keyframe: i == 0, Data: []byte{byte(i)}})
 	}
 	if viewer.Drops() == 0 || record.Drops() != 0 {
 		t.Fatalf("setup: viewer drops = %d, record drops = %d, want >0 / 0", viewer.Drops(), record.Drops())

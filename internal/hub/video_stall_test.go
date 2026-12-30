@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"kanjia/internal/media"
@@ -133,6 +134,78 @@ func (u *sharedLensUpstream) Run(ctx context.Context, emit func(media.Frame)) er
 }
 
 func (u *sharedLensUpstream) Close() error { return nil }
+
+func TestSharedSessionUnknownLensCannotMaskRecordingStall(t *testing.T) {
+	for _, mode := range []string{"only-c", "a-and-c", "unsubscribe"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				const stall = 200 * time.Millisecond
+				h := New(Options{Logger: quiet, StallAfter: stall, Backoff: []time.Duration{time.Millisecond}})
+				defer h.Close()
+				h.Register("cam", func() (Upstream, error) { return &fakeUpstream{block: true}, nil })
+				rec, err := h.Subscribe("cam", "a", "b")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer rec.Close()
+				view, err := h.SubscribeViewer("cam", "c")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer view.Close()
+				synctest.Wait() // the shared pump and its one-second ticker are running
+				s := h.sources["cam"]
+				push := func(lens string) {
+					s.dispatch(media.Frame{Lens: lens, Codec: media.CodecH264, Keyframe: true, PTS: time.Now().UnixMicro()})
+				}
+				push("c") // oldest, but only a viewer wants it
+				for i := 1; i <= 6; i++ {
+					time.Sleep(150 * time.Millisecond) // virtual clock; stop just before the first tick
+					if i == 1 || mode == "only-c" {
+						push("a")
+					}
+					push("b")
+					if i == 4 && mode != "only-c" {
+						if _, _, early := s.lensVideoStalled(time.Now().Add(-50*time.Millisecond), stall); early {
+							t.Fatal("a lens at exactly 2*stall must not initiate recovery")
+						}
+					}
+				}
+				lens, age, ok := s.lensVideoStalled(time.Now(), stall)
+				if mode == "only-c" {
+					if ok {
+						t.Fatalf("viewer-only stall selected: %s", lens)
+					}
+				} else if !ok || lens != "a" || age != 750*time.Millisecond {
+					t.Fatalf("older C masked A: lens=%q age=%v ok=%v", lens, age, ok)
+				}
+				if mode == "unsubscribe" {
+					rec.Close()
+					if n := s.beginLensRecovery(lens, time.Now()); n != 0 {
+						t.Fatal("retired recording subscription initiated recovery")
+					}
+				}
+				time.Sleep(150 * time.Millisecond)
+				synctest.Wait()
+				st := statFor(t, h, "cam")
+				if mode != "a-and-c" {
+					if st.Reconnects != 0 || st.Generation != 1 || st.VideoStalled || !st.LensVideoStalled["c"] {
+						t.Fatalf("unwanted recovery or missing diagnostics: %+v", st)
+					}
+					return
+				}
+				if st.Generation != 2 || st.Reconnects != 1 || st.RecoveryReason != "lens_video_stalled" ||
+					len(st.RecoveryAffectedLenses) != 1 || st.RecoveryAffectedLenses[0] != "a" {
+					t.Fatalf("expected one shared reconnect for A: %+v", st)
+				}
+				push("a")
+				if statFor(t, h, "cam").RecoveryStage != "" {
+					t.Fatal("A did not end its recovery episode")
+				}
+			})
+		})
+	}
+}
 
 func statFor(t *testing.T, h *Hub, id string) Stats {
 	t.Helper()

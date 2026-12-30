@@ -44,6 +44,39 @@ func clipTestRuntime(t *testing.T) (*Runtime, *recorder.Manager) {
 	return r, mgr
 }
 
+func TestClipKeepsDistinctRTSPPicturesFromOneRead(t *testing.T) {
+	r, mgr := clipTestRuntime(t)
+	defer mgr.Close()
+	base := time.Now().UnixMicro()
+	key, p := clipKey(base), clipInter(base)
+	key.RTSPReadPTS, p.RTSPReadPTS = true, true
+	key.Seq, p.Seq = 1, 2
+	mgr.Write(key)
+	mgr.Write(p)
+	ev := store.Event{ID: 1, LensID: key.Lens, Type: "motion"}
+	if !r.clips.register(ev, time.UnixMicro(base), "motion", 1, mgr.LensGeneration(ev.LensID)) {
+		t.Fatal("register")
+	}
+	r.clips.feed(p) // duplicate of snapshot tail
+	p.Seq++
+	r.clips.feed(p)
+	r.clips.feed(p) // duplicate of live tail
+	r.clips.mu.Lock()
+	defer r.clips.mu.Unlock()
+	frames := r.clips.sessions[key.Lens][0].frames
+	if len(frames) != 3 || frames[1].Seq != 2 || frames[2].Seq != 3 {
+		t.Fatalf("same-read frames lost or duplicated: %d", len(frames))
+	}
+	if _, _, ok := clipContinuity(frames, base); !ok {
+		t.Fatal("ordered same-read pictures rejected")
+	}
+	for _, bad := range [][]media.Frame{{p, p}, {p, key}, {clipKey(base), clipInter(base)}} {
+		if _, _, ok := clipContinuity(bad, base); ok {
+			t.Fatal("duplicate, reversed or unmarked timestamps accepted")
+		}
+	}
+}
+
 func TestClipManagerWritesClipFromRingAndFeed(t *testing.T) {
 	r, mgr := clipTestRuntime(t)
 	ctx := context.Background()

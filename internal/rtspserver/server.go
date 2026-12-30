@@ -29,6 +29,7 @@ type Stream struct {
 	Codec  media.Codec
 	Params [][]byte
 	Frames <-chan media.Frame
+	Done   <-chan struct{} // optional; invalidates the SDP even before PLAY
 	Close  func()
 }
 
@@ -47,10 +48,12 @@ type Options struct {
 
 // Server is a minimal RTSP listener.
 type Server struct {
-	opt Options
-	log *slog.Logger
-	ln  net.Listener
-	wg  sync.WaitGroup
+	opt  Options
+	log  *slog.Logger
+	ln   net.Listener
+	wg   sync.WaitGroup
+	stop chan struct{}
+	once sync.Once
 }
 
 // New creates a server (not yet listening).
@@ -59,7 +62,7 @@ func New(opt Options) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{opt: opt, log: log}
+	return &Server{opt: opt, log: log, stop: make(chan struct{})}
 }
 
 // Start binds the address and serves connections until Close.
@@ -91,6 +94,9 @@ func (s *Server) Start() error {
 // Close stops the listener and waits for active connections.
 func (s *Server) Close() error {
 	var err error
+	if s.stop != nil {
+		s.once.Do(func() { close(s.stop) })
+	}
 	if s.ln != nil {
 		err = s.ln.Close()
 	}
@@ -176,7 +182,6 @@ func lensFromPath(raw string) (string, error) {
 }
 
 func (s *Server) serve(conn net.Conn) {
-	defer conn.Close()
 	_ = conn.SetDeadline(time.Time{})
 	br := bufio.NewReaderSize(conn, 16*1024)
 	bw := bufio.NewWriterSize(conn, 16*1024)
@@ -203,17 +208,32 @@ func (s *Server) serve(conn net.Conn) {
 
 	var (
 		stream  *Stream
+		opened  string
 		session string
 		playing bool
 		stopCh  = make(chan struct{})
-		once    sync.Once
+		workers sync.WaitGroup
 	)
 	defer func() {
-		once.Do(func() { close(stopCh) })
+		close(stopCh)
+		_ = conn.Close()
 		if stream != nil && stream.Close != nil {
 			stream.Close()
 		}
+		workers.Wait()
 	}()
+	// Closing the socket interrupts both readRequest and a blocked RTP write.
+	// The runtime can retire a DESCRIBE before the client ever sends PLAY.
+	watch := func(done <-chan struct{}) {
+		workers.Go(func() {
+			select {
+			case <-done:
+				_ = conn.Close()
+			case <-stopCh:
+			}
+		})
+	}
+	watch(s.stop)
 
 	for {
 		req, err := readRequest(br)
@@ -237,14 +257,23 @@ func (s *Server) serve(conn net.Conn) {
 				_ = writeResp(req, "404 Not Found", nil)
 				continue
 			}
-			st, err := s.opt.Open(lens)
-			if err != nil {
-				s.log.Warn("rtsp open failed", "lens", lens, "err", err)
-				_ = writeResp(req, "404 Not Found", nil)
+			if stream != nil && lens != opened {
+				_ = writeResp(req, "455 Method Not Valid in This State", nil)
 				continue
 			}
-			stream = st
-			sdp := buildSDP(st)
+			if stream == nil {
+				st, err := s.opt.Open(lens)
+				if err != nil {
+					s.log.Warn("rtsp open failed", "lens", lens, "err", err)
+					_ = writeResp(req, "404 Not Found", nil)
+					continue
+				}
+				stream, opened = st, lens
+				if st.Done != nil {
+					watch(st.Done)
+				}
+			}
+			sdp := buildSDP(stream)
 			_ = writeResp(req, "200 OK", map[string]string{
 				"Content-Type":   "application/sdp",
 				"Content-Base":   req.url + "/",
@@ -281,7 +310,7 @@ func (s *Server) serve(conn net.Conn) {
 			})
 			if !playing {
 				playing = true
-				go s.pump(conn, mu, stream, stopCh)
+				workers.Go(func() { s.pump(conn, mu, stream, stopCh) })
 			}
 		case "GET_PARAMETER", "SET_PARAMETER":
 			_ = writeResp(req, "200 OK", nil)
@@ -384,6 +413,7 @@ func fmtpH264(params [][]byte) string {
 
 // pump writes interleaved RTP until the client disappears.
 func (s *Server) pump(conn net.Conn, mu *sync.Mutex, st *Stream, stop <-chan struct{}) {
+	defer conn.Close()
 	const mtu = 1200
 	var seq uint16
 	var lastTS uint32
@@ -445,7 +475,7 @@ func (s *Server) pump(conn net.Conn, mu *sync.Mutex, st *Stream, stop <-chan str
 		case <-stop:
 			return
 		case f, ok := <-st.Frames:
-			if !ok {
+			if !ok || f.Codec != st.Codec {
 				return
 			}
 			if err := sendFrame(f); err != nil {

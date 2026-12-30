@@ -14,6 +14,10 @@ type AUSplitter struct {
 	codec   Codec
 	au      []byte
 	haveVCL bool
+
+	// The only NAL revisited on the next Feed is the trailing partial one.
+	headerUS int64 // read containing its first header byte, if present
+	auUS     int64 // first VCL header, or first NAL for a non-picture AU
 }
 
 // NewAUSplitter returns a splitter for the given codec. Pass CodecUnknown to
@@ -25,8 +29,18 @@ func NewAUSplitter(codec Codec) *AUSplitter {
 // Feed consumes bytes and returns every access unit completed by them. The
 // returned slices are freshly allocated and own their memory.
 func (s *AUSplitter) Feed(p []byte) [][]byte {
-	s.buf = append(s.buf, p...)
 	var out [][]byte
+	s.FeedAt(p, 0, func(au []byte, _ int64) { out = append(out, au) })
+	return out
+}
+
+// FeedAt is Feed with a read timestamp in Unix microseconds. Each completed
+// picture inherits the read of its first VCL header byte, even if a later
+// read supplies the slice flag or the boundary. emit runs synchronously and
+// owns the AU. Use one splitter per stream and do not mix Feed and FeedAt.
+func (s *AUSplitter) FeedAt(p []byte, readUS int64, emit func([]byte, int64)) {
+	oldLen := len(s.buf)
+	s.buf = append(s.buf, p...)
 
 	pos, scLen := startCodes(s.buf)
 	for i := 0; i < len(pos); i++ {
@@ -35,12 +49,16 @@ func (s *AUSplitter) Feed(p []byte) [][]byte {
 		if complete {
 			end = pos[i+1]
 		}
-		nal := s.buf[pos[i]+scLen[i] : end]
+		header := pos[i] + scLen[i]
+		nal := s.buf[header:end]
 		if len(nal) == 0 {
 			if !complete {
 				break
 			}
 			continue
+		}
+		if header >= oldLen {
+			s.headerUS = readUS
 		}
 		if s.codec == CodecUnknown {
 			s.codec = Sniff(s.buf[pos[i]:end])
@@ -51,12 +69,15 @@ func (s *AUSplitter) Feed(p []byte) [][]byte {
 		// trailing partial NAL: a picture that starts there ends the previous
 		// access unit even though its own bytes are still arriving.
 		if len(s.au) > 0 && s.startsAU(typ, vcl, nal) {
-			out = append(out, s.au)
+			emit(s.au, s.auUS)
 			s.au = nil
 			s.haveVCL = false
 		}
 		if !complete {
 			break
+		}
+		if len(s.au) == 0 || vcl && !s.haveVCL {
+			s.auUS = s.headerUS
 		}
 		s.au = append(s.au, s.buf[pos[i]:end]...)
 		if vcl {
@@ -68,7 +89,6 @@ func (s *AUSplitter) Feed(p []byte) [][]byte {
 	if n := len(pos); n > 0 {
 		s.buf = append(s.buf[:0], s.buf[pos[n-1]:]...)
 	}
-	return out
 }
 
 // Flush returns whatever has been buffered as a final access unit. Call it when
@@ -81,6 +101,7 @@ func (s *AUSplitter) Flush() []byte {
 	au := s.au
 	s.au = nil
 	s.haveVCL = false
+	s.headerUS, s.auUS = 0, 0
 	return au
 }
 

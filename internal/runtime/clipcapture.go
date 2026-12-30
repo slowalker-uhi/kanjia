@@ -177,6 +177,22 @@ func (cm *clipManager) expire() {
 	}
 }
 
+// cutGroup waits for the end of the first RTSP video timestamp at or
+// beyond the requested end. Audio has its own clock and cannot end it.
+func (s *clipSession) cutGroup() bool {
+	return len(s.frames) > 0 && s.lastPTS >= s.toUS && s.frames[len(s.frames)-1].RTSPReadPTS
+}
+
+func (s *clipSession) full() bool {
+	return len(s.frames) >= clipMaxFrames || s.bytes >= clipSessionMaxBytes
+}
+
+// Called only after rejecting duplicates. A later video frame proves the
+// cutoff group is complete, but must not itself enter the clip.
+func (s *clipSession) stopBefore(f media.Frame) bool {
+	return s.cutGroup() && (f.PTS > s.lastPTS || s.full() || s.bytes+int64(len(f.Data)) > clipSessionMaxBytes)
+}
+
 // feed hands a frame to every active capture session of its lens. It is a
 // no-op (one lock, one map lookup) when no event is being captured.
 func (cm *clipManager) feed(f media.Frame) {
@@ -204,6 +220,9 @@ func (cm *clipManager) feed(f media.Frame) {
 				continue // already in the ring snapshot
 			}
 			if f.PTS >= s.fromUS-500_000 && f.PTS <= s.toUS+1_000_000 && len(s.audio) < clipMaxAudioFrames {
+				if s.cutGroup() && s.bytes+int64(len(f.Data)) > clipSessionMaxBytes {
+					continue
+				}
 				s.audio = append(s.audio, f)
 				s.audLast = f.PTS
 				s.bytes += int64(len(f.Data))
@@ -219,10 +238,10 @@ func (cm *clipManager) feed(f media.Frame) {
 				s.lastPTS = f.PTS
 				s.bytes += int64(len(f.Data))
 			} else {
-				if f.PTS <= s.lastPTS {
-					continue // same frame as the ring snapshot or a duplicate tick
+				if !videoAfter(s.frames[len(s.frames)-1], f) {
+					continue // already in the ring snapshot or out of order
 				}
-				if len(s.frames) >= clipMaxFrames || s.bytes >= clipSessionMaxBytes {
+				if s.full() || s.stopBefore(f) {
 					s.done = true
 					done = append(done, s)
 					continue
@@ -232,7 +251,7 @@ func (cm *clipManager) feed(f media.Frame) {
 				s.bytes += int64(len(f.Data))
 			}
 		}
-		if s.lastPTS >= s.toUS {
+		if s.lastPTS >= s.toUS && (!s.cutGroup() || s.full()) {
 			s.done = true
 			done = append(done, s)
 		}
@@ -324,7 +343,7 @@ func (cm *clipManager) dropAll(reason string) {
 // ring snapshot is taken and the session is put into the map. Every frame the
 // pump already wrote into the ring is in the snapshot; every frame written
 // after that finds the session in the map. Duplicates on the boundary are
-// dropped by PTS in feed(). No DB or file IO happens under the session lock.
+// dropped by videoAfter in feed(). No DB or file IO happens under the session lock.
 func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string, gen int64, source uint64) bool {
 	rt := cm.rt
 	preUS := int64(rt.cfg.Storage.EventClipPreSec) * 1_000_000
@@ -353,8 +372,12 @@ func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string, g
 		if len(s.frames) == 0 && !f.Keyframe {
 			continue
 		}
-		if len(s.frames) > 0 && f.PTS <= s.lastPTS {
+		if len(s.frames) > 0 && !videoAfter(s.frames[len(s.frames)-1], f) {
 			continue
+		}
+		if s.stopBefore(f) {
+			s.done = true
+			break
 		}
 		s.frames = append(s.frames, f)
 		s.lastPTS = f.PTS
@@ -362,6 +385,9 @@ func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string, g
 	}
 	for _, a := range audio {
 		if a.PTS >= fromUS-500_000 && a.PTS <= toUS+1_000_000 && len(s.audio) < clipMaxAudioFrames {
+			if s.cutGroup() && s.bytes+int64(len(a.Data)) > clipSessionMaxBytes {
+				break
+			}
 			s.audio = append(s.audio, a)
 			if a.PTS > s.audLast {
 				s.audLast = a.PTS
@@ -375,7 +401,7 @@ func (cm *clipManager) register(ev store.Event, anchor time.Time, kind string, g
 		cm.mu.Unlock()
 		return false
 	}
-	if len(s.frames) > 0 && s.lastPTS >= toUS {
+	if len(s.frames) > 0 && s.lastPTS >= toUS && (s.done || !s.cutGroup() || s.full()) {
 		s.done = true
 		cm.mu.Unlock()
 		cm.submit(s)
@@ -471,6 +497,12 @@ func (cm *clipManager) worker() {
 	}
 }
 
+// videoAfter distinguishes pictures in a single RTSP read without inventing
+// time between them. Other sources retain strict timestamp ordering.
+func videoAfter(prev, next media.Frame) bool {
+	return next.PTS > prev.PTS || next.PTS == prev.PTS && prev.RTSPReadPTS && next.RTSPReadPTS && next.Seq > prev.Seq
+}
+
 // clipContinuity inspects the media-time sequence of captured video frames.
 // It returns the largest gap found and the gap intervals, and whether the
 // anchor is covered by real continuous frames.
@@ -479,10 +511,10 @@ func clipContinuity(frames []media.Frame, anchorUS int64) (gaps [][2]int64, maxG
 		return nil, 0, false
 	}
 	coverAnchor = anchorUS >= frames[0].PTS && anchorUS <= frames[len(frames)-1].PTS
-	prev := frames[0].PTS
-	for _, f := range frames[1:] {
-		if f.PTS <= prev {
-			// Backwards or duplicate timestamps break the timeline. Treat the
+	for i, f := range frames[1:] {
+		prev := frames[i].PTS
+		if !videoAfter(frames[i], f) {
+			// Backwards time or repeated pictures break the timeline. Treat the
 			// whole remainder as unusable coverage.
 			return append(gaps, [2]int64{prev, f.PTS}), clipPTSGapUS + 1, false
 		}
@@ -495,7 +527,6 @@ func clipContinuity(frames []media.Frame, anchorUS int64) (gaps [][2]int64, maxG
 				coverAnchor = false
 			}
 		}
-		prev = f.PTS
 	}
 	return gaps, maxGap, coverAnchor
 }

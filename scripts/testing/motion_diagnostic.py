@@ -34,18 +34,17 @@ TAPS = {
     ],
     'internal/source/rtspsource/rtspsource.go': [
         ('type Config struct {', 'type Config struct {\nReadEnd func(error, int64)\nReadChunk func([]byte, int64)'),
-        ('type readResult struct {', 'type readResult struct {\nat int64'),
-        ('readResult{buf: chunk}', 'readResult{buf: chunk, at: readAt}'),
-        ('for _, au := range splitter.Feed(res.buf) {', '''if s.cfg.ReadChunk != nil { s.cfg.ReadChunk(res.buf, res.at) }
-        for _, au := range splitter.Feed(res.buf) {'''),
+        # Share the actual stdout read clock, but locate VCL bytes independently
+        # in the probe FIFO, without consulting the splitter timestamp state.
+        ('splitter.FeedAt(res.buf, res.readUS,', '''if s.cfg.ReadChunk != nil { s.cfg.ReadChunk(res.buf, res.readUS) }
+        splitter.FeedAt(res.buf, res.readUS,'''),
         # The reader can leave either send on ctx.Done. Wake the receiver
         # even when it never got a terminal result, then let Run reap FFmpeg.
         ('rd := make([]byte, 64<<10)', 'defer close(readCh)\nrd := make([]byte, 64<<10)'),
         ('case res := <-readCh:', '''case res, ok := <-readCh:
         if !ok { readErr = context.Canceled; continue }'''),
         ('n, err := stdout.Read(rd)', '''n, err := stdout.Read(rd)
-        readAt := time.Now().UnixMicro()
-        if err != nil && s.cfg.ReadEnd != nil { s.cfg.ReadEnd(err, readAt) }'''),
+        if err != nil && s.cfg.ReadEnd != nil { s.cfg.ReadEnd(err, time.Now().UnixMicro()) }'''),
     ],
     'internal/recorder/recorder.go': [
         ('type segment struct {', 'var Written func(int64, int64, uint64, uint32, uint32)\ntype segment struct {'),
@@ -124,8 +123,10 @@ def associate(result):
         need(seq == len(offsets)+1 and start == prev_end and start < end < feed_end)
         feed = bisect_right(ends, feed_end-1)
         need(prev_feed <= feed_end and feed < len(ends) and ends[feed] == feed_end)
-        need(times[feed] <= pts <= delivered)
+        need(times[feed] <= delivered)
         need(vcl == -1 or start+3 <= vcl < end)
+        if vcl != -1:
+            need(pts == times[bisect_right(ends, vcl)])
         offsets.append([times[bisect_right(ends, vcl)], times[bisect_right(ends, end-1)], times[feed]]
                        if vcl != -1 else None)
         prev_end, prev_feed = end, feed_end
@@ -153,9 +154,11 @@ def check_cut(result):
     for a, b in zip(segments, segments[1:]):
         lab.need(7900 <= b['start_ms']-a['start_ms'] <= 10500 and 0 <= b['start_ms']-a['end_ms'] <= 500,
                  'rotation_timing')
-    writes = [w for w in segments[-1][key] if cut-1_000_000 <= w[0] <= w[1] <= cut]
+    # A successful write can release an older picture. Use the actual write
+    # clock for liveness; associate() checks its source PTS independently.
+    writes = [w for w in segments[-1][key] if w[0] <= w[1] and cut-1_000_000 <= w[1] <= cut]
     lab.need(len(writes) >= 2 and writes[-1][0] > writes[0][0] and writes[-1][1] > writes[0][1]
-             and cut-writes[-1][0] <= 500_000, 'no_progress_before_cut')
+             and cut-writes[-1][1] <= 500_000, 'no_progress_before_cut')
 
 
 def run(name, binary, idx, result, save=lambda: None):

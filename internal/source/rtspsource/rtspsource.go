@@ -238,8 +238,9 @@ func (s *Source) Run(ctx context.Context, emit func(media.Frame)) error {
 	// below, which keeps emit on one goroutine while letting sound through at
 	// its own pace.
 	type readResult struct {
-		buf []byte
-		err error
+		buf    []byte
+		readUS int64
+		err    error
 	}
 	readCh := make(chan readResult, 4)
 	go func() {
@@ -247,10 +248,11 @@ func (s *Source) Run(ctx context.Context, emit func(media.Frame)) error {
 		for {
 			n, err := stdout.Read(rd)
 			if n > 0 {
+				readUS := time.Now().UnixMicro()
 				chunk := make([]byte, n)
 				copy(chunk, rd[:n])
 				select {
-				case readCh <- readResult{buf: chunk}:
+				case readCh <- readResult{buf: chunk, readUS: readUS}:
 				case <-ctx.Done():
 					return
 				}
@@ -309,7 +311,9 @@ func (s *Source) Run(ctx context.Context, emit func(media.Frame)) error {
 				readErr = res.err
 				continue
 			}
-			for _, au := range splitter.Feed(res.buf) {
+			// A later read can release a complete picture after a long stall.
+			// Keep its own arrival time, independent of delivery and disk I/O.
+			splitter.FeedAt(res.buf, res.readUS, func(au []byte, pts int64) {
 				key, params := media.Classify(codec, au)
 				seq++
 				frames++
@@ -320,15 +324,16 @@ func (s *Source) Run(ctx context.Context, emit func(media.Frame)) error {
 					}
 				}
 				emit(media.Frame{
-					Codec:     codec,
-					Keyframe:  key,
-					HasParams: params,
-					PTS:       time.Now().UnixMicro(),
-					Seq:       seq,
-					Lens:      s.cfg.Lens,
-					Data:      au,
+					Codec:       codec,
+					Keyframe:    key,
+					HasParams:   params,
+					PTS:         pts,
+					RTSPReadPTS: true,
+					Seq:         seq,
+					Lens:        s.cfg.Lens,
+					Data:        au,
 				})
-			}
+			})
 		}
 	}
 	if audioCh != nil {

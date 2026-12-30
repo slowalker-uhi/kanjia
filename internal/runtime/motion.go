@@ -371,7 +371,7 @@ func (r *Runtime) SetLensDetection(ctx context.Context, lensID string, motion, a
 // hub's Subscribe is what dials. A run that was reloaded or already activated
 // meanwhile is left alone.
 func (r *Runtime) activateIdleRun(run *cameraRun) {
-	sub, err := r.hub.Subscribe(run.id)
+	sub, err := r.hub.Subscribe(run.id, run.lenses...)
 	if err != nil {
 		r.log.Warn("camera: could not start a policy-idle camera", "camera", run.id, "err", err)
 		return
