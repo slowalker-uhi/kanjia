@@ -188,6 +188,7 @@ func TestRTSPCodecChangeWithoutReset(t *testing.T) {
 
 func TestRecordingCodecResetIsLensScoped(t *testing.T) {
 	r := newTestRuntime(t)
+	r.lensStates = newLensStateTracker()
 	r.cfg.Storage.EventClipPostSec = 5
 	a, b := codecTestHub(t, r)
 	sub, err := r.hub.Subscribe("cam")
