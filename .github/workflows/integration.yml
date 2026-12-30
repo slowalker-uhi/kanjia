@@ -13,11 +13,11 @@ on:
     inputs:
       suite:
         type: choice
-        options: [full, motion, diagnostic]
+        options: [full, motion, diagnostic, archive]
         default: full
         required: true
       expected_sha:
-        description: 'motion/diagnostic: reviewed branch tip (full 40-character SHA)'
+        description: 'motion/diagnostic/archive: reviewed branch tip (full 40-character SHA)'
         type: string
   schedule:
     - cron: "0 3 * * 1"
@@ -262,8 +262,154 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # Round 77: manual archive suite on two mounted temporary filesystems with
+  # different device/mount IDs and real synthetic H.264/HEVC. It exercises the
+  # actual archive HTTP entry, original IDs/index/digests, source removal,
+  # reopen+reconcile, ffprobe/full decode, authenticated Range 206, H.264
+  # transcode, export, conflict/pending refusal and recovery. Evidence is
+  # sealed with checksums and named by exact SHA/run ID/attempt.
+  archive:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'archive'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: archive-${{ github.sha }}
+      cancel-in-progress: false
+    env:
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      GOMAXPROCS: '2'
+      PYTHONDONTWRITEBYTECODE: '1'
+      LAB: kj-archive-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pin the reviewed branch commit before running tests
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/archive-evidence"
+          echo "EVIDENCE=$EVIDENCE" >> "$GITHUB_ENV"
+          mkdir "$EVIDENCE"
+          [[ $RUNNER_ENVIRONMENT == github-hosted ]]
+          [[ $GITHUB_REF_TYPE == branch && $EXPECTED_SHA =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+          printf '%s\n' "$GITHUB_REF" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$EVIDENCE/identity.txt"
+          git ls-tree -r HEAD -- internal scripts/testing .github/workflows/integration.yml go.mod go.sum > "$EVIDENCE/tree.txt"
+      - uses: actions/setup-go@v5
+        timeout-minutes: 3
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install ffmpeg for real synthetic media
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/archive-evidence"
+          mkdir -p "$EVIDENCE"
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          { go version; ffmpeg -version | head -1; ffprobe -version | head -1; } > "$EVIDENCE/tools.txt"
+      - name: Mount two separate temporary filesystems
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/archive-evidence"
+          base="$RUNNER_TEMP/kj-archive-$LAB"
+          REC="$base/recordings"
+          ARC="$base/archive"
+          mkdir -p "$REC" "$ARC"
+          sudo mount -t tmpfs -o "size=256m,uid=$(id -u),gid=$(id -g),mode=0755" tmpfs "$REC"
+          sudo mount -t tmpfs -o "size=256m,uid=$(id -u),gid=$(id -g),mode=0755" tmpfs "$ARC"
+          test -w "$REC" && test -w "$ARC"
+          REC_DEV=$(stat -c '%d' "$REC")
+          ARC_DEV=$(stat -c '%d' "$ARC")
+          REC_MNT=$(awk -v p="$REC" '$5 == p {print $1}' /proc/self/mountinfo)
+          ARC_MNT=$(awk -v p="$ARC" '$5 == p {print $1}' /proc/self/mountinfo)
+          test -n "$REC_DEV" && test -n "$ARC_DEV" && test "$REC_DEV" != "$ARC_DEV"
+          test -n "$REC_MNT" && test -n "$ARC_MNT" && test "$REC_MNT" != "$ARC_MNT"
+          {
+            printf 'recordings path=%s dev=%s mount_id=%s\n' "$REC" "$REC_DEV" "$REC_MNT"
+            printf 'archive path=%s dev=%s mount_id=%s\n' "$ARC" "$ARC_DEV" "$ARC_MNT"
+            findmnt -T "$REC" -o TARGET,SOURCE,FSTYPE,OPTIONS
+            findmnt -T "$ARC" -o TARGET,SOURCE,FSTYPE,OPTIONS
+          } > "$EVIDENCE/mounts.txt"
+          {
+            echo "KJ_ARCHIVE_RECORDINGS=$REC"
+            echo "KJ_ARCHIVE_ARCHIVE=$ARC"
+            echo "KJ_ARCHIVE_REPORT=$EVIDENCE/archive.json"
+          } >> "$GITHUB_ENV"
+      - name: Run archive suite on the mounted filesystems
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          export EVIDENCE="$RUNNER_TEMP/archive-evidence"
+          go test -mod=readonly -count=1 -v -timeout 10m -run '^TestArchiveMediaIntegration$' ./internal/httpapi 2>&1 | tee "$EVIDENCE/test.log"
+          python3 - <<'PY'
+          import json, os, pathlib
+          r = json.loads(pathlib.Path(os.environ['EVIDENCE'], 'archive.json').read_text())
+          if r.get('passed') is not True:
+              raise SystemExit('archive suite report says failed')
+          for key, env in (('sha','GITHUB_SHA'), ('run_id','GITHUB_RUN_ID'), ('run_attempt','GITHUB_RUN_ATTEMPT')):
+              if r.get(key) != os.environ[env]:
+                  raise SystemExit(f'archive report {key} mismatch')
+          if len(r.get('checks') or []) < 12:
+              raise SystemExit('incomplete archive checks')
+          PY
+      - name: Remove this run's temporary filesystems and files
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/archive-evidence"
+          mkdir -p "$EVIDENCE"
+          echo INCOMPLETE > "$EVIDENCE/cleanup.txt"
+          base="$RUNNER_TEMP/kj-archive-$LAB"
+          REC="$base/recordings"
+          ARC="$base/archive"
+          if mountpoint -q "$REC"; then sudo umount "$REC"; fi
+          if mountpoint -q "$ARC"; then sudo umount "$ARC"; fi
+          ! mountpoint -q "$REC"
+          ! mountpoint -q "$ARC"
+          rm -rf "$base"
+          test ! -e "$base"
+          echo cleaned > "$EVIDENCE/cleanup.txt"
+      - name: Seal archive evidence even on failure
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/archive-evidence"
+          mkdir -p "$EVIDENCE"
+          cd "$EVIDENCE"
+          echo '${{ job.status }}' > status.txt
+          for f in test.log archive.json tools.txt mounts.txt cleanup.txt identity.txt tree.txt; do
+            test -e "$f" || echo MISSING > "$f"
+          done
+          sha256sum -- * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: archive-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/archive-evidence/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
   wall:
-    if: github.event_name == 'schedule' || (inputs.suite != 'motion' && inputs.suite != 'diagnostic')
+    if: github.event_name == 'schedule' || (inputs.suite != 'motion' && inputs.suite != 'diagnostic' && inputs.suite != 'archive')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -448,7 +594,7 @@ jobs:
   # empty scene, and a fresh event after a stop/reconnect. Nothing is injected
   # into the event DB and no detector threshold is changed.
   continuity:
-    if: github.event_name == 'schedule' || (inputs.suite != 'motion' && inputs.suite != 'diagnostic')
+    if: github.event_name == 'schedule' || (inputs.suite != 'motion' && inputs.suite != 'diagnostic' && inputs.suite != 'archive')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
