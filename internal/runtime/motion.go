@@ -295,9 +295,6 @@ func (r *Runtime) startMotion(lens string, withAI, enableMotion bool, mask uint6
 // extractor on the already running hub.
 func (r *Runtime) SetLensDetection(ctx context.Context, lensID string, motion, ai bool, settings string) {
 	_ = ctx
-	ov := ParseLensOverrides(settings)
-	withAI := ai && r.aiDet != nil
-
 	r.mu.Lock()
 	var run *cameraRun
 	for _, c := range r.cams {
@@ -311,12 +308,30 @@ func (r *Runtime) SetLensDetection(ctx context.Context, lensID string, motion, a
 			break
 		}
 	}
+	r.mu.Unlock()
 	if run == nil {
+		return
+	}
+	if run.rtsp {
+		// A late callback must not override a newer persisted switch. Rebuild
+		// the detector and decide subscription demand under the same lock.
+		run.subMu.Lock()
+		defer run.subMu.Unlock()
+		r.reconcileRTSPRecordingLocked(run)
+		return
+	}
+	r.setRunDetection(run, lensID, motion, ai && r.aiDet != nil, settings)
+}
+
+// For RTSP the caller holds subMu and owns activation after all lenses agree.
+func (r *Runtime) setRunDetection(run *cameraRun, lensID string, motion, withAI bool, settings string) {
+	r.mu.Lock()
+	if r.cams[run.id] != run || r.Stopping() {
 		r.mu.Unlock()
 		return
 	}
 	old := run.motions[lensID]
-	if old != nil && old.motionOn.Load() == motion && old.aiOn.Load() == withAI {
+	if old == nil && !motion && !withAI || old != nil && !old.closed.Load() && old.motionOn.Load() == motion && old.aiOn.Load() == withAI {
 		r.mu.Unlock()
 		return
 	}
@@ -338,9 +353,15 @@ func (r *Runtime) SetLensDetection(ctx context.Context, lensID string, motion, a
 		r.log.Info("detection pipeline stopped", "lens", lensID)
 		return
 	}
+	ov := ParseLensOverrides(settings)
 	m := r.startMotion(lensID, withAI, motion, maskOf(ov.Exclude), ov, settings)
 
 	r.mu.Lock()
+	if r.cams[run.id] != run || r.Stopping() {
+		r.mu.Unlock()
+		r.stopMotion(m)
+		return
+	}
 	if run.motions == nil {
 		run.motions = make(map[string]*lensMotion, 1)
 	}
@@ -354,7 +375,7 @@ func (r *Runtime) SetLensDetection(ctx context.Context, lensID string, motion, a
 	if m.ai != nil {
 		run.ais[lensID] = m.ai
 	}
-	activate := run.idle
+	activate := !run.rtsp && run.idle
 	r.mu.Unlock()
 	if activate {
 		// A policy-idle camera has no upstream yet: arming a detector is the
@@ -371,13 +392,36 @@ func (r *Runtime) SetLensDetection(ctx context.Context, lensID string, motion, a
 // hub's Subscribe is what dials. A run that was reloaded or already activated
 // meanwhile is left alone.
 func (r *Runtime) activateIdleRun(run *cameraRun) {
+	run.subMu.Lock()
+	defer run.subMu.Unlock()
+	r.activateIdleRunLocked(run)
+}
+
+// Caller holds run.subMu. Never subscribe a stale run to its replacement's hub.
+func (r *Runtime) activateIdleRunLocked(run *cameraRun) {
+	r.mu.Lock()
+	canStart := r.cams[run.id] == run && run.idle && !r.Stopping()
+	previous := run.done
+	r.mu.Unlock()
+	if !canStart {
+		return
+	}
+	if previous != nil {
+		select {
+		case <-previous:
+		default:
+			r.log.Warn("camera: previous recorder pump has not stopped", "camera", run.id)
+			run.retryRecording.Store(true)
+			return
+		}
+	}
 	sub, err := r.hub.Subscribe(run.id, run.lenses...)
 	if err != nil {
 		r.log.Warn("camera: could not start a policy-idle camera", "camera", run.id, "err", err)
 		return
 	}
 	r.mu.Lock()
-	if r.cams[run.id] != run || !run.idle {
+	if r.cams[run.id] != run || !run.idle || r.Stopping() {
 		r.mu.Unlock()
 		sub.Close()
 		return
@@ -385,8 +429,8 @@ func (r *Runtime) activateIdleRun(run *cameraRun) {
 	run.sub = sub
 	run.done = make(chan struct{})
 	run.idle = false
-	r.mu.Unlock()
 	r.wg.Add(1)
+	r.mu.Unlock()
 	go func() {
 		defer r.wg.Done()
 		r.consume(run)

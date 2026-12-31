@@ -13,11 +13,11 @@ on:
     inputs:
       suite:
         type: choice
-        options: [full, motion, diagnostic, archive]
+        options: [full, motion, diagnostic, archive, rtsp]
         default: full
         required: true
       expected_sha:
-        description: 'motion/diagnostic/archive: reviewed branch tip (full 40-character SHA)'
+        description: 'motion/diagnostic/archive/rtsp: reviewed branch tip (full 40-character SHA)'
         type: string
   schedule:
     - cron: "0 3 * * 1"
@@ -408,8 +408,106 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # Round 77: manual RTSP record-only PATCH suite. An in-process synthetic
+  # H.264 RTSP source on loopback feeds the real runtime and HTTP server. The
+  # trigger is an actual PATCH /api/lenses/{id} whose body contains only
+  # record=true; the suite checks the standby writer starts, the closed segment
+  # is indexed and fully FFmpeg-decoded, and a sibling lens keeps writing.
+  rtsp:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'rtsp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: rtsp-${{ github.sha }}
+      cancel-in-progress: false
+    env:
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      GOMAXPROCS: '2'
+      PYTHONDONTWRITEBYTECODE: '1'
+      KJ_RTSP_INTEGRATION: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pin the reviewed branch commit before running tests
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/rtsp-evidence"
+          echo "EVIDENCE=$EVIDENCE" >> "$GITHUB_ENV"
+          mkdir "$EVIDENCE"
+          [[ $RUNNER_ENVIRONMENT == github-hosted ]]
+          [[ $GITHUB_REF_TYPE == branch && $EXPECTED_SHA =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$EXPECTED_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+          printf '%s\n' "$GITHUB_REF" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$EVIDENCE/identity.txt"
+          git ls-tree -r HEAD -- internal scripts/testing .github/workflows/integration.yml go.mod go.sum > "$EVIDENCE/tree.txt"
+      - uses: actions/setup-go@v5
+        timeout-minutes: 3
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install ffmpeg for real synthetic media
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/rtsp-evidence"
+          mkdir -p "$EVIDENCE"
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          { go version; ffmpeg -version | head -1; ffprobe -version | head -1; } > "$EVIDENCE/tools.txt"
+      - name: Run RTSP record-only patch suite
+        timeout-minutes: 10
+        shell: bash
+        env:
+          KJ_RTSP_REPORT: ${{ runner.temp }}/rtsp-evidence/rtsp.json
+        run: |
+          set -euo pipefail
+          export EVIDENCE="$RUNNER_TEMP/rtsp-evidence"
+          go test -mod=readonly -count=1 -v -timeout 8m -run '^TestRTSPRecordOnlyPatchIntegration$' ./internal/httpapi 2>&1 | tee "$EVIDENCE/test.log"
+          python3 - <<'PY'
+          import json, os, pathlib
+          r = json.loads(pathlib.Path(os.environ['EVIDENCE'], 'rtsp.json').read_text())
+          if r.get('passed') is not True:
+              raise SystemExit('rtsp suite report says failed')
+          for key, env in (('sha','GITHUB_SHA'), ('run_id','GITHUB_RUN_ID'), ('run_attempt','GITHUB_RUN_ATTEMPT')):
+              if r.get(key) != os.environ[env]:
+                  raise SystemExit(f'rtsp report {key} mismatch')
+          if len(r.get('checks') or []) < 3:
+              raise SystemExit('incomplete rtsp checks')
+          PY
+      - name: Seal RTSP evidence even on failure
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/rtsp-evidence"
+          mkdir -p "$EVIDENCE"
+          cd "$EVIDENCE"
+          echo '${{ job.status }}' > status.txt
+          for f in test.log rtsp.json tools.txt identity.txt tree.txt; do
+            test -e "$f" || echo MISSING > "$f"
+          done
+          sha256sum -- * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: rtsp-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rtsp-evidence/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
   wall:
-    if: github.event_name == 'schedule' || (inputs.suite != 'motion' && inputs.suite != 'diagnostic' && inputs.suite != 'archive')
+    if: github.event_name == 'schedule' || (inputs.suite != 'motion' && inputs.suite != 'diagnostic' && inputs.suite != 'archive' && inputs.suite != 'rtsp')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -594,7 +692,7 @@ jobs:
   # empty scene, and a fresh event after a stop/reconnect. Nothing is injected
   # into the event DB and no detector threshold is changed.
   continuity:
-    if: github.event_name == 'schedule' || (inputs.suite != 'motion' && inputs.suite != 'diagnostic' && inputs.suite != 'archive')
+    if: github.event_name == 'schedule' || (inputs.suite != 'motion' && inputs.suite != 'diagnostic' && inputs.suite != 'archive' && inputs.suite != 'rtsp')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

@@ -30,6 +30,7 @@ type sourceQualityPlan struct {
 }
 
 type lensQualityInfo struct {
+	rtsp     bool
 	cameraID string
 	lensID   string
 	record   bool
@@ -358,10 +359,11 @@ func (r *Runtime) refreshLensQualityPlan(lensID string, on bool) {
 	r.setSourcePlan(info.cameraID, plan)
 	r.log.Info("record quality plan changed", "camera", info.cameraID, "source", plan.Source,
 		"requested", plan.Requested, "recording", recording)
-	if r.cams != nil {
-		if _, running := r.cams[info.cameraID]; running {
-			r.RestartCamera(ctx, info.cameraID)
-		}
+	r.mu.Lock()
+	running := r.cams[info.cameraID] != nil
+	r.mu.Unlock()
+	if running {
+		r.RestartCamera(ctx, info.cameraID)
 	}
 }
 
