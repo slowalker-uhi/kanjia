@@ -117,9 +117,15 @@ type Runtime struct {
 	sourcePlans map[string]sourceQualityPlan
 	lensQuality map[string]lensQualityInfo
 
-	mu    sync.Mutex
-	cams  map[string]*cameraRun
-	token string
+	// Reload owns removal, unregister and replacement publication in order.
+	// PATCH and frame delivery never wait on this lock.
+	reloadMu sync.Mutex
+	mu       sync.Mutex
+	cams     map[string]*cameraRun
+	// An RTSP pump that exceeded stopCamera's wait still owns recorder and
+	// clip state. A replacement must wait for its exit, even after disable.
+	drainingRTSP map[string]chan struct{} // guarded by mu
+	token        string
 
 	// stopping flips before teardown so background writers (clip muxing, face
 	// recognition) stop touching the database while main closes it.
@@ -266,6 +272,11 @@ type Runtime struct {
 
 type cameraRun struct {
 	id string
+	// subMu serialises policy changes on this run only. The frame pump never
+	// takes it, so it can finish while its subscriber is being retired.
+	subMu          sync.Mutex
+	rtsp           bool
+	retryRecording atomic.Bool
 	// sub is the record-grade subscriber. It is nil for a policy-idle camera
 	// (KJ-R69-006): such a camera keeps only the hub opener so viewers can
 	// start the upstream on demand.
@@ -273,7 +284,8 @@ type cameraRun struct {
 	lenses  []string
 	motions map[string]*lensMotion
 	ais     map[string]*lensAI
-	// done is closed by consume when it exits; nil while the run is policy idle.
+	// done is closed by consume when it exits. While idle it may still track
+	// a draining predecessor; no successor pump starts before it closes.
 	done chan struct{}
 	// idle is true while the run has no record-grade subscriber. Guarded by
 	// Runtime.mu.
@@ -682,7 +694,9 @@ func (r *Runtime) audioReporter(cameraID string, lenses []string) func(bool) {
 
 // Reload reconciles the running sessions with the database.
 func (r *Runtime) Reload(ctx context.Context) error {
-	if r.hub == nil {
+	r.reloadMu.Lock()
+	defer r.reloadMu.Unlock()
+	if r.hub == nil || r.Stopping() {
 		return nil
 	}
 	cams, err := r.st.ListCameras(ctx)
@@ -701,9 +715,10 @@ func (r *Runtime) Reload(ctx context.Context) error {
 		if _, ok := want[id]; ok {
 			continue
 		}
-		delete(r.cams, id)
 		r.mu.Unlock()
-		r.stopCamera(run)
+		run.subMu.Lock()
+		r.retireCameraLocked(run)
+		run.subMu.Unlock()
 		r.mu.Lock()
 	}
 	r.mu.Unlock()
@@ -711,31 +726,50 @@ func (r *Runtime) Reload(ctx context.Context) error {
 	for id, c := range want {
 		r.mu.Lock()
 		run, running := r.cams[id]
-		idle := running && run.idle
 		r.mu.Unlock()
-		if running {
-			// A camera whose lenses moved between policy idle and active has
-			// to be rebuilt: an idle camera holds no record-grade subscriber,
-			// and enabling recording or detection must start one; turning
-			// everything off must stop the dial loop again (KJ-R69-006).
-			lenses, err := r.st.ListLenses(ctx, id)
-			if err != nil {
-				r.log.Warn("camera reload: list lenses failed", "camera", id, "err", err)
-				continue
-			}
-			if r.cameraPolicyIdle(c, lenses) == idle {
-				continue
-			}
-			r.mu.Lock()
-			delete(r.cams, id)
-			r.mu.Unlock()
-			r.stopCamera(run)
+		if running && !r.replaceOnReload(ctx, c, run) {
+			continue
 		}
 		if err := r.startCamera(ctx, c); err != nil {
 			r.log.Error("camera failed to start", "camera", id, "err", err)
 		}
 	}
 	return nil
+}
+
+// Decide on retirement under the PATCH lock: a concurrent callback may have
+// already reconciled the session without disrupting its viewers.
+func (r *Runtime) replaceOnReload(ctx context.Context, c store.Camera, run *cameraRun) bool {
+	run.subMu.Lock()
+	defer run.subMu.Unlock()
+	if run.rtsp {
+		if !r.syncRTSPPolicyLocked(run, true) {
+			return false
+		}
+	} else {
+		lenses, err := r.st.ListLenses(ctx, c.ID)
+		if err != nil {
+			r.log.Warn("camera reload: list lenses failed", "camera", c.ID, "err", err)
+			return false
+		}
+		if r.cameraPolicyIdle(c, lenses) == run.idle {
+			return false
+		}
+	}
+	return r.retireCameraLocked(run)
+}
+
+// Reload owns replacement order and the caller holds run.subMu.
+func (r *Runtime) retireCameraLocked(run *cameraRun) bool {
+	r.mu.Lock()
+	if r.cams[run.id] != run || r.Stopping() {
+		r.mu.Unlock()
+		return false
+	}
+	delete(r.cams, run.id)
+	r.mu.Unlock()
+	r.stopCamera(run)
+	return true
 }
 
 func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
@@ -776,6 +810,7 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 			quality = uint8(l.Quality)
 		}
 		r.setLensQuality(l.ID, lensQualityInfo{
+			rtsp:     c.Source == store.CameraSourceRTSP,
 			cameraID: c.ID,
 			lensID:   l.ID,
 			record:   l.Record,
@@ -786,7 +821,9 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 		// every lens as enabled by default, so a lens stored with record=false
 		// has to be disabled here or it silently resumes recording after a
 		// daemon restart.
-		r.rec.SetLens(l.ID, l.Record && l.Enabled)
+		if c.Source != store.CameraSourceRTSP {
+			r.rec.SetLens(l.ID, l.Record && l.Enabled)
+		}
 		r.setLensRecordModeConfigured(l.ID, l.RecordMode)
 		// The lens's own AI target rule (classes, pre/post, fallback) lives in
 		// its settings JSON. Without an override it inherits the public rule;
@@ -887,8 +924,8 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 	// record-grade subscriber, so the hub never dials on its own (KJ-R69-006).
 	// The opener above stays registered for on-demand viewers.
 	idle := !act.active
-	run := &cameraRun{id: id, lenses: lensIDs, motions: make(map[string]*lensMotion), ais: make(map[string]*lensAI), idle: idle}
-	if !idle {
+	run := &cameraRun{id: id, lenses: lensIDs, motions: make(map[string]*lensMotion), ais: make(map[string]*lensAI), idle: idle, rtsp: c.Source == store.CameraSourceRTSP}
+	if !idle && !run.rtsp {
 		// Exclude unregistered firmware channels before queueing: a drop on
 		// one would otherwise arm the shared recording watchdog.
 		sub, err := r.hub.Subscribe(run.id, run.lenses...)
@@ -898,6 +935,8 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 		}
 		run.sub = sub
 		run.done = make(chan struct{})
+	}
+	if !idle && !run.rtsp {
 		for lensID := range detect {
 			ov := overrides[lensID]
 			st := states[lensID]
@@ -909,13 +948,41 @@ func (r *Runtime) startCamera(ctx context.Context, c store.Camera) error {
 			}
 		}
 	}
+	// Publish RTSP without a pump. Re-read all switches after publication:
+	// a PATCH in the gap has no run to update, and any later PATCH serialises
+	// on this run. Never create a detector, subscriber or writer from the old snapshot.
+	if run.rtsp {
+		run.idle = true
+		run.subMu.Lock()
+		defer run.subMu.Unlock()
+	}
 	r.mu.Lock()
+	if r.Stopping() {
+		r.mu.Unlock()
+		if run.sub != nil {
+			run.sub.Close()
+		}
+		r.hub.Unregister(run.id)
+		for _, m := range run.motions {
+			r.stopMotion(m)
+		}
+		return context.Canceled
+	}
+	if run.rtsp {
+		run.done = r.drainingRTSP[id]
+	}
 	r.cams[id] = run
 	r.mu.Unlock()
+	// Initialize modes before this run's first frame, even if reading its
+	// switches needs a retry. Subsequent fallback changes belong to the mode
+	// loop: SetLensMode can close a segment under the shared manager lock.
 	for _, lensID := range lensIDs {
 		r.reconcileLensMode(lensID)
 	}
-	if !idle {
+	if run.rtsp {
+		r.reconcileRTSPRecordingLocked(run)
+		idle = run.idle
+	} else if !idle {
 		r.wg.Add(1)
 		go func() {
 			defer r.wg.Done()
@@ -961,6 +1028,18 @@ func (r *Runtime) stopCamera(c *cameraRun) {
 		case <-done:
 		case <-time.After(3 * time.Second):
 			r.log.Warn("camera pump did not finish in time", "camera", c.id)
+			if c.rtsp {
+				r.mu.Lock()
+				select {
+				case <-done:
+				default:
+					if r.drainingRTSP == nil {
+						r.drainingRTSP = make(map[string]chan struct{})
+					}
+					r.drainingRTSP[c.id] = done
+				}
+				r.mu.Unlock()
+			}
 		}
 	}
 	for _, m := range c.motions {
@@ -971,7 +1050,16 @@ func (r *Runtime) stopCamera(c *cameraRun) {
 
 // consume pumps hub events into the recorder until the subscriber closes.
 func (r *Runtime) consume(c *cameraRun) {
-	defer close(c.done)
+	defer func(done chan struct{}) {
+		close(done)
+		if c.rtsp {
+			r.mu.Lock()
+			if r.drainingRTSP[c.id] == done {
+				delete(r.drainingRTSP, c.id)
+			}
+			r.mu.Unlock()
+		}
+	}(c.done)
 	known := make(map[string]bool, len(c.lenses))
 	for _, id := range c.lenses {
 		known[id] = true
@@ -984,6 +1072,12 @@ func (r *Runtime) consume(c *cameraRun) {
 			// it; either way this pump is finished.
 			goto done
 		case ev = <-c.sub.Events():
+		}
+		// Done and a buffered event can be ready in the same select.
+		select {
+		case <-c.sub.Done():
+			goto done
+		default:
 		}
 		if ev.Reset {
 			// Reopening the upstream retires every lens on this camera. A
@@ -1117,6 +1211,22 @@ func (r *Runtime) RecorderStats() []recorder.RecorderStats {
 // preview-only lens to recording may need a different upstream tier, so the
 // camera's quality plan is re-evaluated (KJ-R39-001).
 func (r *Runtime) SetLensRecording(lensID string, on bool) {
+	r.qualityMu.Lock()
+	info := r.lensQuality[lensID]
+	r.qualityMu.Unlock()
+	if info.rtsp {
+		// The request argument can be older than another committed PATCH.
+		// Apply *all* RTSP side effects from one fresh, serialised snapshot.
+		r.mu.Lock()
+		run := r.cams[info.cameraID]
+		r.mu.Unlock()
+		if run != nil && run.rtsp {
+			run.subMu.Lock()
+			r.reconcileRTSPRecordingLocked(run)
+			run.subMu.Unlock()
+		}
+		return
+	}
 	if r.rec != nil {
 		r.rec.SetLens(lensID, on)
 	}
@@ -1417,6 +1527,7 @@ func (r *Runtime) aiTargetsHealthy(lensID string) bool {
 // recording once the pipeline is healthy again.
 func (r *Runtime) recordModeLoop() {
 	defer r.wg.Done()
+	retrySlots := make(chan struct{}, 2)
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	for {
@@ -1424,6 +1535,7 @@ func (r *Runtime) recordModeLoop() {
 		case <-r.ctx.Done():
 			return
 		case <-t.C:
+			r.retryRTSPRecording(retrySlots)
 			r.lensModeMu.Lock()
 			ids := make([]string, 0, len(r.lensModes))
 			for id := range r.lensModes {
